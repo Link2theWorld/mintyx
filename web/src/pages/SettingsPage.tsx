@@ -14,6 +14,7 @@ import { errorText } from "../lib/errors";
 import { AttackSettingsCard } from "./AttackSettingsCard";
 import { MIN_PASSWORD } from "./AuthPages";
 import { ReachSettingsCard } from "./ReachSettingsCard";
+import { TrafficSettingsCard } from "./TrafficSettingsCard";
 
 const settingsFields = ["publicHost", "subscriptionBaseUrl", "timeZone", "serverRegion"] as const;
 
@@ -152,6 +153,7 @@ export function SettingsPage() {
       <PageHeader title={t("settings.title")} />
       <Flex vertical gap={16}>
         <GeneralCard />
+        <TrafficSettingsCard />
         <ReachSettingsCard />
         <AttackSettingsCard />
         <PasswordCard />

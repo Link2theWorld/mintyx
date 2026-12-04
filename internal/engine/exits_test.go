@@ -318,7 +318,7 @@ func TestExitConfigValidatesWithRealXray(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := Validate(context.Background(), bin, cfg); err != nil {
+	if err := Validate(context.Background(), bin, nil, cfg); err != nil {
 		t.Fatalf("xray rejected the config with exits: %v\n%s", err, cfg)
 	}
 }
@@ -354,7 +354,7 @@ func TestXrayRefusesAMisspeltVLESSEncryption(t *testing.T) {
 		t.Fatal(err)
 	}
 	var cte *ConfigTestError
-	if err := Validate(context.Background(), bin, cfg); !errors.As(err, &cte) {
+	if err := Validate(context.Background(), bin, nil, cfg); !errors.As(err, &cte) {
 		t.Fatalf("Validate = %v, want Xray to refuse the misspelt encryption", err)
 	}
 }

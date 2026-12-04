@@ -30,11 +30,15 @@ type Process interface {
 // Engine keeps Xray's running config equal to what the store describes, and Caddy's too when
 // there are Naive lines.
 type Engine struct {
-	Store   *store.Store
-	Proc    Process
-	Bin     string
+	Store *store.Store
+	Proc  Process
+	Bin   string
+	// Options is what Xray is built with; the traffic policy is read from the store instead.
 	Options engine.Options
-	Logger  *slog.Logger
+	// Env, when non-nil, is the environment Xray validates configs with; it must match the
+	// running Xray's, which reads the same geo files. See engine.Env.
+	Env    []string
+	Logger *slog.Logger
 
 	validate func(ctx context.Context, config []byte) error
 	query    func(ctx context.Context) (map[string]model.Traffic, error)
@@ -52,7 +56,7 @@ type Engine struct {
 
 func NewEngine(st *store.Store, proc Process, bin string, opt engine.Options, logger *slog.Logger) *Engine {
 	e := &Engine{Store: st, Proc: proc, Bin: bin, Options: opt, Logger: logger}
-	e.validate = func(ctx context.Context, config []byte) error { return engine.Validate(ctx, bin, config) }
+	e.validate = func(ctx context.Context, config []byte) error { return engine.Validate(ctx, bin, e.Env, config) }
 	e.query = func(ctx context.Context) (map[string]model.Traffic, error) {
 		return engine.QueryTraffic(ctx, bin, opt.APIAddr())
 	}
@@ -164,8 +168,12 @@ func (e *Engine) build(ctx context.Context) (built, error) {
 	if err != nil {
 		return built{}, err
 	}
+	opt := e.Options
+	if opt.Policy, err = e.Store.TrafficPolicy(ctx); err != nil {
+		return built{}, err
+	}
 	b := built{exits: exits}
-	if b.xray, err = engine.BuildConfig(lines, clients, exits, e.Options); err != nil {
+	if b.xray, err = engine.BuildConfig(lines, clients, exits, opt); err != nil {
 		return built{}, err
 	}
 	b.naive, err = e.buildNaive(lines, clients)

@@ -26,6 +26,7 @@ import {
   remoteLinesResponseSchema,
   sessionSchema,
   settingsSchema,
+  trafficPolicySchema,
   shareSchema,
   statusSchema,
   type AppAction,
@@ -41,6 +42,7 @@ import {
   type ReachSmtpInput,
   type RemoteLineInput,
   type Settings,
+  type TrafficPolicyInput,
 } from "./schemas";
 
 export const serverErrorCodes = [
@@ -197,6 +199,8 @@ export const api = {
 
   settings: () => request("GET", "/api/settings", settingsSchema),
   saveSettings: (s: Settings) => request("PUT", "/api/settings", null, s),
+  trafficPolicy: () => request("GET", "/api/settings/traffic", trafficPolicySchema),
+  saveTrafficPolicy: (p: TrafficPolicyInput) => request("PUT", "/api/settings/traffic", trafficPolicySchema, p),
 
   exits: async () => (await request("GET", "/api/exits", exitsResponseSchema)).exits,
   parseExit: (link: string) => request("POST", "/api/exits/parse", exitParseSchema, { link }),

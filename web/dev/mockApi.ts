@@ -59,6 +59,10 @@ const state = {
   } as Record<number, Json[]>,
   layout: {} as Json,
   settings: { publicHost: "vps.example.com", subscriptionBaseUrl: "", timeZone: "Asia/Seoul", serverRegion: "jp" },
+  traffic: {
+    blockChina: true, blockBitTorrent: true, blockIPv6: true, ipv4Only: true,
+    dnsServers: ["https+local://1.1.1.1/dns-query", "https+local://8.8.8.8/dns-query"],
+  } as Json,
   reach: {
     config: {
       enabled: true, intervalMinutes: 30, confirmRounds: 2,
@@ -381,6 +385,11 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     const b = await readBody(req);
     state.settings = { publicHost: String(b.publicHost), subscriptionBaseUrl: String(b.subscriptionBaseUrl), timeZone: typeof b.timeZone === "string" ? b.timeZone : state.settings.timeZone, serverRegion: typeof b.serverRegion === "string" ? b.serverRegion : state.settings.serverRegion };
     return send(res, 204);
+  }
+  if (path === "/api/settings/traffic" && method === "GET") return send(res, 200, { ...state.traffic, defaultDnsServers: ["https+local://1.1.1.1/dns-query", "https+local://8.8.8.8/dns-query"] });
+  if (path === "/api/settings/traffic" && method === "PUT") {
+    state.traffic = await readBody(req);
+    return send(res, 200, { ...state.traffic, defaultDnsServers: ["https+local://1.1.1.1/dns-query", "https+local://8.8.8.8/dns-query"] });
   }
   if (path === "/api/host/ssh" && method === "GET") return send(res, 200, { passwordLogin: "on" });
   if (path === "/api/attacks/config" && method === "GET") return send(res, 200, { lookup: attacks.lookup });

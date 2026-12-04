@@ -72,7 +72,8 @@ func (e *fakeEngine) state(ctx context.Context) string {
 	lines, _ := e.st.ListLines(ctx)
 	clients, _ := e.st.ListClients(ctx)
 	exits, _ := e.st.ListExits(ctx)
-	b, _ := json.Marshal([]any{lines, clients, exits})
+	policy, _ := e.st.TrafficPolicy(ctx)
+	b, _ := json.Marshal([]any{lines, clients, exits, policy})
 	return string(b)
 }
 

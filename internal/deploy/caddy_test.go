@@ -28,7 +28,7 @@ func TestDeployInstallsCaddyForNaive(t *testing.T) {
 	if v.Caddy() != caddyAssets["amd64"].sha256 {
 		t.Fatalf("installed Caddy %q, want the pinned amd64 build", v.Caddy())
 	}
-	if want := XrayVersion + " installed; Caddy " + CaddyNaiveVersion + " installed"; got[StepXray] != want {
+	if want := XrayVersion + " installed, geo files installed; Caddy " + CaddyNaiveVersion + " installed"; got[StepXray] != want {
 		t.Fatalf("xray step detail = %q, want %q", got[StepXray], want)
 	}
 	for _, r := range v.Ran() {

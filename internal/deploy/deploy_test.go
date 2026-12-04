@@ -345,3 +345,59 @@ func TestDeployRetryRestartsAPanelStillRunningTheOldBuild(t *testing.T) {
 		t.Fatalf("after the retry the panel still runs %q, want the new build", got)
 	}
 }
+
+// GeoDir reaches the panel as -geo-dir in the unit; UpdateGeo reaches the install script.
+func TestDeployPassesTheGeoSettings(t *testing.T) {
+	v := deploytest.New(t)
+	c := dialVPS(t, v, testKnownHosts(t))
+	if _, err := c.Deploy(testContext(t), Request{PanelBinary: fakePayload, GeoDir: "/usr/local/share/xray", UpdateGeo: true}); err != nil {
+		t.Fatal(err)
+	}
+	var unit, updateGeo string
+	for _, r := range v.Ran() {
+		switch r.Name {
+		case "service":
+			unit = r.Vars["UNIT"]
+		case "xray-install":
+			updateGeo = r.Vars["UPDATE_GEO"]
+		}
+	}
+	if want := "-xray " + XrayDir + "/xray -geo-dir /usr/local/share/xray\n"; !strings.Contains(unit, want) {
+		t.Errorf("unit does not pass the geo directory:\n%s", unit)
+	}
+	if updateGeo != "1" {
+		t.Errorf("UPDATE_GEO = %q, want 1", updateGeo)
+	}
+
+	// Without them the unit is the plain one and the geo files are left alone.
+	v2 := deploytest.New(t)
+	if _, err := dialVPS(t, v2, testKnownHosts(t)).Deploy(testContext(t), Request{PanelBinary: fakePayload}); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range v2.Ran() {
+		if r.Name == "service" && (r.Vars["UNIT"] != unitFile || strings.Contains(unitFile, "geo-dir")) {
+			t.Errorf("unit without GeoDir:\n%s", r.Vars["UNIT"])
+		}
+		if r.Name == "xray-install" && r.Vars["UPDATE_GEO"] != "0" {
+			t.Errorf("UPDATE_GEO = %q, want 0", r.Vars["UPDATE_GEO"])
+		}
+	}
+}
+
+func TestDeployRejectsAnUnsafeGeoDir(t *testing.T) {
+	for _, dir := range []string{"geo", "/", "/srv/my geo", "/srv/geo;rm", "/srv/$HOME", "/srv/../etc", "/srv//geo", `/srv/"geo"`} {
+		v := deploytest.New(t)
+		c := dialVPS(t, v, testKnownHosts(t))
+		if _, err := c.Deploy(testContext(t), Request{PanelBinary: fakePayload, GeoDir: dir}); err == nil {
+			t.Errorf("GeoDir %q was accepted", dir)
+		}
+		if len(v.Ran()) != 0 {
+			t.Fatalf("scripts ran for GeoDir %q: %v", dir, v.RanNames())
+		}
+	}
+	for _, dir := range []string{"/usr/local/share/xray", "/opt/geo-files_2", "/srv/geo.d"} {
+		if !ValidGeoDir(dir) {
+			t.Errorf("GeoDir %q was refused", dir)
+		}
+	}
+}

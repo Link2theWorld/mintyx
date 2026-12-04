@@ -57,6 +57,7 @@ func TestAuthRequired(t *testing.T) {
 		{"POST", "/api/clients"},
 		{"GET", "/api/audit"},
 		{"PUT", "/api/settings"},
+		{"PUT", "/api/settings/traffic"},
 		{"POST", "/api/engine/restart"},
 	} {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {

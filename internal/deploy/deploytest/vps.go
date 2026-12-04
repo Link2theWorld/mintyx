@@ -76,6 +76,7 @@ type VPS struct {
 
 	files        map[string][]byte
 	xrayVersion  string
+	geoInstalled bool
 	panelRunning bool
 	// runningPanel is the binary the panel process was started from; replacing the file does not change it.
 	runningPanel []byte
@@ -384,6 +385,15 @@ func (v *VPS) script(e *sshtest.Exec, in io.Reader, asRoot bool) int {
 		} else {
 			v.xrayVersion = vars["VERSION"]
 			say("xray=installed")
+		}
+		switch {
+		case !v.geoInstalled:
+			v.geoInstalled = true
+			say("geo=installed")
+		case vars["UPDATE_GEO"] == "1":
+			say("geo=updated")
+		default:
+			say("geo=kept")
 		}
 	case "caddy-install":
 		switch {

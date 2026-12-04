@@ -21,12 +21,15 @@ type fakeProc struct {
 	// usedDownAtApply records client 1's stored usage at the moment each config was applied.
 	usedDownAtApply []int64
 	st              *store.Store
+	// last is the config most recently applied.
+	last []byte
 }
 
 func (f *fakeProc) Start() error { f.starts++; return nil }
 func (f *fakeProc) Stop()        { f.stops++ }
-func (f *fakeProc) Apply([]byte) error {
+func (f *fakeProc) Apply(config []byte) error {
 	f.applies++
+	f.last = config
 	if c, err := f.st.GetClient(context.Background(), 1); err == nil {
 		f.usedDownAtApply = append(f.usedDownAtApply, c.UsedDown)
 	}
@@ -104,6 +107,38 @@ func TestSyncDoesNotRestartWhenConfigIsUnchanged(t *testing.T) {
 	}
 	if proc.applies != 2 || proc.starts != 1 {
 		t.Fatalf("after a real change applies=%d starts=%d, want 2 and 1", proc.applies, proc.starts)
+	}
+}
+
+// The stored traffic policy reaches Xray, and changing it is a config change like any other.
+func TestSyncAppliesTheStoredTrafficPolicy(t *testing.T) {
+	e, proc, st := newTestEngine(t)
+	ctx := context.Background()
+	if err := e.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// Nothing saved yet: the default policy, which blocks mainland China.
+	for _, want := range []string{`"geosite:cn"`, `"bittorrent"`, `"::/0"`, `"ForceIPv4"`, `"UseIPv4"`} {
+		if !strings.Contains(string(proc.last), want) {
+			t.Errorf("default config lacks %s", want)
+		}
+	}
+	if err := st.SetTrafficPolicy(ctx, model.TrafficPolicy{BlockBitTorrent: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if proc.applies != 2 {
+		t.Fatalf("applies = %d, want 2", proc.applies)
+	}
+	for _, gone := range []string{`"geosite:cn"`, `"::/0"`, `"ForceIPv4"`, `"dns"`} {
+		if strings.Contains(string(proc.last), gone) {
+			t.Errorf("config still has %s after the policy turned it off", gone)
+		}
+	}
+	if !strings.Contains(string(proc.last), `"bittorrent"`) {
+		t.Error("config lost the BitTorrent block")
 	}
 }
 

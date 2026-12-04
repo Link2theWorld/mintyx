@@ -25,8 +25,22 @@ func (e *ConfigTestError) Error() string {
 	return fmt.Sprintf("xray rejected the config (%s): %s", e.ExitErr, e.Output)
 }
 
-// Validate runs `xray run -test` on config and returns a *ConfigTestError with Xray's text if it is rejected.
-func Validate(ctx context.Context, binPath string, config []byte) error {
+// AssetEnvVar is the variable Xray reads the directory of geoip.dat and geosite.dat from; unset,
+// it looks beside its own binary.
+const AssetEnvVar = "XRAY_LOCATION_ASSET"
+
+// Env is the environment Xray runs and validates with: nil (the panel's own) when geoDir is
+// empty, otherwise the panel's own with AssetEnvVar set to geoDir.
+func Env(geoDir string) []string {
+	if geoDir == "" {
+		return nil
+	}
+	return append(os.Environ(), AssetEnvVar+"="+geoDir)
+}
+
+// Validate runs `xray run -test` on config and returns a *ConfigTestError with Xray's text if it
+// is rejected. env, when non-nil, replaces Xray's environment; see Env.
+func Validate(ctx context.Context, binPath string, env []string, config []byte) error {
 	dir, err := os.MkdirTemp("", "mintyx-xray-test-")
 	if err != nil {
 		return err
@@ -36,7 +50,9 @@ func Validate(ctx context.Context, binPath string, config []byte) error {
 	if err := os.WriteFile(path, config, 0o600); err != nil {
 		return err
 	}
-	out, err := exec.CommandContext(ctx, binPath, "run", "-test", "-c", path).CombinedOutput()
+	cmd := exec.CommandContext(ctx, binPath, "run", "-test", "-c", path)
+	cmd.Env = env
+	out, err := cmd.CombinedOutput()
 	if err == nil {
 		return nil
 	}
