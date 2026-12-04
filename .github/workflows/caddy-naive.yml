@@ -1,0 +1,75 @@
+# Builds caddy-naive (build/caddy-naive), the Caddy that serves Naive lines, and checks that the
+# build gives the bytes in build/caddy-naive/SHA256SUMS, which the deployer pins. On a
+# caddy-naive-v* tag it publishes the binaries as a release of their own, which the deployer
+# downloads. Push the tag named by CaddyNaiveTag in internal/deploy/caddy.go once that commit is
+# on main; the panel's own v* releases are not affected.
+name: caddy-naive
+
+on:
+  push:
+    branches: [main]
+    # Path filters do not apply to tag pushes.
+    tags: ["caddy-naive-v*"]
+    paths:
+      - build/caddy-naive/**
+      - internal/deploy/caddy.go
+      - .github/workflows/caddy-naive.yml
+  pull_request:
+    paths:
+      - build/caddy-naive/**
+      - internal/deploy/caddy.go
+      - .github/workflows/caddy-naive.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: build/caddy-naive/go.mod
+          cache: false
+      - name: the tag is the one the deployer downloads
+        if: github.ref_type == 'tag'
+        run: grep -Eq "CaddyNaiveTag[[:space:]]*=[[:space:]]*\"$GITHUB_REF_NAME\"" internal/deploy/caddy.go
+      - name: build and compare with SHA256SUMS
+        run: build/caddy-naive/build.sh --check
+      - uses: actions/upload-artifact@v7
+        with:
+          name: caddy-naive
+          path: build/caddy-naive/dist/
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: caddy-naive
+          path: dist
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<'EOF'
+          Caddy built with the forwardproxy plugin from NaiveProxy, for Mintyx's Naive lines. The
+          deployer installs it next to Xray; nobody needs to download it by hand.
+
+          It is built reproducibly by `build/caddy-naive/build.sh` from pinned sources (Caddy with
+          the fork's read-idle-timeout patch, and klzgrad/forwardproxy). Running that script gives
+          the same bytes as `SHA256SUMS`. Caddy and forwardproxy are Apache-2.0; their licences
+          are attached.
+          EOF
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "caddy-naive ${GITHUB_REF_NAME#caddy-naive-v}" \
+            --notes-file notes.md \
+            --latest=false

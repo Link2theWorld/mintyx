@@ -80,7 +80,7 @@ xattr -d com.apple.quarantine ~/Downloads/mintyx-deploy
 
 1. 通过 SSH 登录服务器。第一次连接时记住主机指纹；以后指纹变了会拒绝连接并提示
    （重装系统后属正常，可在页面上点“忘记旧指纹并重新连接”）。
-2. 检查系统，上传面板程序，安装 Xray，注册并启动 `mintyx` 服务。
+2. 检查系统，上传面板程序，安装 Xray 和 Naive 线路用的 Caddy，注册并启动 `mintyx` 服务。
 3. 通过 SSH 隧道调用面板自己的接口：创建管理员、填入服务器地址、新建一条 REALITY 线路和一个访客，
    取回分享链接。
 4. 如果服务器上启用了 ufw 或 firewalld，放行这条线路的 TCP 端口。
@@ -114,6 +114,7 @@ sudo mintyx reset-password -data /var/lib/mintyx
 |---|---|
 | `/usr/local/bin/mintyx` | 面板程序 |
 | `/usr/local/lib/mintyx/` | Xray（`xray`、`geoip.dat`、`geosite.dat`），来自 XTLS/Xray-core 官方发布的固定版本，下载后校验 SHA-256 |
+| `/usr/local/lib/mintyx/caddy-naive` | Naive 线路用的 Caddy，来自 Mintyx 自己的 `caddy-naive-v*` 发布，下载后校验部署器里固定的 SHA-256。下载不到时部署照常完成，只是暂时建不了 Naive 线路，重新部署一次即可补上 |
 | `/var/lib/mintyx/` | 面板数据（权限 0700） |
 | `/etc/systemd/system/mintyx.service` | 开机自启的服务 |
 | ufw / firewalld | 仅在已启用时，放行线路的 TCP 端口；从不放行面板端口 |
@@ -291,6 +292,18 @@ Release 的说明文字取自 `.github/release-notes.md`。平时的推送和 PR
 git tag v0.1.0
 git push origin v0.1.0
 ```
+
+Naive 线路用的 Caddy 单独发布。`build/caddy-naive/build.sh` 从固定版本的源码可复现地构建它，
+结果必须和同目录的 `SHA256SUMS` 一致，部署器（`internal/deploy/caddy.go`）固定的也是这两个摘要。
+改动这些文件的 PR 会由 `.github/workflows/caddy-naive.yml` 重新构建并核对。合并后推一个与
+`CaddyNaiveTag` 同名的 tag，工作流就会建一个单独的 Release（不标为 latest，不影响部署器的下载链接）：
+
+```sh
+git tag caddy-naive-v2.11.7-1
+git push origin caddy-naive-v2.11.7-1
+```
+
+在这个 Release 出现之前部署的服务器拿不到 Caddy，重新部署一次即可。
 
 不连真服务器也能看部署器的每一步界面：下面的命令在本机起一台假的服务器和部署器页面，
 按它打印的地址打开页面，再用它打印的 IP、端口、用户名和密码连接。

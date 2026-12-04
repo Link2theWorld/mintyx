@@ -69,6 +69,10 @@ type VPS struct {
 	OtherConfigKeepsPasswords bool
 	// SSHDSilent emulates an sshd whose `sshd -T` fails, so its settings cannot be read.
 	SSHDSilent bool
+	// CaddyUnreachable emulates a server that cannot download Caddy for Naive lines.
+	CaddyUnreachable bool
+	// CaddyInstalled is the digest of the caddy-naive on the server, "" for none.
+	CaddyInstalled string
 
 	files        map[string][]byte
 	xrayVersion  string
@@ -217,6 +221,13 @@ func (v *VPS) XrayVersion() string {
 	return v.xrayVersion
 }
 
+// Caddy is the digest of the caddy-naive on the server, "" for none.
+func (v *VPS) Caddy() string {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.CaddyInstalled
+}
+
 func (v *VPS) exec(e *sshtest.Exec) int {
 	v.mu.Lock()
 	root, noPass, sudoPass := v.Root, v.SudoNoPassword, v.SudoPassword
@@ -321,7 +332,7 @@ func parseScript(text string) (name string, vars map[string]string, ok bool) {
 }
 
 var rootOnly = map[string]bool{
-	"install-file": true, "xray-install": true, "service": true, "firewall": true,
+	"install-file": true, "xray-install": true, "caddy-install": true, "service": true, "firewall": true,
 	"keylogin-apply": true, "keylogin-rollback": true, "reset-password": true, "sshd-settings": true,
 }
 
@@ -373,6 +384,21 @@ func (v *VPS) script(e *sshtest.Exec, in io.Reader, asRoot bool) int {
 		} else {
 			v.xrayVersion = vars["VERSION"]
 			say("xray=installed")
+		}
+	case "caddy-install":
+		switch {
+		case v.CaddyInstalled == vars["PINNED"]:
+			say("caddy=present")
+		case v.CaddyUnreachable:
+			say("problem=download")
+			fmt.Fprintln(e.Stderr, "curl: (6) Could not resolve host: github.com")
+			return 11
+		case v.CaddyInstalled != "":
+			v.CaddyInstalled = vars["PINNED"]
+			say("caddy=updated")
+		default:
+			v.CaddyInstalled = vars["PINNED"]
+			say("caddy=installed")
 		}
 	case "service":
 		if _, ok := v.files["/usr/local/bin/mintyx"]; !ok {

@@ -408,7 +408,7 @@ const TEXT = {
     region_us: "美国", region_eu: "欧洲", region_other: "其他", region_unsure: "不确定",
     deploy: "开始部署", deploying: "正在部署…", retry: "重试",
     deployNote: "会在服务器上安装 Mintyx 面板和 Xray，并注册为开机自启的服务。面板只监听服务器本机，不对外开放。",
-    s_inspect: "检查系统", s_panel: "上传面板程序", s_xray: "安装 Xray", s_service: "启动面板服务",
+    s_inspect: "检查系统", s_panel: "上传面板程序", s_xray: "安装 Xray 和 Caddy", s_service: "启动面板服务",
     s_setup: "创建管理员", s_line: "创建线路", s_firewall: "放行线路端口",
     d_unchanged: "已是最新", d_uploaded: "已上传", d_started: "已启动", d_restarted: "已重启",
     d_none: "没有启用的防火墙，无需改动", d_ufw: "已在 ufw 放行", d_firewalld: "已在 firewalld 放行",
@@ -477,7 +477,7 @@ const TEXT = {
     region_us: "United States", region_eu: "Europe", region_other: "Other", region_unsure: "Not sure",
     deploy: "Deploy", deploying: "Deploying…", retry: "Try again",
     deployNote: "This installs the Mintyx panel and Xray on the server as a service that starts at boot. The panel listens on the server's own loopback only.",
-    s_inspect: "Check the system", s_panel: "Upload the panel", s_xray: "Install Xray", s_service: "Start the panel service",
+    s_inspect: "Check the system", s_panel: "Upload the panel", s_xray: "Install Xray and Caddy", s_service: "Start the panel service",
     s_setup: "Create the admin", s_line: "Create the line", s_firewall: "Open the line's port",
     d_unchanged: "already up to date", d_uploaded: "uploaded", d_started: "started", d_restarted: "restarted",
     d_none: "no active firewall, nothing to change", d_ufw: "allowed in ufw", d_firewalld: "allowed in firewalld",
@@ -711,7 +711,7 @@ function stepDetail(step) {
   if (step.status === "failed") return d;
   const key = "d_" + d;
   if (TEXT[lang][key] !== undefined) return t(key);
-  if (step.id === "xray") return d.replace(" installed", "").replace(" present", "");
+  if (step.id === "xray") return d.replace(/ (installed|present|updated)(?=;|$)/g, "");
   if (step.id === "line") return d.replace("port ", "TCP ");
   return d;
 }

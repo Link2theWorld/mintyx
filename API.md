@@ -40,25 +40,37 @@
 ```jsonc
 // Line
 {
-  "id": 1, "name": "东京直连", "protocol": "vless-reality", // | "vless-xhttp" | "hysteria2"
+  "id": 1, "name": "东京直连", "protocol": "vless-reality", // | "vless-xhttp" | "hysteria2" | "naive"
   "port": 443, "enabled": true, "host": "", "createdAt": "…",
   "reality":   {"publicKey","shortId","serverName","target"},      // 不返回私钥
   "xhttp":     {"path","domain","security","certFile","keyFile"},  // security: "tls" | "none"
   "hysteria2": {"domain","certFile","keyFile","obfsPassword"},
+  "naive":     {"domain","certFile","keyFile","cover"},            // cover: "" 或 "https://域名"
   "exitId": null   // 只读：线路经过的第一个出口，null 表示从本机直接出网；改走向用 PUT /api/routing
 }
 ```
-三个参数块只出现与 `protocol` 对应的那一个。
+四个参数块只出现与 `protocol` 对应的那一个。
+
+Naive 线路：
+- `host` 必须为空（客户端按 `domain` 连接），否则 400 `invalid`，`field` 为 `host`。`domain`、`certFile`、
+  `keyFile` 必填，缺了 400 `invalid`，`field` 为 `naive.<字段>`。
+- `cover` 是没带正确账号的连接看到的网站，只接受 `https://` 加域名（也可只写域名），不能带路径、端口、
+  IP 或账号，不能是线路自己的 `domain`；不合格 400 `invalid`，`field` 为 `naive.cover`。保存后统一写成
+  `https://域名`。留空时这类连接得到空页面。
+- 面板给每条 Naive 线路在 127.0.0.1 上挑一个 20000–29999 的中转端口，供 Caddy 把流量交给 Xray。
+  这个端口不在接口里出现，但其他 TCP 线路不能用它（409 `conflict`，`field` 为 `port`）。
+- 服务器上没有 Caddy（`GET /api/engine` 的 `naive` 为 null 或 `binaryFound` 为 false）时，新建 Naive 线路、
+  或把停用的 Naive 线路改为启用，返回 409 `conflict`，`field` 为 `protocol`。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/lines` | `{"lines": [Line]}` |
-| POST | `/api/lines/draft` | 请求 `{"protocol","region"}`，返回一个未保存、已填好默认值的 Line（含建议端口，无 `id`）。端口：REALITY 固定为 443，即使 443 已被别的线路占用（保存时才 409）；XHTTP 取 8443、2053、2083、2087、2096 里第一个空闲的；Hysteria2 取 443/udp，与 REALITY 的 443/tcp 互不影响；都被占用时取随机高位端口。端口是否空闲按「端口号 + 传输层」判断。REALITY 的 `publicKey` 留空，密钥对在保存时生成。`region` 可省略，是服务器所在地区：`jp` `kr` `hk` `tw` `sg` `us` `eu` `other`，REALITY 的 `serverName`/`target` 从该地区的合格站点（TLS 1.3、HTTP/2、X25519、证书有效且覆盖该域名、首页不跳转）里挑：握手延迟不超过最快者 1.5 倍的几个中随机取一个，当地都不可用时退回全球站点及其他地区的站点（`other` 直接在这些站点里挑）；热门伪装站（微软、苹果、Cloudflare 系、lovelive-anime.jp、speedtest.net、Discord）不会被选中；开启连通性检测时候选还要通过 Globalping 的大陆 DNS / HTTPS 校验（规则见 SPEC §2，结论缓存 3 天，可能让这个请求多等几十秒）；省略时用设置里的 `serverRegion`，那也没有时按美西高校站点挑选；一个可用站点都没有时两项留空。未知地区 400 `invalid`，`field` 为 `region` |
+| POST | `/api/lines/draft` | 请求 `{"protocol","region"}`，返回一个未保存、已填好默认值的 Line（含建议端口，无 `id`）。端口：REALITY 固定为 443，即使 443 已被别的线路占用（保存时才 409）；XHTTP 取 8443、2053、2083、2087、2096 里第一个空闲的；Hysteria2 取 443/udp，与 REALITY 的 443/tcp 互不影响；Naive 取 8443、9443 里第一个空闲的，不用 443；都被占用时取随机高位端口。端口是否空闲按「端口号 + 传输层」判断。REALITY 的 `publicKey` 留空，密钥对在保存时生成。`region` 可省略，是服务器所在地区：`jp` `kr` `hk` `tw` `sg` `us` `eu` `other`，REALITY 的 `serverName`/`target` 从该地区的合格站点（TLS 1.3、HTTP/2、X25519、证书有效且覆盖该域名、首页不跳转）里挑：握手延迟不超过最快者 1.5 倍的几个中随机取一个，当地都不可用时退回全球站点及其他地区的站点（`other` 直接在这些站点里挑）；热门伪装站（微软、苹果、Cloudflare 系、lovelive-anime.jp、speedtest.net、Discord）不会被选中；开启连通性检测时候选还要通过 Globalping 的大陆 DNS / HTTPS 校验（规则见 SPEC §2，结论缓存 3 天，可能让这个请求多等几十秒）；省略时用设置里的 `serverRegion`，那也没有时按美西高校站点挑选；一个可用站点都没有时两项留空。未知地区 400 `invalid`，`field` 为 `region` |
 | POST | `/api/lines` | 请求为 Line（无 `id`）。REALITY 省略 `publicKey` 时后端生成一对密钥 |
 | PUT | `/api/lines/{id}` | 整体更新。不能改 `protocol` |
 
 线路端口的规则：
-- 端口按「端口号 + 传输层」计：REALITY、XHTTP 用 TCP，Hysteria2 用 UDP。同一传输层上两条线路不能用同一个端口，否则 409 `conflict`，`field` 为 `port`；REALITY 在 443/tcp、Hysteria2 在 443/udp 可以并存。面板自身和 Xray API 的保留端口只占 TCP。
+- 端口按「端口号 + 传输层」计：REALITY、XHTTP、Naive 用 TCP，Hysteria2 用 UDP。同一传输层上两条线路不能用同一个端口，否则 409 `conflict`，`field` 为 `port`；REALITY 在 443/tcp、Hysteria2 在 443/udp 可以并存。面板自身和 Xray API 的保留端口只占 TCP。
 - REALITY 线路的端口必须是 443，否则 400 `invalid`，`field` 为 `port`。之前已存在别的端口上的
   REALITY 线路，更新时可以保留原端口，或改到 443。一台服务器因此只有一条 REALITY 线路（443 上）。
 - 保存后处于启用状态、端口为 443 的 REALITY 线路，在交给 Xray 之前先腾出 443/tcp：除面板自己
@@ -187,8 +199,8 @@
 
 内容是本机已启用且可用的线路，后面接着这位访客合并的其他服务器线路（见上）。停用的访客得到一份空订阅。
 
-- `links`：每条线路一个分享链接，换行分隔后整体 base64。其他服务器的线路按存下的参数重新生成链接，名称用面板里的名称。
-- `mihomo`：`proxies` 列出全部线路，名称重复时加 “ (2)”。代理组 `Proxy`（`select`）列出全部线路和 `DIRECT`，
+- `links`：每条线路一个分享链接，换行分隔后整体 base64。Naive 线路的链接是 `naive+https://<统计标签>:<密钥>@<domain>:<port>#<名称>`。其他服务器的线路按存下的参数重新生成链接，名称用面板里的名称。
+- `mihomo`：`proxies` 列出全部线路（Naive 线路除外，mihomo 不支持它；分享接口的 `omitted` 里注明），名称重复时加 “ (2)”。代理组 `Proxy`（`select`）列出全部线路和 `DIRECT`，
   规则只有 `MATCH,Proxy`。合并了其他服务器的线路、且总共不止一条时，再加一个组：
 
   ```yaml
@@ -205,7 +217,7 @@
 
 | 方法 | 路径 | 响应 |
 |---|---|---|
-| GET | `/api/engine` | `{"running": bool, "pid": int, "startedAt": string \| null, "lastExit": string, "restarts": int, "version": string, "binaryFound": bool}` |
+| GET | `/api/engine` | `{"running": bool, "pid": int, "startedAt": string \| null, "lastExit": string, "restarts": int, "version": string, "binaryFound": bool, "naive": Naive \| null}`。`naive` 是承接 Naive 线路的 Caddy，字段与外层相同（不含 `naive`）；它只在有启用的 Naive 线路时运行，所以 `running: false` 是常态。面板不带 Caddy 运行时为 null |
 | POST | `/api/engine/restart` | 204 |
 | GET | `/api/engine/logs` | `{"lines": [string]}`，最近若干行 |
 | GET | `/api/status` | `{"panelStartedAt", "lineCount", "clientCount", "activeClientCount", "totalUp", "totalDown"}` |
