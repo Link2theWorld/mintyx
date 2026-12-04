@@ -7,6 +7,10 @@ Mintyx Next 是独立编写的 Xray 管理面板。功能范围见 `SPEC.md`。
 - 不得打开、搜索、复制 3x-ui、x-ui 或 `/Users/mint/mintyx` 里的任何文件，
   包括代码、翻译 JSON、数据库结构、测试用例。
 - 不得从 3x-ui 的 issue 或 PR 里复制代码片段。issue 只能用来了解用户需求。
+- 唯一例外（作者 2026-12-04 同意）：`mintyx import-3xui` 的读取代码（`internal/importxui`）
+  可以按 3x-ui 数据库文件 x-ui.db 的表名、列名和其中 JSON 的字段名，读取用户自己的数据库；
+  测试夹具用自己编的数据按这个结构写成。例外只到数据库结构为止：仍然不得打开、搜索或复制
+  3x-ui 的代码、翻译和测试，也不得把这些命名带进 Mintyx 自己的数据模型、接口和数据库。
 - 设计依据只有三类：`SPEC.md`、Xray-core 官方文档与公开协议规范、
   各客户端公开的订阅格式文档。界面的视觉设计依据作者自己的 Flover Diary 设计系统
   （claude.ai 上的设计系统 artifact）；其中的 logo 贴纸与人物剪影仅限个人设计稿，不得放进仓库。
