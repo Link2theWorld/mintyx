@@ -1,7 +1,9 @@
 package app
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -139,6 +141,46 @@ func TestSyncAppliesTheStoredTrafficPolicy(t *testing.T) {
 	}
 	if !strings.Contains(string(proc.last), `"bittorrent"`) {
 		t.Error("config lost the BitTorrent block")
+	}
+}
+
+// Stored rules, a visitor's own exit and the fallback exit reach Xray.
+func TestSyncAppliesStoredRulesAndExits(t *testing.T) {
+	e, proc, st := newTestEngine(t)
+	ctx := context.Background()
+	exit := &model.Exit{Name: "ss", Params: model.ExitParams{Protocol: model.ExitShadowsocks, Host: "203.0.113.9", Port: 8388,
+		Method: "2022-blake3-aes-128-gcm", Secret: "c2VjcmV0LWtleS0xMjM0NQ=="}}
+	if err := st.CreateExit(ctx, exit); err != nil {
+		t.Fatal(err)
+	}
+	rule := &model.Rule{Enabled: true, Network: "udp", Action: model.RuleBlock}
+	if err := st.CreateRule(ctx, rule); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetFallbackExit(ctx, exit.ID); err != nil {
+		t.Fatal(err)
+	}
+	c, _ := st.GetClient(ctx, 1)
+	c.ExitID = exit.ID
+	if err := st.UpdateClient(ctx, &c); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var compact bytes.Buffer
+	if err := json.Compact(&compact, proc.last); err != nil {
+		t.Fatal(err)
+	}
+	tag := engine.ExitTag([]int64{exit.ID})
+	for _, want := range []string{
+		`{"network":"udp","outboundTag":"block"}`,
+		`{"outboundTag":"` + tag + `","user":["c1"]}`,
+		`{"network":"tcp,udp","outboundTag":"` + tag + `"}`,
+	} {
+		if !strings.Contains(compact.String(), want) {
+			t.Errorf("config lacks %s", want)
+		}
 	}
 }
 

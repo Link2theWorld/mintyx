@@ -33,7 +33,8 @@ type Engine struct {
 	Store *store.Store
 	Proc  Process
 	Bin   string
-	// Options is what Xray is built with; the traffic policy is read from the store instead.
+	// Options is what Xray is built with; the traffic policy, the rules and the fallback exit
+	// are read from the store instead.
 	Options engine.Options
 	// Env, when non-nil, is the environment Xray validates configs with; it must match the
 	// running Xray's, which reads the same geo files. See engine.Env.
@@ -170,6 +171,12 @@ func (e *Engine) build(ctx context.Context) (built, error) {
 	}
 	opt := e.Options
 	if opt.Policy, err = e.Store.TrafficPolicy(ctx); err != nil {
+		return built{}, err
+	}
+	if opt.Rules, err = e.Store.ListRules(ctx); err != nil {
+		return built{}, err
+	}
+	if opt.FallbackExitID, err = e.Store.FallbackExit(ctx); err != nil {
 		return built{}, err
 	}
 	b := built{exits: exits}

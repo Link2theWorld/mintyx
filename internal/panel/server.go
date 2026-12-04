@@ -300,6 +300,12 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/exits/{id}/copy", s.authed(s.copyExit))
 	m.HandleFunc("GET /api/routing", s.authed(s.getRouting))
 	m.HandleFunc("PUT /api/routing", s.authed(s.putRouting))
+	m.HandleFunc("GET /api/rules", s.authed(s.listRules))
+	m.HandleFunc("POST /api/rules", s.authed(s.createRule))
+	m.HandleFunc("PUT /api/rules/order", s.authed(s.putRuleOrder))
+	m.HandleFunc("PUT /api/rules/fallback", s.authed(s.putFallback))
+	m.HandleFunc("PUT /api/rules/{id}", s.authed(s.updateRule))
+	m.HandleFunc("DELETE /api/rules/{id}", s.authed(s.deleteRule))
 	m.HandleFunc("GET /api/graph/layout", s.authed(s.getGraphLayout))
 	m.HandleFunc("PUT /api/graph/layout", s.authed(s.putGraphLayout))
 

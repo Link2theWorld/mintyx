@@ -165,6 +165,10 @@ body {
 .audit-list { list-style: none; margin: 0; padding: 0; }
 .audit-list li { padding: 12px 0; border-bottom: 1px solid var(--hairline); }
 .audit-list li:last-child { border-bottom: none !important; }
+.rule-list { list-style: none; margin: 0; padding: 0; }
+.rule-list li { padding: 12px 16px; transition: background 0.15s; }
+.rule-after { margin: 0; padding-inline-start: 20px; }
+.rule-after li + li { margin-top: 8px; }
 .reach-list { list-style: none; margin: 0; padding: 0; }
 .reach-list li { padding: 12px 0; }
 .reach-list li:first-child { padding-top: 0; }

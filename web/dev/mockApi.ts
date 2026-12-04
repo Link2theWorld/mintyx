@@ -45,7 +45,7 @@ const state = {
     { id: 3, name: "小王", disabled: "quota", quotaBytes: 20 * GB, expiresAt: iso(60 * DAY), usedUp: 1 * GB, usedDown: 19.2 * GB, createdAt: iso(-25 * DAY) },
     { id: 4, name: "旧笔记本", disabled: "expired", quotaBytes: 0, expiresAt: iso(-5 * DAY), usedUp: 0.2 * GB, usedDown: 3 * GB, createdAt: iso(-90 * DAY) },
     { id: 5, name: "办公室电脑", disabled: "manual", quotaBytes: 100 * GB, expiresAt: iso(200 * DAY), usedUp: 0, usedDown: 12 * GB, createdAt: iso(-10 * DAY) },
-  ].map((c) => withCycle({ ...c, usedUp: Math.round(c.usedUp), usedDown: Math.round(c.usedDown), quotaResetDay: c.id === 2 ? 1 : 0 })),
+  ].map((c) => withCycle({ ...c, usedUp: Math.round(c.usedUp), usedDown: Math.round(c.usedDown), quotaResetDay: c.id === 2 ? 1 : 0, exitId: c.id === 2 ? 3 : null })),
   exits: [
     { id: 1, name: "大阪中转", region: "jp", nextId: 2, createdAt: iso(-3 * DAY), summary: { protocol: "shadowsocks", host: "203.0.113.20", port: 8388, network: "", security: "none", serverName: "", flow: "", method: "2022-blake3-aes-128-gcm", auth: false, obfs: false, pinned: false, plaintext: false, udp: false } },
     { id: 2, name: "首尔落地", region: "kr", nextId: null, createdAt: iso(-3 * DAY), summary: { protocol: "vless", host: "198.51.100.8", port: 443, network: "raw", security: "reality", serverName: "www.samsung.com", flow: "xtls-rprx-vision", method: "", auth: false, obfs: false, pinned: false, plaintext: false, udp: false } },
@@ -58,6 +58,13 @@ const state = {
     ],
   } as Record<number, Json[]>,
   layout: {} as Json,
+  // The routing rules in order (API.md: /api/rules) and the fallback exit.
+  rules: [
+    { id: 1, name: "AI 网站走首尔", enabled: true, clientIds: null, lineIds: null, domains: ["geosite:openai", "domain:claude.ai"], ips: [], network: "", protocols: [], sources: [], action: "exit", exitId: 2, createdAt: iso(-2 * DAY) },
+    { id: 2, name: "", enabled: true, clientIds: [3], lineIds: null, domains: [], ips: [], network: "udp", protocols: [], sources: [], action: "block", exitId: null, createdAt: iso(-DAY) },
+    { id: 3, name: "Telegram", enabled: false, clientIds: null, lineIds: [1], domains: [], ips: ["geoip:telegram"], network: "", protocols: [], sources: [], action: "direct", exitId: null, createdAt: iso(-DAY) },
+  ] as Json[],
+  fallbackExitId: null as number | null,
   settings: { publicHost: "vps.example.com", subscriptionBaseUrl: "", timeZone: "Asia/Seoul", serverRegion: "jp" },
   traffic: {
     blockChina: true, blockBitTorrent: true, blockIPv6: true, ipv4Only: true,
@@ -361,6 +368,9 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       if (used && url.searchParams.get("unlink") !== "1") return fail(res, 409, "conflict", "still used by line 东京直连", "exit");
       for (const l of state.lines) if (l.exitId === id) l.exitId = null;
       for (const x of state.exits) if (x.nextId === id) x.nextId = null;
+      for (const c of state.clients) if (c.exitId === id) c.exitId = null;
+      for (const r of state.rules) if (r.exitId === id) Object.assign(r, { enabled: false, action: "direct", exitId: null });
+      if (state.fallbackExitId === id) state.fallbackExitId = null;
       state.exits = state.exits.filter((x) => x.id !== id);
       return send(res, 204);
     }
@@ -373,6 +383,34 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     for (const r of b.lines ?? []) { const l = state.lines.find((x) => x.id === r.id); if (l) l.exitId = r.exitId; }
     for (const r of b.exits ?? []) { const x = state.exits.find((y) => y.id === r.id); if (x) x.nextId = r.nextId; }
     return send(res, 200, { lines: state.lines.map((l) => ({ id: l.id, exitId: l.exitId })), exits: state.exits.map((x) => ({ id: x.id, nextId: x.nextId })) });
+  }
+  const rulesBody = () => ({ rules: state.rules, fallbackExitId: state.fallbackExitId });
+  if (path === "/api/rules" && method === "GET") return send(res, 200, rulesBody());
+  if (path === "/api/rules" && method === "POST") {
+    const b = await readBody(req);
+    const r = { ...b, id: state.nextId++, enabled: b.enabled ?? true, createdAt: new Date().toISOString() };
+    state.rules.push(r);
+    return send(res, 201, r);
+  }
+  if (path === "/api/rules/order" && method === "PUT") {
+    const ids = ((await readBody(req)).ids ?? []) as number[];
+    if (ids.length !== state.rules.length || !state.rules.every((r) => ids.includes(Number(r.id)))) return fail(res, 400, "invalid", "list every rule exactly once", "ids");
+    state.rules = ids.map((id) => state.rules.find((r) => r.id === id) as Json);
+    return send(res, 200, rulesBody());
+  }
+  if (path === "/api/rules/fallback" && method === "PUT") {
+    state.fallbackExitId = ((await readBody(req)).exitId ?? null) as number | null;
+    return send(res, 200, rulesBody());
+  }
+  const ruleMatch = /^\/api\/rules\/(\d+)$/.exec(path);
+  if (ruleMatch) {
+    const id = Number(ruleMatch[1]);
+    const i = state.rules.findIndex((r) => r.id === id);
+    if (i < 0) return fail(res, 404, "not_found", "no such rule");
+    if (method === "DELETE") { state.rules.splice(i, 1); return send(res, 204); }
+    const b = await readBody(req);
+    state.rules[i] = { ...state.rules[i], ...b, enabled: b.enabled ?? state.rules[i]?.enabled };
+    return send(res, 200, state.rules[i]);
   }
   if (path === "/api/graph/layout" && method === "GET") return send(res, 200, { positions: state.layout });
   if (path === "/api/graph/layout" && method === "PUT") {

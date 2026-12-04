@@ -2,7 +2,7 @@ import { App, Button, DatePicker, Flex, Form, Input, InputNumber, Select, Space 
 import dayjs, { type Dayjs } from "dayjs";
 import { useState } from "react";
 import { ApiError } from "../api/client";
-import type { Client, ClientInput } from "../api/schemas";
+import type { Client, ClientInput, Exit } from "../api/schemas";
 import { useI18n } from "../i18n/I18nProvider";
 import { errorText, fieldErrorText } from "../lib/errors";
 import { MAX_QUOTA_GB, bytesToGb, gbToBytes } from "../lib/format";
@@ -12,10 +12,12 @@ interface Values {
   quotaGb: number | null;
   expires: Dayjs | null;
   resetDay: number;
+  /** 0: the line's exit decides. */
+  exitId?: number;
 }
 
 const serverFieldToForm: Record<string, keyof Values> = {
-  name: "name", quotaBytes: "quotaGb", expiresAt: "expires", quotaResetDay: "resetDay",
+  name: "name", quotaBytes: "quotaGb", expiresAt: "expires", quotaResetDay: "resetDay", exitId: "exitId",
 };
 
 const resetDays = Array.from({ length: 31 }, (_, i) => i + 1);
@@ -27,11 +29,14 @@ export function toClientInput(v: Values): ClientInput {
     quotaBytes: gbToBytes(v.quotaGb),
     expiresAt: v.expires ? v.expires.endOf("day").toISOString() : null,
     quotaResetDay: v.resetDay,
+    exitId: v.exitId ? v.exitId : null,
   };
 }
 
-export function ClientForm({ client, onSubmit, onCancel }: {
+export function ClientForm({ client, exits = [], onSubmit, onCancel }: {
   client: Client | null;
+  /** The exits a visitor can be sent through; the choice is hidden while there are none. */
+  exits?: Exit[];
   onSubmit: (c: ClientInput) => Promise<void>;
   onCancel: () => void;
 }) {
@@ -46,6 +51,7 @@ export function ClientForm({ client, onSubmit, onCancel }: {
     quotaGb: client ? bytesToGb(client.quotaBytes) : 0,
     expires: client?.expiresAt ? dayjs(client.expiresAt) : null,
     resetDay: client?.quotaResetDay ?? 0,
+    exitId: client?.exitId ?? 0,
   };
 
   const finish = async (v: Values) => {
@@ -82,6 +88,16 @@ export function ClientForm({ client, onSubmit, onCancel }: {
           options={[
             { value: 0, label: t("clientForm.resetDayNever") },
             ...resetDays.map((d) => ({ value: d, label: t("clientForm.resetDayOption", { day: d }) })),
+          ]}
+        />
+      </Form.Item>
+      {/* Kept in the form while hidden, so a save never drops an exit set earlier. */}
+      <Form.Item name="exitId" label={t("clientForm.exit")} extra={t("clientForm.exitHelp")} hidden={exits.length === 0 && !initial.exitId}>
+        <Select
+          aria-label={t("clientForm.exit")}
+          options={[
+            { value: 0, label: t("clientForm.exitLine") },
+            ...exits.map((e) => ({ value: e.id, label: e.name })),
           ]}
         />
       </Form.Item>
