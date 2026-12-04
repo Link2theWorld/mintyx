@@ -1,18 +1,42 @@
 import { CopyOutlined, DeleteOutlined } from "@ant-design/icons";
 import { useQueryClient } from "@tanstack/react-query";
-import { Alert, App, Button, Descriptions, Drawer, Flex, Form, Input, Select, Typography } from "antd";
+import { Alert, App, Button, Checkbox, Descriptions, Drawer, Flex, Form, Input, InputNumber, Segmented, Select, Typography } from "antd";
 import { useEffect, useState } from "react";
 import { ApiError, api } from "../../api/client";
 import { keys } from "../../api/queries";
-import { regions, type Exit, type ExitLatency, type ExitSummary } from "../../api/schemas";
+import { freedomDomainStrategies, regions, type Exit, type ExitLatency, type ExitSummary } from "../../api/schemas";
 import { useI18n } from "../../i18n/I18nProvider";
-import { errorText, isEngineError } from "../../lib/errors";
+import { errorText, fieldErrorText, isEngineError } from "../../lib/errors";
 import { useIsMobile } from "../../lib/useIsMobile";
-
-interface Values { name: string; region: string; link: string }
+import { exitKind, exitValues, formFieldOf, hostPort, parseReserved, toExitInput, type ExitKind, type ExitValues } from "./exitForm";
 
 function Summary({ s }: { s: ExitSummary }) {
   const { t } = useI18n();
+  if (s.protocol === "freedom") {
+    const f = s.freedom;
+    return (
+      <Descriptions size="small" column={1} items={[
+        { key: "p", label: t("exitForm.protocol"), children: t("exitForm.kind.freedom") },
+        { key: "i", label: t("exitForm.fr.interface"), children: f?.interface ? <span className="mono">{f.interface}</span> : t("exitForm.fr.anyInterface") },
+        ...(f?.sendThrough ? [{ key: "s", label: t("exitForm.fr.sendThrough"), children: <span className="mono">{f.sendThrough}</span> }] : []),
+        ...(f?.domainStrategy ? [{ key: "d", label: t("exitForm.fr.domainStrategy"), children: f.domainStrategy }] : []),
+      ]} />
+    );
+  }
+  if (s.protocol === "wireguard") {
+    const w = s.wireguard;
+    return (
+      <>
+        <Descriptions size="small" column={1} items={[
+          { key: "p", label: t("exitForm.protocol"), children: "WireGuard" + (w?.preSharedKey ? ` · ${t("exitForm.wg.withPsk")}` : "") },
+          { key: "a", label: t("exitForm.wg.endpoint"), children: <span className="mono">{w?.endpointName ? `${hostPort(w.endpointName, s.port)} → ${s.host}` : hostPort(s.host, s.port)}</span> },
+          ...(w ? [{ key: "l", label: t("exitForm.wg.addresses"), children: <span className="mono">{w.addresses.join("  ")}</span> }] : []),
+          ...(w && w.reserved.length > 0 ? [{ key: "r", label: t("exitForm.wg.reserved"), children: <span className="mono">{w.reserved.join(",")}</span> }] : []),
+        ]} />
+        <Alert type="info" showIcon title={t("exitForm.udp")} style={{ marginTop: 8 }} />
+      </>
+    );
+  }
   const security = s.security === "none" ? t("exitForm.securityNone") : s.security.toUpperCase();
   return (
     <>
@@ -39,11 +63,14 @@ export function ExitDrawer({ open, exit, latency, onClose }: {
   const { message, modal } = App.useApp();
   const qc = useQueryClient();
   const mobile = useIsMobile();
-  const [form] = Form.useForm<Values>();
+  const [form] = Form.useForm<ExitValues>();
   const [busy, setBusy] = useState(false);
+  const [kind, setKind] = useState<ExitKind>(exitKind(exit?.summary));
+  const [formError, setFormError] = useState("");
   // The preview belongs to the link it was read from, so an edited link never shows a stale one.
   const [read, setRead] = useState<{ link: string; name: string; summary: ExitSummary } | null>(null);
-  const link = (Form.useWatch<string | undefined>("link", form) ?? "").trim();
+  const typed = (Form.useWatch<string | undefined>("link", form) ?? "").trim();
+  const link = kind === "link" ? typed : "";
   const preview = read && read.link === link ? read : null;
 
   // Shows what the panel reads from a pasted link before anything is saved.
@@ -65,10 +92,11 @@ export function ExitDrawer({ open, exit, latency, onClose }: {
 
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: keys.exits }), qc.invalidateQueries({ queryKey: keys.lines })]);
 
-  const save = async (v: Values) => {
+  const save = async (v: ExitValues) => {
     setBusy(true);
+    setFormError("");
     try {
-      const input = { name: v.name.trim(), region: v.region, link: v.link.trim() };
+      const input = toExitInput(v, kind, exit, (fields) => form.isFieldsTouched([...fields]));
       if (exit) await api.updateExit(exit.id, input);
       else await api.createExit(input);
       void message.success(exit ? t("common.saved") : t("exitForm.created"));
@@ -82,10 +110,10 @@ export function ExitDrawer({ open, exit, latency, onClose }: {
         onClose();
         return;
       }
-      if (e instanceof ApiError && e.field && /^(name|region|link)/.test(e.field)) {
-        const field = e.field.startsWith("link") ? "link" : (e.field as "name" | "region");
-        form.setFields([{ name: field, errors: [e.message] }]);
-      } else void message.error(errorText(e, t));
+      const field = e instanceof ApiError ? formFieldOf(e.field) : undefined;
+      if (e instanceof ApiError && field) form.setFields([{ name: field, errors: [fieldErrorText(e, t)] }]);
+      else if (e instanceof ApiError && e.code === "invalid") setFormError(errorText(e, t));
+      else void message.error(errorText(e, t));
     } finally {
       setBusy(false);
     }
@@ -130,6 +158,11 @@ export function ExitDrawer({ open, exit, latency, onClose }: {
     }
   };
 
+  // A link is needed unless the exit already is one and keeps it.
+  const linkNeeded = !exit || exitKind(exit.summary) !== "link";
+  const editingWG = exit?.summary.protocol === "wireguard";
+  const hasPsk = editingWG && exit.summary.wireguard?.preSharedKey === true;
+  const strategyOptions = [{ value: "", label: t("exitForm.fr.strategyDefault") }, ...freedomDomainStrategies.map((d) => ({ value: d, label: d }))];
   const regionOptions = [{ value: "", label: t("exitForm.regionUnknown") }, ...regions.map((r) => ({ value: r, label: t(`lines.region.${r}`) }))];
 
   return (
@@ -148,6 +181,7 @@ export function ExitDrawer({ open, exit, latency, onClose }: {
             {latency && (
               <Typography.Paragraph type="secondary" style={{ margin: "8px 0 0" }}>
                 {latency.unmeasured === "udp" ? t("graph.latencyUdp")
+                  : latency.unmeasured === "local" ? t("graph.latencyLocalHelp")
                   : latency.unmeasured === "inner" ? t("graph.latencyInnerHelp")
                     : latency.error ? `${t("graph.latencyFail")}：${latency.error}`
                       : latency.rttMs !== null ? t("exitForm.latency", { ms: latency.rttMs }) : t("graph.latencyPending")}
@@ -155,17 +189,87 @@ export function ExitDrawer({ open, exit, latency, onClose }: {
             )}
           </div>
         )}
-        <Form<Values>
+        <Form<ExitValues>
           form={form}
           layout="vertical"
-          initialValues={{ name: exit?.name ?? "", region: exit?.region ?? "", link: "" }}
+          initialValues={exitValues(exit)}
           onFinish={(v) => void save(v)}
           requiredMark={false}
         >
-          <Form.Item name="link" label={t("exitForm.link")} extra={exit ? t("exitForm.linkKeep") : t("exitForm.linkHelp")}
-            rules={exit ? [] : [{ required: true, whitespace: true, message: t("exitForm.linkRequired") }]}>
-            <Input.TextArea rows={3} placeholder="vless://… / hysteria2://… / ss://…" spellCheck={false} autoComplete="off" />
+          <Form.Item label={t("exitForm.kind")}>
+            <Segmented<ExitKind>
+              block
+              aria-label={t("exitForm.kind")}
+              value={kind}
+              onChange={(k) => { setKind(k); setFormError(""); }}
+              options={[
+                { value: "link", label: t("exitForm.kind.link") },
+                { value: "wireguard", label: "WireGuard" },
+                { value: "freedom", label: t("exitForm.kind.freedom") },
+              ]}
+            />
           </Form.Item>
+          {kind === "link" && (
+            <Form.Item name="link" label={t("exitForm.link")} extra={linkNeeded ? t("exitForm.linkHelp") : t("exitForm.linkKeep")}
+              rules={linkNeeded ? [{ required: true, whitespace: true, message: t("exitForm.linkRequired") }] : []}>
+              <Input.TextArea autoSize={{ minRows: 3, maxRows: 12 }} placeholder={"vless://… / hysteria2://… / wireguard://…\n[Interface] …"} spellCheck={false} autoComplete="off" style={{ fontFamily: "monospace" }} />
+            </Form.Item>
+          )}
+          {kind === "wireguard" && (
+            <>
+              <Alert type="info" showIcon title={t("exitForm.wg.pasteHint")} style={{ marginBottom: 16 }} />
+              <Form.Item name="wgEndpoint" label={t("exitForm.wg.endpoint")} extra={t("exitForm.wg.endpointHelp")}
+                rules={[{ required: true, whitespace: true, message: t("exitForm.wg.endpointRequired") }]}>
+                <Input placeholder="162.159.192.1:2408" spellCheck={false} autoComplete="off" className="mono" />
+              </Form.Item>
+              <Form.Item name="wgPeerPublicKey" label={t("exitForm.wg.peerPublicKey")}
+                rules={[{ required: true, whitespace: true, message: t("exitForm.wg.keyRequired") }]}>
+                <Input spellCheck={false} autoComplete="off" className="mono" />
+              </Form.Item>
+              <Form.Item name="wgPrivateKey" label={t("exitForm.wg.privateKey")} extra={editingWG ? t("exitForm.wg.privateKeyKeep") : t("exitForm.wg.privateKeyHelp")}
+                rules={editingWG ? [] : [{ required: true, whitespace: true, message: t("exitForm.wg.keyRequired") }]}>
+                <Input.Password autoComplete="new-password" spellCheck={false} className="mono" />
+              </Form.Item>
+              <Form.Item name="wgAddresses" label={t("exitForm.wg.addresses")} extra={t("exitForm.wg.addressesHelp")}
+                rules={[{ required: true, whitespace: true, message: t("exitForm.wg.addressesRequired") }]}>
+                <Input.TextArea autoSize={{ minRows: 1, maxRows: 4 }} placeholder="172.16.0.2/32" spellCheck={false} className="mono" />
+              </Form.Item>
+              <Form.Item name="wgReserved" label={t("exitForm.wg.reserved")} extra={t("exitForm.wg.reservedHelp")}
+                rules={[{ validator: (_, v: string | undefined) => (parseReserved(v ?? "") === null ? Promise.reject(new Error(t("exitForm.wg.reservedBad"))) : Promise.resolve()) }]}>
+                <Input placeholder="12,34,56" spellCheck={false} className="mono" />
+              </Form.Item>
+              <Flex gap={12}>
+                <Form.Item name="wgMtu" label="MTU" extra={t("exitForm.wg.mtuHelp")} style={{ flex: 1 }}>
+                  <InputNumber min={576} max={9000} placeholder="1420" style={{ width: "100%" }} />
+                </Form.Item>
+                <Form.Item name="wgKeepAlive" label={t("exitForm.wg.keepAlive")} extra={t("exitForm.wg.keepAliveHelp")} style={{ flex: 1 }}>
+                  <InputNumber min={0} max={65535} placeholder="0" style={{ width: "100%" }} />
+                </Form.Item>
+              </Flex>
+              <Form.Item name="wgPreSharedKey" label={t("exitForm.wg.preSharedKey")} extra={hasPsk ? t("exitForm.wg.pskKeep") : t("common.optional")}>
+                <Input.Password autoComplete="new-password" spellCheck={false} className="mono" />
+              </Form.Item>
+              {hasPsk && (
+                <Form.Item name="wgRemovePsk" valuePropName="checked" style={{ marginTop: -12 }}>
+                  <Checkbox>{t("exitForm.wg.removePsk")}</Checkbox>
+                </Form.Item>
+              )}
+            </>
+          )}
+          {kind === "freedom" && (
+            <>
+              <Typography.Paragraph type="secondary">{t("exitForm.fr.help")}</Typography.Paragraph>
+              <Form.Item name="frInterface" label={t("exitForm.fr.interface")} extra={t("exitForm.fr.interfaceHelp")}>
+                <Input placeholder="warp0" spellCheck={false} autoComplete="off" className="mono" maxLength={15} />
+              </Form.Item>
+              <Form.Item name="frSendThrough" label={t("exitForm.fr.sendThrough")} extra={t("exitForm.fr.sendThroughHelp")}>
+                <Input placeholder={t("common.optional")} spellCheck={false} autoComplete="off" className="mono" />
+              </Form.Item>
+              <Form.Item name="frDomainStrategy" label={t("exitForm.fr.domainStrategy")} extra={t("exitForm.fr.domainStrategyHelp")}>
+                <Select aria-label={t("exitForm.fr.domainStrategy")} options={strategyOptions} />
+              </Form.Item>
+            </>
+          )}
           {preview && (
             <div className="paper" style={{ marginBottom: 18 }}>
               <div className="hand" style={{ fontSize: 20, color: "var(--sky-deep)", marginBottom: 6 }}>{t("exitForm.preview")}</div>
@@ -178,6 +282,7 @@ export function ExitDrawer({ open, exit, latency, onClose }: {
           <Form.Item name="region" label={t("exitForm.region")}>
             <Select aria-label={t("exitForm.region")} options={regionOptions} />
           </Form.Item>
+          {formError && <Alert type="error" showIcon title={formError} style={{ marginBottom: 16 }} />}
           <Flex gap={8} justify="flex-end" wrap>
             <Button onClick={onClose}>{t("common.cancel")}</Button>
             <Button type="primary" htmlType="submit" loading={busy}>{exit ? t("common.save") : t("common.create")}</Button>

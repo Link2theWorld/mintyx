@@ -323,9 +323,8 @@ func TestParseErrors(t *testing.T) {
 
 		// Scheme.
 		{"no scheme", "example.com:443", "scheme", "missing"},
-		{"vmess", "vmess://eyJhZGQiOiIxIn0=", "scheme", "vless, trojan, ss, socks5 or hysteria2"},
+		{"vmess", "vmess://eyJhZGQiOiIxIn0=", "scheme", "vless, trojan, ss, socks5, hysteria2 or wireguard"},
 		{"tuic", "tuic://u:p@example.com:443", "scheme", "not supported"},
-		{"wireguard", "wireguard://key@example.com:51820", "scheme", "not supported"},
 		{"http", "http://example.com:8080", "scheme", "not supported"},
 		{"hysteria v1", "hysteria://example.com:443?auth=x", "scheme", "Hysteria 1"},
 		{"socks4", "socks4://example.com:1080", "scheme", "SOCKS4"},

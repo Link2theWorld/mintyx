@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"path"
 	"strings"
@@ -116,6 +117,8 @@ type Config struct {
 	Reach reach.Pinger
 	// ExitRTT measures the TCP handshake time to an exit; nil uses probe.ConnectTime.
 	ExitRTT func(ctx context.Context, host string, port int) (time.Duration, error)
+	// ResolveHost looks up a WireGuard exit's endpoint when it is saved; nil uses the system resolver.
+	ResolveHost func(ctx context.Context, host string) ([]netip.Addr, error)
 	// Attacks is the collector Xray's output is fed to; nil records sshd's log only.
 	Attacks *attack.Collector
 	// Whois finds where an attack source is from; nil asks the address registries over RDAP.
@@ -189,8 +192,9 @@ type Server struct {
 	life     context.Context
 	stopLife context.CancelFunc
 
-	exitRTT func(ctx context.Context, host string, port int) (time.Duration, error)
-	latency latencyState
+	exitRTT     func(ctx context.Context, host string, port int) (time.Duration, error)
+	resolveHost func(ctx context.Context, host string) ([]netip.Addr, error)
+	latency     latencyState
 
 	// loopbackFree says whether a port is free on 127.0.0.1, for a new Naive line's relay.
 	loopbackFree func(port int) bool
@@ -258,6 +262,11 @@ func New(cfg Config) (*Server, error) {
 	if s.exitRTT = cfg.ExitRTT; s.exitRTT == nil {
 		s.exitRTT = func(ctx context.Context, host string, port int) (time.Duration, error) {
 			return probe.ConnectTime(ctx, host, port, 0)
+		}
+	}
+	if s.resolveHost = cfg.ResolveHost; s.resolveHost == nil {
+		s.resolveHost = func(ctx context.Context, host string) ([]netip.Addr, error) {
+			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 		}
 	}
 	s.latency.cache = map[int64]latencyEntry{}

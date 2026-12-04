@@ -32,6 +32,11 @@ func TestExitParamsRoundTrip(t *testing.T) {
 		{Name: "grpc", Params: model.ExitParams{Protocol: model.ExitVLESS, Host: "g.example.com", Port: 443, Secret: "id", Encryption: "none",
 			Transport: model.ExitTransport{Network: model.ExitGRPC, ServiceName: "svc", Authority: "a.example.com", MultiMode: true},
 			TLS:       &model.ExitTLS{ServerName: "g.example.com"}}},
+		{Name: "warp", Params: model.ExitParams{Protocol: model.ExitWireGuard, Host: "162.159.192.1", Port: 2408,
+			WireGuard: &model.WireGuardParams{PrivateKey: "priv", PreSharedKey: "psk", Addresses: []string{"172.16.0.2/32"},
+				PeerPublicKey: "pub", Reserved: []int{1, 2, 3}, MTU: 1280, KeepAlive: 25, EndpointName: "engage.cloudflareclient.com"}}},
+		{Name: "nic", Params: model.ExitParams{Protocol: model.ExitFreedom,
+			Freedom: &model.FreedomParams{SendThrough: "192.0.2.10", Interface: "warp0", DomainStrategy: "UseIPv4"}}},
 	}
 	for _, e := range cases {
 		if err := s.CreateExit(ctx, e); err != nil {

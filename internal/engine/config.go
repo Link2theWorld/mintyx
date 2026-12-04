@@ -187,7 +187,15 @@ func BuildConfig(lines []model.Line, clients []model.Client, exits []model.Exit,
 		// freedom takes its domain strategy in settings; the exits take theirs in sockopt.
 		direct["settings"] = obj{"domainStrategy": forceIPv4}
 		for _, out := range exitOutbounds {
-			setSockopt(out.(obj), "domainStrategy", forceIPv4)
+			o := out.(obj)
+			setSockopt(o, "domainStrategy", forceIPv4)
+			// A freedom exit resolves like the direct outbound, and a WireGuard one resolves
+			// what it carries itself; unless the admin chose otherwise, both stay on IPv4.
+			if settings, ok := o["settings"].(obj); ok && (o["protocol"] == "freedom" || o["protocol"] == "wireguard") {
+				if _, set := settings["domainStrategy"]; !set || o["protocol"] == "wireguard" {
+					settings["domainStrategy"] = forceIPv4
+				}
+			}
 		}
 	}
 	rules := []any{

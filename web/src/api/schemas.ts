@@ -309,8 +309,13 @@ export const errorEnvelopeSchema = z.object({
   }),
 });
 
+/** The values Xray's freedom outbound takes for domainStrategy. */
+export const freedomDomainStrategies = [
+  "AsIs", "UseIP", "UseIPv4", "UseIPv6", "UseIPv4v6", "UseIPv6v4", "ForceIP", "ForceIPv4", "ForceIPv6", "ForceIPv4v6", "ForceIPv6v4",
+] as const;
+
 export const exitSummarySchema = z.object({
-  protocol: z.enum(["vless", "trojan", "shadowsocks", "socks", "hysteria2"]),
+  protocol: z.enum(["vless", "trojan", "shadowsocks", "socks", "hysteria2", "wireguard", "freedom"]),
   host: z.string(),
   port: z.number().int(),
   network: z.string(),
@@ -323,6 +328,19 @@ export const exitSummarySchema = z.object({
   pinned: z.boolean(),
   plaintext: z.boolean(),
   udp: z.boolean(),
+  /** Only on WireGuard exits; the keys stay on the server. */
+  wireguard: z.object({
+    addresses: z.array(z.string()),
+    peerPublicKey: z.string(),
+    preSharedKey: z.boolean(),
+    reserved: z.array(z.number().int()),
+    mtu: z.number().int(),
+    keepAlive: z.number().int(),
+    /** The name the endpoint was given as; host is the address it resolved to. */
+    endpointName: z.string(),
+  }).optional(),
+  /** Only on freedom exits, which leave this server another way. */
+  freedom: z.object({ sendThrough: z.string(), interface: z.string(), domainStrategy: z.string() }).optional(),
 });
 export type ExitSummary = z.infer<typeof exitSummarySchema>;
 
@@ -338,7 +356,20 @@ export const exitSchema = z.object({
 export type Exit = z.infer<typeof exitSchema>;
 export const exitsResponseSchema = z.object({ exits: z.array(exitSchema) });
 export const exitParseSchema = z.object({ name: z.string(), summary: exitSummarySchema });
-export type ExitInput = { name: string; region: string; link: string };
+/** A WireGuard peer filled in by hand. privateKey "" keeps the stored key; preSharedKey left out keeps it, "" removes it. */
+export type WireGuardInput = {
+  privateKey: string;
+  preSharedKey?: string;
+  addresses: string[];
+  peerPublicKey: string;
+  endpoint: string;
+  reserved: number[];
+  mtu: number;
+  keepAlive: number;
+};
+export type FreedomInput = { sendThrough: string; interface: string; domainStrategy: string };
+/** At most one of link, wireguard and freedom; on update, none keeps the exit's parameters. */
+export type ExitInput = { name: string; region: string; link?: string; wireguard?: WireGuardInput; freedom?: FreedomInput };
 
 /** A visitor's line on another server, merged into its subscription. The credential stays on the server. */
 export const remoteLineSchema = z.object({
@@ -364,7 +395,7 @@ export const exitLatencySchema = z.object({
     id: z.number().int(),
     rttMs: z.number().nullable(),
     measuredAt: z.string().nullable(),
-    unmeasured: z.enum(["udp", "inner"]).optional(),
+    unmeasured: z.enum(["udp", "inner", "local"]).optional(),
     error: z.string().optional(),
   })),
 });

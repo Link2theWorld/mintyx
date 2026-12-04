@@ -2,6 +2,7 @@ import { GlobalOutlined, TeamOutlined } from "@ant-design/icons";
 import { BaseEdge, Handle, Position, getBezierPath, type EdgeProps, type Node, type NodeProps } from "@xyflow/react";
 import type { Exit, ExitLatency, Line } from "../../api/schemas";
 import { useI18n } from "../../i18n/I18nProvider";
+import { hostPort } from "./exitForm";
 
 export type VisitorsData = { total: number; active: number };
 export type ServerData = { region: string };
@@ -59,6 +60,7 @@ function LatencyBadge({ data }: { data: ExitData }) {
   const { t } = useI18n();
   const l = data.latency;
   if (l?.unmeasured === "udp") return <span className="graph-latency quiet">{t("graph.latencyUdp")}</span>;
+  if (l?.unmeasured === "local") return <span className="graph-latency quiet">{t("graph.latencyLocal")}</span>;
   if (l?.unmeasured === "inner") return <span className="graph-latency quiet">{t("graph.latencyInner")}</span>;
   if (l?.error) return <span className="graph-latency bad" title={l.error}>{t("graph.latencyFail")}</span>;
   if (l?.rttMs !== null && l?.rttMs !== undefined) {
@@ -73,6 +75,11 @@ export function ExitCard({ data }: NodeProps<ExitNode>) {
   const e = data.exit;
   const s = e.summary;
   const security = s.security === "none" ? "" : ` · ${s.security.toUpperCase()}`;
+  const kind = s.protocol === "freedom" ? t("exitForm.kind.freedom") : s.protocol === "wireguard" ? "WireGuard"
+    : `${s.protocol.toUpperCase()}${security}${s.network && s.network !== "raw" ? ` · ${s.network}` : ""}`;
+  const where = s.protocol === "freedom"
+    ? s.freedom?.interface || s.freedom?.sendThrough || t("exitForm.fr.anyInterface")
+    : hostPort(s.wireguard?.endpointName || s.host, s.port);
   return (
     <div className="graph-node graph-exit paper">
       <Handle type="target" position={Position.Left} />
@@ -80,9 +87,9 @@ export function ExitCard({ data }: NodeProps<ExitNode>) {
         <div className="graph-node-title">{e.name}</div>
         {e.region && <span className="sticker quiet graph-tag">{t(`lines.region.${e.region}`)}</span>}
       </div>
-      <div className="meta">{s.protocol.toUpperCase()}{security}{s.network && s.network !== "raw" ? ` · ${s.network}` : ""}</div>
+      <div className="meta">{kind}</div>
       <div className="graph-node-row">
-        <span className="meta mono">{s.host}:{s.port}</span>
+        <span className="meta mono">{where}</span>
         <LatencyBadge data={data} />
       </div>
       <Handle type="source" position={Position.Right} />

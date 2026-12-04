@@ -50,6 +50,8 @@ const state = {
     { id: 1, name: "大阪中转", region: "jp", nextId: 2, createdAt: iso(-3 * DAY), summary: { protocol: "shadowsocks", host: "203.0.113.20", port: 8388, network: "", security: "none", serverName: "", flow: "", method: "2022-blake3-aes-128-gcm", auth: false, obfs: false, pinned: false, plaintext: false, udp: false } },
     { id: 2, name: "首尔落地", region: "kr", nextId: null, createdAt: iso(-3 * DAY), summary: { protocol: "vless", host: "198.51.100.8", port: 443, network: "raw", security: "reality", serverName: "www.samsung.com", flow: "xtls-rprx-vision", method: "", auth: false, obfs: false, pinned: false, plaintext: false, udp: false } },
     { id: 3, name: "新加坡 HY2", region: "sg", nextId: null, createdAt: iso(-1 * DAY), summary: { protocol: "hysteria2", host: "sg.example.net", port: 443, network: "", security: "tls", serverName: "sg.example.net", flow: "", method: "", auth: false, obfs: true, pinned: false, plaintext: false, udp: true } },
+    { id: 4, name: "WARP", region: "", nextId: null, createdAt: iso(-1 * DAY), summary: { protocol: "wireguard", host: "162.159.192.1", port: 2408, network: "", security: "none", serverName: "", flow: "", method: "", auth: false, obfs: false, pinned: false, plaintext: false, udp: true, wireguard: { addresses: ["172.16.0.2/32"], peerPublicKey: "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=", preSharedKey: false, reserved: [12, 34, 56], mtu: 1280, keepAlive: 0, endpointName: "engage.cloudflareclient.com" } } },
+    { id: 5, name: "本机 WARP 网卡", region: "", nextId: null, createdAt: iso(-1 * DAY), summary: { protocol: "freedom", host: "", port: 0, network: "", security: "none", serverName: "", flow: "", method: "", auth: false, obfs: false, pinned: false, plaintext: false, udp: false, freedom: { sendThrough: "", interface: "warp0", domainStrategy: "UseIPv4" } } },
   ] as Json[],
   // Client id -> its lines on other servers (API.md: /api/clients/{id}/remote-lines).
   remoteLines: {
@@ -338,6 +340,17 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   }
   if (path === "/api/exits" && method === "POST") {
     const b = await readBody(req);
+    if (b.wireguard || b.freedom) {
+      const wg = b.wireguard as Json | undefined;
+      const fr = b.freedom as Json | undefined;
+      const ep = /^\[?([^\]]+?)\]?:(\d+)$/.exec(typeof wg?.endpoint === "string" ? wg.endpoint : "");
+      if (wg && !ep) return fail(res, 400, "invalid", "is required: host:port", "wireguard.endpoint");
+      const e = { id: state.nextId++, name: (typeof b.name === "string" && b.name) || (wg ? "WIREGUARD" : "FREEDOM"), region: typeof b.region === "string" ? b.region : "", nextId: null, createdAt: new Date().toISOString(),
+        summary: { protocol: wg ? "wireguard" : "freedom", host: ep?.[1] ?? "", port: Number(ep?.[2] ?? 0), network: "", security: "none", serverName: "", flow: "", method: "", auth: false, obfs: false, pinned: false, plaintext: false, udp: Boolean(wg),
+          ...(wg ? { wireguard: { addresses: wg.addresses, peerPublicKey: wg.peerPublicKey, preSharedKey: Boolean(wg.preSharedKey), reserved: wg.reserved, mtu: wg.mtu, keepAlive: wg.keepAlive, endpointName: "" } } : { freedom: fr }) } };
+      state.exits.push(e);
+      return send(res, 201, e);
+    }
     const link = typeof b.link === "string" ? b.link : "";
     const host = /@([^:/?#]+):(\d+)/.exec(link);
     const e = { id: state.nextId++, name: (typeof b.name === "string" && b.name) || decodeURIComponent(link.split("#")[1] ?? "") || "出口", region: typeof b.region === "string" ? b.region : "", nextId: null, createdAt: new Date().toISOString(),
@@ -348,6 +361,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (path === "/api/exits/latency") {
     return send(res, 200, { refreshing: false, exits: state.exits.map((e) => {
       const s = e.summary as Json;
+      if (s.protocol === "freedom") return { id: e.id, rttMs: null, measuredAt: null, unmeasured: "local" };
       if (s.udp) return { id: e.id, rttMs: null, measuredAt: null, unmeasured: "udp" };
       if (state.exits.some((o) => o.nextId === e.id) && !state.lines.some((l) => l.exitId === e.id)) return { id: e.id, rttMs: null, measuredAt: null, unmeasured: "inner" };
       return { id: e.id, rttMs: 40 + Number(e.id) * 37, measuredAt: new Date().toISOString() };

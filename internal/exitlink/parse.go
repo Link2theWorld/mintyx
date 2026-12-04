@@ -46,8 +46,8 @@ func fail(part, format string, args ...any) error {
 	return &Error{Part: part, Problem: fmt.Sprintf(format, args...)}
 }
 
-// Parse turns a share link into exit parameters and the name its #fragment carries ("" if none).
-// Every error it returns is an *Error.
+// Parse turns a share link, or a WireGuard configuration file, into exit parameters and the name
+// a link's #fragment carries ("" if none). Every error it returns is an *Error.
 func Parse(link string) (model.ExitParams, string, error) {
 	p, name, err := parse(strings.TrimSpace(link))
 	if err != nil {
@@ -66,6 +66,9 @@ func parse(link string) (model.ExitParams, string, error) {
 		return none, "", fail(partText, "is empty")
 	case len(link) > maxLinkLen:
 		return none, "", fail(partText, "is longer than 8 KiB")
+	}
+	if isWireGuardConfig(link) {
+		return parseWireGuardConfig(link)
 	}
 	if err := checkText(partText, link); err != nil {
 		return none, "", err
@@ -87,12 +90,14 @@ func parse(link string) (model.ExitParams, string, error) {
 		read = parseSOCKS
 	case "hysteria2", "hy2":
 		read = parseHysteria2
+	case "wireguard", "wg":
+		read = parseWireGuardLink
 	case "hysteria":
 		return none, "", fail(partScheme, "Hysteria 1 is not supported; use a hysteria2 link")
 	case "socks4", "socks4a":
 		return none, "", fail(partScheme, "SOCKS4 is not supported; use socks5")
 	default:
-		return none, "", fail(partScheme, "%s is not supported; use vless, trojan, ss, socks5 or hysteria2",
+		return none, "", fail(partScheme, "%s is not supported; use vless, trojan, ss, socks5, hysteria2 or wireguard",
 			quote(scheme))
 	}
 
@@ -122,6 +127,8 @@ var knownKeys = map[string]bool{
 	"path": true, "host": true, "mode": true, "serviceName": true, "authority": true,
 	"ech": true, "fm": true, "extra": true,
 	"plugin": true, "obfs": true, "obfs-password": true, "pinSHA256": true,
+	"publickey": true, "presharedkey": true, "address": true, "ip": true, "reserved": true, "mtu": true,
+	"keepalive": true,
 }
 
 // query holds the decoded values of the known keys a link carries. An empty value counts as
