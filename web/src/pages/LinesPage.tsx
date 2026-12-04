@@ -45,6 +45,10 @@ function CreateLine({ protocol, onProtocolChange, onSubmit, onCancel }: {
     // The form stays up with the last draft while another region's loads, so typed fields are not lost.
     placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === protocol ? prev : undefined),
   });
+  // Only a Naive line needs Caddy, so the engine is asked only while one is being drafted.
+  const engine = useQuery({ queryKey: keys.engine, queryFn: api.engine, enabled: protocol === "naive" });
+  const naive = engine.data?.naive;
+  const naiveMissing = engine.data !== undefined && (naive === null || naive?.binaryFound === false);
   const changeRegion = (r: Region | "") => {
     setRegion(r);
     writePref(REGION_KEY, r);
@@ -58,6 +62,7 @@ function CreateLine({ protocol, onProtocolChange, onSubmit, onCancel }: {
       onProtocolChange={onProtocolChange}
       region={region}
       onRegionChange={changeRegion}
+      naiveMissing={naiveMissing}
       onSubmit={onSubmit}
       onCancel={onCancel}
     />

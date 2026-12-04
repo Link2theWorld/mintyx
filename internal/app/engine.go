@@ -1,4 +1,4 @@
-// Package app connects the store, the Xray supervisor and the panel.
+// Package app connects the store, the Xray and Caddy supervisors and the panel.
 package app
 
 import (
@@ -13,6 +13,7 @@ import (
 
 	"github.com/Link2theWorld/mintyx/internal/engine"
 	"github.com/Link2theWorld/mintyx/internal/model"
+	"github.com/Link2theWorld/mintyx/internal/naive"
 	"github.com/Link2theWorld/mintyx/internal/panel"
 	"github.com/Link2theWorld/mintyx/internal/quota"
 	"github.com/Link2theWorld/mintyx/internal/store"
@@ -26,7 +27,8 @@ type Process interface {
 	Logs() []string
 }
 
-// Engine keeps Xray's running config equal to what the store describes.
+// Engine keeps Xray's running config equal to what the store describes, and Caddy's too when
+// there are Naive lines.
 type Engine struct {
 	Store   *store.Store
 	Proc    Process
@@ -44,6 +46,8 @@ type Engine struct {
 	// trafficDebt is traffic drained from Xray whose store write failed. The next quota
 	// read hands it to the runner, which then owns retrying it.
 	trafficDebt map[string]model.Traffic
+	// naive runs Caddy for Naive lines; nil until SetNaive.
+	naive *naiveRunner
 }
 
 func NewEngine(st *store.Store, proc Process, bin string, opt engine.Options, logger *slog.Logger) *Engine {
@@ -55,22 +59,48 @@ func NewEngine(st *store.Store, proc Process, bin string, opt engine.Options, lo
 	return e
 }
 
-// Sync rebuilds the config and restarts Xray only when the bytes differ from what is running.
+// Sync rebuilds the configs and restarts Xray, or Caddy, only when its config differs from
+// what is running (for Caddy, also when its certificate files changed on disk). Each is checked
+// before it is applied, and a config one of them refuses would crash-loop it, so that one keeps
+// running as it was. The other still takes its change: a visitor switched off must lose the
+// Xray lines even while, say, a Naive line's certificate is missing. Xray goes first: Caddy
+// hands Naive traffic to it.
 func (e *Engine) Sync(ctx context.Context) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
-	config, exits, err := e.build(ctx)
+	b, err := e.build(ctx)
 	if err != nil {
 		return err
 	}
-	if e.started && bytes.Equal(config, e.applied) {
-		return nil
+	xrayChanged := !e.started || !bytes.Equal(b.xray, e.applied)
+	naiveChanged := e.naive != nil && e.naive.changed(b.naive, b.naiveCerts)
+	var xrayErr, naiveErr error
+	if xrayChanged {
+		if xrayErr = e.check(ctx, b.xray, b.exits); xrayErr != nil {
+			xrayChanged = false
+		}
 	}
-	// A config Xray rejects would crash-loop it; keep the running one instead.
-	if err := e.check(ctx, config, exits); err != nil {
-		return err
+	if naiveChanged && b.naive != nil {
+		if naiveErr = e.naive.check(ctx, b.naive); naiveErr != nil {
+			naiveChanged = false
+		}
 	}
+	if xrayChanged {
+		if err := e.applyXray(ctx, b.xray); err != nil {
+			xrayErr = err
+		}
+	}
+	if naiveChanged {
+		if err := e.naive.apply(b.naive, b.naiveCerts); err != nil {
+			naiveErr = fmt.Errorf("caddy: %w", err)
+		}
+	}
+	return errors.Join(xrayErr, naiveErr, b.naiveErr)
+}
+
+// applyXray hands Xray config and starts it the first time. Callers hold e.mu.
+func (e *Engine) applyXray(ctx context.Context, config []byte) error {
 	if e.started {
 		e.saveTraffic(ctx)
 	}
@@ -93,29 +123,61 @@ func (e *Engine) Sync(ctx context.Context) error {
 func (e *Engine) Check(ctx context.Context) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	config, exits, err := e.build(ctx)
+	b, err := e.build(ctx)
 	if err != nil {
 		return err
 	}
-	return e.check(ctx, config, exits)
+	if err := e.check(ctx, b.xray, b.exits); err != nil {
+		return err
+	}
+	if b.naive != nil {
+		if err := e.naive.check(ctx, b.naive); err != nil {
+			return err
+		}
+	}
+	return b.naiveErr
 }
 
-// build makes the config from the store; callers hold e.mu.
-func (e *Engine) build(ctx context.Context) ([]byte, []model.Exit, error) {
+// built is what the store describes, as configs.
+type built struct {
+	xray  []byte
+	exits []model.Exit
+	// naive is Caddy's config, nil when no line needs Caddy or there is no Caddy to run
+	// (naiveErr then says so).
+	naive    []byte
+	naiveErr error
+	// naiveCerts fingerprints the certificate files naive loads.
+	naiveCerts string
+}
+
+// build makes the configs from the store; callers hold e.mu.
+func (e *Engine) build(ctx context.Context) (built, error) {
 	lines, err := e.Store.ListLines(ctx)
 	if err != nil {
-		return nil, nil, err
+		return built{}, err
 	}
 	clients, err := e.Store.ListClients(ctx)
 	if err != nil {
-		return nil, nil, err
+		return built{}, err
 	}
 	exits, err := e.Store.ListExits(ctx)
 	if err != nil {
-		return nil, nil, err
+		return built{}, err
 	}
-	config, err := engine.BuildConfig(lines, clients, exits, e.Options)
-	return config, exits, err
+	b := built{exits: exits}
+	if b.xray, err = engine.BuildConfig(lines, clients, exits, e.Options); err != nil {
+		return built{}, err
+	}
+	b.naive, err = e.buildNaive(lines, clients)
+	if errors.Is(err, ErrNoCaddy) {
+		b.naive, b.naiveErr = nil, err
+	} else if err != nil {
+		return built{}, err
+	}
+	if b.naive != nil {
+		b.naiveCerts = naive.Certificates(lines)
+	}
+	return b, nil
 }
 
 // check runs `xray run -test` on config. Only Xray's own refusal is marked ErrConfigRejected.
@@ -131,6 +193,7 @@ func (e *Engine) check(ctx context.Context, config []byte, exits []model.Exit) e
 	return nil
 }
 
+// Restart restarts Xray, and Caddy when it is running.
 func (e *Engine) Restart(ctx context.Context) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -143,12 +206,22 @@ func (e *Engine) Restart(ctx context.Context) error {
 		return err
 	}
 	e.started = true
+	if n := e.naive; n != nil && n.started {
+		n.proc.Stop()
+		if err := n.proc.Start(); err != nil {
+			n.started = false
+			return fmt.Errorf("caddy: %w", err)
+		}
+	}
 	return nil
 }
 
 func (e *Engine) Stop() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.naive != nil {
+		e.naive.stop()
+	}
 	if e.started {
 		e.saveTraffic(context.Background())
 		e.Proc.Stop()
@@ -211,6 +284,11 @@ func (e *Engine) Status(ctx context.Context) panel.EngineStatus {
 		}
 	}
 	version := e.version
+	var naive *panel.NaiveStatus
+	if e.naive != nil {
+		ns := e.naive.status(ctx)
+		naive = &ns
+	}
 	e.mu.Unlock()
 
 	return panel.EngineStatus{
@@ -221,10 +299,24 @@ func (e *Engine) Status(ctx context.Context) panel.EngineStatus {
 		Restarts:    st.Restarts,
 		Version:     version,
 		BinaryFound: lookErr == nil,
+		Naive:       naive,
 	}
 }
 
-func (e *Engine) Logs() []string { return e.Proc.Logs() }
+// Logs returns Xray's recent output, then Caddy's, each of Caddy's lines marked as such.
+func (e *Engine) Logs() []string {
+	out := e.Proc.Logs()
+	e.mu.Lock()
+	n := e.naive
+	e.mu.Unlock()
+	if n == nil {
+		return out
+	}
+	for _, line := range n.proc.Logs() {
+		out = append(out, "[caddy] "+line)
+	}
+	return out
+}
 
 // Keys adapts the engine package's generators to panel.KeyGen.
 type Keys struct{}

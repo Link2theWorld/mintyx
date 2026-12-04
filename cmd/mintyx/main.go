@@ -1,4 +1,4 @@
-// Command mintyx runs the panel and supervises Xray.
+// Command mintyx runs the panel and supervises Xray, and Caddy for Naive lines.
 package main
 
 import (
@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 	// Monthly quota days are read in an IANA zone; minimal server images may have no zoneinfo.
@@ -22,6 +23,7 @@ import (
 	"github.com/Link2theWorld/mintyx/internal/app"
 	"github.com/Link2theWorld/mintyx/internal/attack"
 	"github.com/Link2theWorld/mintyx/internal/engine"
+	"github.com/Link2theWorld/mintyx/internal/naive"
 	"github.com/Link2theWorld/mintyx/internal/panel"
 	"github.com/Link2theWorld/mintyx/internal/probe"
 	"github.com/Link2theWorld/mintyx/internal/store"
@@ -78,6 +80,15 @@ func resetPassword(args []string) error {
 	return nil
 }
 
+// defaultCaddy is where the deployer puts Caddy: beside Xray. A bare Xray name means both are
+// looked up on PATH.
+func defaultCaddy(xrayBin string) string {
+	if !strings.ContainsAny(xrayBin, `/`+string(filepath.Separator)) {
+		return "caddy-naive"
+	}
+	return filepath.Dir(xrayBin) + string(filepath.Separator) + "caddy-naive"
+}
+
 func run() error {
 	flag.Usage = func() {
 		out := flag.CommandLine.Output()
@@ -91,6 +102,7 @@ func run() error {
 		dataDir    = flag.String("data", "data", "directory for the database and the generated Xray config")
 		listen     = flag.String("listen", "127.0.0.1:8088", "address the panel listens on")
 		xrayBin    = flag.String("xray", "xray", "path to the Xray binary")
+		caddyBin   = flag.String("caddy", "", "path to Caddy built with the forwardproxy plugin, which serves Naive lines (default: caddy-naive next to the Xray binary)")
 		apiPort    = flag.Int("xray-api-port", 10085, "loopback port for Xray's stats API")
 		trustProxy = flag.Bool("trust-proxy", false, "trust X-Forwarded-* headers from a reverse proxy in front of the panel; required when the proxy terminates TLS, or browser requests fail the same-origin check")
 		tick       = flag.Duration("tick", 30*time.Second, "how often traffic is collected and quotas are enforced")
@@ -124,6 +136,16 @@ func run() error {
 	sup := engine.NewSupervisor(*xrayBin, filepath.Join(*dataDir, "xray.json"),
 		engine.SupervisorOptions{OnLine: app.XrayTap(attacks, time.Now)})
 	eng := app.NewEngine(st, sup, *xrayBin, opt, logger)
+	caddyDir := filepath.Join(*dataDir, "caddy")
+	if err := os.MkdirAll(caddyDir, 0o700); err != nil {
+		return err
+	}
+	caddyPath := *caddyBin
+	if caddyPath == "" {
+		caddyPath = defaultCaddy(*xrayBin)
+	}
+	eng.SetNaive(engine.NewSupervisor(caddyPath, filepath.Join(*dataDir, "caddy.json"),
+		engine.SupervisorOptions{Args: naive.RunArgs, Env: naive.Env(caddyDir)}), caddyPath, caddyDir)
 	defer eng.Stop()
 
 	srv, err := panel.New(panel.Config{
@@ -160,6 +182,20 @@ func run() error {
 	attackRunner := srv.NewAttackRunner(*tick)
 	attackRunner.Start(ctx)
 	defer attackRunner.Stop()
+	// Caddy reads the Naive lines' certificates only when it loads its config, unlike Xray,
+	// which rereads its own; a Sync notices one renewed in place and restarts Caddy with it.
+	go func() {
+		t := time.NewTicker(10 * time.Minute)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				_ = srv.Sync(ctx) // failures are logged and retried by the runner
+			}
+		}
+	}()
 
 	httpServer := &http.Server{
 		Addr:              *listen,

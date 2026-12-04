@@ -57,6 +57,19 @@ type EngineStatus struct {
 	Restarts    int
 	Version     string
 	BinaryFound bool
+	// Naive is Caddy's part, nil when the panel runs without a Caddy for Naive lines.
+	Naive *NaiveStatus
+}
+
+// NaiveStatus is the Caddy that serves Naive lines; it runs only while an enabled one exists.
+type NaiveStatus struct {
+	BinaryFound bool
+	Running     bool
+	PID         int
+	StartedAt   time.Time
+	LastExit    string
+	Restarts    int
+	Version     string
 }
 
 // PortFreer stops the other programs listening on a TCP port a line needs. keep lists processes
@@ -178,6 +191,11 @@ type Server struct {
 
 	exitRTT func(ctx context.Context, host string, port int) (time.Duration, error)
 	latency latencyState
+
+	// loopbackFree says whether a port is free on 127.0.0.1, for a new Naive line's relay.
+	loopbackFree func(port int) bool
+	// tcpFree says whether nothing on this server listens on a TCP port, for a Naive line's own.
+	tcpFree func(port int) bool
 }
 
 func New(cfg Config) (*Server, error) {
@@ -243,6 +261,8 @@ func New(cfg Config) (*Server, error) {
 		}
 	}
 	s.latency.cache = map[int64]latencyEntry{}
+	s.loopbackFree = loopbackPortFree
+	s.tcpFree = tcpPortFree
 	for _, p := range cfg.ReservedPorts {
 		s.reserved[p] = true
 	}

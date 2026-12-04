@@ -33,6 +33,9 @@ type fakeEngine struct {
 	st      *store.Store
 	refuse  func(context.Context) error
 	applied string
+
+	// naive is the Caddy Status reports; nil means the panel has none.
+	naive *NaiveStatus
 }
 
 func (e *fakeEngine) Sync(ctx context.Context) error {
@@ -80,7 +83,16 @@ func (e *fakeEngine) Restart(context.Context) error {
 }
 
 func (e *fakeEngine) Status(context.Context) EngineStatus {
-	return EngineStatus{Running: true, PID: 42, Version: "25.1.1", BinaryFound: true}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return EngineStatus{Running: true, PID: 42, Version: "25.1.1", BinaryFound: true, Naive: e.naive}
+}
+
+// withCaddy makes the engine report a Caddy for Naive lines; nil reports none.
+func (e *fakeEngine) withCaddy(n *NaiveStatus) {
+	e.mu.Lock()
+	e.naive = n
+	e.mu.Unlock()
 }
 
 func (e *fakeEngine) Logs() []string { return nil }
@@ -226,6 +238,8 @@ func newFixture(t *testing.T, mod func(*Config)) *fixture {
 		t.Fatal(err)
 	}
 	srv.bcryptCost = bcrypt.MinCost
+	// Which ports this machine has taken must not decide a test; tests that care set their own.
+	srv.tcpFree = func(int) bool { return true }
 	clock := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 	f := &fixture{t: t, srv: srv, st: st, eng: eng, ports: ports, clock: &clock, dbPath: dbPath}
 	srv.now = func() time.Time { return *f.clock }

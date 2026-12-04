@@ -42,11 +42,24 @@ type Omission struct {
 	Reason   string
 }
 
-// Omitted lists the enabled lines that Render leaves out of every format for any enabled client.
-func Omitted(lines []model.Line, defaultHost string) []Omission {
+// Omitted lists the enabled lines that Render leaves out of format for any enabled client.
+func Omitted(format Format, lines []model.Line, defaultHost string) []Omission {
 	// Any non-empty secret works here: the per-client part never decides whether a line is usable.
-	_, om := plan(lines, model.Client{Secret: "x"}, defaultHost)
+	eps, om := plan(lines, model.Client{Secret: "x"}, defaultHost)
+	for _, ep := range eps {
+		if reason := unsupported(format, ep.line.Protocol); reason != "" {
+			om = append(om, Omission{LineID: ep.line.ID, LineName: ep.line.Name, Reason: reason})
+		}
+	}
 	return om
+}
+
+// unsupported says why format cannot carry a line of protocol p, or "" when it can.
+func unsupported(format Format, p model.Protocol) string {
+	if format == FormatMihomo && p == model.Naive {
+		return "mihomo (Clash Meta) clients have no Naive support"
+	}
+	return ""
 }
 
 func plan(lines []model.Line, c model.Client, defaultHost string) ([]endpoint, []Omission) {
@@ -81,6 +94,13 @@ func Render(format Format, lines []model.Line, remotes []model.RemoteLine, c mod
 			}
 		}
 	}
+	kept := eps[:0:0]
+	for _, ep := range eps {
+		if unsupported(format, ep.line.Protocol) == "" {
+			kept = append(kept, ep)
+		}
+	}
+	eps = kept
 	switch format {
 	case FormatLinks:
 		uris := make([]string, len(eps))

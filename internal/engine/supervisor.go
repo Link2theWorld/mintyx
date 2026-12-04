@@ -26,6 +26,8 @@ type SupervisorOptions struct {
 	LogLines int
 	// Env, when non-nil, replaces the child's environment.
 	Env []string
+	// Args come before the config path on the command line. Default "run", "-c", as Xray takes.
+	Args []string
 	// OnLine, when set, is shown every line Xray prints and says whether Logs should keep it.
 	// It runs on the goroutine copying Xray's output, so it must not block.
 	OnLine func(line string) (keep bool)
@@ -42,7 +44,7 @@ type Status struct {
 	Restarts int
 }
 
-// Supervisor owns the Xray child process: it restarts it after crashes until Stop is called.
+// Supervisor owns a child process, Xray or Caddy: it restarts it after crashes until Stop is called.
 type Supervisor struct {
 	bin, configPath string
 	opt             SupervisorOptions
@@ -58,7 +60,8 @@ type Supervisor struct {
 	status Status
 }
 
-// NewSupervisor runs binPath as `run -c configPath`. It does not start anything until Start.
+// NewSupervisor runs binPath with opt.Args and configPath, `run -c configPath` by default. It
+// does not start anything until Start.
 func NewSupervisor(binPath, configPath string, opt SupervisorOptions) *Supervisor {
 	if opt.StopTimeout <= 0 {
 		opt.StopTimeout = 5 * time.Second
@@ -71,6 +74,9 @@ func NewSupervisor(binPath, configPath string, opt SupervisorOptions) *Superviso
 	}
 	if opt.LogLines <= 0 {
 		opt.LogLines = 500
+	}
+	if opt.Args == nil {
+		opt.Args = []string{"run", "-c"}
 	}
 	return &Supervisor{bin: binPath, configPath: configPath, opt: opt, logs: newRingLog(opt.LogLines)}
 }
@@ -138,7 +144,7 @@ type proc struct {
 }
 
 func (s *Supervisor) spawn() (*proc, error) {
-	cmd := exec.Command(s.bin, "run", "-c", s.configPath)
+	cmd := exec.Command(s.bin, append(append([]string{}, s.opt.Args...), s.configPath)...)
 	cmd.Env = s.opt.Env
 	cmd.Stdout = s.logs.writer(s.opt.OnLine)
 	cmd.Stderr = s.logs.writer(s.opt.OnLine)

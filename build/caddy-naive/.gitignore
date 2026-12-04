@@ -1,0 +1,3 @@
+# The patched Caddy source build.sh copies in, and its output.
+/caddy/
+/dist/

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Link2theWorld/mintyx/internal/model"
+	"github.com/Link2theWorld/mintyx/internal/naive"
 	"github.com/Link2theWorld/mintyx/internal/probe"
 )
 
@@ -37,6 +38,14 @@ type hysteria2DTO struct {
 	ObfsPassword string `json:"obfsPassword"`
 }
 
+// naiveDTO has no field for the relay port: the panel picks it and nothing outside uses it.
+type naiveDTO struct {
+	Domain   string `json:"domain"`
+	CertFile string `json:"certFile"`
+	KeyFile  string `json:"keyFile"`
+	Cover    string `json:"cover"`
+}
+
 // lineDTO is the API shape of a line; it has no field for the REALITY private key by design.
 type lineDTO struct {
 	ID        int64          `json:"id,omitempty"`
@@ -49,6 +58,7 @@ type lineDTO struct {
 	Reality   *realityDTO    `json:"reality,omitempty"`
 	XHTTP     *xhttpDTO      `json:"xhttp,omitempty"`
 	Hysteria2 *hysteria2DTO  `json:"hysteria2,omitempty"`
+	Naive     *naiveDTO      `json:"naive,omitempty"`
 	// ExitID is read-only here: wiring changes go through PUT /api/routing.
 	ExitID *int64 `json:"exitId"`
 }
@@ -70,6 +80,9 @@ func lineToDTO(l model.Line) lineDTO {
 	case l.Protocol == model.Hysteria2 && l.Hysteria2 != nil:
 		h := l.Hysteria2
 		d.Hysteria2 = &hysteria2DTO{Domain: h.Domain, CertFile: h.CertFile, KeyFile: h.KeyFile, ObfsPassword: h.ObfsPassword}
+	case l.Protocol == model.Naive && l.Naive != nil:
+		n := l.Naive
+		d.Naive = &naiveDTO{Domain: n.Domain, CertFile: n.CertFile, KeyFile: n.KeyFile, Cover: n.Cover}
 	}
 	return d
 }
@@ -203,6 +216,41 @@ func (s *Server) buildLine(d lineDTO, prev *model.Line) (model.Line, error) {
 			return l, invalid("hysteria2.keyFile", "key file is required")
 		}
 		l.Hysteria2 = &p
+	case model.Naive:
+		n := d.Naive
+		if n == nil {
+			return l, invalid("naive", "naive parameters are required")
+		}
+		// The client dials the domain and checks the certificate against it, so there is no
+		// other address to give.
+		if l.Host != "" {
+			return l, invalid("host", "Naive lines are dialled by their domain; leave host empty")
+		}
+		p := model.NaiveParams{Domain: strings.TrimSpace(n.Domain), CertFile: strings.TrimSpace(n.CertFile),
+			KeyFile: strings.TrimSpace(n.KeyFile), Cover: strings.TrimSpace(n.Cover)}
+		if !validHostname(p.Domain) {
+			return l, invalid("naive.domain", "domain is required")
+		}
+		if p.CertFile == "" {
+			return l, invalid("naive.certFile", "certificate file is required")
+		}
+		if p.KeyFile == "" {
+			return l, invalid("naive.keyFile", "key file is required")
+		}
+		if p.Cover != "" {
+			host, err := naive.CoverHost(p.Cover)
+			if err != nil {
+				return l, invalid("naive.cover", "cover site must be an https:// address with no path, such as https://www.example.com")
+			}
+			if strings.EqualFold(host, p.Domain) {
+				return l, invalid("naive.cover", "cover site must be another site than the line's own domain")
+			}
+			p.Cover = "https://" + host
+		}
+		if prev != nil && prev.Naive != nil {
+			p.RelayPort = prev.Naive.RelayPort
+		}
+		l.Naive = &p
 	}
 	return l, nil
 }
@@ -262,6 +310,9 @@ const realityPort = 443
 // xhttpPorts are offered to new XHTTP lines first: HTTPS ports that CDNs pass through.
 var xhttpPorts = []int{8443, 2053, 2083, 2087, 2096}
 
+// naivePorts are offered to new Naive lines first. 443/tcp is left to REALITY.
+var naivePorts = []int{8443, 9443}
+
 // portKey is a port as the kernel sees it: 443/tcp and 443/udp are two different ports.
 type portKey struct {
 	port    int
@@ -279,17 +330,21 @@ func (s *Server) suggestPort(ctx context.Context, p model.Protocol) (int, error)
 	if err != nil {
 		return 0, err
 	}
-	used := map[portKey]bool{}
-	for _, l := range lines {
-		used[portKey{l.Port, l.Protocol.Network()}] = true
-	}
+	used := usedPorts(lines)
 	network := p.Network()
 	free := func(port int) bool {
-		return !used[portKey{port, network}] && !(network == model.TCP && s.reserved[port])
+		if used[portKey{port, network}] || network == model.TCP && s.reserved[port] {
+			return false
+		}
+		// Caddy serves every Naive line, so one port held by another program stops them all.
+		return p != model.Naive || s.tcpFree(port)
 	}
 	preferred := []int{realityPort}
-	if p == model.VLESSXHTTP {
+	switch p {
+	case model.VLESSXHTTP:
 		preferred = xhttpPorts
+	case model.Naive:
+		preferred = naivePorts
 	}
 	for _, port := range preferred {
 		if free(port) {
@@ -309,10 +364,108 @@ func (s *Server) suggestPort(ctx context.Context, p model.Protocol) (int, error)
 	return 0, invalid("port", "no free port left")
 }
 
+// usedPorts are the ports the lines hold, Naive lines' relay ports included.
+func usedPorts(lines []model.Line) map[portKey]bool {
+	used := map[portKey]bool{}
+	for _, l := range lines {
+		used[portKey{l.Port, l.Protocol.Network()}] = true
+		if l.Naive != nil && l.Naive.RelayPort > 0 {
+			used[portKey{l.Naive.RelayPort, model.TCP}] = true
+		}
+	}
+	return used
+}
+
+// relayPortRange is where Naive relay ports are picked from.
+const relayPortMin, relayPortMax = 20000, 29999
+
+// pickRelayPort finds a loopback TCP port for a new Naive line's relay: not the line's own
+// port, not held by a line or reserved, and nothing listening on it now.
+func (s *Server) pickRelayPort(ctx context.Context, own int) (int, error) {
+	lines, err := s.st.ListLines(ctx)
+	if err != nil {
+		return 0, err
+	}
+	used := usedPorts(lines)
+	free := func(port int) bool {
+		return port != own && !used[portKey{port, model.TCP}] && !s.reserved[port] && s.loopbackFree(port)
+	}
+	for range 200 {
+		if port := relayPortMin + rand.IntN(relayPortMax-relayPortMin+1); free(port) {
+			return port, nil
+		}
+	}
+	return 0, conflict("port", "no free loopback port left for the Naive relay")
+}
+
+// loopbackPortFree says whether nothing listens on 127.0.0.1:port right now.
+func loopbackPortFree(port int) bool {
+	l, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	if err != nil {
+		return false
+	}
+	l.Close()
+	return true
+}
+
+// tcpPortFree says whether nothing listens on port on any address right now.
+func tcpPortFree(port int) bool {
+	l, err := net.Listen("tcp", ":"+strconv.Itoa(port))
+	if err != nil {
+		return false
+	}
+	l.Close()
+	return true
+}
+
+// checkRelayPorts refuses a TCP line on a port a Naive line relays through, its own included;
+// the store only knows about the lines' own ports.
+func (s *Server) checkRelayPorts(ctx context.Context, l model.Line) error {
+	if l.Protocol.Network() != model.TCP {
+		return nil
+	}
+	if l.Naive != nil && l.Naive.RelayPort == l.Port {
+		return conflict("port", "port "+strconv.Itoa(l.Port)+" is used inside the panel by this line's relay")
+	}
+	lines, err := s.st.ListLines(ctx)
+	if err != nil {
+		return err
+	}
+	for _, other := range lines {
+		if other.ID != l.ID && other.Naive != nil && other.Naive.RelayPort == l.Port {
+			return conflict("port", "port "+strconv.Itoa(l.Port)+" is used inside the panel by the Naive line "+other.Name)
+		}
+	}
+	return nil
+}
+
+// checkNaivePort refuses an enabled Naive line on a TCP port another program on this server
+// listens on: Caddy could not start, and every Naive line would go down with it. prev is the
+// line before an update; a port it already served is Caddy's own.
+func (s *Server) checkNaivePort(l model.Line, prev *model.Line) error {
+	if l.Protocol != model.Naive || !l.Enabled {
+		return nil
+	}
+	if prev != nil && prev.Enabled && prev.Port == l.Port {
+		return nil
+	}
+	if !s.tcpFree(l.Port) {
+		return conflict("port", "port "+strconv.Itoa(l.Port)+"/tcp is in use by another program on this server")
+	}
+	return nil
+}
+
+// naiveAvailable says whether this server has the Caddy that Naive lines need.
+func (s *Server) naiveAvailable(ctx context.Context) bool {
+	n := s.eng.Status(ctx).Naive
+	return n != nil && n.BinaryFound
+}
+
 var protocolLabels = map[model.Protocol]string{
 	model.VLESSReality: "REALITY",
 	model.VLESSXHTTP:   "XHTTP",
 	model.Hysteria2:    "Hysteria2",
+	model.Naive:        "Naive",
 }
 
 func (s *Server) draftLine(w http.ResponseWriter, r *http.Request) {
@@ -358,6 +511,8 @@ func (s *Server) draftLine(w http.ResponseWriter, r *http.Request) {
 		l.XHTTP = &model.XHTTPParams{Path: "/" + s.keys.NewShortID(), Security: model.XHTTPTLS}
 	case model.Hysteria2:
 		l.Hysteria2 = &model.Hysteria2Params{}
+	case model.Naive:
+		l.Naive = &model.NaiveParams{}
 	}
 	writeJSON(w, http.StatusOK, lineToDTO(l))
 }
@@ -371,6 +526,15 @@ func (s *Server) createLine(w http.ResponseWriter, r *http.Request) {
 	defer s.mu.Unlock()
 	wasRefused := s.configRefused
 	l, err := s.buildLine(d, nil)
+	if err == nil {
+		err = s.prepareNaive(r.Context(), &l)
+	}
+	if err == nil {
+		err = s.checkRelayPorts(r.Context(), l)
+	}
+	if err == nil {
+		err = s.checkNaivePort(l, nil)
+	}
 	if err == nil {
 		err = s.st.CreateLine(r.Context(), &l)
 	}
@@ -422,6 +586,15 @@ func (s *Server) updateLine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	l, err := s.buildLine(d, &prev)
+	if err == nil && l.Enabled && !prev.Enabled && l.Protocol == model.Naive && !s.naiveAvailable(r.Context()) {
+		err = conflict("protocol", noCaddyText)
+	}
+	if err == nil {
+		err = s.checkRelayPorts(r.Context(), l)
+	}
+	if err == nil {
+		err = s.checkNaivePort(l, &prev)
+	}
 	if err == nil {
 		l.ExitID = prev.ExitID // wiring belongs to PUT /api/routing
 		err = s.st.UpdateLine(r.Context(), &l)
@@ -487,8 +660,12 @@ func (s *Server) claimRealityPort(r *http.Request, l model.Line) error {
 	}
 	ctx := context.WithoutCancel(r.Context())
 	var keep []int
-	if pid := s.eng.Status(ctx).PID; pid > 0 {
-		keep = append(keep, pid)
+	st := s.eng.Status(ctx)
+	if st.PID > 0 {
+		keep = append(keep, st.PID)
+	}
+	if st.Naive != nil && st.Naive.PID > 0 {
+		keep = append(keep, st.Naive.PID)
 	}
 	stopped, err := s.ports.FreeTCP(ctx, realityPort, keep)
 	if len(stopped) > 0 {
@@ -502,5 +679,23 @@ func (s *Server) claimRealityPort(r *http.Request, l model.Line) error {
 		s.log.Warn("panel: could not free 443/tcp for a REALITY line", "line", l.Name, "err", err)
 		return conflict("port", "port 443/tcp is in use and the panel could not free it: "+err.Error())
 	}
+	return nil
+}
+
+const noCaddyText = "Naive lines need Caddy with the forwardproxy plugin, and this server does not have it; run the deployer again to install it"
+
+// prepareNaive gives a new Naive line its relay port, once it is known Caddy can serve it.
+func (s *Server) prepareNaive(ctx context.Context, l *model.Line) error {
+	if l.Protocol != model.Naive {
+		return nil
+	}
+	if !s.naiveAvailable(ctx) {
+		return conflict("protocol", noCaddyText)
+	}
+	port, err := s.pickRelayPort(ctx, l.Port)
+	if err != nil {
+		return err
+	}
+	l.Naive.RelayPort = port
 	return nil
 }

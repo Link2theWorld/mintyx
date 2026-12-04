@@ -38,7 +38,7 @@ Windows 上双击 exe；macOS 上双击解压 zip，再双击 `mintyx-deploy`。
 **3. 部署**
 
 1. 填上服务商给你的服务器 IP、SSH 端口、用户名和密码（或私钥），点“连接”。
-2. 选服务器所在的地区，点“开始部署”。部署器会检查系统、上传面板、安装 Xray、注册开机自启的服务，几分钟就好。
+2. 选服务器所在的地区，点“开始部署”。部署器会检查系统、上传面板、安装 Xray 和 Naive 线路用的 Caddy、注册开机自启的服务，几分钟就好。
 3. 部署完，用手机客户端扫二维码，或者复制链接导入。页面下方会写每种系统该装哪个 App。
 4. 管理员密码只显示这一次，先存好。
 5. 点“打开面板”进管理后台。
@@ -47,8 +47,8 @@ Windows 上双击 exe；macOS 上双击解压 zip，再双击 `mintyx-deploy`。
 
 ## 面板里有什么
 
-- **概览**：线路和访客数量、总流量、Xray 的运行状态。
-- **线路**：VLESS + REALITY、VLESS + XHTTP、Hysteria2 三种入站，端口和密钥自动生成。REALITY 走 443/tcp，Hysteria2 走 443/udp，可以放在同一台服务器上。
+- **概览**：线路和访客数量、总流量、Xray 和 Caddy 的运行状态。
+- **线路**：VLESS + REALITY、VLESS + XHTTP、Hysteria2、NaiveProxy 四种入站，端口和密钥自动生成。REALITY 走 443/tcp，Hysteria2 走 443/udp，可以放在同一台服务器上。NaiveProxy 由面板托管的 Caddy 接住后交给 Xray，流量统计和限额与其他线路一样。
 - **伪装网站**：REALITY 的伪装网站按服务器所在地区自动挑选，每 6 小时复查一次，不合格就自动换一个。开了连通性检测，还会从国内探测点核对候选站点。
 - **访客**：每台设备或每位亲友一个，可以设流量上限和到期时间，用完自动停用，也可以每月自动清零。
 - **分享**：订阅地址和单条链接，按对方的手机系统推荐 App。可以把别的服务器上的线路并进同一个订阅。
@@ -75,10 +75,17 @@ scripts/build-deployer.sh
 
 生成的部署器在 `dist/` 下，里面已经带着两种 CPU 的面板程序。详见[部署器说明](docs/deployer.md#构建)。
 
+Naive 线路用的 Caddy 单独构建和发布，构建可复现，结果应与 `build/caddy-naive/SHA256SUMS` 一致：
+
+```sh
+build/caddy-naive/build.sh --check
+```
+
 ## 许可证
 
 [GPLv3](LICENSE)。界面里的两款手写字体（Long Cang、Caveat）按 SIL Open Font License 1.1 随附，
-许可证在 `web/src/assets/fonts/` 下。
+许可证在 `web/src/assets/fonts/` 下。部署器另外下载的 Xray-core（MPL 2.0）和 caddy-naive
+（Caddy 与 klzgrad/forwardproxy，均为 Apache-2.0）是独立程序，各自的许可证随其发布。
 
 ---
 

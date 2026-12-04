@@ -56,6 +56,29 @@ describe("line draft request", () => {
   });
 });
 
+describe("engine status", () => {
+  const xray = { running: true, pid: 7, startedAt: null, lastExit: "", restarts: 0, version: "26.1.1", binaryFound: true };
+
+  it("reads Caddy's part, and its absence from an older server as no Caddy", async () => {
+    const caddy = { running: false, pid: 0, startedAt: null, lastExit: "", restarts: 0, version: "2.11.7", binaryFound: true };
+    stubFetch(200, { ...xray, naive: caddy });
+    expect((await api.engine()).naive).toEqual(caddy);
+    stubFetch(200, xray);
+    expect((await api.engine()).naive).toBeNull();
+  });
+});
+
+describe("naive lines", () => {
+  it("parse with their own block", async () => {
+    const line = {
+      id: 3, createdAt: "2026-12-01T00:00:00Z", exitId: null, protocol: "naive", name: "N", port: 8443, enabled: true, host: "",
+      naive: { domain: "n.example.com", certFile: "/c", keyFile: "/k", cover: "https://www.example.com" },
+    };
+    stubFetch(200, { lines: [line] });
+    expect(await api.lines()).toEqual([line]);
+  });
+});
+
 describe("error envelope", () => {
   it("becomes an ApiError carrying code, field and message", async () => {
     stubFetch(409, { error: { code: "conflict", message: "port 443 is in use", field: "port" } });

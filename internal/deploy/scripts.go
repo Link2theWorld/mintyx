@@ -62,8 +62,17 @@ install_pkg() {
 }
 `
 
+// shFetch defines fetch URL FILE with whichever of curl and wget the server has.
+const shFetch = `
+fetch() {
+  if command -v curl >/dev/null 2>&1; then curl -fsSL --retry 3 --connect-timeout 20 -o "$2" "$1"
+  else wget -q -O "$2" "$1"
+  fi
+}
+`
+
 // The zip must match both the release's own .dgst file and the digest pinned in this program.
-const xrayInstallBody = shSHA256 + shInstallPkg + `
+const xrayInstallBody = shSHA256 + shInstallPkg + shFetch + `
 has_version() {
   [ -x "$DIR/xray" ] && "$DIR/xray" version 2>/dev/null | head -n 1 | grep -q "^Xray $VERSION "
 }
@@ -72,11 +81,6 @@ if has_version; then
   exit 0
 fi
 
-fetch() {
-  if command -v curl >/dev/null 2>&1; then curl -fsSL --retry 3 --connect-timeout 20 -o "$2" "$1"
-  else wget -q -O "$2" "$1"
-  fi
-}
 unpack() {
   if command -v unzip >/dev/null 2>&1; then unzip -q -o "$1" -d "$2"
   elif command -v python3 >/dev/null 2>&1; then

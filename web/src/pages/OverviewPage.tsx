@@ -5,7 +5,7 @@ import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
 import { api } from "../api/client";
 import { keys, useEngine, useEngineLogs, useStatus } from "../api/queries";
-import type { Engine } from "../api/schemas";
+import type { Engine, NaiveEngine } from "../api/schemas";
 import { PageHeader } from "../components/PageHeader";
 import { Polaroid, Sticker } from "../components/Paper";
 import { QueryState } from "../components/QueryState";
@@ -22,6 +22,29 @@ type EngineState = "running" | "stopped" | "noBinary";
 function engineState(e: Engine): EngineState {
   if (!e.binaryFound) return "noBinary";
   return e.running ? "running" : "stopped";
+}
+
+/** Caddy's part: it runs only while an enabled Naive line needs it, so stopped is the usual state. */
+function NaiveStatus({ n }: { n: NaiveEngine }) {
+  const { t } = useI18n();
+  const state = !n.binaryFound ? "error" : n.running ? "success" : "default";
+  const text = !n.binaryFound ? t("overview.naiveMissing") : n.running ? t("overview.running") : t("overview.naiveIdle");
+  return (
+    <div>
+      <Typography.Text type="secondary">{t("overview.naive")}</Typography.Text>
+      <Flex vertical gap={4} style={{ marginTop: 4 }}>
+        <Badge status={state} text={text} />
+        {n.binaryFound && (
+          <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+            {t("overview.version")} {n.version || "—"}
+            {n.running && ` · ${t("overview.pid")} ${n.pid}`}
+            {n.restarts > 0 && ` · ${t("overview.restarts")} ${n.restarts}`}
+          </Typography.Text>
+        )}
+        {n.lastExit && !n.running && <Typography.Text code>{n.lastExit}</Typography.Text>}
+      </Flex>
+    </div>
+  );
 }
 
 function EngineCard() {
@@ -80,6 +103,7 @@ function EngineCard() {
               </>
             )}
           </dl>
+          {e.naive && <NaiveStatus n={e.naive} />}
         </Flex>
       )}
     </Card>

@@ -7,6 +7,8 @@ const conflictKeys: Record<string, MessageKey> = {
   name: "err.nameTaken",
   secret: "err.secretTaken",
   subToken: "err.subTokenTaken",
+  // The only conflict on a line's protocol: a Naive line on a server without Caddy.
+  protocol: "err.noCaddy",
 };
 
 /** A localized sentence for any thrown value. */

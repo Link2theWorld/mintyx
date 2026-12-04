@@ -228,7 +228,12 @@ func (d *deployRun) run(ctx context.Context) error {
 		if err != nil {
 			return "", xrayProblem(out, err)
 		}
-		return XrayVersion + " " + out.Values()["xray"], nil
+		caddy, replaced := d.installCaddy(ctx)
+		if replaced {
+			// The running panel keeps the old Caddy until it restarts.
+			binaryChanged = true
+		}
+		return XrayVersion + " " + out.Values()["xray"] + "; " + caddy, nil
 	}); err != nil {
 		return err
 	}
