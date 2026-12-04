@@ -530,3 +530,26 @@ func TestImportedForwardLine(t *testing.T) {
 		}
 	}
 }
+
+// Newer Xray wants freedom's domain strategy in sockopt; it is read there too, ahead of settings.
+func TestFreedomDomainStrategyInSockopt(t *testing.T) {
+	o := xOutbound{Tag: "v4", Protocol: "freedom", Settings: json.RawMessage(`{"domainStrategy":"UseIPv6"}`),
+		StreamSettings: json.RawMessage(`{"sockopt":{"domainStrategy":"UseIPv4","interface":"warp0"}}`)}
+	p, err := exitParams(o)
+	if err != nil || p.Freedom == nil || p.Freedom.DomainStrategy != "UseIPv4" || p.Freedom.Interface != "warp0" {
+		t.Fatalf("exit = %+v, %v", p.Freedom, err)
+	}
+	for _, tc := range []struct {
+		stream string
+		plain  bool
+	}{
+		{`{"sockopt":{"domainStrategy":"AsIs"}}`, true},
+		{`{"sockopt":{"domainStrategy":"UseIPv4"}}`, false},
+		{`{"sockopt":{"dialerProxy":"warp"}}`, false},
+		{`{"network":"raw"}`, false},
+	} {
+		if got := plainFreedom(xOutbound{Protocol: "freedom", StreamSettings: json.RawMessage(tc.stream)}); got != tc.plain {
+			t.Errorf("plainFreedom(%s) = %v, want %v", tc.stream, got, tc.plain)
+		}
+	}
+}

@@ -209,17 +209,19 @@ func BuildConfig(lines []model.Line, clients []model.Client, exits []model.Exit,
 
 	direct := obj{"tag": directTag, "protocol": "freedom"}
 	if opt.Policy.IPv4Only {
-		// freedom takes its domain strategy in settings; the exits take theirs in sockopt.
-		direct["settings"] = obj{"domainStrategy": forceIPv4}
+		// Every outbound, direct included, takes its domain strategy in sockopt: Xray deprecated
+		// freedom's settings.domainStrategy in favour of it.
+		setSockopt(direct, "domainStrategy", forceIPv4)
 		for _, out := range exitOutbounds {
 			o := out.(obj)
+			// A freedom exit whose admin chose a strategy keeps it.
+			if o["protocol"] == "freedom" && sockoptHas(o, "domainStrategy") {
+				continue
+			}
 			setSockopt(o, "domainStrategy", forceIPv4)
-			// A freedom exit resolves like the direct outbound, and a WireGuard one resolves
-			// what it carries itself; unless the admin chose otherwise, both stay on IPv4.
-			if settings, ok := o["settings"].(obj); ok && (o["protocol"] == "freedom" || o["protocol"] == "wireguard") {
-				if _, set := settings["domainStrategy"]; !set || o["protocol"] == "wireguard" {
-					settings["domainStrategy"] = forceIPv4
-				}
+			// A WireGuard exit resolves what it carries itself, by its own setting.
+			if settings, ok := o["settings"].(obj); ok && o["protocol"] == "wireguard" {
+				settings["domainStrategy"] = forceIPv4
 			}
 		}
 	}
@@ -280,6 +282,14 @@ func policyRules(p model.TrafficPolicy) []any {
 }
 
 // setSockopt sets one streamSettings.sockopt field of outbound out, keeping the others.
+// sockoptHas says whether out's sockopt sets key.
+func sockoptHas(out obj, key string) bool {
+	stream, _ := out["streamSettings"].(obj)
+	sockopt, _ := stream["sockopt"].(obj)
+	_, ok := sockopt[key]
+	return ok
+}
+
 func setSockopt(out obj, key string, value any) {
 	stream, _ := out["streamSettings"].(obj)
 	if stream == nil {

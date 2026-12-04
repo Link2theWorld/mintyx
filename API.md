@@ -317,7 +317,7 @@ Naive 线路：
 400 `invalid`，`field` 为 `sockopt`；换成这两种链接时原有的选项被清掉。出口作为链里的后一跳时，连接走前一个出口，
 Xray 不看这些选项，所以只在它被直接连时生效。值不对为 400，`field` 为 `sockopt.<字段>`。
 
-WireGuard 出口在 Xray 里是 `wireguard` outbound，带 `noKernelTun: true`（不改本机路由），对端 `allowedIPs` 固定为全部地址；本机地址全是 IPv4 时 `domainStrategy` 为 `ForceIPv4`。开着“只用 IPv4”时，没选 `domainStrategy` 的 freedom 出口和所有 WireGuard 出口都用 `ForceIPv4`。
+WireGuard 出口在 Xray 里是 `wireguard` outbound，带 `noKernelTun: true`（不改本机路由），对端 `allowedIPs` 固定为全部地址；本机地址全是 IPv4 时 `domainStrategy` 为 `ForceIPv4`。开着“只用 IPv4”时，没选 `domainStrategy` 的 freedom 出口和所有 WireGuard 出口都用 `ForceIPv4`。freedom（包括 `direct`）的 `domainStrategy` 写在 `streamSettings.sockopt` 里：Xray 已弃用 freedom 的 `settings.domainStrategy`。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|

@@ -405,7 +405,7 @@ func TestWireGuardAndFreedomOutbounds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = `{"protocol":"freedom","sendThrough":"192.0.2.10","settings":{"domainStrategy":"UseIPv4"},"streamSettings":{"sockopt":{"interface":"warp0"}},"tag":"via-5"}`
+	want = `{"protocol":"freedom","sendThrough":"192.0.2.10","settings":{},"streamSettings":{"sockopt":{"domainStrategy":"UseIPv4","interface":"warp0"}},"tag":"via-5"}`
 	if got := mustJSON(t, fr); got != want {
 		t.Errorf("freedom outbound\n got  %s\n want %s", got, want)
 	}
@@ -414,7 +414,7 @@ func TestWireGuardAndFreedomOutbounds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := mustJSON(t, fr); !strings.Contains(got, `"sockopt":{"dialerProxy":"via-1","interface":"warp0"}`) {
+	if got := mustJSON(t, fr); !strings.Contains(got, `"sockopt":{"dialerProxy":"via-1","domainStrategy":"UseIPv4","interface":"warp0"}`) {
 		t.Errorf("freedom behind another exit: %s", got)
 	}
 	plain, err := ExitOutbound(6, "via-6", model.ExitParams{Protocol: model.ExitFreedom, Freedom: &model.FreedomParams{}}, "", false)
@@ -483,18 +483,27 @@ func TestIPv4OnlyReachesFreedomAndWireGuardExits(t *testing.T) {
 	}
 	var parsed struct {
 		Outbounds []struct {
-			Tag      string         `json:"tag"`
-			Settings map[string]any `json:"settings"`
+			Tag            string         `json:"tag"`
+			Protocol       string         `json:"protocol"`
+			Settings       map[string]any `json:"settings"`
+			StreamSettings struct {
+				Sockopt map[string]any `json:"sockopt"`
+			} `json:"streamSettings"`
 		} `json:"outbounds"`
 	}
 	if err := jsonUnmarshal(cfg, &parsed); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"via-1": "ForceIPv4", "via-2": "ForceIPv4", "via-3": "UseIPv4"}
+	// WireGuard keeps its own setting as well; freedom has only sockopt's, the deprecated
+	// settings.domainStrategy never.
+	want := map[string]string{"direct": "ForceIPv4", "via-1": "ForceIPv4", "via-2": "ForceIPv4", "via-3": "UseIPv4"}
 	for _, o := range parsed.Outbounds {
 		if w, ok := want[o.Tag]; ok {
-			if got := o.Settings["domainStrategy"]; got != w {
-				t.Errorf("%s domainStrategy = %v, want %s", o.Tag, got, w)
+			if got := o.StreamSettings.Sockopt["domainStrategy"]; got != w {
+				t.Errorf("%s sockopt domainStrategy = %v, want %s", o.Tag, got, w)
+			}
+			if got, set := o.Settings["domainStrategy"]; (o.Protocol == "wireguard") != set || set && got != w {
+				t.Errorf("%s (%s) settings domainStrategy = %v", o.Tag, o.Protocol, got)
 			}
 			delete(want, o.Tag)
 		}
@@ -561,7 +570,7 @@ func TestExitSockopt(t *testing.T) {
 	if s, ok := at(t, outboundByTag(t, cfg, "via-3"), "streamSettings").(jsonObj)["sockopt"]; ok {
 		t.Errorf("Hysteria2 exit got TCP options: %v", s)
 	}
-	assertEqual(t, "via-4 sockopt", at(t, outboundByTag(t, cfg, "via-4"), "streamSettings", "sockopt"), jsonObj{"interface": "warp0", "tcpcongestion": "cubic"})
+	assertEqual(t, "via-4 sockopt", at(t, outboundByTag(t, cfg, "via-4"), "streamSettings", "sockopt"), jsonObj{"domainStrategy": "UseIPv4", "interface": "warp0", "tcpcongestion": "cubic"})
 
 	bad := realityExit(1, 0)
 	bad.Sockopt = model.ExitSockopt{Congestion: "vegas"}
