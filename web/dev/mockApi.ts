@@ -9,6 +9,7 @@ const now = Date.now();
 const iso = (offsetMs: number) => new Date(now + offsetMs).toISOString();
 const DAY = 86_400_000;
 const GB = 1024 ** 3;
+const noSockopt = { tcpFastOpen: false, keepAliveIdle: 0, keepAliveInterval: 0, congestion: "" };
 
 /** Fills nextResetAt the way the panel does, close enough for a mock (local midnight). */
 function withCycle(c: Json): Json {
@@ -98,6 +99,7 @@ const state = {
   ] as Json[],
   fallbackExitId: null as number | null,
   settings: { publicHost: "vps.example.com", subscriptionBaseUrl: "", timeZone: "Asia/Seoul", serverRegion: "jp" },
+  connection: { connIdle: 0, handshake: 0 } as Json,
   traffic: {
     blockChina: true, blockBitTorrent: true, blockIPv6: true, ipv4Only: true,
     dnsServers: ["https+local://1.1.1.1/dns-query", "https+local://8.8.8.8/dns-query"],
@@ -430,7 +432,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     const rows = state.audit.filter((e) => before === null || e.id < Number(before)).slice(0, limit);
     return send(res, 200, { entries: rows });
   }
-  if (path === "/api/exits" && method === "GET") return send(res, 200, { exits: state.exits });
+  if (path === "/api/exits" && method === "GET") return send(res, 200, { exits: state.exits.map((e) => ({ sockopt: noSockopt, ...e })) });
   if (path === "/api/exits/parse" && method === "POST") {
     const b = await readBody(req);
     const link = typeof b.link === "string" ? b.link : "";
@@ -456,7 +458,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     const link = typeof b.link === "string" ? b.link : "";
     const host = /@([^:/?#]+):(\d+)/.exec(link);
     const e = { id: state.nextId++, name: (typeof b.name === "string" && b.name) || decodeURIComponent(link.split("#")[1] ?? "") || "出口", region: typeof b.region === "string" ? b.region : "", nextId: null, createdAt: new Date().toISOString(),
-      summary: { protocol: link.startsWith("ss") ? "shadowsocks" : link.startsWith("hy") ? "hysteria2" : link.startsWith("trojan") ? "trojan" : link.startsWith("socks") ? "socks" : "vless", host: host?.[1] ?? "203.0.113.99", port: Number(host?.[2] ?? 443), network: "", security: "tls", serverName: "", flow: "", method: "", auth: false, obfs: false, pinned: false, plaintext: false, udp: link.startsWith("hy") } };
+      summary: { protocol: link.startsWith("ss") ? "shadowsocks" : link.startsWith("hy") ? "hysteria2" : link.startsWith("trojan") ? "trojan" : link.startsWith("socks") ? "socks" : "vless", host: host?.[1] ?? "203.0.113.99", port: Number(host?.[2] ?? 443), network: "", security: "tls", serverName: "", flow: "", method: "", auth: false, obfs: false, pinned: false, plaintext: false, udp: link.startsWith("hy") },
+      sockopt: (b.sockopt as Json | undefined) ?? noSockopt };
     state.exits.push(e);
     return send(res, 201, e);
   }
@@ -492,7 +495,13 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     }
     const b = await readBody(req);
     Object.assign(e, { name: typeof b.name === "string" && b.name ? b.name : e.name, region: typeof b.region === "string" ? b.region : e.region });
-    return send(res, 200, e);
+    if (b.sockopt) {
+      const so = b.sockopt as Json;
+      if (typeof so.congestion === "string" && !["", "bbr", "cubic", "reno"].includes(so.congestion)) return fail(res, 400, "invalid", "unknown value", "sockopt.congestion");
+      if ((e.summary as Json).udp) return fail(res, 400, "invalid", "this exit is dialled over UDP; TCP options do not apply to it", "sockopt");
+      e.sockopt = so;
+    }
+    return send(res, 200, { sockopt: noSockopt, ...e });
   }
   if (path === "/api/routing" && method === "PUT") {
     const b = await readBody(req) as { lines?: { id: number; exitId: number | null }[]; exits?: { id: number; nextId: number | null }[] };
@@ -539,6 +548,16 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     const b = await readBody(req);
     state.settings = { publicHost: String(b.publicHost), subscriptionBaseUrl: String(b.subscriptionBaseUrl), timeZone: typeof b.timeZone === "string" ? b.timeZone : state.settings.timeZone, serverRegion: typeof b.serverRegion === "string" ? b.serverRegion : state.settings.serverRegion };
     return send(res, 204);
+  }
+  if (path === "/api/settings/connection" && method === "GET") return send(res, 200, { ...state.connection, defaultConnIdle: 180, defaultHandshake: 4 });
+  if (path === "/api/settings/connection" && method === "PUT") {
+    const b = await readBody(req);
+    const connIdle = Number(b.connIdle ?? 0);
+    const handshake = Number(b.handshake ?? 0);
+    if (connIdle !== 0 && (connIdle < 10 || connIdle > 86400)) return fail(res, 400, "invalid", "connIdle must be 0 for the default, or 10 to 86400 seconds", "connIdle");
+    if (handshake < 0 || handshake > 60) return fail(res, 400, "invalid", "handshake must be 0 for the default, or 1 to 60 seconds", "handshake");
+    state.connection = { connIdle, handshake };
+    return send(res, 200, { ...state.connection, defaultConnIdle: 180, defaultHandshake: 4 });
   }
   if (path === "/api/settings/traffic" && method === "GET") return send(res, 200, { ...state.traffic, defaultDnsServers: ["https+local://1.1.1.1/dns-query", "https+local://8.8.8.8/dns-query"] });
   if (path === "/api/settings/traffic" && method === "PUT") {

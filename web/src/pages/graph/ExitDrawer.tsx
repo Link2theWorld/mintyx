@@ -1,14 +1,14 @@
 import { CopyOutlined, DeleteOutlined } from "@ant-design/icons";
 import { useQueryClient } from "@tanstack/react-query";
-import { Alert, App, Button, Checkbox, Descriptions, Drawer, Flex, Form, Input, InputNumber, Segmented, Select, Typography } from "antd";
+import { Alert, App, Button, Checkbox, Collapse, Descriptions, Drawer, Flex, Form, Input, InputNumber, Segmented, Select, Switch, Typography } from "antd";
 import { useEffect, useState } from "react";
 import { ApiError, api } from "../../api/client";
 import { keys } from "../../api/queries";
-import { freedomDomainStrategies, regions, type Exit, type ExitLatency, type ExitSummary } from "../../api/schemas";
+import { freedomDomainStrategies, regions, tcpCongestions, type Exit, type ExitLatency, type ExitSummary } from "../../api/schemas";
 import { useI18n } from "../../i18n/I18nProvider";
 import { errorText, fieldErrorText, isEngineError } from "../../lib/errors";
 import { useIsMobile } from "../../lib/useIsMobile";
-import { exitKind, exitValues, formFieldOf, hostPort, parseReserved, toExitInput, type ExitKind, type ExitValues } from "./exitForm";
+import { exitKind, exitValues, formFieldOf, hostPort, parseReserved, tcpTunable, toExitInput, type ExitKind, type ExitValues } from "./exitForm";
 
 function Summary({ s }: { s: ExitSummary }) {
   const { t } = useI18n();
@@ -72,6 +72,9 @@ export function ExitDrawer({ open, exit, latency, onClose }: {
   const typed = (Form.useWatch<string | undefined>("link", form) ?? "").trim();
   const link = kind === "link" ? typed : "";
   const preview = read && read.link === link ? read : null;
+  // The link the exit will have: the one just pasted, else the one it keeps.
+  const linkSummary = preview?.summary ?? (exit && exitKind(exit.summary) === "link" ? exit.summary : undefined);
+  const tcp = tcpTunable(kind, linkSummary);
 
   // Shows what the panel reads from a pasted link before anything is saved.
   useEffect(() => {
@@ -96,7 +99,7 @@ export function ExitDrawer({ open, exit, latency, onClose }: {
     setBusy(true);
     setFormError("");
     try {
-      const input = toExitInput(v, kind, exit, (fields) => form.isFieldsTouched([...fields]));
+      const input = toExitInput(v, kind, exit, (fields) => form.isFieldsTouched([...fields]), tcp);
       if (exit) await api.updateExit(exit.id, input);
       else await api.createExit(input);
       void message.success(exit ? t("common.saved") : t("exitForm.created"));
@@ -163,6 +166,9 @@ export function ExitDrawer({ open, exit, latency, onClose }: {
   const editingWG = exit?.summary.protocol === "wireguard";
   const hasPsk = editingWG && exit.summary.wireguard?.preSharedKey === true;
   const strategyOptions = [{ value: "", label: t("exitForm.fr.strategyDefault") }, ...freedomDomainStrategies.map((d) => ({ value: d, label: d }))];
+  const congestionOptions = [{ value: "", label: t("exitForm.tcp.congestionDefault") }, ...tcpCongestions.map((c) => ({ value: c, label: c }))];
+  const so = exit?.sockopt;
+  const tuned = so !== undefined && (so.tcpFastOpen || so.keepAliveIdle > 0 || so.keepAliveInterval > 0 || so.congestion !== "");
   const regionOptions = [{ value: "", label: t("exitForm.regionUnknown") }, ...regions.map((r) => ({ value: r, label: t(`lines.region.${r}`) }))];
 
   return (
@@ -275,6 +281,39 @@ export function ExitDrawer({ open, exit, latency, onClose }: {
               <div className="hand" style={{ fontSize: 20, color: "var(--sky-deep)", marginBottom: 6 }}>{t("exitForm.preview")}</div>
               <Summary s={preview.summary} />
             </div>
+          )}
+          {tcp && (
+            <Collapse
+              size="small"
+              style={{ marginBottom: 18 }}
+              defaultActiveKey={tuned ? ["tcp"] : []}
+              items={[{
+                key: "tcp",
+                label: t("exitForm.tcp.title"),
+                // Rendered while folded, so the form keeps the stored values.
+                forceRender: true,
+                children: (
+                  <>
+                    <Typography.Paragraph type="secondary">{t("exitForm.tcp.help")}</Typography.Paragraph>
+                    <Form.Item name="soFastOpen" label={t("exitForm.tcp.fastOpen")} extra={t("exitForm.tcp.fastOpenHelp")} valuePropName="checked">
+                      <Switch aria-label={t("exitForm.tcp.fastOpen")} />
+                    </Form.Item>
+                    <Flex gap={12}>
+                      <Form.Item name="soKeepAliveIdle" label={t("exitForm.tcp.keepAliveIdle")} style={{ flex: 1 }}>
+                        <InputNumber aria-label={t("exitForm.tcp.keepAliveIdle")} min={1} max={32767} precision={0} placeholder={t("exitForm.tcp.system")} style={{ width: "100%" }} />
+                      </Form.Item>
+                      <Form.Item name="soKeepAliveInterval" label={t("exitForm.tcp.keepAliveInterval")} style={{ flex: 1 }}>
+                        <InputNumber aria-label={t("exitForm.tcp.keepAliveInterval")} min={1} max={32767} precision={0} placeholder={t("exitForm.tcp.system")} style={{ width: "100%" }} />
+                      </Form.Item>
+                    </Flex>
+                    <Typography.Paragraph type="secondary" style={{ marginTop: -12 }}>{t("exitForm.tcp.keepAliveHelp")}</Typography.Paragraph>
+                    <Form.Item name="soCongestion" label={t("exitForm.tcp.congestion")} extra={t("exitForm.tcp.congestionHelp")} style={{ marginBottom: 0 }}>
+                      <Select aria-label={t("exitForm.tcp.congestion")} options={congestionOptions} />
+                    </Form.Item>
+                  </>
+                ),
+              }]}
+            />
           )}
           <Form.Item name="name" label={t("exitForm.name")} extra={t("exitForm.nameHelp")}>
             <Input maxLength={64} placeholder={preview?.name || undefined} />

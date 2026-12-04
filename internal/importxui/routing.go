@@ -91,7 +91,8 @@ func (b *builder) routing(raw string) {
 		b.note("Xray template", "not carried over: it is not readable JSON (%v)", err)
 		return
 	}
-	r := routes{b: b, outbounds: map[string]xOutbound{}, exitFor: map[[2]string]int64{}, targets: map[string]*target{}}
+	r := routes{b: b, outbounds: map[string]xOutbound{}, exitFor: map[[2]string]int64{}, targets: map[string]*target{},
+		sockopts: map[string]model.ExitSockopt{}}
 	for _, o := range t.Outbounds {
 		if o.Tag != "" {
 			r.outbounds[o.Tag] = o
@@ -127,6 +128,8 @@ type routes struct {
 	exitFor map[[2]string]int64
 	// targets caches what each outbound tag became; nil means it could not be carried over.
 	targets map[string]*target
+	// sockopts caches each outbound's TCP options, so a note about one is made once.
+	sockopts map[string]model.ExitSockopt
 }
 
 // target turns an outbound, and the outbounds it dials through, into a rule action.
@@ -231,7 +234,7 @@ func (r *routes) exit(tag, next string) int64 {
 		return slices.ContainsFunc(r.b.p.Exits, func(e model.Exit) bool { return e.Name == n })
 	})
 	id := int64(len(r.b.p.Exits) + 1)
-	r.b.p.Exits = append(r.b.p.Exits, model.Exit{ID: id, Name: name, Params: p})
+	r.b.p.Exits = append(r.b.p.Exits, model.Exit{ID: id, Name: name, Params: p, Sockopt: r.sockopt(tag, p.Protocol)})
 	r.exitFor[key] = id
 	return id
 }
@@ -263,6 +266,53 @@ func (r *routes) params(tag string) (model.ExitParams, error) {
 	}
 	p.WireGuard.EndpointName, p.Host = p.Host, pick.String()
 	return p, nil
+}
+
+// sockopt reads the TCP options outbound tag dials with. Those Mintyx cannot take are noted
+// and left to the system; on an outbound that dials over UDP they do nothing, so they go quietly.
+func (r *routes) sockopt(tag string, proto model.ExitProtocol) model.ExitSockopt {
+	if o, ok := r.sockopts[tag]; ok {
+		return o
+	}
+	var st struct {
+		Sockopt struct {
+			TCPFastOpen          any    `json:"tcpFastOpen"`
+			TCPKeepAliveIdle     int    `json:"tcpKeepAliveIdle"`
+			TCPKeepAliveInterval int    `json:"tcpKeepAliveInterval"`
+			TCPCongestion        string `json:"tcpcongestion"`
+		} `json:"sockopt"`
+	}
+	_ = json.Unmarshal(orEmptyRaw(r.outbounds[tag].StreamSettings), &st)
+	x := st.Sockopt
+	var o model.ExitSockopt
+	if proto.Network() == model.TCP {
+		// Xray takes true, or a positive number (a queue length, which only a listener uses).
+		switch v := x.TCPFastOpen.(type) {
+		case bool:
+			o.TCPFastOpen = v
+		case float64:
+			o.TCPFastOpen = v > 0
+		}
+		where := "outbound " + tag
+		keep := func(name string, v int) int {
+			if v < 0 || v > model.MaxTCPKeepAlive {
+				r.b.note(where, "its %s %d is not carried over; the system's value is used", name, v)
+				return 0
+			}
+			return v
+		}
+		o.KeepAliveIdle = keep("tcpKeepAliveIdle", x.TCPKeepAliveIdle)
+		o.KeepAliveInterval = keep("tcpKeepAliveInterval", x.TCPKeepAliveInterval)
+		if c := x.TCPCongestion; c != "" {
+			if slices.Contains(model.TCPCongestions, c) {
+				o.Congestion = c
+			} else {
+				r.b.note(where, "its tcpcongestion %q is not carried over; the system's is used", c)
+			}
+		}
+	}
+	r.sockopts[tag] = o
+	return o
 }
 
 func dialerProxy(o xOutbound) string {
@@ -456,7 +506,8 @@ func freedomExit(o xOutbound, set map[string]json.RawMessage) (model.ExitParams,
 		switch k {
 		case "interface":
 			_ = json.Unmarshal(v, &f.Interface)
-		case "dialerProxy":
+		case "dialerProxy", "tcpFastOpen", "tcpKeepAliveIdle", "tcpKeepAliveInterval", "tcpcongestion":
+			// The TCP options are read by sockopt.
 		default:
 			return none, fmt.Errorf("freedom with sockopt %s is not supported", k)
 		}

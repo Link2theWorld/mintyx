@@ -33,7 +33,7 @@ sudo systemctl stop x-ui && sudo systemctl restart mintyx
 | VLESS + XHTTP（TLS 或不加密）入站 | XHTTP 线路：端口、路径、域名、证书文件 |
 | Hysteria2 入站 | Hysteria2 线路：端口、域名、证书文件、salamander 混淆密码 |
 | 入站里的客户端 | 访客：UUID、Hysteria2 密码、流量上限、到期时间、已用流量、停用状态、订阅 ID |
-| 出站（VLESS、Trojan、Shadowsocks、SOCKS、Hysteria2、WireGuard、带参数的 freedom） | 出口；`dialerProxy` 变成出口链 |
+| 出站（VLESS、Trojan、Shadowsocks、SOCKS、Hysteria2、WireGuard、带参数的 freedom） | 出口；`dialerProxy` 变成出口链；`sockopt` 里的 `tcpFastOpen`、`tcpKeepAliveIdle`、`tcpKeepAliveInterval`、`tcpcongestion` 变成出口的 TCP 选项 |
 | 路由规则 | 分流规则，顺序不变；第一个出站变成兜底 |
 
 同一个人的几个客户端合成一个访客：订阅 ID 相同、邮箱相同（`name@host` 和 `name-hy2@host` 算同一个），
@@ -59,3 +59,5 @@ sudo systemctl stop x-ui && sudo systemctl restart mintyx
 - 带 port、sourcePort、attrs 等条件的路由规则，负载均衡，DNS 出站，没有规则用到的出站。
   3x-ui 默认的“拦截私有地址”规则不需要搬：Mintyx 本来就拦。
 - 第一个出站是 blackhole（没匹配的流量全拦）：Mintyx 的兜底只能是直连或出口，会改成直连。
+- 出站的 `tcpcongestion` 不是 bbr、cubic、reno 之一，或 keepalive 是负数：交给系统默认。
+- 模板里的 `policy`（`connIdle`、`handshake`）不搬，导入后在面板设置的“连接超时”里改。

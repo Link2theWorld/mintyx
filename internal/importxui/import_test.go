@@ -294,6 +294,12 @@ func TestImportedExitsAndRules(t *testing.T) {
 		land.Params.Protocol != model.ExitVLESS || land.Params.Reality == nil {
 		t.Errorf("chain = %+v / %+v / %+v", head, relay, land)
 	}
+	// TCP options come along, the chain's copy of jp-relay included; a congestion control Mintyx
+	// does not offer is left to the system.
+	tuned := model.ExitSockopt{TCPFastOpen: true, KeepAliveIdle: 45, KeepAliveInterval: 15, Congestion: "bbr"}
+	if head.Sockopt != tuned || relay.Sockopt != tuned || land.Sockopt != (model.ExitSockopt{TCPFastOpen: true}) || !warp.Sockopt.IsZero() {
+		t.Errorf("sockopt = %+v / %+v / %+v / %+v", head.Sockopt, relay.Sockopt, land.Sockopt, warp.Sockopt)
+	}
 
 	line := func(port int, proto model.Protocol) int64 {
 		for _, l := range p.Lines {
@@ -340,10 +346,14 @@ func TestImportedExitsAndRules(t *testing.T) {
 		"outbound dnsout: not carried over: Mintyx has no DNS outbound",
 		"routing rule 9: not carried over: none of its inbounds became lines",
 		"outbound unused-socks: not carried over: no rule sends traffic to it",
+		`outbound us-land: its tcpcongestion "hybla" is not carried over; the system's is used`,
 	} {
 		if !strings.Contains(notes, want) {
 			t.Errorf("notes lack %q:\n%s", want, notes)
 		}
+	}
+	if strings.Count(notes, "hybla") != 1 {
+		t.Errorf("the congestion note is not made exactly once:\n%s", notes)
 	}
 	// 3x-ui's default private-address block is Mintyx's own, so it goes without a note.
 	if strings.Contains(notes, "routing rule 2") {

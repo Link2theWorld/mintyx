@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Exit, Line } from "../../api/schemas";
+import { noSockopt, type Exit, type Line } from "../../api/schemas";
 import { changeCount, changes, connect, disconnect, draftFrom, edgesFor, editsBetween, noEdits, overlay, parseEdits, pathThrough, prune, settle } from "./model";
 
 const line = (id: number, exitId: number | null, enabled = true): Line => ({
@@ -13,6 +13,7 @@ function must<T>(v: T | null): T {
 const exit = (id: number, nextId: number | null): Exit => ({
   id, name: `E${String(id)}`, region: "", nextId, createdAt: "",
   summary: { protocol: "shadowsocks", host: "h", port: 1, network: "", security: "none", serverName: "", flow: "", method: "", auth: false, obfs: false, pinned: false, plaintext: false, udp: false },
+  sockopt: noSockopt,
 });
 
 describe("route graph model", () => {

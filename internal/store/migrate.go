@@ -207,6 +207,10 @@ CREATE TABLE firewall_rules (
 	PRIMARY KEY (port, network)
 );
 `,
+	// TCP options for dialling an exit, as JSON; '' for none.
+	`
+ALTER TABLE exits ADD COLUMN sockopt TEXT NOT NULL DEFAULT '';
+`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {

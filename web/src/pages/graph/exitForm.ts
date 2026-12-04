@@ -1,4 +1,4 @@
-import type { Exit, ExitInput, ExitSummary } from "../../api/schemas";
+import type { Exit, ExitInput, ExitSockopt, ExitSummary } from "../../api/schemas";
 
 /** How an exit is given: a share link (or WireGuard config file), WireGuard by hand, or this server's own interface. */
 export type ExitKind = "link" | "wireguard" | "freedom";
@@ -21,10 +21,17 @@ export interface ExitValues {
   frInterface: string;
   frSendThrough: string;
   frDomainStrategy: string;
+  soFastOpen: boolean;
+  /** Seconds; null for the system's value. */
+  soKeepAliveIdle: number | null;
+  soKeepAliveInterval: number | null;
+  /** "" for the system's congestion control. */
+  soCongestion: string;
 }
 
 export const wireGuardFields = ["wgPrivateKey", "wgPreSharedKey", "wgRemovePsk", "wgAddresses", "wgPeerPublicKey", "wgEndpoint", "wgReserved", "wgMtu", "wgKeepAlive"] as const;
 export const freedomFields = ["frInterface", "frSendThrough", "frDomainStrategy"] as const;
+export const sockoptFields = ["soFastOpen", "soKeepAliveIdle", "soKeepAliveInterval", "soCongestion"] as const;
 
 /** Server error fields (API.md) to the form's. */
 export const serverFieldToForm: Record<string, keyof ExitValues> = {
@@ -33,6 +40,7 @@ export const serverFieldToForm: Record<string, keyof ExitValues> = {
   "wireguard.peerPublicKey": "wgPeerPublicKey", "wireguard.endpoint": "wgEndpoint", "wireguard.reserved": "wgReserved",
   "wireguard.mtu": "wgMtu", "wireguard.keepAlive": "wgKeepAlive", wireguard: "wgPrivateKey",
   "freedom.interface": "frInterface", "freedom.sendThrough": "frSendThrough", "freedom.domainStrategy": "frDomainStrategy", freedom: "frInterface",
+  "sockopt.keepAliveIdle": "soKeepAliveIdle", "sockopt.keepAliveInterval": "soKeepAliveInterval", "sockopt.congestion": "soCongestion",
 };
 
 /** The form field a server error belongs on, or undefined for a form-wide one. */
@@ -56,6 +64,7 @@ export function hostPort(host: string, port: number): string {
 export function exitValues(exit: Exit | null): ExitValues {
   const wg = exit?.summary.wireguard;
   const fr = exit?.summary.freedom;
+  const so = exit?.sockopt;
   return {
     name: exit?.name ?? "",
     region: exit?.region ?? "",
@@ -72,7 +81,21 @@ export function exitValues(exit: Exit | null): ExitValues {
     frInterface: fr?.interface ?? "",
     frSendThrough: fr?.sendThrough ?? "",
     frDomainStrategy: fr?.domainStrategy ?? "",
+    soFastOpen: so?.tcpFastOpen ?? false,
+    soKeepAliveIdle: so?.keepAliveIdle ? so.keepAliveIdle : null,
+    soKeepAliveInterval: so?.keepAliveInterval ? so.keepAliveInterval : null,
+    soCongestion: so?.congestion ?? "",
   };
+}
+
+/** Whether TCP options apply to an exit: not to WireGuard or Hysteria2, which run over UDP. */
+export function tcpTunable(kind: ExitKind, linkSummary: ExitSummary | undefined): boolean {
+  if (kind === "wireguard") return false;
+  return kind === "freedom" || linkSummary?.udp !== true;
+}
+
+function sockoptOf(v: ExitValues): ExitSockopt {
+  return { tcpFastOpen: v.soFastOpen, keepAliveIdle: v.soKeepAliveIdle ?? 0, keepAliveInterval: v.soKeepAliveInterval ?? 0, congestion: v.soCongestion };
 }
 
 /** Entries split on new lines, commas and spaces, blanks dropped. */
@@ -100,11 +123,13 @@ export function parseReserved(text: string): number[] | null {
 }
 
 /**
- * What to send. A link, WireGuard or freedom block goes only when the admin changed that part
- * (or the kind): sending it unchanged would rebuild the exit and restart Xray for nothing.
+ * What to send. A link, WireGuard, freedom or TCP options block goes only when the admin changed
+ * that part (or the kind): sending it unchanged would rebuild the exit and restart Xray for nothing.
+ * tcp says whether TCP options apply to the exit as it will be (see tcpTunable).
  */
-export function toExitInput(v: ExitValues, kind: ExitKind, exit: Exit | null, touched: (fields: readonly (keyof ExitValues)[]) => boolean): ExitInput {
-  const base = { name: v.name.trim(), region: v.region };
+export function toExitInput(v: ExitValues, kind: ExitKind, exit: Exit | null, touched: (fields: readonly (keyof ExitValues)[]) => boolean, tcp = kind !== "wireguard"): ExitInput {
+  const base: ExitInput = { name: v.name.trim(), region: v.region };
+  if (tcp && touched(sockoptFields)) base.sockopt = sockoptOf(v);
   const sameKind = exit !== null && exitKind(exit.summary) === kind;
   if (kind === "link") {
     const link = v.link.trim();

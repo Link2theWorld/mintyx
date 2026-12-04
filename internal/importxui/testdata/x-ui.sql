@@ -284,6 +284,14 @@ INSERT INTO settings (key, value) VALUES ('xrayTemplateConfig', '{
             "password": "AAECAwQFBgcICQoLDA0ODw=="
           }
         ]
+      },
+      "streamSettings": {
+        "sockopt": {
+          "tcpFastOpen": true,
+          "tcpcongestion": "bbr",
+          "tcpKeepAliveIdle": 45,
+          "tcpKeepAliveInterval": 15
+        }
       }
     },
     {
@@ -315,7 +323,9 @@ INSERT INTO settings (key, value) VALUES ('xrayTemplateConfig', '{
           "spiderX": "/"
         },
         "sockopt": {
-          "dialerProxy": "jp-relay"
+          "dialerProxy": "jp-relay",
+          "tcpFastOpen": true,
+          "tcpcongestion": "hybla"
         }
       }
     },

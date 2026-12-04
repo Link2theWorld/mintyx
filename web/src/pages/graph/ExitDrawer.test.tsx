@@ -1,12 +1,12 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import type { Exit } from "../../api/schemas";
+import { noSockopt, type Exit } from "../../api/schemas";
 import { LANG_KEY } from "../../i18n/I18nProvider";
 import { fakeApi } from "../../test/fakeApi";
 import { renderWithProviders } from "../../test/render";
 import { ExitDrawer } from "./ExitDrawer";
-import { exitValues, parseReserved, splitList, toExitInput } from "./exitForm";
+import { exitValues, parseReserved, splitList, tcpTunable, toExitInput } from "./exitForm";
 
 const pub = "bmB2L3dCR1ZyU3dzRlE2VmpNeDhVWmJtTlpRV3NTb0Q=";
 const priv = "+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+/8=";
@@ -19,6 +19,13 @@ const warp: Exit = {
     ...base, protocol: "wireguard", host: "162.159.192.1", port: 2408, udp: true,
     wireguard: { addresses: ["172.16.0.2/32"], peerPublicKey: pub, preSharedKey: true, reserved: [1, 2, 3], mtu: 1280, keepAlive: 0, endpointName: "engage.example" },
   },
+  sockopt: noSockopt,
+};
+
+const ss: Exit = {
+  id: 5, name: "Osaka", region: "jp", nextId: null, createdAt: "2026-01-01T00:00:00Z",
+  summary: { ...base, protocol: "shadowsocks", host: "203.0.113.9", port: 8388, method: "2022-blake3-aes-128-gcm", udp: false },
+  sockopt: { tcpFastOpen: false, keepAliveIdle: 30, keepAliveInterval: 0, congestion: "bbr" },
 };
 
 const created = (body: unknown) => ({ status: 201, body: { ...warp, id: 9, ...(body as object) } });
@@ -51,6 +58,21 @@ describe("exit form values", () => {
     // Turning it into another kind sends that kind whole.
     expect(toExitInput({ ...v, frInterface: "warp0" }, "freedom", warp, () => false).freedom).toEqual({ interface: "warp0", sendThrough: "", domainStrategy: "" });
     expect(toExitInput(v, "link", warp, () => false)).toEqual({ name: "WARP", region: "" });
+  });
+
+  it("sends TCP options only when they changed, and only where they apply", () => {
+    const v = exitValues(ss);
+    expect([v.soFastOpen, v.soKeepAliveIdle, v.soKeepAliveInterval, v.soCongestion]).toEqual([false, 30, null, "bbr"]);
+    expect(toExitInput(v, "link", ss, () => false)).toEqual({ name: "Osaka", region: "jp" });
+    const changed = toExitInput({ ...v, soCongestion: "" }, "link", ss, (f) => f.includes("soCongestion"));
+    expect(changed).toEqual({ name: "Osaka", region: "jp", sockopt: { tcpFastOpen: false, keepAliveIdle: 30, keepAliveInterval: 0, congestion: "" } });
+    expect(toExitInput(v, "link", ss, () => true, false).sockopt).toBeUndefined();
+    expect(toExitInput(exitValues(warp), "wireguard", warp, () => true).sockopt).toBeUndefined();
+    expect(tcpTunable("link", ss.summary)).toBe(true);
+    expect(tcpTunable("link", { ...ss.summary, protocol: "hysteria2", udp: true })).toBe(false);
+    expect(tcpTunable("link", undefined)).toBe(true);
+    expect(tcpTunable("wireguard", undefined)).toBe(false);
+    expect(tcpTunable("freedom", { ...ss.summary, udp: true })).toBe(true);
   });
 });
 
@@ -107,5 +129,18 @@ describe("ExitDrawer", () => {
     await userEvent.type(name, "WARP JP");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ name: "WARP JP", region: "" }));
+    // WireGuard runs over UDP: no TCP options to offer.
+    expect(screen.queryByText("TCP tuning (optional)")).not.toBeInTheDocument();
+  });
+
+  it("shows an exit's TCP options open and saves a change to them alone", async () => {
+    const calls = renderDrawer(ss, { "PUT /api/exits/5": (c) => ({ body: { ...ss, ...(c.body as object) } }) });
+    expect(screen.getByText("TCP tuning (optional)")).toBeInTheDocument();
+    expect(screen.getByLabelText("Keepalive idle (seconds)")).toHaveValue("30");
+    await userEvent.click(screen.getByRole("switch", { name: "TCP Fast Open" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body).toEqual({
+      name: "Osaka", region: "jp", sockopt: { tcpFastOpen: true, keepAliveIdle: 30, keepAliveInterval: 0, congestion: "bbr" },
+    }));
   });
 });
