@@ -1,0 +1,59 @@
+# 从 3x-ui 搬过来
+
+`mintyx import-3xui` 读 3x-ui 的数据库，把入站、客户端、出站和路由规则变成 Mintyx 的线路、访客、出口和分流规则。
+UUID、Hysteria2 密码、REALITY 密钥和短 ID、订阅 ID 都原样搬过来，手机和电脑上的配置一个都不用动。
+
+## 怎么用
+
+在装了 Mintyx、还没有线路和访客的服务器上（3x-ui 可以先开着）：
+
+```sh
+sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -xray /usr/local/bin/xray
+```
+
+这一步只读不写：它打印会建哪些线路、访客、出口和规则，以及哪些东西搬不过来、或者搬过来以后和原来不一样。
+`-xray` 可以省略；给了就先用这个 Xray 检查一遍生成的配置（证书文件是否存在也会检查）。
+
+确认没问题后加 `-apply` 写进面板，再停掉 3x-ui、重启 Mintyx：
+
+```sh
+sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -apply
+sudo systemctl stop x-ui && sudo systemctl restart mintyx
+```
+
+- 只能导入到空面板：已经有线路、访客、出口或规则时拒绝，什么都不写。
+- 写之前把面板数据库复制一份，放在 `mintyx.db.before-import-<时间>`；中途出错会把已经写进去的全部撤回。
+- x-ui.db 只读打开，3x-ui 那边不会有任何改动；想退回去，停掉 Mintyx、重新启动 3x-ui 即可。
+
+## 搬什么
+
+| 3x-ui | Mintyx |
+|---|---|
+| VLESS + REALITY（TCP）入站 | REALITY 线路：端口、私钥（公钥由它算出）、全部 serverName 和 shortId、target |
+| VLESS + XHTTP（TLS 或不加密）入站 | XHTTP 线路：端口、路径、域名、证书文件 |
+| Hysteria2 入站 | Hysteria2 线路：端口、域名、证书文件、salamander 混淆密码 |
+| 入站里的客户端 | 访客：UUID、Hysteria2 密码、流量上限、到期时间、已用流量、停用状态、订阅 ID |
+| 出站（VLESS、Trojan、Shadowsocks、SOCKS、Hysteria2、WireGuard、带参数的 freedom） | 出口；`dialerProxy` 变成出口链 |
+| 路由规则 | 分流规则，顺序不变；第一个出站变成兜底 |
+
+同一个人的几个客户端合成一个访客：订阅 ID 相同、邮箱相同（`name@host` 和 `name-hy2@host` 算同一个），
+或者 UUID 相同。VLESS 的 UUID 成为访客的 `secret`；Hysteria2 的密码和 UUID 不同时，存成访客单独的 Hysteria2 密码。
+只在 Hysteria2 上有的人，面板给他新生成一个 UUID。
+
+订阅 ID 成为访客的订阅令牌，所以 `/sub/<订阅 ID>` 在 Mintyx 上照样能用。域名、端口和路径前缀是 Mintyx 的
+（面板设置里的订阅地址），和 3x-ui 的订阅服务不一样时，要在反向代理上把原来的地址转到 Mintyx，或者让大家换一次订阅地址。
+
+## 搬不过来、或者不一样的
+
+导入时会一条条列出来，常见的有：
+
+- VMess、Trojan、Shadowsocks 等其他入站，XHTTP + REALITY，带 fallbacks 的入站，证书直接粘贴在面板里（而不是文件）的入站。
+- 3x-ui 里每个客户端只属于一个入站；Mintyx 目前每个访客都能用所有线路。
+- 只监听某个地址（`listen`）的入站，在 Mintyx 里监听所有地址。
+- REALITY 客户端没有 `xtls-rprx-vision` flow 的：Mintyx 的 REALITY 线路要求它，需要在设备上补上。
+- 设备 IP 数限制（limitIp）、每 N 天重置流量（Mintyx 是每月某一天）。
+- “首次使用后 N 天到期”：Mintyx 从导入那天开始算 N 天。
+- 同一个人多个客户端的流量上限或到期时间不同：取大的、取晚的。
+- 带 port、sourcePort、attrs 等条件的路由规则，负载均衡，DNS 出站，没有规则用到的出站。
+  3x-ui 默认的“拦截私有地址”规则不需要搬：Mintyx 本来就拦。
+- 第一个出站是 blackhole（没匹配的流量全拦）：Mintyx 的兜底只能是直连或出口，会改成直连。

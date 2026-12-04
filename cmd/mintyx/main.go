@@ -32,9 +32,12 @@ import (
 
 func main() {
 	var err error
-	if len(os.Args) > 1 && os.Args[1] == "reset-password" {
+	switch {
+	case len(os.Args) > 1 && os.Args[1] == "reset-password":
 		err = resetPassword(os.Args[2:])
-	} else {
+	case len(os.Args) > 1 && os.Args[1] == "import-3xui":
+		err = importXUI(os.Args[2:])
+	default:
 		err = run()
 	}
 	if err != nil {
@@ -116,6 +119,8 @@ func run() error {
 		fmt.Fprintln(out, "Usage:")
 		fmt.Fprintln(out, "  mintyx [flags]                       run the panel")
 		fmt.Fprintln(out, "  mintyx reset-password [-data DIR]    give the admin account a new password")
+		fmt.Fprintln(out, "  mintyx import-3xui [-db FILE] [-data DIR] [-apply]")
+		fmt.Fprintln(out, "                                       move lines, visitors, exits and rules over from 3x-ui")
 		fmt.Fprintln(out, "\nFlags:")
 		flag.PrintDefaults()
 	}
