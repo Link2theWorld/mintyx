@@ -78,3 +78,7 @@ scripts/build-deployer.sh
 
 [GPLv3](LICENSE)。界面里的两款手写字体（Long Cang、Caveat）按 SIL Open Font License 1.1 随附，
 许可证在 `web/src/assets/fonts/` 下。
+
+---
+
+**本项目不支持在中华人民共和国境内（中国大陆）使用。**
