@@ -76,6 +76,14 @@ type Request struct {
 	// AdminUser is the account a fresh panel gets, and the one AdminPassword signs in as;
 	// empty means AdminUser.
 	AdminUser string
+	// GeoDir is an absolute directory on the server holding the geoip.dat and geosite.dat
+	// Xray should read, passed to the panel as -geo-dir; the deployer never writes there.
+	// Empty means the files beside Xray. The service unit is rewritten on every deploy, so a
+	// later deploy without GeoDir goes back to those.
+	GeoDir string
+	// UpdateGeo replaces the geo files beside Xray with the release's. Without it, files
+	// already there are kept, also when Xray is upgraded.
+	UpdateGeo bool
 }
 
 // Result is filled in as far as the deploy got, also when Deploy returns an error:
@@ -167,11 +175,28 @@ func (c *Client) Deploy(ctx context.Context, req Request) (*Result, error) {
 	if req.Region != "" && !contains(Regions, req.Region) {
 		return nil, fmt.Errorf("unknown region %q", req.Region)
 	}
+	if req.GeoDir != "" && !ValidGeoDir(req.GeoDir) {
+		return nil, fmt.Errorf("geo directory %q must be an absolute path of letters, digits and ._-/", req.GeoDir)
+	}
 	if req.PanelBinary == nil {
 		return nil, ErrNoPayload
 	}
 	d := &deployRun{c: c, req: req, res: &Result{}}
 	return d.res, d.run(ctx)
+}
+
+// ValidGeoDir says whether dir can be Request.GeoDir: an absolute path free of anything systemd
+// would split or expand in ExecStart.
+func ValidGeoDir(dir string) bool {
+	if len(dir) < 2 || dir[0] != '/' || strings.Contains(dir, "//") || strings.Contains(dir, "/../") || strings.HasSuffix(dir, "/..") {
+		return false
+	}
+	for _, r := range dir {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("._-/", r)) {
+			return false
+		}
+	}
+	return true
 }
 
 func contains(list []string, v string) bool {
@@ -221,9 +246,13 @@ func (d *deployRun) run(ctx context.Context) error {
 
 	if err := d.step(StepXray, func() (string, error) {
 		asset := xrayAssets[d.res.Arch]
+		updateGeo := "0"
+		if d.req.UpdateGeo {
+			updateGeo = "1"
+		}
 		out, err := d.c.RunRoot(ctx, Script{Name: "xray-install", Body: xrayInstallBody, Vars: []Var{
 			{"DIR", XrayDir}, {"VERSION", XrayVersion}, {"BASE", xrayReleaseBase},
-			{"ASSET", asset.name}, {"PINNED", asset.sha256},
+			{"ASSET", asset.name}, {"PINNED", asset.sha256}, {"UPDATE_GEO", updateGeo},
 		}})
 		if err != nil {
 			return "", xrayProblem(out, err)
@@ -233,7 +262,7 @@ func (d *deployRun) run(ctx context.Context) error {
 			// The running panel keeps the old Caddy until it restarts.
 			binaryChanged = true
 		}
-		return XrayVersion + " " + out.Values()["xray"] + "; " + caddy, nil
+		return XrayVersion + " " + out.Values()["xray"] + ", geo files " + out.Values()["geo"] + "; " + caddy, nil
 	}); err != nil {
 		return err
 	}
@@ -249,7 +278,7 @@ func (d *deployRun) run(ctx context.Context) error {
 			restart = "1"
 		}
 		out, err := d.c.RunRoot(ctx, Script{Name: "service", Body: serviceBody, Vars: []Var{
-			{"DATA", DataDir}, {"UNIT_PATH", UnitPath}, {"UNIT", unitFile}, {"RESTART", restart},
+			{"DATA", DataDir}, {"UNIT_PATH", UnitPath}, {"UNIT", unitFor(d.req.GeoDir)}, {"RESTART", restart},
 			{"BIN", PanelBinaryPath}, {"PROC", "/proc"},
 		}})
 		if err != nil {

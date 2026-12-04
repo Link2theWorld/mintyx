@@ -23,13 +23,28 @@ var xrayAssets = map[string]struct{ name, sha256 string }{
 	"arm64": {"Xray-linux-arm64-v8a.zip", "64ed6858982a7f5eb85d88b811089063bd4f17561f4c8f44e0f1dc8e6f6430be"},
 }
 
-const unitFile = `[Unit]
+const unitFile = unitHead + unitExec + unitTail
+
+// unitFor is the unit for a panel whose Xray reads its geo files from geoDir ("" for beside the
+// Xray binary). geoDir has passed ValidGeoDir, so it needs no quoting.
+func unitFor(geoDir string) string {
+	if geoDir == "" {
+		return unitFile
+	}
+	return unitHead + unitExec + ` -geo-dir ` + geoDir + unitTail
+}
+
+const unitHead = `[Unit]
 Description=Mintyx panel
 After=network-online.target
 Wants=network-online.target
 
 [Service]
-ExecStart=` + PanelBinaryPath + ` -data ` + DataDir + ` -listen ` + PanelAddr + ` -xray ` + XrayDir + `/xray
+`
+
+const unitExec = `ExecStart=` + PanelBinaryPath + ` -data ` + DataDir + ` -listen ` + PanelAddr + ` -xray ` + XrayDir + `/xray`
+
+const unitTail = `
 Restart=on-failure
 RestartSec=3
 LimitNOFILE=65536
@@ -72,12 +87,22 @@ fetch() {
 `
 
 // The zip must match both the release's own .dgst file and the digest pinned in this program.
+// geoip.dat and geosite.dat already in DIR are kept, also when Xray is upgraded: the admin may
+// have put their own there. Only UPDATE_GEO=1 replaces them with the release's.
 const xrayInstallBody = shSHA256 + shInstallPkg + shFetch + `
 has_version() {
   [ -x "$DIR/xray" ] && "$DIR/xray" version 2>/dev/null | head -n 1 | grep -q "^Xray $VERSION "
 }
-if has_version; then
+want_geo() {
+  [ "$UPDATE_GEO" = 1 ] || [ ! -f "$DIR/geoip.dat" ] || [ ! -f "$DIR/geosite.dat" ]
+}
+had_xray=0
+had_geo=0
+if has_version; then had_xray=1; fi
+if [ -f "$DIR/geoip.dat" ] || [ -f "$DIR/geosite.dat" ]; then had_geo=1; fi
+if [ "$had_xray" = 1 ] && ! want_geo; then
   echo "xray=present"
+  echo "geo=kept"
   exit 0
 fi
 
@@ -118,12 +143,21 @@ fi
 mkdir -p "$DIR"
 for f in geoip.dat geosite.dat xray; do
   [ -f "$work/out/$f" ] || continue
+  if [ "$f" = xray ]; then
+    [ "$had_xray" = 1 ] && continue
+  elif [ -f "$DIR/$f" ] && [ "$UPDATE_GEO" != 1 ]; then
+    continue
+  fi
   cp "$work/out/$f" "$DIR/$f.new"
   if [ "$f" = xray ]; then chmod 755 "$DIR/$f.new"; else chmod 644 "$DIR/$f.new"; fi
   mv -f "$DIR/$f.new" "$DIR/$f"
 done
 has_version || { echo "problem=not-runnable"; exit 14; }
-echo "xray=installed"
+if [ "$had_xray" = 1 ]; then echo "xray=present"; else echo "xray=installed"; fi
+if [ "$UPDATE_GEO" = 1 ] && [ "$had_geo" = 1 ]; then echo "geo=updated"
+elif [ "$had_geo" = 1 ]; then echo "geo=kept"
+else echo "geo=installed"
+fi
 `
 
 const serviceBody = `

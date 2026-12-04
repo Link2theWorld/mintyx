@@ -364,6 +364,7 @@ func TestFailuresHaveCodes(t *testing.T) {
 		{"port out of range", []string{"deploy", "-json", "-host", "192.0.2.1", "-port", "70000"}, "port"},
 		{"unknown region", h.cmd("deploy", "-json", "-region", "mars"), "region"},
 		{"long visitor name", h.cmd("deploy", "-json", "-client-name", strings.Repeat("名", 65)), "client-name"},
+		{"relative geo directory", h.cmd("deploy", "-json", "-geo-dir", "geo"), "geo-dir"},
 		{"missing key file", h.cmd("deploy", "-json", "-key", filepath.Join(t.TempDir(), "absent")), "key"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

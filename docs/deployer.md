@@ -113,7 +113,7 @@ sudo mintyx reset-password -data /var/lib/mintyx
 | 位置 | 内容 |
 |---|---|
 | `/usr/local/bin/mintyx` | 面板程序 |
-| `/usr/local/lib/mintyx/` | Xray（`xray`、`geoip.dat`、`geosite.dat`），来自 XTLS/Xray-core 官方发布的固定版本，下载后校验 SHA-256 |
+| `/usr/local/lib/mintyx/` | Xray（`xray`、`geoip.dat`、`geosite.dat`），来自 XTLS/Xray-core 官方发布的固定版本，下载后校验 SHA-256。目录里已有的 `geoip.dat`、`geosite.dat` 不会被覆盖，升级 Xray 也一样；只有加 `-update-geo` 时才换成官方包里的 |
 | `/usr/local/lib/mintyx/caddy-naive` | Naive 线路用的 Caddy，来自 Mintyx 自己的 `caddy-naive-v*` 发布，下载后校验部署器里固定的 SHA-256。下载不到时部署照常完成，只是暂时建不了 Naive 线路，重新部署一次即可补上 |
 | `/var/lib/mintyx/` | 面板数据（权限 0700） |
 | `/etc/systemd/system/mintyx.service` | 开机自启的服务 |
@@ -192,7 +192,12 @@ mintyx-deploy deploy -host 203.0.113.7 -region jp -json
 
 `deploy` 还有 `-region`（`jp`、`kr`、`hk`、`tw`、`sg`、`us`、`eu`、`other`，不确定就不填）、
 `-client-name`（第一个访客的名字，默认 `Device 1`）、`-admin-user`（管理员账号名，默认 `admin`）、
-`-panel-binary` 和 `-timeout`（默认 20 分钟）。
+`-panel-binary`、`-timeout`（默认 20 分钟），以及：
+
+- `-geo-dir 目录`：服务器上放着自己的 `geoip.dat`、`geosite.dat` 的绝对路径。面板以 `-geo-dir` 启动，
+  Xray 从这里读 geo 文件（`XRAY_LOCATION_ASSET`），部署器从不写这个目录。服务单元每次部署都会重写，
+  所以以后重新部署时也要带上它，否则会改回读 Xray 旁边的文件。
+- `-update-geo`：把 `/usr/local/lib/mintyx/` 里的 geo 文件换成官方包里的。
 
 可以同时对几台服务器运行，它们共用同一个指纹文件也不会互相丢记录。
 

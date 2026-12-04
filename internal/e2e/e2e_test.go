@@ -194,7 +194,7 @@ func startServerWith(t *testing.T, lines []model.Line, cl []model.Client, exits 
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	if err := engine.Validate(ctx, bin, cfg); err != nil {
+	if err := engine.Validate(ctx, bin, nil, cfg); err != nil {
 		t.Fatalf("Validate: %v\nconfig:\n%s", err, cfg)
 	}
 	path := filepath.Join(t.TempDir(), "server.json")

@@ -364,7 +364,7 @@ func TestNaiveWithoutVisitors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := engine.Validate(ctx, xbin, xcfg); err != nil {
+	if err := engine.Validate(ctx, xbin, nil, xcfg); err != nil {
 		t.Fatalf("xray: %v", err)
 	}
 	dir := t.TempDir()

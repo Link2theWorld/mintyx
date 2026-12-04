@@ -93,10 +93,10 @@ func TestVersionRunsBinary(t *testing.T) {
 
 func TestValidateReturnsXrayText(t *testing.T) {
 	fakeBinEnv(t)
-	if err := Validate(context.Background(), os.Args[0], []byte(`{"ok":true}`)); err != nil {
+	if err := Validate(context.Background(), os.Args[0], nil, []byte(`{"ok":true}`)); err != nil {
 		t.Errorf("valid config rejected: %v", err)
 	}
-	err := Validate(context.Background(), os.Args[0], []byte(`{"bad":true}`))
+	err := Validate(context.Background(), os.Args[0], nil, []byte(`{"bad":true}`))
 	var ce *ConfigTestError
 	if !errors.As(err, &ce) {
 		t.Fatalf("err = %v, want *ConfigTestError", err)

@@ -147,11 +147,33 @@ cp "$STUB/release/${url##*/}" "$dest"
 		}
 		return stub, dir, xrayFixture(t, filepath.Join(stub, "release"), asset)
 	}
-	script := func(dir, pinned string) Script {
+	scriptGeo := func(dir, pinned, updateGeo string) Script {
 		return Script{Name: "xray-install", Body: xrayInstallBody, Vars: []Var{
 			{"DIR", dir}, {"VERSION", XrayVersion}, {"BASE", xrayReleaseBase}, {"ASSET", asset}, {"PINNED", pinned},
+			{"UPDATE_GEO", updateGeo},
 		}}
 	}
+	script := func(dir, pinned string) Script { return scriptGeo(dir, pinned, "0") }
+	writeFiles := func(t *testing.T, dir string, files map[string]string) {
+		t.Helper()
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for name, content := range files {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	readFile := func(t *testing.T, path string) string {
+		t.Helper()
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	const oldXray = "#!/bin/sh\necho \"Xray 1.0.0 (Xray, Penetrates Everything.)\"\n"
 
 	t.Run("installs a verified download, then leaves it alone", func(t *testing.T) {
 		stub, dir, sha := setup(t)
@@ -170,12 +192,70 @@ cp "$STUB/release/${url##*/}" "$dest"
 			t.Fatalf("downloaded\n%s\nwant\n%s", requests, want)
 		}
 
+		if r.value("geo") != "installed" {
+			t.Errorf("geo = %q, want installed", r.value("geo"))
+		}
 		again := runLocally(t, script(dir, sha), stub)
-		if again.code != 0 || again.value("xray") != "present" {
+		if again.code != 0 || again.value("xray") != "present" || again.value("geo") != "kept" {
 			t.Fatalf("second run: exit %d, stdout %q; want xray=present", again.code, again.stdout)
 		}
 		if after, _ := os.ReadFile(filepath.Join(stub, "requests")); string(after) != want {
 			t.Fatal("the second run downloaded again")
+		}
+	})
+
+	// The admin's own geo files must survive an Xray upgrade: a different geosite:cn can block
+	// sites that were meant to work.
+	t.Run("an upgrade keeps the geo files already there", func(t *testing.T) {
+		stub, dir, sha := setup(t)
+		writeFiles(t, dir, map[string]string{"xray": oldXray, "geoip.dat": "own geoip", "geosite.dat": "own geosite"})
+		r := runLocally(t, script(dir, sha), stub)
+		if r.code != 0 || r.value("xray") != "installed" || r.value("geo") != "kept" {
+			t.Fatalf("exit %d, stdout %q, stderr %q; want xray=installed geo=kept", r.code, r.stdout, r.stderr)
+		}
+		if got := readFile(t, filepath.Join(dir, "geoip.dat")) + "|" + readFile(t, filepath.Join(dir, "geosite.dat")); got != "own geoip|own geosite" {
+			t.Fatalf("geo files now %q, want the admin's own", got)
+		}
+		if !strings.Contains(readFile(t, filepath.Join(dir, "xray")), XrayVersion) {
+			t.Fatal("xray was not upgraded")
+		}
+	})
+
+	t.Run("UPDATE_GEO replaces the geo files and leaves a current Xray alone", func(t *testing.T) {
+		stub, dir, sha := setup(t)
+		r := runLocally(t, script(dir, sha), stub)
+		if r.code != 0 {
+			t.Fatalf("install: exit %d, %s", r.code, r.stderr)
+		}
+		writeFiles(t, dir, map[string]string{"geoip.dat": "own geoip", "geosite.dat": "own geosite"})
+		before, _ := os.Stat(filepath.Join(dir, "xray"))
+		r = runLocally(t, scriptGeo(dir, sha, "1"), stub)
+		if r.code != 0 || r.value("xray") != "present" || r.value("geo") != "updated" {
+			t.Fatalf("exit %d, stdout %q, stderr %q; want xray=present geo=updated", r.code, r.stdout, r.stderr)
+		}
+		if got := readFile(t, filepath.Join(dir, "geosite.dat")); got != "geosite" {
+			t.Fatalf("geosite.dat = %q, want the release's", got)
+		}
+		if after, _ := os.Stat(filepath.Join(dir, "xray")); !after.ModTime().Equal(before.ModTime()) {
+			t.Error("a current xray was replaced")
+		}
+	})
+
+	t.Run("a missing geo file is put back without touching the other", func(t *testing.T) {
+		stub, dir, sha := setup(t)
+		if r := runLocally(t, script(dir, sha), stub); r.code != 0 {
+			t.Fatalf("install: exit %d, %s", r.code, r.stderr)
+		}
+		writeFiles(t, dir, map[string]string{"geoip.dat": "own geoip"})
+		if err := os.Remove(filepath.Join(dir, "geosite.dat")); err != nil {
+			t.Fatal(err)
+		}
+		r := runLocally(t, script(dir, sha), stub)
+		if r.code != 0 || r.value("xray") != "present" {
+			t.Fatalf("exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
+		}
+		if got := readFile(t, filepath.Join(dir, "geosite.dat")) + "|" + readFile(t, filepath.Join(dir, "geoip.dat")); got != "geosite|own geoip" {
+			t.Fatalf("geo files %q, want the release's geosite and the admin's geoip", got)
 		}
 	})
 

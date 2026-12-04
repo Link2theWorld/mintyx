@@ -159,6 +159,18 @@ export const settingsSchema = z.object({
 });
 export type Settings = z.infer<typeof settingsSchema>;
 
+/** What every line blocks and how the server reaches out. defaultDnsServers is only answered, never sent. */
+export const trafficPolicySchema = z.object({
+  blockChina: z.boolean(),
+  blockBitTorrent: z.boolean(),
+  blockIPv6: z.boolean(),
+  ipv4Only: z.boolean(),
+  dnsServers: z.array(z.string()),
+  defaultDnsServers: z.array(z.string()),
+});
+export type TrafficPolicy = z.infer<typeof trafficPolicySchema>;
+export type TrafficPolicyInput = Omit<TrafficPolicy, "defaultDnsServers">;
+
 export const hostSshSchema = z.object({ passwordLogin: z.enum(["on", "off", "unknown"]) });
 export type HostSsh = z.infer<typeof hostSshSchema>;
 

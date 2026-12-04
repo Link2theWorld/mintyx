@@ -34,6 +34,15 @@
         ],
         "decryption": "none"
       },
+      "sniffing": {
+        "destOverride": [
+          "http",
+          "tls",
+          "quic"
+        ],
+        "enabled": true,
+        "routeOnly": true
+      },
       "streamSettings": {
         "network": "raw",
         "realitySettings": {
@@ -65,6 +74,15 @@
           }
         ],
         "decryption": "none"
+      },
+      "sniffing": {
+        "destOverride": [
+          "http",
+          "tls",
+          "quic"
+        ],
+        "enabled": true,
+        "routeOnly": true
       },
       "streamSettings": {
         "network": "xhttp",
@@ -101,6 +119,15 @@
         ],
         "decryption": "none"
       },
+      "sniffing": {
+        "destOverride": [
+          "http",
+          "tls",
+          "quic"
+        ],
+        "enabled": true,
+        "routeOnly": true
+      },
       "streamSettings": {
         "network": "xhttp",
         "security": "none",
@@ -126,6 +153,15 @@
           }
         ],
         "version": 2
+      },
+      "sniffing": {
+        "destOverride": [
+          "http",
+          "tls",
+          "quic"
+        ],
+        "enabled": true,
+        "routeOnly": true
       },
       "streamSettings": {
         "finalmask": {

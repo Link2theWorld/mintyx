@@ -33,6 +33,9 @@ type Options struct {
 	// ConnIdle is how many seconds a connection may stay idle before Xray closes it
 	// (policy connIdle). Zero means defaultConnIdle.
 	ConnIdle int
+	// Policy is what every line blocks and how the server reaches out. The zero value blocks
+	// nothing beyond private addresses and leaves Xray's own DNS and address family choice.
+	Policy model.TrafficPolicy
 }
 
 // APIAddr is the host:port the stats query and other API clients dial.
@@ -92,6 +95,16 @@ var privateDestinations = []string{
 	"fe80::/10",
 	"ff00::/8",
 }
+
+// sniffing is on every line's inbound. Without it a client that connects by IP never matches a
+// rule by domain, and BitTorrent cannot be told apart. routeOnly keeps the destination the client
+// asked for: the sniffed name only feeds routing.
+func sniffing() obj {
+	return obj{"enabled": true, "destOverride": []string{"http", "tls", "quic"}, "routeOnly": true}
+}
+
+// forceIPv4 is the domain strategy that resolves names to IPv4 only and never dials IPv6.
+const forceIPv4 = "ForceIPv4"
 
 var (
 	shortIDPattern  = regexp.MustCompile(`^([0-9a-f]{2}){0,8}$`)
@@ -162,6 +175,20 @@ func BuildConfig(lines []model.Line, clients []model.Client, exits []model.Exit,
 		domainStrategy = "IPOnDemand"
 	}
 
+	direct := obj{"tag": directTag, "protocol": "freedom"}
+	if opt.Policy.IPv4Only {
+		// freedom takes its domain strategy in settings; the exits take theirs in sockopt.
+		direct["settings"] = obj{"domainStrategy": forceIPv4}
+		for _, out := range exitOutbounds {
+			setSockopt(out.(obj), "domainStrategy", forceIPv4)
+		}
+	}
+	rules := []any{
+		obj{"inboundTag": []string{apiTag}, "outboundTag": apiTag},
+		obj{"ip": privateDestinations, "outboundTag": blockTag},
+	}
+	rules = append(rules, policyRules(opt.Policy)...)
+
 	cfg := obj{
 		"log": obj{"loglevel": logLevel},
 		"api": obj{
@@ -179,19 +206,57 @@ func BuildConfig(lines []model.Line, clients []model.Client, exits []model.Exit,
 		"inbounds": inbounds,
 		// direct stays first: Xray sends anything no rule matches to the first outbound.
 		"outbounds": append([]any{
-			obj{"tag": directTag, "protocol": "freedom"},
+			direct,
 			obj{"tag": blockTag, "protocol": "blackhole"},
 		}, exitOutbounds...),
 		"routing": obj{
-			// Lines with exits come after the block rule; see domainStrategy above.
+			// Lines with exits come after the block rules; see domainStrategy above.
 			"domainStrategy": domainStrategy,
-			"rules": append([]any{
-				obj{"inboundTag": []string{apiTag}, "outboundTag": apiTag},
-				obj{"ip": privateDestinations, "outboundTag": blockTag},
-			}, exitRules...),
+			"rules":          append(rules, exitRules...),
 		},
 	}
+	if opt.Policy.IPv4Only {
+		servers := opt.Policy.DNSServers
+		if len(servers) == 0 {
+			servers = model.DefaultDNSServers()
+		}
+		cfg["dns"] = obj{"servers": servers, "queryStrategy": "UseIPv4"}
+	}
 	return json.MarshalIndent(cfg, "", "  ")
+}
+
+// policyRules are the policy's block rules, which go after the private address block and before
+// any line's exit. A domain and an IP in one Xray rule must both match, so mainland China takes
+// two rules.
+func policyRules(p model.TrafficPolicy) []any {
+	var rules []any
+	if p.BlockChina {
+		rules = append(rules,
+			obj{"domain": []string{"geosite:cn"}, "outboundTag": blockTag},
+			obj{"ip": []string{"geoip:cn"}, "outboundTag": blockTag})
+	}
+	if p.BlockBitTorrent {
+		rules = append(rules, obj{"protocol": []string{"bittorrent"}, "outboundTag": blockTag})
+	}
+	if p.BlockIPv6 {
+		rules = append(rules, obj{"ip": []string{"::/0"}, "outboundTag": blockTag})
+	}
+	return rules
+}
+
+// setSockopt sets one streamSettings.sockopt field of outbound out, keeping the others.
+func setSockopt(out obj, key string, value any) {
+	stream, _ := out["streamSettings"].(obj)
+	if stream == nil {
+		stream = obj{}
+		out["streamSettings"] = stream
+	}
+	sockopt, _ := stream["sockopt"].(obj)
+	if sockopt == nil {
+		sockopt = obj{}
+		stream["sockopt"] = sockopt
+	}
+	sockopt[key] = value
 }
 
 func enabledLines(lines []model.Line) []model.Line {
@@ -252,7 +317,7 @@ func buildInbound(l model.Line, clients []model.Client) (obj, error) {
 	if err := checkParamsMatch(l); err != nil {
 		return nil, err
 	}
-	in := obj{"tag": InboundTag(l.ID), "port": l.Port}
+	in := obj{"tag": InboundTag(l.ID), "port": l.Port, "sniffing": sniffing()}
 	switch l.Protocol {
 	case model.VLESSReality:
 		stream, err := realityStream(l)

@@ -204,6 +204,7 @@ func TestBuildConfigNaive(t *testing.T) {
 		"listen":   "127.0.0.1",
 		"port":     float64(20005),
 		"protocol": "socks",
+		"sniffing": jsonObj{"enabled": true, "destOverride": []any{"http", "tls", "quic"}, "routeOnly": true},
 		"settings": jsonObj{
 			"auth": "password",
 			"udp":  false,
@@ -415,10 +416,10 @@ func TestBuildConfigValidatesWithRealXray(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := Validate(context.Background(), bin, cfg); err != nil {
+	if err := Validate(context.Background(), bin, nil, cfg); err != nil {
 		t.Fatalf("xray rejected the generated config: %v\n%s", err, cfg)
 	}
-	if err := Validate(context.Background(), bin, []byte(`{"inbounds":[{"protocol":"nope"}]}`)); err == nil {
+	if err := Validate(context.Background(), bin, nil, []byte(`{"inbounds":[{"protocol":"nope"}]}`)); err == nil {
 		t.Error("xray accepted an unknown protocol; Validate is not reporting failures")
 	}
 	if v, err := Version(context.Background(), bin); err != nil || v == "" {

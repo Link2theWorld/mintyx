@@ -362,7 +362,7 @@ Globalping 对匿名调用按来源 IP 限制每小时 250 次测试，一次测
 `GET /api/audit?limit=50&before=<id>` → `{"entries": [{"id","at","action","target","detail","remoteIp"}]}`，新的在前。
 
 每个改动状态的管理请求、每次登录成功与失败都记一条。`action` 是稳定的英文标识
-（如 `line.create`、`client.rotate`、`login.fail`、`exit.create`、`routing.update`），`target` 是对象名称，
+（如 `line.create`、`client.rotate`、`login.fail`、`exit.create`、`routing.update`、`settings.traffic`），`target` 是对象名称，
 面板自己做的改动来源 IP 为空，如 `line.cover-switch`（定期复查后自动更换 REALITY 伪装站，`detail` 形如 `旧站 → 新站: 原因`），
 
 前端负责把 `action` 翻译成界面语言。密码、密钥、令牌不得写入 `detail`。
@@ -377,6 +377,30 @@ Globalping 对匿名调用按来源 IP 限制每小时 250 次测试，一次测
 
 `serverRegion` 是本机所在地区（`""` 或地区代码），显示在线路图上，也是新建线路草稿的默认地区。
 PUT 时同样可以不带。
+
+### 流量规则
+
+`GET /api/settings/traffic` / `PUT /api/settings/traffic`：
+
+```json
+{"blockChina": true, "blockBitTorrent": true, "blockIPv6": true, "ipv4Only": true,
+ "dnsServers": ["https+local://1.1.1.1/dns-query", "https+local://8.8.8.8/dns-query"],
+ "defaultDnsServers": ["https+local://1.1.1.1/dns-query", "https+local://8.8.8.8/dns-query"]}
+```
+
+对所有线路生效。从没保存过时 GET 返回上面的默认值（全开）。PUT 整体替换，`defaultDnsServers` 只读、PUT 时忽略。
+
+- `blockChina`：拦截 `geosite:cn`、`geoip:cn`（两条规则），需要 Xray 读得到 geo 文件（见面板的 `-geo-dir`）。
+- `blockBitTorrent`：拦截嗅探出的 BitTorrent。
+- `blockIPv6`：拦截所有 IPv6 目标（`::/0`）。
+- `ipv4Only`：`direct` 和所有出口用 `ForceIPv4`，并生成 `dns` 段（`dnsServers`，`queryStrategy: UseIPv4`）。
+  开着时 `dnsServers` 至少一个。
+
+`dnsServers` 每项是 IP 地址、`localhost`，或 `https://`、`https+local://`、`tcp://`、`tcp+local://`、`quic+local://`
+开头的地址；空白项去掉，最多 8 个，不能重复，否则 400 `invalid`，`field` 为 `dnsServers`。
+Xray 不接受新规则时（例如缺 geo 文件）不保存，400 `invalid`，`field` 为 `traffic`。
+
+所有线路的入站都开着流量嗅探（`http`、`tls`、`quic`，`routeOnly`），拦截规则排在私有地址拦截之后、线路出口之前。
 
 ## 主机检查
 

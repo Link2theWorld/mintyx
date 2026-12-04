@@ -337,6 +337,8 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/audit", s.authed(s.listAudit))
 	m.HandleFunc("GET /api/settings", s.authed(s.getSettings))
 	m.HandleFunc("PUT /api/settings", s.authed(s.putSettings))
+	m.HandleFunc("GET /api/settings/traffic", s.authed(s.getTraffic))
+	m.HandleFunc("PUT /api/settings/traffic", s.authed(s.putTraffic))
 	m.HandleFunc("GET /api/host/ssh", s.authed(s.getHostSSH))
 	m.HandleFunc("GET /api/apps", s.authed(s.listApps))
 	m.HandleFunc("POST /api/apps/{id}/{action}", s.authed(s.postAppAction))

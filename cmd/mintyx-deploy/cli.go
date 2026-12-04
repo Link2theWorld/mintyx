@@ -629,6 +629,8 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 	region := fs.String("region", "", "where the server is, to pick a nearby cover site: "+strings.Join(deploy.Regions, ", ")+"; empty if unsure")
 	clientName := fs.String("client-name", "", `the first visitor's name (default "Device 1")`)
 	panelBinary := fs.String("panel-binary", "", "upload this Linux build of the panel instead of the one inside this program")
+	geoDir := fs.String("geo-dir", "", "an absolute directory on the server whose geoip.dat and geosite.dat Xray reads instead of those beside it; never written to")
+	updateGeo := fs.Bool("update-geo", false, "replace the geo files beside Xray with the release's; without it, files already there are kept")
 	timeout := fs.Duration("timeout", 20*time.Minute, "give up after this long")
 	if exit, ok := r.parse(fs, args); !ok {
 		return exit
@@ -649,6 +651,9 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 	}
 	if *timeout <= 0 {
 		return r.fail(usageError("timeout", "-timeout must be positive"))
+	}
+	if *geoDir != "" && !deploy.ValidGeoDir(*geoDir) {
+		return r.fail(usageError("geo-dir", "-geo-dir %q must be an absolute path of letters, digits and ._-/", *geoDir))
 	}
 	admin := strings.TrimSpace(*adminUser)
 	if admin == "" {
@@ -693,6 +698,7 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 	earlier := env.getenv(envAdminPassword)
 	res, err := client.Deploy(ctx, deploy.Request{
 		Region: reg, ClientName: name, PanelBinary: pl.binary, Report: report, AdminPassword: earlier, AdminUser: admin,
+		GeoDir: *geoDir, UpdateGeo: *updateGeo,
 	})
 	if res != nil {
 		out.AlreadyDeployed, out.Arch, out.AdminUser, out.AdminPassword = res.AlreadyDeployed, res.Arch, res.AdminUser, res.AdminPassword
