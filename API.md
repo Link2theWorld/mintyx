@@ -153,7 +153,7 @@ Naive 线路：
 
 ## 出口与走向
 
-出口是另一台代理服务器，线路的流量可以经它（或一串出口）出网：线路 → 出口 A → 出口 B → 互联网。
+出口是另一台代理服务器，线路的流量可以经它（或一串出口）出网：线路 → 出口 A → 出口 B → 互联网。出口有三种来源：分享链接（也可以是整段 WireGuard 配置文件）、手填的 WireGuard，以及 freedom（不经别的服务器，从本机另一张网卡或另一个地址出去）。三种都能接在出口链里，也都能在分流规则和访客出口里选。
 
 ```jsonc
 // Exit
@@ -162,8 +162,8 @@ Naive 线路：
   "nextId": null,                                 // 下一跳出口，null 表示从这里出网
   "createdAt": "…",
   "summary": {                                    // 从链接读出的概要，不含任何密钥
-    "protocol": "vless",       // vless | trojan | shadowsocks | socks | hysteria2
-    "host": "198.51.100.8", "port": 443,
+    "protocol": "vless",       // vless | trojan | shadowsocks | socks | hysteria2 | wireguard | freedom
+    "host": "198.51.100.8", "port": 443,   // freedom 为 "" 和 0
     "network": "raw",          // vless/trojan：raw | xhttp | ws | grpc；其余为空
     "security": "reality",     // none | tls | reality
     "serverName": "www.samsung.com", "flow": "xtls-rprx-vision", "method": "",
@@ -171,22 +171,50 @@ Naive 线路：
     "obfs": false,             // hysteria2 salamander
     "pinned": false,           // 固定了证书指纹
     "plaintext": false,        // 本机到出口之间不加密
-    "udp": false               // 走 UDP（hysteria2）
+    "udp": false,              // 走 UDP（hysteria2、wireguard）
+    // 只有 wireguard 出口有：
+    "wireguard": { "addresses": ["172.16.0.2/32"], "peerPublicKey": "…", "preSharedKey": false,
+                   "reserved": [1, 2, 3], "mtu": 1280, "keepAlive": 0,
+                   "endpointName": "engage.cloudflareclient.com" },  // 填的是域名时保留原名，host 是保存时解析出的 IP
+    // 只有 freedom 出口有：
+    "freedom": { "sendThrough": "", "interface": "warp0", "domainStrategy": "UseIPv4" }
   }
 }
 ```
 
+创建和修改出口的请求：
+
+```jsonc
+{
+  "name": "", "region": "",
+  // 下面三项最多给一项；创建时必须给一项，修改时都不给表示保留原参数
+  "link": "vless://…",          // 分享链接（vless/trojan/ss/socks5/hysteria2/wireguard），或以 [Interface] 开头的 WireGuard 配置文件
+  "wireguard": {
+    "privateKey": "…",          // 修改 WireGuard 出口时 "" 表示保留原私钥
+    "preSharedKey": "…",        // 可选；修改时不给（或 null）表示保留，"" 表示去掉
+    "addresses": ["172.16.0.2/32"],  // 只填 IPv4 也可以；不带前缀的地址按 /32、/128
+    "peerPublicKey": "…",
+    "endpoint": "162.159.192.1:2408",  // 域名会在保存时解析成 IP 存下（优先 IPv4），解析不了为 400
+    "reserved": [1, 2, 3],      // 可选，连 Cloudflare WARP 时需要
+    "mtu": 0, "keepAlive": 0    // 0 表示 Xray 默认（MTU 1420）/ 不发保活
+  },
+  "freedom": { "interface": "warp0", "sendThrough": "", "domainStrategy": "" }  // 都可选；domainStrategy 取 Xray freedom 的值（AsIs、UseIPv4、ForceIPv4…）
+}
+```
+
+WireGuard 出口在 Xray 里是 `wireguard` outbound，带 `noKernelTun: true`（不改本机路由），对端 `allowedIPs` 固定为全部地址；本机地址全是 IPv4 时 `domainStrategy` 为 `ForceIPv4`。开着“只用 IPv4”时，没选 `domainStrategy` 的 freedom 出口和所有 WireGuard 出口都用 `ForceIPv4`。
+
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/exits` | `{"exits": [Exit]}` |
-| POST | `/api/exits/parse` | 请求 `{"link"}`，返回 `{"name","summary"}`：只预览，不保存 |
-| POST | `/api/exits` | 请求 `{"name","region","link"}`，201 Exit。`name` 为空时取链接 `#` 后的备注，再没有就用“协议 地址”。链接错误为 400 `invalid`，`field` 为 `link.<部分>`（如 `link.pbk`、`link.scheme`）；指向本面板自己的线路时 `field` 为 `link`。新出口不接线，不会重启 Xray |
-| PUT | `/api/exits/{id}` | 请求同上；`link` 为空表示保留原参数 |
+| POST | `/api/exits/parse` | 请求 `{"link"}`（链接或 WireGuard 配置文件），返回 `{"name","summary"}`：只预览，不保存，也不解析域名 |
+| POST | `/api/exits` | 请求见上，201 Exit。`name` 为空时取链接 `#` 后的备注，再没有就用“协议 地址”（freedom 用网卡名或源地址，都没有为 `FREEDOM direct`）。链接错误为 400 `invalid`，`field` 为 `link.<部分>`（如 `link.pbk`、`link.scheme`，配置文件里的错误如 `link.publicKey`）；手填的错误为 `wireguard.<字段>` 或 `freedom.<字段>`；三项给了不止一项或一项都没给时 `field` 为 `link`；指向本面板自己的线路时 `field` 为给的那一项。新出口不接线，不会重启 Xray |
+| PUT | `/api/exits/{id}` | 请求同上；三项都不给表示保留原参数。Xray 拒绝新参数时整次修改回滚，400 的 `field` 为给的那一项 |
 | POST | `/api/exits/{id}/copy` | 在服务器端复制一份（含密钥），名称加“ (2)”，不接线。同一台服务器既当终点又当中间跳时用 |
 | DELETE | `/api/exits/{id}` | 204。还有线路、出口、访客、分流规则或兜底出口用它时 409 `conflict`（`field` 为 `exit`，`message` 列出引用者），带 `?unlink=1` 才删除：线路和出口改为直接出网，访客改为跟线路走，兜底改回直连，指向它的规则被**停用**并改成直连（而不是让它的流量悄悄直连出去） |
 | GET | `/api/routing` | `{"lines":[{"id","exitId"}],"exits":[{"id","nextId"}]}` |
 | PUT | `/api/routing` | 请求同上，只需列出要改的项，`null` 表示直接出网；一次请求只重启一次 Xray，返回全部走向。未知 id、同一项列两次、成环（`message` 写出环路）或超过 4 跳为 400 `invalid`，`field` 如 `exits[0].nextId` |
-| GET | `/api/exits/latency` | `{"refreshing": bool, "exits": [{"id","rttMs","measuredAt","unmeasured","error"}]}`。立即返回缓存（60 秒有效），过期时在后台刷新。`rttMs` 是从本机到出口的 TCP 握手时间；`unmeasured` 为 `udp`（hysteria2）或 `inner`（只在别的出口后面用到，本机不直接连它），这两种不测 |
+| GET | `/api/exits/latency` | `{"refreshing": bool, "exits": [{"id","rttMs","measuredAt","unmeasured","error"}]}`。立即返回缓存（60 秒有效），过期时在后台刷新。`rttMs` 是从本机到出口的 TCP 握手时间；`unmeasured` 为 `udp`（hysteria2、wireguard）、`local`（freedom，从本机直接出去）或 `inner`（只在别的出口后面用到，本机不直接连它），这几种不测 |
 | POST | `/api/exits/latency` | 立即重测，同上；两次之间至少隔 30 秒，否则 429 |
 | GET | `/api/graph/layout` | `{"positions": {"<节点 id>": {"x","y"}}}`：线路图上的节点位置 |
 | PUT | `/api/graph/layout` | 请求同上，204 |

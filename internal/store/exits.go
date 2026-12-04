@@ -14,17 +14,36 @@ import (
 
 // exitJSON is the stored params column; explicit tags keep the format stable if the model changes.
 type exitJSON struct {
-	Host         string            `json:"host"`
-	Port         int               `json:"port"`
-	Secret       string            `json:"secret"`
-	Username     string            `json:"username,omitempty"`
-	Method       string            `json:"method,omitempty"`
-	Flow         string            `json:"flow,omitempty"`
-	Encryption   string            `json:"encryption,omitempty"`
-	Transport    exitTransportJSON `json:"transport"`
-	TLS          *exitTLSJSON      `json:"tls,omitempty"`
-	Reality      *exitRealityJSON  `json:"reality,omitempty"`
-	ObfsPassword string            `json:"obfs_password,omitempty"`
+	Host         string             `json:"host"`
+	Port         int                `json:"port"`
+	Secret       string             `json:"secret"`
+	Username     string             `json:"username,omitempty"`
+	Method       string             `json:"method,omitempty"`
+	Flow         string             `json:"flow,omitempty"`
+	Encryption   string             `json:"encryption,omitempty"`
+	Transport    exitTransportJSON  `json:"transport"`
+	TLS          *exitTLSJSON       `json:"tls,omitempty"`
+	Reality      *exitRealityJSON   `json:"reality,omitempty"`
+	ObfsPassword string             `json:"obfs_password,omitempty"`
+	WireGuard    *exitWireGuardJSON `json:"wireguard,omitempty"`
+	Freedom      *exitFreedomJSON   `json:"freedom,omitempty"`
+}
+
+type exitWireGuardJSON struct {
+	PrivateKey    string   `json:"private_key"`
+	PreSharedKey  string   `json:"pre_shared_key,omitempty"`
+	Addresses     []string `json:"addresses"`
+	PeerPublicKey string   `json:"peer_public_key"`
+	Reserved      []int    `json:"reserved,omitempty"`
+	MTU           int      `json:"mtu,omitempty"`
+	KeepAlive     int      `json:"keep_alive,omitempty"`
+	EndpointName  string   `json:"endpoint_name,omitempty"`
+}
+
+type exitFreedomJSON struct {
+	SendThrough    string `json:"send_through,omitempty"`
+	Interface      string `json:"interface,omitempty"`
+	DomainStrategy string `json:"domain_strategy,omitempty"`
 }
 
 type exitTransportJSON struct {
@@ -73,6 +92,13 @@ func encodeExitParams(p model.ExitParams) (string, error) {
 		j.Reality = &exitRealityJSON{ServerName: r.ServerName, Fingerprint: r.Fingerprint, PublicKey: r.PublicKey,
 			ShortID: r.ShortID, SpiderX: r.SpiderX, MLDSA65Verify: r.MLDSA65Verify}
 	}
+	if w := p.WireGuard; w != nil {
+		j.WireGuard = &exitWireGuardJSON{PrivateKey: w.PrivateKey, PreSharedKey: w.PreSharedKey, Addresses: slices.Clone(w.Addresses),
+			PeerPublicKey: w.PeerPublicKey, Reserved: slices.Clone(w.Reserved), MTU: w.MTU, KeepAlive: w.KeepAlive, EndpointName: w.EndpointName}
+	}
+	if f := p.Freedom; f != nil {
+		j.Freedom = &exitFreedomJSON{SendThrough: f.SendThrough, Interface: f.Interface, DomainStrategy: f.DomainStrategy}
+	}
 	b, err := json.Marshal(j)
 	return string(b), err
 }
@@ -96,6 +122,13 @@ func decodeExitParams(protocol, raw string) (model.ExitParams, error) {
 	if r := j.Reality; r != nil {
 		p.Reality = &model.ExitReality{ServerName: r.ServerName, Fingerprint: r.Fingerprint, PublicKey: r.PublicKey,
 			ShortID: r.ShortID, SpiderX: r.SpiderX, MLDSA65Verify: r.MLDSA65Verify}
+	}
+	if w := j.WireGuard; w != nil {
+		p.WireGuard = &model.WireGuardParams{PrivateKey: w.PrivateKey, PreSharedKey: w.PreSharedKey, Addresses: w.Addresses,
+			PeerPublicKey: w.PeerPublicKey, Reserved: w.Reserved, MTU: w.MTU, KeepAlive: w.KeepAlive, EndpointName: w.EndpointName}
+	}
+	if f := j.Freedom; f != nil {
+		p.Freedom = &model.FreedomParams{SendThrough: f.SendThrough, Interface: f.Interface, DomainStrategy: f.DomainStrategy}
 	}
 	return p, nil
 }

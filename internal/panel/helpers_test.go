@@ -4,10 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"testing/fstest"
@@ -228,6 +231,13 @@ func newFixture(t *testing.T, mod func(*Config)) *fixture {
 		// No test may reach the real package manager, nor stop anything on the real host.
 		Apps:  hostapps.New(hostapps.Options{Unsupported: func() string { return hostapps.ReasonOS }}),
 		Ports: ports,
+		// No test may ask real DNS; names under .example resolve to documentation addresses.
+		ResolveHost: func(_ context.Context, host string) ([]netip.Addr, error) {
+			if strings.HasSuffix(host, ".example") {
+				return []netip.Addr{netip.MustParseAddr("2001:db8::53"), netip.MustParseAddr("192.0.2.53")}, nil
+			}
+			return nil, errors.New("no such host")
+		},
 		CoverSite: func(_ context.Context, region string) string {
 			if region == "" {
 				return "www.campus.example"

@@ -1,8 +1,11 @@
 package engine
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
+	"net"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -48,11 +51,13 @@ var ssMethods = map[string]bool{
 // exit dialled through this one, so Vision must let UDP/443 pass.
 func ExitOutbound(id int64, tag string, p model.ExitParams, dialer string, beforeHysteria2 bool) (map[string]any, error) {
 	bad := func(field, problem string) error { return &ExitError{ExitID: id, Field: field, Problem: problem} }
-	if p.Host == "" {
-		return nil, bad("Host", "empty")
-	}
-	if p.Port < 1 || p.Port > 65535 {
-		return nil, bad("Port", fmt.Sprintf("%d is not a port number", p.Port))
+	if p.Protocol != model.ExitFreedom {
+		if p.Host == "" {
+			return nil, bad("Host", "empty")
+		}
+		if p.Port < 1 || p.Port > 65535 {
+			return nil, bad("Port", fmt.Sprintf("%d is not a port number", p.Port))
+		}
 	}
 	out := obj{"tag": tag}
 	var stream obj
@@ -125,6 +130,31 @@ func ExitOutbound(id int64, tag string, p model.ExitParams, dialer string, befor
 		if p.ObfsPassword != "" {
 			stream["finalmask"] = obj{"udp": []any{obj{"type": "salamander", "settings": obj{"password": p.ObfsPassword}}}}
 		}
+	case model.ExitWireGuard:
+		settings, err := wireGuardSettings(p, bad)
+		if err != nil {
+			return nil, err
+		}
+		out["protocol"], out["settings"] = "wireguard", settings
+	case model.ExitFreedom:
+		f := p.Freedom
+		if f == nil {
+			return nil, bad("Freedom", "missing")
+		}
+		if field, problem := f.Check(); field != "" {
+			return nil, bad("Freedom."+field, problem)
+		}
+		settings := obj{}
+		if f.DomainStrategy != "" {
+			settings["domainStrategy"] = f.DomainStrategy
+		}
+		out["protocol"], out["settings"] = "freedom", settings
+		if f.SendThrough != "" {
+			out["sendThrough"] = f.SendThrough
+		}
+		if f.Interface != "" {
+			stream = obj{"sockopt": obj{"interface": f.Interface}}
+		}
 	default:
 		return nil, bad("Protocol", fmt.Sprintf("unknown value %q", p.Protocol))
 	}
@@ -132,12 +162,95 @@ func ExitOutbound(id int64, tag string, p model.ExitParams, dialer string, befor
 		if stream == nil {
 			stream = obj{}
 		}
-		stream["sockopt"] = obj{"dialerProxy": dialer}
+		sockopt, _ := stream["sockopt"].(obj)
+		if sockopt == nil {
+			sockopt = obj{}
+			stream["sockopt"] = sockopt
+		}
+		sockopt["dialerProxy"] = dialer
 	}
 	if stream != nil {
 		out["streamSettings"] = stream
 	}
 	return out, nil
+}
+
+// WireGuardKey reports whether k is a WireGuard key: 32 bytes in standard base64.
+func WireGuardKey(k string) bool {
+	b, err := base64.StdEncoding.DecodeString(k)
+	return err == nil && len(b) == 32
+}
+
+// wireGuardSettings is the settings of a WireGuard outbound with one peer at p's Host and Port,
+// which carries everything (allowedIPs 0.0.0.0/0 and ::/0).
+func wireGuardSettings(p model.ExitParams, bad func(field, problem string) error) (obj, error) {
+	w := p.WireGuard
+	if w == nil {
+		return nil, bad("WireGuard", "missing")
+	}
+	if !WireGuardKey(w.PrivateKey) {
+		return nil, bad("WireGuard.PrivateKey", "not a base64 WireGuard key")
+	}
+	if !WireGuardKey(w.PeerPublicKey) {
+		return nil, bad("WireGuard.PeerPublicKey", "not a base64 WireGuard key")
+	}
+	if w.PreSharedKey != "" && !WireGuardKey(w.PreSharedKey) {
+		return nil, bad("WireGuard.PreSharedKey", "not a base64 WireGuard key")
+	}
+	if len(w.Addresses) == 0 {
+		return nil, bad("WireGuard.Addresses", "empty")
+	}
+	v4Only := true
+	for _, a := range w.Addresses {
+		prefix, err := netip.ParsePrefix(a)
+		if err != nil {
+			return nil, bad("WireGuard.Addresses", fmt.Sprintf("%q is not an address with a prefix length", a))
+		}
+		v4Only = v4Only && prefix.Addr().Is4()
+	}
+	if len(w.Reserved) != 0 && len(w.Reserved) != 3 {
+		return nil, bad("WireGuard.Reserved", "must be three bytes")
+	}
+	for _, b := range w.Reserved {
+		if b < 0 || b > 255 {
+			return nil, bad("WireGuard.Reserved", fmt.Sprintf("%d is not a byte", b))
+		}
+	}
+	if w.MTU != 0 && (w.MTU < 576 || w.MTU > 9000) {
+		return nil, bad("WireGuard.MTU", fmt.Sprintf("%d is outside 576-9000", w.MTU))
+	}
+	if w.KeepAlive < 0 || w.KeepAlive > 65535 {
+		return nil, bad("WireGuard.KeepAlive", fmt.Sprintf("%d is outside 0-65535", w.KeepAlive))
+	}
+	peer := obj{
+		"endpoint":   net.JoinHostPort(p.Host, strconv.Itoa(p.Port)),
+		"publicKey":  w.PeerPublicKey,
+		"allowedIPs": []string{"0.0.0.0/0", "::/0"},
+	}
+	if w.PreSharedKey != "" {
+		peer["preSharedKey"] = w.PreSharedKey
+	}
+	if w.KeepAlive > 0 {
+		peer["keepAlive"] = w.KeepAlive
+	}
+	settings := obj{
+		"secretKey": w.PrivateKey,
+		"address":   slices.Clone(w.Addresses),
+		"peers":     []any{peer},
+		// Xray's own userspace stack: a kernel interface would change this server's routing.
+		"noKernelTun": true,
+	}
+	if w.MTU != 0 {
+		settings["mtu"] = w.MTU
+	}
+	if len(w.Reserved) == 3 {
+		settings["reserved"] = slices.Clone(w.Reserved)
+	}
+	if v4Only {
+		// Without an IPv6 address an AAAA answer would only fail; resolve to IPv4 alone.
+		settings["domainStrategy"] = "ForceIPv4"
+	}
+	return settings, nil
 }
 
 // exitStream is the streamSettings of a VLESS or Trojan exit.

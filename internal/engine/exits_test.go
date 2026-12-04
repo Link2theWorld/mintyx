@@ -358,3 +358,175 @@ func TestXrayRefusesAMisspeltVLESSEncryption(t *testing.T) {
 		t.Fatalf("Validate = %v, want Xray to refuse the misspelt encryption", err)
 	}
 }
+
+const (
+	wgPriv = "YFpnSmVNRnhwSmtkT3d2eXhMa2N0R0htTlVsUUVXc0E=" // 32 bytes of test text, not a real key
+	wgPub  = "bmB2L3dCR1ZyU3dzRlE2VmpNeDhVWmJtTlpRV3NTb0Q="
+)
+
+func wireGuardExit(id, next int64) model.Exit {
+	return model.Exit{ID: id, NextID: next, Name: "warp", Params: model.ExitParams{Protocol: model.ExitWireGuard, Host: "162.159.192.1", Port: 2408,
+		WireGuard: &model.WireGuardParams{PrivateKey: wgPriv, PeerPublicKey: wgPub, Addresses: []string{"172.16.0.2/32"},
+			Reserved: []int{1, 2, 3}, MTU: 1280, KeepAlive: 25}}}
+}
+
+func freedomExit(id, next int64) model.Exit {
+	return model.Exit{ID: id, NextID: next, Name: "nic", Params: model.ExitParams{Protocol: model.ExitFreedom,
+		Freedom: &model.FreedomParams{SendThrough: "192.0.2.10", Interface: "warp0", DomainStrategy: "UseIPv4"}}}
+}
+
+func TestWireGuardAndFreedomOutbounds(t *testing.T) {
+	wg, err := ExitOutbound(1, "via-1", wireGuardExit(1, 0).Params, "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"protocol":"wireguard","settings":{"address":["172.16.0.2/32"],"domainStrategy":"ForceIPv4","mtu":1280,"noKernelTun":true,` +
+		`"peers":[{"allowedIPs":["0.0.0.0/0","::/0"],"endpoint":"162.159.192.1:2408","keepAlive":25,"publicKey":"` + wgPub + `"}],` +
+		`"reserved":[1,2,3],"secretKey":"` + wgPriv + `"},"tag":"via-1"}`
+	if got := mustJSON(t, wg); got != want {
+		t.Errorf("wireguard outbound\n got  %s\n want %s", got, want)
+	}
+
+	// With an IPv6 address the resolver may answer AAAA, and a dialer chains it like any exit.
+	dual := wireGuardExit(1, 0).Params
+	dual.WireGuard.Addresses = []string{"172.16.0.2/32", "2606:4700:110:8a36::1/128"}
+	dual.Host, dual.Port = "2606:4700:d0::a29f:c001", 2408
+	wg, err = ExitOutbound(1, "via-2-1", dual, "via-2", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := mustJSON(t, wg); strings.Contains(got, "domainStrategy") || !strings.Contains(got, `"endpoint":"[2606:4700:d0::a29f:c001]:2408"`) ||
+		!strings.Contains(got, `"streamSettings":{"sockopt":{"dialerProxy":"via-2"}}`) {
+		t.Errorf("dual-stack wireguard behind another exit: %s", got)
+	}
+
+	fr, err := ExitOutbound(5, "via-5", freedomExit(5, 0).Params, "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = `{"protocol":"freedom","sendThrough":"192.0.2.10","settings":{"domainStrategy":"UseIPv4"},"streamSettings":{"sockopt":{"interface":"warp0"}},"tag":"via-5"}`
+	if got := mustJSON(t, fr); got != want {
+		t.Errorf("freedom outbound\n got  %s\n want %s", got, want)
+	}
+	// A dialer joins the interface instead of replacing it.
+	fr, err = ExitOutbound(5, "via-1-5", freedomExit(5, 0).Params, "via-1", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := mustJSON(t, fr); !strings.Contains(got, `"sockopt":{"dialerProxy":"via-1","interface":"warp0"}`) {
+		t.Errorf("freedom behind another exit: %s", got)
+	}
+	plain, err := ExitOutbound(6, "via-6", model.ExitParams{Protocol: model.ExitFreedom, Freedom: &model.FreedomParams{}}, "", false)
+	if err != nil || mustJSON(t, plain) != `{"protocol":"freedom","settings":{},"tag":"via-6"}` {
+		t.Errorf("bare freedom = %s, %v", mustJSON(t, plain), err)
+	}
+}
+
+func TestWireGuardAndFreedomRejectBadParams(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		edit  func(p *model.ExitParams)
+		field string
+	}{
+		{"short private key", func(p *model.ExitParams) { p.WireGuard.PrivateKey = "YWJj" }, "WireGuard.PrivateKey"},
+		{"bad peer key", func(p *model.ExitParams) { p.WireGuard.PeerPublicKey = "not base64!" }, "WireGuard.PeerPublicKey"},
+		{"bad psk", func(p *model.ExitParams) { p.WireGuard.PreSharedKey = "eA==" }, "WireGuard.PreSharedKey"},
+		{"no address", func(p *model.ExitParams) { p.WireGuard.Addresses = nil }, "WireGuard.Addresses"},
+		{"bare address", func(p *model.ExitParams) { p.WireGuard.Addresses = []string{"172.16.0.2"} }, "WireGuard.Addresses"},
+		{"two reserved bytes", func(p *model.ExitParams) { p.WireGuard.Reserved = []int{1, 2} }, "WireGuard.Reserved"},
+		{"reserved over a byte", func(p *model.ExitParams) { p.WireGuard.Reserved = []int{1, 2, 256} }, "WireGuard.Reserved"},
+		{"tiny mtu", func(p *model.ExitParams) { p.WireGuard.MTU = 100 }, "WireGuard.MTU"},
+		{"no params", func(p *model.ExitParams) { p.WireGuard = nil }, "WireGuard"},
+		{"no endpoint", func(p *model.ExitParams) { p.Host = "" }, "Host"},
+	} {
+		p := wireGuardExit(1, 0).Params
+		tc.edit(&p)
+		_, err := ExitOutbound(1, "via-1", p, "", false)
+		var ee *ExitError
+		if !errors.As(err, &ee) || ee.Field != tc.field {
+			t.Errorf("%s: err = %v, want field %s", tc.name, err, tc.field)
+		}
+	}
+	for _, tc := range []struct {
+		name  string
+		f     *model.FreedomParams
+		field string
+	}{
+		{"no params", nil, "Freedom"},
+		{"bad strategy", &model.FreedomParams{DomainStrategy: "PreferIPv4"}, "Freedom.DomainStrategy"},
+		{"bad source", &model.FreedomParams{SendThrough: "eth0"}, "Freedom.SendThrough"},
+		{"bad interface", &model.FreedomParams{Interface: "eth0; reboot"}, "Freedom.Interface"},
+	} {
+		_, err := ExitOutbound(1, "via-1", model.ExitParams{Protocol: model.ExitFreedom, Freedom: tc.f}, "", false)
+		var ee *ExitError
+		if !errors.As(err, &ee) || ee.Field != tc.field {
+			t.Errorf("%s: err = %v, want field %s", tc.name, err, tc.field)
+		}
+	}
+}
+
+// IPv4 only keeps freedom and WireGuard exits on IPv4 too, unless a freedom exit chose a strategy.
+func TestIPv4OnlyReachesFreedomAndWireGuardExits(t *testing.T) {
+	line := realityLine(1, 443)
+	line.ExitID = 1
+	plain := model.Exit{ID: 2, Params: model.ExitParams{Protocol: model.ExitFreedom, Freedom: &model.FreedomParams{Interface: "warp0"}}}
+	dual := wireGuardExit(1, 0)
+	dual.Params.WireGuard.Addresses = []string{"172.16.0.2/32", "2606:4700:110:8a36::1/128"}
+	opt := Options{APIPort: 10085, Policy: model.TrafficPolicy{IPv4Only: true, DNSServers: []string{"1.1.1.1"}},
+		Rules: []model.Rule{{ID: 1, Enabled: true, Network: "udp", Action: model.RuleExit, ExitID: 2},
+			{ID: 2, Enabled: true, Network: "tcp", Action: model.RuleExit, ExitID: 3}}}
+	exits := []model.Exit{dual, plain, freedomExit(3, 0)}
+	cfg, err := BuildConfig([]model.Line{line}, []model.Client{{ID: 1, Secret: NewUUID()}}, exits, opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var parsed struct {
+		Outbounds []struct {
+			Tag      string         `json:"tag"`
+			Settings map[string]any `json:"settings"`
+		} `json:"outbounds"`
+	}
+	if err := jsonUnmarshal(cfg, &parsed); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"via-1": "ForceIPv4", "via-2": "ForceIPv4", "via-3": "UseIPv4"}
+	for _, o := range parsed.Outbounds {
+		if w, ok := want[o.Tag]; ok {
+			if got := o.Settings["domainStrategy"]; got != w {
+				t.Errorf("%s domainStrategy = %v, want %s", o.Tag, got, w)
+			}
+			delete(want, o.Tag)
+		}
+	}
+	if len(want) != 0 {
+		t.Errorf("missing outbounds %v", want)
+	}
+}
+
+func TestWireGuardAndFreedomValidateWithRealXray(t *testing.T) {
+	bin := os.Getenv("XRAY_BIN")
+	if bin == "" {
+		t.Skip("XRAY_BIN not set")
+	}
+	priv, _, err := NewRealityKeyPair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := []model.Line{realityLine(1, 24461), realityLine(2, 24462)}
+	for i := range lines {
+		lines[i].Reality.PrivateKey = priv
+	}
+	// line 1 → WARP; line 2 → the other interface, then on through WARP.
+	lines[0].ExitID, lines[1].ExitID = 1, 2
+	plain := freedomExit(2, 1)
+	plain.Params.Freedom.SendThrough = "" // an address this machine lacks would only fail when used
+	exits := []model.Exit{wireGuardExit(1, 0), plain}
+	clients := []model.Client{{ID: 1, Secret: NewUUID(), ExitID: 1}}
+	cfg, err := BuildConfig(lines, clients, exits, Options{APIPort: 24460, Policy: model.TrafficPolicy{IPv4Only: true, DNSServers: []string{"1.1.1.1"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Validate(context.Background(), bin, nil, cfg); err != nil {
+		t.Fatalf("xray rejected the config with wireguard and freedom exits: %v\n%s", err, cfg)
+	}
+}

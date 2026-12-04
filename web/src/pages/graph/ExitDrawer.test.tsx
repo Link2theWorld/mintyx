@@ -1,0 +1,111 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+import type { Exit } from "../../api/schemas";
+import { LANG_KEY } from "../../i18n/I18nProvider";
+import { fakeApi } from "../../test/fakeApi";
+import { renderWithProviders } from "../../test/render";
+import { ExitDrawer } from "./ExitDrawer";
+import { exitValues, parseReserved, splitList, toExitInput } from "./exitForm";
+
+const pub = "bmB2L3dCR1ZyU3dzRlE2VmpNeDhVWmJtTlpRV3NTb0Q=";
+const priv = "+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+/8=";
+
+const base = { network: "", security: "none", serverName: "", flow: "", method: "", auth: false, obfs: false, pinned: false, plaintext: false };
+
+const warp: Exit = {
+  id: 4, name: "WARP", region: "", nextId: null, createdAt: "2026-01-01T00:00:00Z",
+  summary: {
+    ...base, protocol: "wireguard", host: "162.159.192.1", port: 2408, udp: true,
+    wireguard: { addresses: ["172.16.0.2/32"], peerPublicKey: pub, preSharedKey: true, reserved: [1, 2, 3], mtu: 1280, keepAlive: 0, endpointName: "engage.example" },
+  },
+};
+
+const created = (body: unknown) => ({ status: 201, body: { ...warp, id: 9, ...(body as object) } });
+
+function renderDrawer(exit: Exit | null, routes: Parameters<typeof fakeApi>[0] = {}) {
+  localStorage.setItem(LANG_KEY, "en");
+  const calls = fakeApi({ "GET /api/exits": { body: { exits: [] } }, "GET /api/lines": { body: { lines: [] } }, ...routes });
+  renderWithProviders(<ExitDrawer open exit={exit} onClose={() => undefined} />);
+  return calls;
+}
+
+describe("exit form values", () => {
+  it("reads WARP's reserved bytes in every form people paste them", () => {
+    expect(parseReserved("")).toEqual([]);
+    expect(parseReserved(" 12, 34,56 ")).toEqual([12, 34, 56]);
+    expect(parseReserved("[0, 255, 7]")).toEqual([0, 255, 7]);
+    expect(parseReserved("DAeA")).toEqual([12, 7, 128]);
+    expect(parseReserved("1,2")).toBeNull();
+    expect(parseReserved("1,2,256")).toBeNull();
+    expect(splitList("172.16.0.2/32\n 2606:4700::1/128, ")).toEqual(["172.16.0.2/32", "2606:4700::1/128"]);
+  });
+
+  it("sends WireGuard settings only when they changed, and keeps the stored keys", () => {
+    const v = exitValues(warp);
+    expect(v.wgEndpoint).toBe("engage.example:2408");
+    expect(toExitInput({ ...v, name: "WARP 2" }, "wireguard", warp, () => false)).toEqual({ name: "WARP 2", region: "" });
+    const edited = toExitInput({ ...v, wgMtu: null }, "wireguard", warp, () => true);
+    expect(edited.wireguard).toEqual({ privateKey: "", addresses: ["172.16.0.2/32"], peerPublicKey: pub, endpoint: "engage.example:2408", reserved: [1, 2, 3], mtu: 0, keepAlive: 0 });
+    expect(toExitInput({ ...v, wgRemovePsk: true }, "wireguard", warp, () => true).wireguard?.preSharedKey).toBe("");
+    // Turning it into another kind sends that kind whole.
+    expect(toExitInput({ ...v, frInterface: "warp0" }, "freedom", warp, () => false).freedom).toEqual({ interface: "warp0", sendThrough: "", domainStrategy: "" });
+    expect(toExitInput(v, "link", warp, () => false)).toEqual({ name: "WARP", region: "" });
+  });
+});
+
+describe("ExitDrawer", () => {
+  it("adds a WireGuard exit filled in by hand", async () => {
+    const calls = renderDrawer(null, { "POST /api/exits": (c) => created(c.body) });
+    await userEvent.click(screen.getByText("WireGuard"));
+    await userEvent.type(screen.getByLabelText("Server (Endpoint)"), "162.159.192.1:2408");
+    await userEvent.type(screen.getByLabelText("Server public key (PublicKey)"), pub);
+    await userEvent.type(screen.getByLabelText("Private key (PrivateKey)"), priv);
+    await userEvent.type(screen.getByLabelText("Interface addresses (Address)"), "172.16.0.2/32");
+    await userEvent.type(screen.getByLabelText("Reserved"), "1,2");
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    expect(await screen.findByText(/Three numbers from 0 to 255/)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Reserved"), ",3");
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "POST")?.body).toEqual({
+      name: "", region: "",
+      wireguard: { privateKey: priv, preSharedKey: "", addresses: ["172.16.0.2/32"], peerPublicKey: pub, endpoint: "162.159.192.1:2408", reserved: [1, 2, 3], mtu: 0, keepAlive: 0 },
+    }));
+  });
+
+  it("adds an exit through one of this server's interfaces", async () => {
+    const calls = renderDrawer(null, { "POST /api/exits": (c) => created(c.body) });
+    await userEvent.click(screen.getByText("This server"));
+    await userEvent.type(screen.getByLabelText("Interface"), "warp0");
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "POST")?.body).toEqual({
+      name: "", region: "", freedom: { interface: "warp0", sendThrough: "", domainStrategy: "" },
+    }));
+  });
+
+  it("puts the server's complaint on the field it is about", async () => {
+    renderDrawer(null, {
+      "POST /api/exits": { status: 400, body: { error: { code: "invalid", message: "could not resolve gone.example from this server", field: "wireguard.endpoint" } } },
+    });
+    await userEvent.click(screen.getByText("WireGuard"));
+    await userEvent.type(screen.getByLabelText("Server (Endpoint)"), "gone.example:2408");
+    await userEvent.type(screen.getByLabelText("Server public key (PublicKey)"), pub);
+    await userEvent.type(screen.getByLabelText("Private key (PrivateKey)"), priv);
+    await userEvent.type(screen.getByLabelText("Interface addresses (Address)"), "172.16.0.2/32");
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    expect(await screen.findByText("could not resolve gone.example from this server")).toBeInTheDocument();
+  });
+
+  it("shows a WireGuard exit without its keys and renames it without rebuilding it", async () => {
+    const calls = renderDrawer(warp, { "PUT /api/exits/4": (c) => ({ body: { ...warp, ...(c.body as object) } }) });
+    expect(screen.getByText("engage.example:2408 → 162.159.192.1")).toBeInTheDocument();
+    expect(screen.getByLabelText("Private key (PrivateKey)")).toHaveValue("");
+    expect(screen.getByText("Empty keeps the current private key.")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Remove the pre-shared key" })).not.toBeChecked();
+    const name = screen.getByLabelText("Name");
+    await userEvent.clear(name);
+    await userEvent.type(name, "WARP JP");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ name: "WARP JP", region: "" }));
+  });
+});

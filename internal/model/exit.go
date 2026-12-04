@@ -2,6 +2,9 @@ package model
 
 import (
 	"fmt"
+	"net/netip"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -16,11 +19,16 @@ const (
 	ExitShadowsocks ExitProtocol = "shadowsocks"
 	ExitSOCKS       ExitProtocol = "socks"
 	ExitHysteria2   ExitProtocol = "hysteria2"
+	// ExitWireGuard is a WireGuard peer, such as Cloudflare WARP, that Xray connects to itself.
+	ExitWireGuard ExitProtocol = "wireguard"
+	// ExitFreedom leaves from this server, through another network interface or source
+	// address; it dials no other server.
+	ExitFreedom ExitProtocol = "freedom"
 )
 
 func (p ExitProtocol) Valid() bool {
 	switch p {
-	case ExitVLESS, ExitTrojan, ExitShadowsocks, ExitSOCKS, ExitHysteria2:
+	case ExitVLESS, ExitTrojan, ExitShadowsocks, ExitSOCKS, ExitHysteria2, ExitWireGuard, ExitFreedom:
 		return true
 	}
 	return false
@@ -28,14 +36,15 @@ func (p ExitProtocol) Valid() bool {
 
 // Network is the transport the panel dials an exit of protocol p over.
 func (p ExitProtocol) Network() Network {
-	if p == ExitHysteria2 {
+	if p == ExitHysteria2 || p == ExitWireGuard {
 		return UDP
 	}
 	return TCP
 }
 
-// Exit is another proxy server, given to the panel as a share link, that a line's traffic can
-// leave through instead of going straight out. Exits chain: NextID is the exit this one's
+// Exit is another proxy server, given to the panel as a share link or a WireGuard config, or
+// another way out of this server, that a line's traffic can leave through instead of going
+// straight out. Exits chain: NextID is the exit this one's
 // traffic continues through, so line → A → B means the line's ExitID is A and A's NextID is B.
 type Exit struct {
 	ID   int64
@@ -52,8 +61,9 @@ type Exit struct {
 // Security is none exactly when both TLS and Reality are nil.
 type ExitParams struct {
 	Protocol ExitProtocol
-	Host     string
-	Port     int
+	// Host and Port are the server dialled; for WireGuard the peer's endpoint, for freedom unset.
+	Host string
+	Port int
 	// Secret is the VLESS id, the Trojan, Shadowsocks or SOCKS password, or the Hysteria2 auth.
 	// It never leaves the server.
 	Secret string
@@ -72,6 +82,66 @@ type ExitParams struct {
 
 	// ObfsPassword turns on Hysteria2 salamander obfuscation.
 	ObfsPassword string
+
+	// WireGuard is set exactly for WireGuard exits, Freedom exactly for freedom exits.
+	WireGuard *WireGuardParams
+	Freedom   *FreedomParams
+}
+
+// WireGuardParams is a WireGuard interface with one peer, the exit's Host and Port.
+type WireGuardParams struct {
+	// PrivateKey and PreSharedKey (optional) are base64 keys that never leave the server.
+	PrivateKey   string
+	PreSharedKey string
+	// Addresses are the interface's own addresses, as CIDRs; IPv4 alone is enough.
+	Addresses     []string
+	PeerPublicKey string
+	// Reserved is empty or the three bytes Cloudflare WARP expects in each packet.
+	Reserved []int
+	// MTU 0 leaves Xray's default; KeepAlive 0 sends no keepalives.
+	MTU       int
+	KeepAlive int
+	// EndpointName is the name the endpoint was given as, kept for display: the panel stores
+	// the address it resolved to in Host, so Xray never has to resolve it while starting.
+	EndpointName string
+}
+
+// FreedomParams leaves this server another way than the default route.
+type FreedomParams struct {
+	// SendThrough is the local address to send from; "" for the default.
+	SendThrough string
+	// Interface is the network interface to send through, such as a WARP interface; "" for any.
+	Interface string
+	// DomainStrategy is how freedom resolves names ("" for Xray's default, AsIs).
+	DomainStrategy string
+}
+
+// FreedomDomainStrategies are the values Xray's freedom outbound takes.
+var FreedomDomainStrategies = []string{"AsIs", "UseIP", "UseIPv4", "UseIPv6", "UseIPv4v6", "UseIPv6v4",
+	"ForceIP", "ForceIPv4", "ForceIPv6", "ForceIPv4v6", "ForceIPv6v4"}
+
+// interfaceName is a Linux network interface name: at most 15 bytes, no slash or space.
+var interfaceName = regexp.MustCompile(`^[A-Za-z0-9_.:@-]{1,15}$`)
+
+// Check names the first field Xray would refuse ("DomainStrategy", "SendThrough" or
+// "Interface") and why, or returns "" when all are fine.
+func (f FreedomParams) Check() (field, problem string) {
+	if f.DomainStrategy != "" && !slices.Contains(FreedomDomainStrategies, f.DomainStrategy) {
+		return "DomainStrategy", fmt.Sprintf("unknown value %q", f.DomainStrategy)
+	}
+	if f.SendThrough != "" {
+		ip, err := netip.ParseAddr(f.SendThrough)
+		if err != nil || ip.Zone() != "" {
+			return "SendThrough", "not an IP address"
+		}
+		if ip.IsUnspecified() || ip.IsMulticast() {
+			return "SendThrough", "not an address of this server"
+		}
+	}
+	if f.Interface != "" && !interfaceName.MatchString(f.Interface) {
+		return "Interface", "not a network interface name"
+	}
+	return "", ""
 }
 
 type ExitNetwork string

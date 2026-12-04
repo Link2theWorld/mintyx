@@ -36,8 +36,29 @@ type exitSummary struct {
 	Pinned bool `json:"pinned"`
 	// Plaintext: traffic to this exit is not encrypted (SOCKS, or VLESS/Trojan on a private address).
 	Plaintext bool `json:"plaintext"`
-	// UDP: the exit is reached over UDP (Hysteria2), which a TCP latency check cannot measure.
+	// UDP: the exit is reached over UDP (Hysteria2, WireGuard), which a TCP latency check cannot measure.
 	UDP bool `json:"udp"`
+	// WireGuard and Freedom describe those exits, keys left out; absent for other kinds.
+	WireGuard *wireGuardSummary `json:"wireguard,omitempty"`
+	Freedom   *freedomSummary   `json:"freedom,omitempty"`
+}
+
+type wireGuardSummary struct {
+	Addresses []string `json:"addresses"`
+	// PeerPublicKey is the server's public key, not a secret.
+	PeerPublicKey string `json:"peerPublicKey"`
+	PreSharedKey  bool   `json:"preSharedKey"`
+	Reserved      []int  `json:"reserved"`
+	MTU           int    `json:"mtu"`
+	KeepAlive     int    `json:"keepAlive"`
+	// EndpointName is the name the endpoint was given as; Host is the address it resolved to.
+	EndpointName string `json:"endpointName"`
+}
+
+type freedomSummary struct {
+	SendThrough    string `json:"sendThrough"`
+	Interface      string `json:"interface"`
+	DomainStrategy string `json:"domainStrategy"`
 }
 
 func summarize(p model.ExitParams) exitSummary {
@@ -60,8 +81,45 @@ func summarize(p model.ExitParams) exitSummary {
 		s.Plaintext = s.Security == "none"
 	case model.ExitHysteria2:
 		s.UDP = true
+	case model.ExitWireGuard:
+		s.UDP = true
+		if w := p.WireGuard; w != nil {
+			s.WireGuard = &wireGuardSummary{Addresses: w.Addresses, PeerPublicKey: w.PeerPublicKey, PreSharedKey: w.PreSharedKey != "",
+				Reserved: w.Reserved, MTU: w.MTU, KeepAlive: w.KeepAlive, EndpointName: w.EndpointName}
+			if s.WireGuard.Addresses == nil {
+				s.WireGuard.Addresses = []string{}
+			}
+			if s.WireGuard.Reserved == nil {
+				s.WireGuard.Reserved = []int{}
+			}
+		}
+	case model.ExitFreedom:
+		if f := p.Freedom; f != nil {
+			s.Freedom = &freedomSummary{SendThrough: f.SendThrough, Interface: f.Interface, DomainStrategy: f.DomainStrategy}
+		}
 	}
 	return s
+}
+
+// exitDetail is the audit log's one-line description of an exit, without credentials.
+func exitDetail(p model.ExitParams) string {
+	sum := summarize(p)
+	switch p.Protocol {
+	case model.ExitFreedom:
+		d := "freedom"
+		if f := sum.Freedom; f != nil {
+			if f.Interface != "" {
+				d += " via " + f.Interface
+			}
+			if f.SendThrough != "" {
+				d += " from " + f.SendThrough
+			}
+		}
+		return d
+	case model.ExitWireGuard:
+		return "wireguard " + net.JoinHostPort(sum.Host, strconv.Itoa(sum.Port))
+	}
+	return fmt.Sprintf("%s %s %s", sum.Protocol, sum.Security, net.JoinHostPort(sum.Host, strconv.Itoa(sum.Port)))
 }
 
 type exitDTO struct {
@@ -87,8 +145,125 @@ func exitToDTO(e model.Exit) exitDTO {
 type exitInput struct {
 	Name   string `json:"name"`
 	Region string `json:"region"`
-	// Link is required on create; on update an empty link keeps the stored parameters.
-	Link string `json:"link"`
+	// Exactly one of Link (a share link or a WireGuard configuration file), WireGuard and Freedom
+	// is required on create; on update, none keeps the stored parameters.
+	Link      string          `json:"link"`
+	WireGuard *wireGuardInput `json:"wireguard"`
+	Freedom   *freedomSummary `json:"freedom"`
+}
+
+// wireGuardInput is a WireGuard peer filled in by hand.
+type wireGuardInput struct {
+	// PrivateKey "" keeps the stored key when the exit is already a WireGuard exit.
+	PrivateKey string `json:"privateKey"`
+	// PreSharedKey left out or null keeps the stored one; "" removes it.
+	PreSharedKey  *string  `json:"preSharedKey"`
+	Addresses     []string `json:"addresses"`
+	PeerPublicKey string   `json:"peerPublicKey"`
+	// Endpoint is host:port. A name is resolved when saved, so Xray never waits on DNS to start.
+	Endpoint  string `json:"endpoint"`
+	Reserved  []int  `json:"reserved"`
+	MTU       int    `json:"mtu"`
+	KeepAlive int    `json:"keepAlive"`
+}
+
+// exitParams reads what an exit request asks for: new parameters and the name a link carries,
+// and the request field they came from. nil parameters (on update only) keep the stored ones.
+func (s *Server) exitParams(ctx context.Context, in exitInput, stored *model.ExitParams) (*model.ExitParams, string, string, error) {
+	link := strings.TrimSpace(in.Link) != ""
+	given := 0
+	for _, b := range []bool{link, in.WireGuard != nil, in.Freedom != nil} {
+		if b {
+			given++
+		}
+	}
+	switch {
+	case given > 1:
+		return nil, "", "", invalid("link", "give a link, wireguard or freedom, not several")
+	case given == 0 && stored == nil:
+		return nil, "", "", invalid("link", "paste the exit server's share link")
+	case given == 0:
+		return nil, "", "", nil
+	}
+	var p model.ExitParams
+	var linkName, field string
+	switch {
+	case link:
+		var err error
+		if p, linkName, err = parseLink(in.Link); err != nil {
+			return nil, "", "", err
+		}
+		field = "link"
+	case in.WireGuard != nil:
+		w := in.WireGuard
+		f := exitlink.WireGuardFields{PrivateKey: strings.TrimSpace(w.PrivateKey), Addresses: w.Addresses,
+			PublicKey: strings.TrimSpace(w.PeerPublicKey), Endpoint: strings.TrimSpace(w.Endpoint), Reserved: w.Reserved,
+			MTU: w.MTU, KeepAlive: w.KeepAlive}
+		if w.PreSharedKey != nil {
+			f.PreSharedKey = strings.TrimSpace(*w.PreSharedKey)
+		}
+		if stored != nil && stored.Protocol == model.ExitWireGuard && stored.WireGuard != nil {
+			if f.PrivateKey == "" {
+				f.PrivateKey = stored.WireGuard.PrivateKey
+			}
+			if w.PreSharedKey == nil {
+				f.PreSharedKey = stored.WireGuard.PreSharedKey
+			}
+		}
+		var err error
+		if p, err = exitlink.BuildWireGuard(f); err != nil {
+			var le *exitlink.Error
+			if errors.As(err, &le) {
+				if le.Part == exitlink.PartPublicKey {
+					le.Part = "peerPublicKey"
+				}
+				return nil, "", "", invalid("wireguard."+le.Part, le.Problem)
+			}
+			return nil, "", "", err
+		}
+		field = "wireguard"
+	default:
+		f := model.FreedomParams{SendThrough: strings.TrimSpace(in.Freedom.SendThrough),
+			Interface: strings.TrimSpace(in.Freedom.Interface), DomainStrategy: in.Freedom.DomainStrategy}
+		if bad, problem := f.Check(); bad != "" {
+			return nil, "", "", invalid("freedom."+strings.ToLower(bad[:1])+bad[1:], problem)
+		}
+		p, field = model.ExitParams{Protocol: model.ExitFreedom, Freedom: &f}, "freedom"
+	}
+	if p.Protocol == model.ExitWireGuard {
+		if err := s.resolveEndpoint(ctx, &p, field); err != nil {
+			return nil, "", "", err
+		}
+	}
+	return &p, linkName, field, nil
+}
+
+// resolveEndpoint stores a WireGuard endpoint given as a name as one of its addresses, IPv4
+// first. Xray resolving it while starting has raced its own DNS and left WARP dead after about
+// half of all restarts; the name is kept for display.
+func (s *Server) resolveEndpoint(ctx context.Context, p *model.ExitParams, field string) error {
+	if _, err := netip.ParseAddr(p.Host); err == nil {
+		return nil
+	}
+	bad := field + ".endpoint"
+	if field == "link" {
+		bad = "link.host"
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	addrs, err := s.resolveHost(ctx, p.Host)
+	if err != nil || len(addrs) == 0 {
+		return invalid(bad, fmt.Sprintf("could not resolve %s from this server; enter the endpoint's IP address instead", p.Host))
+	}
+	pick := addrs[0]
+	for _, a := range addrs {
+		if a.Unmap().Is4() {
+			pick = a.Unmap()
+			break
+		}
+	}
+	p.WireGuard.EndpointName, p.Host = p.Host, pick.String()
+	return nil
 }
 
 // parseLink maps the parser's error onto the API's field convention: link.<part>.
@@ -104,6 +279,9 @@ func parseLink(link string) (model.ExitParams, string, error) {
 // pointsAtSelf reports whether an exit would dial one of this panel's own lines, which would
 // loop traffic through the server until it runs out of connections.
 func (s *Server) pointsAtSelf(ctx context.Context, r *http.Request, p model.ExitParams) (bool, error) {
+	if p.Protocol == model.ExitFreedom {
+		return false, nil
+	}
 	clients, err := s.st.ListClients(ctx)
 	if err != nil {
 		return false, err
@@ -192,7 +370,20 @@ func exitName(given, fromLink string, p model.ExitParams) string {
 			return truncateRunes(n, maxNameRunes)
 		}
 	}
-	return truncateRunes(strings.ToUpper(string(p.Protocol))+" "+p.Host, maxNameRunes)
+	where := p.Host
+	switch {
+	case p.WireGuard != nil && p.WireGuard.EndpointName != "":
+		where = p.WireGuard.EndpointName
+	case p.Freedom != nil:
+		where = p.Freedom.Interface
+		if where == "" {
+			where = p.Freedom.SendThrough
+		}
+		if where == "" {
+			where = "direct"
+		}
+	}
+	return truncateRunes(strings.ToUpper(string(p.Protocol))+" "+where, maxNameRunes)
 }
 
 func (s *Server) createExit(w http.ResponseWriter, r *http.Request) {
@@ -204,15 +395,12 @@ func (s *Server) createExit(w http.ResponseWriter, r *http.Request) {
 		s.writeFail(w, invalid("region", "unknown region"))
 		return
 	}
-	if strings.TrimSpace(in.Link) == "" {
-		s.writeFail(w, invalid("link", "paste the exit server's share link"))
-		return
-	}
-	p, linkName, err := parseLink(in.Link)
+	params, linkName, field, err := s.exitParams(r.Context(), in, nil)
 	if err != nil {
 		s.writeFail(w, err)
 		return
 	}
+	p := *params
 	e := model.Exit{Name: exitName(in.Name, linkName, p), Region: in.Region, Params: p}
 	if err := validateName("name", e.Name); err != nil {
 		s.writeFail(w, err)
@@ -224,15 +412,14 @@ func (s *Server) createExit(w http.ResponseWriter, r *http.Request) {
 		s.writeFail(w, err)
 		return
 	} else if self {
-		s.writeFail(w, invalid("link", "this link points at one of this panel's own lines"))
+		s.writeFail(w, invalid(field, "this exit points at one of this panel's own lines"))
 		return
 	}
 	if err := s.st.CreateExit(r.Context(), &e); err != nil {
 		s.writeFail(w, err)
 		return
 	}
-	sum := summarize(p)
-	s.audit(r, "exit.create", e.Name, fmt.Sprintf("%s %s %s", sum.Protocol, sum.Security, net.JoinHostPort(sum.Host, strconv.Itoa(sum.Port))))
+	s.audit(r, "exit.create", e.Name, exitDetail(p))
 	// A new exit is not wired to anything yet, so the config does not change and Xray keeps running.
 	writeJSON(w, http.StatusCreated, exitToDTO(e))
 }
@@ -250,20 +437,16 @@ func (s *Server) updateExit(w http.ResponseWriter, r *http.Request) {
 		s.writeFail(w, invalid("region", "unknown region"))
 		return
 	}
-	var params *model.ExitParams
-	linkName := ""
-	if strings.TrimSpace(in.Link) != "" {
-		p, n, err := parseLink(in.Link)
-		if err != nil {
-			s.writeFail(w, err)
-			return
-		}
-		params, linkName = &p, n
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	wasRefused := s.configRefused
 	e, err := s.st.GetExit(r.Context(), id)
+	if err != nil {
+		s.writeFail(w, err)
+		return
+	}
+	// Read under the lock, so the stored keys a WireGuard edit keeps are the current ones.
+	params, linkName, field, err := s.exitParams(r.Context(), in, &e.Params)
 	if err != nil {
 		s.writeFail(w, err)
 		return
@@ -275,10 +458,10 @@ func (s *Server) updateExit(w http.ResponseWriter, r *http.Request) {
 			s.writeFail(w, err)
 			return
 		} else if self {
-			s.writeFail(w, invalid("link", "this link points at one of this panel's own lines"))
+			s.writeFail(w, invalid(field, "this exit points at one of this panel's own lines"))
 			return
 		}
-		e.Params, detail = *params, "link replaced"
+		e.Params, detail = *params, field+" replaced: "+exitDetail(*params)
 	}
 	e.Name, e.Region = exitName(in.Name, linkName, e.Params), in.Region
 	if err := validateName("name", e.Name); err != nil {
@@ -304,7 +487,7 @@ func (s *Server) updateExit(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if undone {
-			s.writeFail(w, invalid("link", "Xray refused this exit, so nothing was changed: "+syncErr.Error()))
+			s.writeFail(w, invalid(field, "Xray refused this exit, so nothing was changed: "+syncErr.Error()))
 			return
 		}
 	}
@@ -684,7 +867,8 @@ type exitLatencyDTO struct {
 	ID         int64      `json:"id"`
 	RTTMs      *int64     `json:"rttMs"`
 	MeasuredAt *time.Time `json:"measuredAt"`
-	// Unmeasured explains a missing value: "udp" (Hysteria2) or "inner" (only reached through another exit).
+	// Unmeasured explains a missing value: "udp" (Hysteria2, WireGuard), "local" (a freedom exit,
+	// which leaves from this server) or "inner" (only reached through another exit).
 	Unmeasured string `json:"unmeasured,omitempty"`
 	Error      string `json:"error,omitempty"`
 }
@@ -708,7 +892,9 @@ func measurable(lines []model.Line, exits []model.Exit) map[int64]string {
 	}
 	for _, e := range exits {
 		switch {
-		case e.Params.Protocol == model.ExitHysteria2:
+		case e.Params.Protocol == model.ExitFreedom:
+			why[e.ID] = "local"
+		case e.Params.Protocol.Network() == model.UDP:
 			why[e.ID] = "udp"
 		case inner[e.ID] && !first[e.ID]:
 			why[e.ID] = "inner"
