@@ -2,6 +2,7 @@ package panel
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"slices"
 	"strings"
@@ -382,6 +383,84 @@ func TestHysteria2AndRealityBothOn443(t *testing.T) {
 	// The panel's reserved ports are TCP listeners; a UDP line may use the number.
 	expectStatus(t, f.do("POST", "/api/lines", hysteria2Line("udp-2096", 2096), withCookie(c)), http.StatusCreated)
 	expectError(t, f.do("POST", "/api/lines", xhttpLine("tcp-2096", 2096), withCookie(c)), http.StatusBadRequest, codeInvalid, "port")
+}
+
+// Xray exits when it cannot bind a line's port, taking every line down with it, so drafts and
+// saves avoid ports another program on this server holds, on the line's own transport.
+func TestLinesAvoidPortsOtherProgramsHold(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	taken := map[portKey]bool{{8443, model.TCP}: true, {443, model.UDP}: true}
+	f.srv.portFree = func(port int, network model.Network) bool { return !taken[portKey{port, network}] }
+	draftPort := func(protocol string) float64 {
+		t.Helper()
+		w := f.do("POST", "/api/lines/draft", map[string]string{"protocol": protocol}, withCookie(c))
+		expectStatus(t, w, http.StatusOK)
+		return decodeBody[map[string]any](t, w)["port"].(float64)
+	}
+	if p := draftPort("vless-xhttp"); p != 2053 {
+		t.Fatalf("XHTTP draft port with 8443/tcp held elsewhere = %v, want 2053", p)
+	}
+	if p := draftPort("hysteria2"); p == 443 {
+		t.Fatal("Hysteria2 was drafted on 443/udp, which another program holds")
+	}
+	// Saving a REALITY line frees 443/tcp itself, so it is still drafted there.
+	if p := draftPort("vless-reality"); p != 443 {
+		t.Fatalf("REALITY draft port = %v, want 443", p)
+	}
+
+	expectError(t, f.do("POST", "/api/lines", xhttpLine("cdn", 8443), withCookie(c)), http.StatusConflict, codeConflict, "port")
+	w := f.do("POST", "/api/lines", hysteria2Line("hy", 443), withCookie(c))
+	expectError(t, w, http.StatusConflict, codeConflict, "port")
+	if !strings.Contains(w.Body.String(), "443/udp is in use by another program") {
+		t.Fatalf("refusal = %s, want it to name 443/udp", w.Body)
+	}
+	// The transports are separate ports: 8443/udp and 443/tcp are free.
+	expectStatus(t, f.do("POST", "/api/lines", hysteria2Line("hy", 8443), withCookie(c)), http.StatusCreated)
+	expectStatus(t, f.do("POST", "/api/lines", realityLine("r", 443), withCookie(c)), http.StatusCreated)
+
+	// A disabled line binds nothing, so it may wait on a held port; enabling it is refused.
+	off := xhttpLine("off", 8443)
+	off["enabled"] = false
+	created := decodeBody[lineDTO](t, f.do("POST", "/api/lines", off, withCookie(c)))
+	expectError(t, f.do("PUT", "/api/lines/"+itoa(created.ID), xhttpLine("off", 8443), withCookie(c)), http.StatusConflict, codeConflict, "port")
+
+	// A port the line already serves is held by our own Xray: edits keep working, but moving the
+	// line onto a port another program holds does not.
+	created = decodeBody[lineDTO](t, f.do("POST", "/api/lines", xhttpLine("on", 2053), withCookie(c)))
+	taken[portKey{2053, model.TCP}] = true
+	taken[portKey{2083, model.TCP}] = true
+	expectStatus(t, f.do("PUT", "/api/lines/"+itoa(created.ID), xhttpLine("renamed", 2053), withCookie(c)), http.StatusOK)
+	expectError(t, f.do("PUT", "/api/lines/"+itoa(created.ID), xhttpLine("renamed", 2083), withCookie(c)), http.StatusConflict, codeConflict, "port")
+	if l, _ := f.st.GetLine(t.Context(), created.ID); l.Port != 2053 {
+		t.Fatalf("port after the refused move = %d, want 2053 kept", l.Port)
+	}
+}
+
+// hostPortFree binds the port the way the line's listener will, on its own transport only.
+func TestHostPortFree(t *testing.T) {
+	l, err := net.Listen("tcp", ":0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	tcpPort := l.Addr().(*net.TCPAddr).Port
+	if hostPortFree(tcpPort, model.TCP) {
+		t.Fatalf("%d/tcp has a listener but was reported free", tcpPort)
+	}
+	u, err := net.ListenPacket("udp", ":0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer u.Close()
+	udpPort := u.LocalAddr().(*net.UDPAddr).Port
+	if hostPortFree(udpPort, model.UDP) {
+		t.Fatalf("%d/udp is bound but was reported free", udpPort)
+	}
+	l.Close()
+	if !hostPortFree(tcpPort, model.TCP) {
+		t.Fatalf("%d/tcp was reported held after its listener closed", tcpPort)
+	}
 }
 
 func TestLineDraftSuggestsFreePort(t *testing.T) {

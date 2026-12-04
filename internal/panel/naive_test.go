@@ -147,7 +147,7 @@ func TestNaiveLineAvoidsPortsOtherProgramsHold(t *testing.T) {
 	f := withCaddy(newFixture(t, nil))
 	c := f.setup()
 	taken := map[int]bool{8443: true}
-	f.srv.tcpFree = func(port int) bool { return !taken[port] }
+	f.srv.portFree = func(port int, _ model.Network) bool { return !taken[port] }
 
 	w := f.do("POST", "/api/lines/draft", map[string]string{"protocol": "naive"}, withCookie(c))
 	if p := decodeBody[lineDTO](t, w).Port; p != 9443 {
