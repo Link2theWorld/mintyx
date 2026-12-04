@@ -1,6 +1,6 @@
 import { DeleteOutlined, EditOutlined, PlusOutlined } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Card, Drawer, Empty, Flex, Popconfirm, Space, Table, Tag, Typography } from "antd";
+import { Alert, App, Button, Card, Drawer, Empty, Flex, Popconfirm, Space, Table, Tag, Typography } from "antd";
 import { useState } from "react";
 import { api } from "../api/client";
 import { keys, useLines } from "../api/queries";
@@ -75,6 +75,14 @@ function boundTo(l: Line): string {
   return l.listen ? hostPort(l.listen, l.port) : String(l.port);
 }
 
+/** "8443/udp": the port as a firewall rule names it. */
+export function portRule(l: Line): string {
+  return `${String(l.port)}/${l.protocol === "hysteria2" ? "udp" : "tcp"}`;
+}
+
+/** An enabled line whose port the server's firewall may not let in. */
+const needsFirewall = (l: Line) => l.enabled && (l.firewall === "closed" || l.firewall === "unknown");
+
 export function LinesPage() {
   const { t } = useI18n();
   const { message } = App.useApp();
@@ -132,6 +140,9 @@ export function LinesPage() {
 
   const statusTag = (l: Line) => (l.enabled ? <Tag color="success">{t("common.enabled")}</Tag> : <Tag>{t("common.disabled")}</Tag>);
   const data = lines.data ?? [];
+  const firewallTag = (l: Line) =>
+    needsFirewall(l) ? <Tag color="warning" style={{ marginTop: 4 }}>{t("lines.firewall.openIt", { rule: portRule(l) })}</Tag> : null;
+  const unopened = data.filter(needsFirewall);
 
   return (
     <>
@@ -154,6 +165,16 @@ export function LinesPage() {
           ]} />
         </div>
       )}
+      {unopened.length > 0 && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 16 }}
+          title={t(unopened.some((l) => l.firewall === "unknown") ? "lines.firewall.unknown" : "lines.firewall.closed", {
+            rules: unopened.map(portRule).join("、"),
+          })}
+        />
+      )}
       {lines.data && data.length === 0 && <Card><Empty description={t("lines.empty")} /></Card>}
       {data.length > 0 && (mobile ? (
         <div className="card-list">
@@ -165,6 +186,7 @@ export function LinesPage() {
                   <div>
                     <Typography.Text type="secondary">{t(`protocol.${l.protocol}`)} · {t("lines.col.port")} {boundTo(l)}</Typography.Text>
                   </div>
+                  {firewallTag(l)}
                 </div>
                 {statusTag(l)}
               </Flex>
@@ -181,7 +203,12 @@ export function LinesPage() {
             columns={[
               { title: t("lines.col.name"), dataIndex: "name", render: (v: string) => <Typography.Text strong>{v}</Typography.Text> },
               { title: t("lines.col.protocol"), dataIndex: "protocol", render: (p: Protocol) => t(`protocol.${p}`) },
-              { title: t("lines.col.port"), dataIndex: "port", width: 120, render: (_, l) => <span style={{ overflowWrap: "anywhere" }}>{boundTo(l)}</span> },
+              { title: t("lines.col.port"), dataIndex: "port", width: 120, render: (_, l) => (
+                <>
+                  <span style={{ overflowWrap: "anywhere" }}>{boundTo(l)}</span>
+                  {firewallTag(l) && <div>{firewallTag(l)}</div>}
+                </>
+              ) },
               { title: t("lines.col.status"), key: "status", width: 100, render: (_, l) => statusTag(l) },
               { title: t("lines.col.actions"), key: "actions", width: 120, align: "right", render: (_, l) => actions(l) },
             ]}

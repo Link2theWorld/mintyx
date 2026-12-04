@@ -76,6 +76,9 @@ type lineDTO struct {
 	Naive     *naiveDTO      `json:"naive,omitempty"`
 	// ExitID is read-only here: wiring changes go through PUT /api/routing.
 	ExitID *int64 `json:"exitId"`
+	// Firewall is whether the host firewall lets the port in (open, closed or unknown); only
+	// the line list fills it in.
+	Firewall string `json:"firewall,omitempty"`
 }
 
 func lineToDTO(l model.Line) lineDTO {
@@ -366,11 +369,14 @@ func (s *Server) listLines(w http.ResponseWriter, r *http.Request) {
 		s.writeFail(w, err)
 		return
 	}
+	fw := s.firewallSnapshot(r.Context())
 	out := make([]lineDTO, 0, len(lines))
 	for _, l := range lines {
-		out = append(out, lineToDTO(l))
+		d := lineToDTO(l)
+		d.Firewall = lineFirewall(fw, l)
+		out = append(out, d)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"lines": out})
+	writeJSON(w, http.StatusOK, map[string]any{"lines": out, "firewall": fw.Backend})
 }
 
 // realityPort is the port REALITY lines are drafted with: a TLS server on any other port stands
@@ -688,6 +694,7 @@ func (s *Server) createLine(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.audit(r, "line.create", l.Name, string(l.Protocol)+" port "+strconv.Itoa(l.Port))
+	s.openFirewall(r, l)
 	respondSynced(w, syncErr, http.StatusCreated, lineToDTO(l))
 }
 
@@ -750,6 +757,11 @@ func (s *Server) updateLine(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.audit(r, "line.update", l.Name, "")
+	if prevRule := lineRule(prev); prevRule != lineRule(l) {
+		s.closeFirewall(r, l.Name, prev.Port, prev.Protocol.Network())
+	}
+	// Also for a line kept on its port: saving one made before the panel opened ports opens its own.
+	s.openFirewall(r, l)
 	respondSynced(w, syncErr, http.StatusOK, lineToDTO(l))
 }
 
@@ -769,6 +781,7 @@ func (s *Server) deleteLine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.audit(r, "line.delete", prev.Name, "")
+	s.closeFirewall(r, prev.Name, prev.Port, prev.Protocol.Network())
 	s.applyAndRespond(w, r, http.StatusNoContent, nil)
 }
 

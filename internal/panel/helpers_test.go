@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -19,6 +20,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/Link2theWorld/mintyx/internal/hostapps"
+	"github.com/Link2theWorld/mintyx/internal/hostfw"
 	"github.com/Link2theWorld/mintyx/internal/hostport"
 	"github.com/Link2theWorld/mintyx/internal/model"
 	"github.com/Link2theWorld/mintyx/internal/store"
@@ -201,12 +203,62 @@ func (p *fakePorts) callsMade() []portsCall {
 	return append([]portsCall(nil), p.calls...)
 }
 
+// fakeFirewall stands in for the host's firewall: none until a test picks ufw or firewalld.
+type fakeFirewall struct {
+	mu      sync.Mutex
+	backend hostfw.Backend
+	open    []hostfw.Rule
+	calls   []string
+	fail    error
+}
+
+func (f *fakeFirewall) Look(context.Context) hostfw.Snapshot {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return hostfw.NewSnapshot(f.backend, f.open...)
+}
+
+func (f *fakeFirewall) Open(_ context.Context, b hostfw.Backend, r hostfw.Rule) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, "open "+string(b)+" "+r.String())
+	if f.fail != nil {
+		return f.fail
+	}
+	f.open = append(f.open, r)
+	return nil
+}
+
+func (f *fakeFirewall) Close(_ context.Context, b hostfw.Backend, r hostfw.Rule) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, "close "+string(b)+" "+r.String())
+	if f.fail != nil {
+		return f.fail
+	}
+	f.open = slices.DeleteFunc(f.open, func(x hostfw.Rule) bool { return x == r })
+	return nil
+}
+
+func (f *fakeFirewall) set(b hostfw.Backend, open ...hostfw.Rule) {
+	f.mu.Lock()
+	f.backend, f.open, f.calls = b, open, nil
+	f.mu.Unlock()
+}
+
+func (f *fakeFirewall) took() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.calls)
+}
+
 type fixture struct {
 	t      *testing.T
 	srv    *Server
 	st     *store.Store
 	eng    *fakeEngine
 	ports  *fakePorts
+	fw     *fakeFirewall
 	clock  *time.Time
 	dbPath string
 }
@@ -232,10 +284,13 @@ func newFixture(t *testing.T, mod func(*Config)) *fixture {
 	t.Cleanup(func() { _ = st.Close() })
 	eng := &fakeEngine{st: st}
 	ports := &fakePorts{eng: eng}
+	fw := &fakeFirewall{}
 	cfg := Config{Store: st, Engine: eng, Keys: &fakeKeys{}, Static: testStatic, ReservedPorts: []int{2096},
-		// No test may reach the real package manager, nor stop anything on the real host.
-		Apps:  hostapps.New(hostapps.Options{Unsupported: func() string { return hostapps.ReasonOS }}),
-		Ports: ports,
+		// No test may reach the real package manager, nor stop anything on the real host, nor
+		// touch its firewall.
+		Apps:     hostapps.New(hostapps.Options{Unsupported: func() string { return hostapps.ReasonOS }}),
+		Ports:    ports,
+		Firewall: fw,
 		// No test may ask real DNS; names under .example resolve to documentation addresses.
 		ResolveHost: func(_ context.Context, host string) ([]netip.Addr, error) {
 			if strings.HasSuffix(host, ".example") {
@@ -263,7 +318,7 @@ func newFixture(t *testing.T, mod func(*Config)) *fixture {
 		return a == netip.MustParseAddr("192.0.2.10") || a == netip.MustParseAddr("2001:db8::10")
 	}
 	clock := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
-	f := &fixture{t: t, srv: srv, st: st, eng: eng, ports: ports, clock: &clock, dbPath: dbPath}
+	f := &fixture{t: t, srv: srv, st: st, eng: eng, ports: ports, fw: fw, clock: &clock, dbPath: dbPath}
 	srv.now = func() time.Time { return *f.clock }
 	return f
 }

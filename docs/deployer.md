@@ -118,7 +118,7 @@ sudo mintyx reset-password -data /var/lib/mintyx
 | `/usr/local/lib/mintyx/caddy-naive` | Naive 线路用的 Caddy，来自 Mintyx 自己的 `caddy-naive-v*` 发布，下载后校验部署器里固定的 SHA-256。下载不到时部署照常完成，只是暂时建不了 Naive 线路，重新部署一次即可补上 |
 | `/var/lib/mintyx/` | 面板数据（权限 0700） |
 | `/etc/systemd/system/mintyx.service` | 开机自启的服务 |
-| ufw / firewalld | 仅在已启用时，放行线路的 TCP 端口；从不放行面板端口 |
+| ufw / firewalld | 仅在已启用时，放行线路的端口（Hysteria2 放 UDP，其余放 TCP）；之后在面板里新建、改端口、删除线路时，面板自己放行或撤掉它加的规则；从不放行面板端口 |
 | 缺少时安装的软件包 | `curl`、`unzip`（只有在服务器上没有可用的下载或解压工具时） |
 
 选择“一键改用密钥登录”时还会：

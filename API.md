@@ -119,7 +119,7 @@ Naive 线路：
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/lines` | `{"lines": [Line]}` |
+| GET | `/api/lines` | `{"lines": [Line], "firewall": "ufw" \| "firewalld" \| ""}`。列表里的每条 Line 多一个 `firewall`：`open`（防火墙放行了这个端口）、`closed`（ufw/firewalld 开着但没放行）、`unknown`（面板认不出防火墙）。顶层 `firewall` 为空表示没有开着的 ufw 或 firewalld |
 | POST | `/api/lines/draft` | 请求 `{"protocol","region"}`，返回一个未保存、已填好默认值的 Line（含建议端口，无 `id`）。端口：REALITY 取 443，已有线路占用 443/tcp 时取随机高位空闲端口（443 只被别的程序占用时仍给 443，保存时腾出来）；XHTTP 取 8443、2053、2083、2087、2096 里第一个空闲的；Hysteria2 取 443/udp（空闲时），与 REALITY 的 443/tcp 互不影响；Naive 取 8443、9443 里第一个空闲的，不用 443；都被占用时取随机高位端口。端口是否空闲按「端口号 + 传输层」判断，既不能被别的线路占用，也不能正被服务器上别的程序占用。REALITY 的 `publicKey` 留空，密钥对在保存时生成。`region` 可省略，是服务器所在地区：`jp` `kr` `hk` `tw` `sg` `us` `eu` `other`，REALITY 的 `serverName`/`target` 从该地区的合格站点（TLS 1.3、HTTP/2、X25519、证书有效且覆盖该域名、首页不跳转）里挑：握手延迟不超过最快者 1.5 倍的几个中随机取一个，当地都不可用时退回全球站点及其他地区的站点（`other` 直接在这些站点里挑）；热门伪装站（微软、苹果、Cloudflare 系、lovelive-anime.jp、speedtest.net、Discord）不会被选中；开启连通性检测时候选还要通过 Globalping 的大陆 DNS / HTTPS 校验（规则见 SPEC §2，结论缓存 3 天，可能让这个请求多等几十秒）；省略时用设置里的 `serverRegion`，那也没有时按美西高校站点挑选；一个可用站点都没有时两项留空。未知地区 400 `invalid`，`field` 为 `region` |
 | POST | `/api/lines` | 请求为 Line（无 `id`）。REALITY 省略 `publicKey` 时后端生成一对密钥 |
 | PUT | `/api/lines/{id}` | 整体更新。不能改 `protocol` |
@@ -137,6 +137,17 @@ Naive 线路：
   停了什么记一条审计 `port.free`（对象 `443/tcp`，详情列出服务名或「进程名 (pid N)」）。
 - 443/tcp 腾不出来时（占用者是 sshd 或 systemd 自己监听的套接字单元、看不到占用者、停止失败或
   停了仍被占用）不保存这次改动，返回 409 `conflict`，`field` 为 `port`，`message` 说明原因。
+
+服务器防火墙：
+- 新建或保存线路后，服务器上开着 ufw 或 firewalld 时，面板按线路的传输层放行它的端口（Hysteria2 放 udp，
+  其余 tcp）：ufw 用 `ufw allow 端口/协议 comment mintyx`，firewalld 运行时和永久配置各加一次 `--add-port`。
+  防火墙原本就放行了这个端口（比如管理员自己加过规则）时什么都不做。放行成功记审计 `firewall.open`
+  （详情如 `8443/udp (ufw)`），失败记 `firewall.open.fail`，线路照常保存。
+- 面板记下哪些规则是自己加的。改了端口或删掉线路时，只撤掉面板当初为它加的那条（`firewall.close`），
+  管理员自己的规则不动。
+- 两者都没开（比如用的是自己写的 nftables 规则，或者没有防火墙）时面板不碰防火墙，线路的 `firewall` 为
+  `unknown`，前端在线路页提示「请自己放行 端口/协议」。
+- 列表里的防火墙状态最多一分钟查一次。
 | DELETE | `/api/lines/{id}` | 204 |
 
 ## 访客
@@ -504,7 +515,7 @@ Globalping 对匿名调用按来源 IP 限制每小时 250 次测试，一次测
 每个改动状态的管理请求、每次登录成功与失败都记一条。`action` 是稳定的英文标识
 （如 `line.create`、`client.rotate`、`login.fail`、`exit.create`、`routing.update`、`settings.traffic`、
 `rule.create`、`rule.update`、`rule.delete`、`rule.reorder`、`rule.fallback`、`totp.enable`、`totp.disable`、
-`token.create`、`token.revoke`、`token.refused`、`api.call`），`target` 是对象名称，
+`token.create`、`token.revoke`、`token.refused`、`api.call`、`firewall.open`、`firewall.close`），`target` 是对象名称，
 面板自己做的改动来源 IP 为空，如 `line.cover-switch`（定期复查后自动更换 REALITY 伪装站，`detail` 形如 `旧站 → 新站: 原因`），
 
 前端负责把 `action` 翻译成界面语言。密码、密钥、令牌不得写入 `detail`。

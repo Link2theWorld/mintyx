@@ -286,7 +286,13 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     return send(res, 204);
   }
 
-  if (path === "/api/lines" && method === "GET") return send(res, 200, { lines: state.lines });
+  if (path === "/api/lines" && method === "GET") {
+    // Like a server with ufw on that never let the Hysteria2 port in; MINTYX_MOCK_FIREWALL=none
+    // is one whose firewall the panel does not know.
+    const none = process.env.MINTYX_MOCK_FIREWALL === "none";
+    const firewall = (l: Json) => (none ? "unknown" : l.protocol === "hysteria2" ? "closed" : "open");
+    return send(res, 200, { lines: state.lines.map((l) => ({ ...l, firewall: firewall(l) })), firewall: none ? "" : "ufw" });
+  }
   if (path === "/api/lines/draft") {
     const b = await readBody(req);
     const site = coverSites[typeof b.region === "string" ? b.region : ""];

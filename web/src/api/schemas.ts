@@ -73,8 +73,16 @@ const lineVariants = [
 export const lineDraftSchema = z.discriminatedUnion("protocol", [...lineVariants]);
 export type LineDraft = z.infer<typeof lineDraftSchema>;
 
-/** exitId is read-only on lines: the first exit the line leaves through, null for straight out. */
-const saved = { id: z.number().int(), createdAt: z.string(), exitId: z.number().int().nullable().default(null) };
+export const lineFirewallStates = ["open", "closed", "unknown"] as const;
+/**
+ * exitId is read-only on lines: the first exit the line leaves through, null for straight out.
+ * firewall, in the line list only, is whether the server's ufw or firewalld lets the port in;
+ * "unknown" when the panel recognises no firewall.
+ */
+const saved = {
+  id: z.number().int(), createdAt: z.string(), exitId: z.number().int().nullable().default(null),
+  firewall: z.enum(lineFirewallStates).optional(),
+};
 export const lineSchema = z.discriminatedUnion("protocol", [
   lineVariants[0].extend(saved),
   lineVariants[1].extend(saved),
