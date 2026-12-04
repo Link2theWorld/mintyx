@@ -35,9 +35,9 @@ func (s *Store) CreateClient(ctx context.Context, c *model.Client) error {
 	created := now()
 	res, err := s.db.ExecContext(ctx,
 		`INSERT INTO clients (name, secret, sub_token, disabled, quota_bytes, expires_at, quota_reset_day, cycle_start,
-		 used_up, used_down, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 used_up, used_down, exit_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		c.Name, c.Secret, c.SubToken, string(c.Disabled), c.QuotaBytes, nullableTime(c.ExpiresAt), c.QuotaResetDay,
-		nullableTime(c.CycleStart), c.UsedUp, c.UsedDown, formatTime(created))
+		nullableTime(c.CycleStart), c.UsedUp, c.UsedDown, nullableID(c.ExitID), formatTime(created))
 	if err != nil {
 		return mapErr(err)
 	}
@@ -49,15 +49,18 @@ func (s *Store) CreateClient(ctx context.Context, c *model.Client) error {
 	return nil
 }
 
-// UpdateClient writes the admin-editable fields only, the cycle settings included. Usage
-// counters belong to AddTraffic/ResetTraffic/StartCycle and Disabled to SetClientDisabled.
+// UpdateClient writes the admin-editable fields only, the cycle settings and the exit included.
+// Usage counters belong to AddTraffic/ResetTraffic/StartCycle and Disabled to SetClientDisabled.
 func (s *Store) UpdateClient(ctx context.Context, c *model.Client) error {
 	return expectOneRow(s.db.ExecContext(ctx,
 		`UPDATE clients SET name = ?, secret = ?, sub_token = ?, quota_bytes = ?, expires_at = ?, quota_reset_day = ?,
-		 cycle_start = ? WHERE id = ?`,
-		c.Name, c.Secret, c.SubToken, c.QuotaBytes, nullableTime(c.ExpiresAt), c.QuotaResetDay, nullableTime(c.CycleStart), c.ID))
+		 cycle_start = ?, exit_id = ? WHERE id = ?`,
+		c.Name, c.Secret, c.SubToken, c.QuotaBytes, nullableTime(c.ExpiresAt), c.QuotaResetDay, nullableTime(c.CycleStart),
+		nullableID(c.ExitID), c.ID))
 }
 
+// DeleteClient removes the client; rules limited to it lose it from their list, and a rule
+// left with no visitors matches no one.
 func (s *Store) DeleteClient(ctx context.Context, id int64) error {
 	return expectOneRow(s.db.ExecContext(ctx, `DELETE FROM clients WHERE id = ?`, id))
 }
@@ -124,16 +127,18 @@ func (s *Store) StartCycle(ctx context.Context, id int64, start time.Time, zeroU
 }
 
 const clientCols = `id, name, secret, sub_token, disabled, quota_bytes, expires_at, quota_reset_day, cycle_start,
-	used_up, used_down, created_at`
+	used_up, used_down, exit_id, created_at`
 
 func scanClient(row interface{ Scan(...any) error }) (model.Client, error) {
 	var c model.Client
 	var disabled, created string
 	var expires, cycle sql.NullString
+	var exitID sql.NullInt64
 	if err := row.Scan(&c.ID, &c.Name, &c.Secret, &c.SubToken, &disabled, &c.QuotaBytes, &expires, &c.QuotaResetDay, &cycle,
-		&c.UsedUp, &c.UsedDown, &created); err != nil {
+		&c.UsedUp, &c.UsedDown, &exitID, &created); err != nil {
 		return model.Client{}, err
 	}
+	c.ExitID = exitID.Int64
 	c.Disabled = model.DisabledReason(disabled)
 	var err error
 	if c.CreatedAt, err = parseTime(created); err != nil {

@@ -130,6 +130,37 @@ CREATE TABLE remote_lines (
 );
 CREATE INDEX remote_lines_client ON remote_lines (client_id);
 `,
+	// Visitors' own exits and the rules table. A rule limited to some visitors or lines lists
+	// them in rule_clients and rule_lines; any_client/any_line tell "every one" apart from a list
+	// that deleting its last member emptied, which matches no one. Rebuilding clients or lines
+	// later would cascade into these lists unless foreign keys are off for the rebuild.
+	`
+ALTER TABLE clients ADD COLUMN exit_id INTEGER REFERENCES exits(id) ON DELETE SET NULL;
+CREATE TABLE rules (
+	id         INTEGER PRIMARY KEY AUTOINCREMENT,
+	position   INTEGER NOT NULL,
+	name       TEXT    NOT NULL,
+	enabled    INTEGER NOT NULL,
+	any_client INTEGER NOT NULL,
+	any_line   INTEGER NOT NULL,
+	match      TEXT    NOT NULL,
+	action     TEXT    NOT NULL,
+	exit_id    INTEGER REFERENCES exits(id) ON DELETE SET NULL,
+	created_at TEXT    NOT NULL
+);
+CREATE TABLE rule_clients (
+	rule_id   INTEGER NOT NULL REFERENCES rules(id) ON DELETE CASCADE,
+	client_id INTEGER NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+	PRIMARY KEY (rule_id, client_id)
+) WITHOUT ROWID;
+CREATE INDEX rule_clients_client ON rule_clients (client_id);
+CREATE TABLE rule_lines (
+	rule_id INTEGER NOT NULL REFERENCES rules(id) ON DELETE CASCADE,
+	line_id INTEGER NOT NULL REFERENCES lines(id) ON DELETE CASCADE,
+	PRIMARY KEY (rule_id, line_id)
+) WITHOUT ROWID;
+CREATE INDEX rule_lines_line ON rule_lines (line_id);
+`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {

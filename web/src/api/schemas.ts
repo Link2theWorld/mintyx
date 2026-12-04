@@ -88,11 +88,14 @@ export const clientSchema = z.object({
   /** 0: the quota never resets; 1–31: usage goes back to zero on that day each month. */
   quotaResetDay: z.number().int().min(0).max(31),
   nextResetAt: z.string().nullable(),
+  /** The exit this visitor's traffic leaves through on every line, ahead of the line's own; null: the line decides. */
+  exitId: z.number().int().nullable().default(null),
 });
 export type Client = z.infer<typeof clientSchema>;
 export const clientsResponseSchema = z.object({ clients: z.array(clientSchema) });
 
-export type ClientInput = { name: string; quotaBytes: number; expiresAt: string | null; quotaResetDay: number };
+/** PUT replaces the visitor: exitId null hands its traffic back to each line's exit. */
+export type ClientInput = { name: string; quotaBytes: number; expiresAt: string | null; quotaResetDay: number; exitId: number | null };
 
 export const omittedLineSchema = z.object({
   lineId: z.number().int(),
@@ -369,3 +372,33 @@ export type ExitLatency = z.infer<typeof exitLatencySchema>;
 
 export const graphLayoutSchema = z.object({ positions: z.record(z.string(), z.object({ x: z.number(), y: z.number() })) });
 export type GraphPositions = z.infer<typeof graphLayoutSchema>["positions"];
+
+export const ruleActions = ["direct", "block", "exit"] as const;
+export type RuleAction = (typeof ruleActions)[number];
+/** Protocols Xray's sniffing recognizes, in the order the rule form lists them. */
+export const ruleProtocols = ["http", "tls", "quic", "bittorrent"] as const;
+
+/**
+ * One row of the rules table. clientIds/lineIds null: every visitor (line); an empty list: the
+ * visitors (lines) it was limited to were all deleted, so it matches no one until edited.
+ */
+export const ruleSchema = z.object({
+  id: z.number().int(),
+  name: z.string(),
+  enabled: z.boolean(),
+  clientIds: z.array(z.number().int()).nullable(),
+  lineIds: z.array(z.number().int()).nullable(),
+  domains: z.array(z.string()),
+  ips: z.array(z.string()),
+  network: z.string(),
+  protocols: z.array(z.string()),
+  sources: z.array(z.string()),
+  action: z.enum(ruleActions),
+  exitId: z.number().int().nullable(),
+  createdAt: z.string(),
+});
+export type Rule = z.infer<typeof ruleSchema>;
+/** The rules in the order they apply, and where traffic nothing claims goes (null: straight out). */
+export const rulesSchema = z.object({ rules: z.array(ruleSchema), fallbackExitId: z.number().int().nullable() });
+export type Rules = z.infer<typeof rulesSchema>;
+export type RuleInput = Omit<Rule, "id" | "createdAt">;

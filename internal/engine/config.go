@@ -36,6 +36,11 @@ type Options struct {
 	// Policy is what every line blocks and how the server reaches out. The zero value blocks
 	// nothing beyond private addresses and leaves Xray's own DNS and address family choice.
 	Policy model.TrafficPolicy
+	// Rules apply in order after the policy's blocks and before visitors' and lines' exits.
+	Rules []model.Rule
+	// FallbackExitID is the first exit of the chain that traffic nothing else claimed leaves
+	// through; 0 sends it straight out.
+	FallbackExitID int64
 }
 
 // APIAddr is the host:port the stats query and other API clients dial.
@@ -162,16 +167,18 @@ func BuildConfig(lines []model.Line, clients []model.Client, exits []model.Exit,
 		}
 		inbounds = append(inbounds, in)
 	}
-	exitOutbounds, exitRules, err := exitRouting(enabled, exits)
+	rt, err := route(enabled, active, exits, opt.Rules, opt.FallbackExitID)
 	if err != nil {
 		return nil, err
 	}
-	// IPIfNonMatch resolves a domain only when no rule matched it by name. Without exits nothing
-	// does, so a name pointing at a LAN address meets the block rule resolved. A line routed to
-	// an exit matches by inbound tag, though, so with exits the block rule must resolve on its
-	// own (IPOnDemand) or such a name would slip past it to the exit.
+	exitOutbounds, routeRules := rt.outbounds, rt.rules()
+	// IPIfNonMatch resolves a domain only when no rule matched it by name. With only the block
+	// rules nothing else does, so a name pointing at a LAN address meets the private block
+	// resolved. A rule that matches by visitor, line, domain or anything but the destination
+	// address would match such a name first, though, so with any of them the block rule must
+	// resolve on its own (IPOnDemand) or the name would slip past it.
 	domainStrategy := "IPIfNonMatch"
-	if len(exitRules) > 0 {
+	if len(routeRules) > 0 {
 		domainStrategy = "IPOnDemand"
 	}
 
@@ -212,7 +219,7 @@ func BuildConfig(lines []model.Line, clients []model.Client, exits []model.Exit,
 		"routing": obj{
 			// Lines with exits come after the block rules; see domainStrategy above.
 			"domainStrategy": domainStrategy,
-			"rules":          append(rules, exitRules...),
+			"rules":          append(rules, routeRules...),
 		},
 	}
 	if opt.Policy.IPv4Only {

@@ -20,6 +20,7 @@ export const keys = {
   exits: ["exits"] as const,
   exitLatency: ["exits", "latency"] as const,
   graphLayout: ["graph", "layout"] as const,
+  rules: ["rules"] as const,
   attacks: ["attacks"] as const,
   attackSummary: ["attacks", "summary"] as const,
   attackList: (kind: string, country: string) => ["attacks", "list", kind, country] as const,
@@ -71,6 +72,7 @@ export const useExitLatency = () =>
     // While a round is running, look again soon; otherwise every 15 seconds.
     refetchInterval: (q) => (q.state.data?.refreshing ? 1_500 : 15_000),
   });
+export const useRules = () => useQuery({ queryKey: keys.rules, queryFn: api.rules });
 export const useGraphLayout = () => useQuery({ queryKey: keys.graphLayout, queryFn: api.graphLayout, staleTime: Infinity });
 export const ATTACK_PAGE = 50;
 export const useAttackSummary = () => useQuery({ queryKey: keys.attackSummary, queryFn: api.attackSummary, refetchInterval: 30_000 });

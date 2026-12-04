@@ -402,6 +402,18 @@ func (s *Server) exitReferrers(ctx context.Context, id int64) ([]string, error) 
 	if err != nil {
 		return nil, err
 	}
+	clients, err := s.st.ListClients(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rules, err := s.st.ListRules(ctx)
+	if err != nil {
+		return nil, err
+	}
+	fallback, err := s.st.FallbackExit(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var refs []string
 	for _, l := range lines {
 		if l.ExitID == id {
@@ -412,6 +424,20 @@ func (s *Server) exitReferrers(ctx context.Context, id int64) ([]string, error) 
 		if e.NextID == id {
 			refs = append(refs, "exit "+e.Name)
 		}
+	}
+	for _, c := range clients {
+		if c.ExitID == id {
+			refs = append(refs, "visitor "+c.Name)
+		}
+	}
+	// Unlinking switches these rules off rather than letting their traffic out directly.
+	for _, r := range rules {
+		if r.ExitID == id {
+			refs = append(refs, "rule "+ruleLabel(r))
+		}
+	}
+	if fallback == id {
+		refs = append(refs, "the fallback")
 	}
 	return refs, nil
 }

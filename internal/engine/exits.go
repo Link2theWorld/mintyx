@@ -240,66 +240,141 @@ func nonEmpty(v, fallback string) string {
 	return v
 }
 
-// exitRouting builds the outbounds and routing rules that send each enabled line through its
-// chain of exits. Only exits reachable from an enabled line appear, so a panel without wired
-// exits gets exactly the config it had before exits existed, and editing an unwired exit
-// never restarts Xray. lines must be the enabled lines, ordered by ID.
-func exitRouting(lines []model.Line, exits []model.Exit) (outbounds, rules []any, err error) {
-	byID := make(map[int64]model.Exit, len(exits))
+// routed is what BuildConfig adds for everything that sends traffic somewhere other than out
+// of this server: the outbounds of the exit chains in use, and the routing rules, in the order
+// they apply after the panel-wide blocks.
+type routed struct {
+	outbounds []any
+	// table is the rules table, clients the visitors' own exits, lines the lines' exits and
+	// fallback the rule that catches what nothing else claimed.
+	table, clients, lines, fallback []any
+}
+
+func (r routed) rules() []any { return slices.Concat(r.table, r.clients, r.lines, r.fallback) }
+
+// router emits each exit chain's outbounds once, however many lines, visitors and rules use it.
+type router struct {
+	byID map[int64]model.Exit
+	hops []hop
+	seen map[string]bool
+}
+
+type hop struct {
+	path []int64
+	out  obj
+}
+
+// chain returns the tag of the chain starting at exit first, adding its outbounds; the error is
+// a *model.ChainError or an *ExitError.
+func (rt *router) chain(first int64) (string, error) {
+	chain, err := model.ExitChain(rt.byID, first)
+	if err != nil {
+		return "", err
+	}
+	ids := make([]int64, len(chain))
+	for i, e := range chain {
+		ids[i] = e.ID
+	}
+	for i, e := range chain {
+		tag := ExitTag(ids[:i+1])
+		if rt.seen[tag] {
+			continue
+		}
+		rt.seen[tag] = true
+		dialer := ""
+		if i > 0 {
+			dialer = ExitTag(ids[:i])
+		}
+		beforeHy2 := i+1 < len(chain) && chain[i+1].Params.Protocol == model.ExitHysteria2
+		out, err := ExitOutbound(e.ID, tag, e.Params, dialer, beforeHy2)
+		if err != nil {
+			return "", err
+		}
+		rt.hops = append(rt.hops, hop{path: slices.Clone(ids[:i+1]), out: out})
+	}
+	return ExitTag(ids), nil
+}
+
+// route builds the routing for the enabled lines and clients (both ordered by ID), the rules in
+// order, and the fallback exit (0 for none). Only exits something enabled sends traffic to
+// appear, so a panel that uses none gets exactly the config it had before exits existed, and
+// editing an unused exit never restarts Xray.
+func route(lines []model.Line, clients []model.Client, exits []model.Exit, rules []model.Rule, fallback int64) (routed, error) {
+	rt := &router{byID: make(map[int64]model.Exit, len(exits)), seen: map[string]bool{}}
 	for _, e := range exits {
-		byID[e.ID] = e
+		rt.byID[e.ID] = e
 	}
-	type hop struct {
-		path []int64
-		out  obj
+	var out routed
+	for _, r := range rules {
+		if !r.Enabled {
+			continue
+		}
+		rule, ok, err := ruleMatch(r)
+		if err != nil {
+			return routed{}, err
+		}
+		if !ok {
+			continue
+		}
+		switch r.Action {
+		case model.RuleDirect:
+			rule["outboundTag"] = directTag
+		case model.RuleBlock:
+			rule["outboundTag"] = blockTag
+		case model.RuleExit:
+			tag, err := rt.chain(r.ExitID)
+			if err != nil {
+				return routed{}, chainError(r.ExitID, err, &RuleError{RuleID: r.ID, Field: "ExitID", Problem: fmt.Sprintf("exit %d does not exist", r.ExitID)})
+			}
+			rule["outboundTag"] = tag
+		default:
+			return routed{}, &RuleError{RuleID: r.ID, Field: "Action", Problem: fmt.Sprintf("unknown value %q", r.Action)}
+		}
+		out.table = append(out.table, rule)
 	}
-	var hops []hop
-	seen := map[string]bool{}
+	for _, c := range clients {
+		if c.ExitID == 0 {
+			continue
+		}
+		tag, err := rt.chain(c.ExitID)
+		if err != nil {
+			return routed{}, chainError(c.ExitID, err, &ClientError{ClientID: c.ID, Field: "ExitID", Problem: fmt.Sprintf("exit %d does not exist", c.ExitID)})
+		}
+		out.clients = append(out.clients, obj{"user": []string{c.StatsTag()}, "outboundTag": tag})
+	}
 	for _, l := range lines {
 		if l.ExitID == 0 {
 			continue
 		}
-		chain, err := model.ExitChain(byID, l.ExitID)
+		tag, err := rt.chain(l.ExitID)
 		if err != nil {
-			return nil, nil, chainError(l, err)
+			return routed{}, chainError(l.ExitID, err, &LineError{LineID: l.ID, Field: "ExitID", Problem: fmt.Sprintf("exit %d does not exist", l.ExitID)})
 		}
-		ids := make([]int64, len(chain))
-		for i, e := range chain {
-			ids[i] = e.ID
-		}
-		for i, e := range chain {
-			tag := ExitTag(ids[:i+1])
-			if seen[tag] {
-				continue
-			}
-			seen[tag] = true
-			dialer := ""
-			if i > 0 {
-				dialer = ExitTag(ids[:i])
-			}
-			beforeHy2 := i+1 < len(chain) && chain[i+1].Params.Protocol == model.ExitHysteria2
-			out, err := ExitOutbound(e.ID, tag, e.Params, dialer, beforeHy2)
-			if err != nil {
-				return nil, nil, err
-			}
-			hops = append(hops, hop{path: slices.Clone(ids[:i+1]), out: out})
-		}
-		rules = append(rules, obj{"inboundTag": []string{InboundTag(l.ID)}, "outboundTag": ExitTag(ids)})
+		out.lines = append(out.lines, obj{"inboundTag": []string{InboundTag(l.ID)}, "outboundTag": tag})
 	}
-	slices.SortFunc(hops, func(a, b hop) int { return slices.Compare(a.path, b.path) })
-	for _, h := range hops {
-		outbounds = append(outbounds, h.out)
+	if fallback != 0 {
+		tag, err := rt.chain(fallback)
+		if err != nil {
+			return routed{}, chainError(fallback, err, &OptionsError{Field: "FallbackExitID", Problem: fmt.Sprintf("exit %d does not exist", fallback)})
+		}
+		out.fallback = []any{obj{"network": "tcp,udp", "outboundTag": tag}}
 	}
-	return outbounds, rules, nil
+	slices.SortFunc(rt.hops, func(a, b hop) int { return slices.Compare(a.path, b.path) })
+	for _, h := range rt.hops {
+		out.outbounds = append(out.outbounds, h.out)
+	}
+	return out, nil
 }
 
-func chainError(l model.Line, err error) error {
+// chainError reports a chain starting at exit first that cannot be built: missing says first
+// itself is gone, in the words of whoever pointed at it; anything further along is that exit's.
+func chainError(first int64, err error, missing error) error {
 	var ce *model.ChainError
 	if !errors.As(err, &ce) {
 		return err
 	}
-	if ce.Problem == model.ChainMissing && ce.ExitID == l.ExitID {
-		return &LineError{LineID: l.ID, Field: "ExitID", Problem: fmt.Sprintf("exit %d does not exist", l.ExitID)}
+	if ce.Problem == model.ChainMissing && ce.ExitID == first {
+		return missing
 	}
 	at := ce.ExitID
 	if ce.Problem == model.ChainMissing && len(ce.Path) > 1 {

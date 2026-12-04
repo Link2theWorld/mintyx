@@ -17,6 +17,7 @@ import { LoginPage, SetupPage } from "./pages/AuthPages";
 import { ClientsPage } from "./pages/ClientsPage";
 import { LinesPage } from "./pages/LinesPage";
 import { OverviewPage } from "./pages/OverviewPage";
+import { RulesPage } from "./pages/RulesPage";
 import { SettingsPage } from "./pages/SettingsPage";
 
 // The route map brings a graph library along; it loads only when opened.
@@ -92,6 +93,7 @@ export function AppRoutes() {
           <Route path="visitors" element={<ClientsPage />} />
           <Route path="clients" element={<Navigate to="/visitors" replace />} />
           <Route path="graph" element={<Suspense fallback={null}><RouteGraphPage /></Suspense>} />
+          <Route path="rules" element={<RulesPage />} />
           <Route path="apps" element={<AppsPage />} />
           <Route path="attacks" element={<AttacksPage />} />
           <Route path="audit" element={<AuditPage />} />

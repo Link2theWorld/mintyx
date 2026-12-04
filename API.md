@@ -92,7 +92,8 @@ Naive 线路：
   "id": 1, "name": "我的手机", "disabled": "", // "" | "manual" | "quota" | "expired"
   "quotaBytes": 0, "expiresAt": null, "usedUp": 0, "usedDown": 0, "createdAt": "…",
   "quotaResetDay": 0,    // 0 = 流量不循环；1–31 = 每月这一天的 0 点清零（没有这一天的月份按月底）
-  "nextResetAt": null    // 下次清零的时刻；不循环时为 null
+  "nextResetAt": null,   // 下次清零的时刻；不循环时为 null
+  "exitId": null         // 这个访客自己的出口：在每条线路上都先于线路的出口；null 表示跟线路走
 }
 ```
 `secret` 与订阅令牌不出现在列表里，只通过 share 接口给出。
@@ -103,8 +104,8 @@ Naive 线路：
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/clients` | `{"clients": [Client]}` |
-| POST | `/api/clients` | 请求 `{"name","quotaBytes","expiresAt","quotaResetDay"}`，后端生成密钥与订阅令牌 |
-| PUT | `/api/clients/{id}` | 请求同上 |
+| POST | `/api/clients` | 请求 `{"name","quotaBytes","expiresAt","quotaResetDay","exitId"}`，后端生成密钥与订阅令牌。`exitId` 不存在或出口链有问题为 400（`field` 为 `exitId`）；Xray 拒绝这个出口时不保存，同样 400 |
+| PUT | `/api/clients/{id}` | 请求同上，整体替换：不带 `exitId` 等于设为 `null` |
 | DELETE | `/api/clients/{id}` | 204 |
 | POST | `/api/clients/{id}/disable` | 手动停用 |
 | POST | `/api/clients/{id}/enable` | 解除手动停用。超限或到期的停用由续期、重置流量自动解除 |
@@ -182,7 +183,7 @@ Naive 线路：
 | POST | `/api/exits` | 请求 `{"name","region","link"}`，201 Exit。`name` 为空时取链接 `#` 后的备注，再没有就用“协议 地址”。链接错误为 400 `invalid`，`field` 为 `link.<部分>`（如 `link.pbk`、`link.scheme`）；指向本面板自己的线路时 `field` 为 `link`。新出口不接线，不会重启 Xray |
 | PUT | `/api/exits/{id}` | 请求同上；`link` 为空表示保留原参数 |
 | POST | `/api/exits/{id}/copy` | 在服务器端复制一份（含密钥），名称加“ (2)”，不接线。同一台服务器既当终点又当中间跳时用 |
-| DELETE | `/api/exits/{id}` | 204。还有线路或出口经过它时 409 `conflict`（`field` 为 `exit`，`message` 列出引用者），带 `?unlink=1` 才删除并让引用者改为直接出网 |
+| DELETE | `/api/exits/{id}` | 204。还有线路、出口、访客、分流规则或兜底出口用它时 409 `conflict`（`field` 为 `exit`，`message` 列出引用者），带 `?unlink=1` 才删除：线路和出口改为直接出网，访客改为跟线路走，兜底改回直连，指向它的规则被**停用**并改成直连（而不是让它的流量悄悄直连出去） |
 | GET | `/api/routing` | `{"lines":[{"id","exitId"}],"exits":[{"id","nextId"}]}` |
 | PUT | `/api/routing` | 请求同上，只需列出要改的项，`null` 表示直接出网；一次请求只重启一次 Xray，返回全部走向。未知 id、同一项列两次、成环（`message` 写出环路）或超过 4 跳为 400 `invalid`，`field` 如 `exits[0].nextId` |
 | GET | `/api/exits/latency` | `{"refreshing": bool, "exits": [{"id","rttMs","measuredAt","unmeasured","error"}]}`。立即返回缓存（60 秒有效），过期时在后台刷新。`rttMs` 是从本机到出口的 TCP 握手时间；`unmeasured` 为 `udp`（hysteria2）或 `inner`（只在别的出口后面用到，本机不直接连它），这两种不测 |
@@ -194,6 +195,46 @@ Naive 线路：
 `streamSettings.sockopt.dialerProxy` 经前一跳连接；每条接了出口的线路一条路由规则，排在内网地址
 拦截规则之后。有接线的出口时路由改用 `IPOnDemand`，让拦截规则先解析域名，指向内网地址的域名也在本机入口处拦下。只有接在启用线路上的出口会写进配置，所以没接线的出口增删改都不会重启 Xray。
 出口不通时流量直接失败，不会改走直连。
+
+### 分流规则
+
+规则按顺序决定流量去哪，第一条全部条件都满足的规则生效。整体顺序：Xray API → 内网地址拦截 →
+[流量规则](#流量规则)里的拦截（大陆、BT、IPv6）→ 分流规则（按 `position`）→ 访客自己的出口 →
+线路的出口 → 兜底出口。
+
+```jsonc
+// Rule
+{
+  "id": 1, "name": "AI 网站", "enabled": true,
+  "clientIds": null,          // null = 所有访客；[3, 5] = 只限这些访客；[] = 限定的访客都已删除，不匹配任何人
+  "lineIds": null,            // 同上，按流量进来的线路
+  "domains": ["geosite:openai", "domain:claude.ai"], // geosite: | domain:（含子域名）| full: | regexp:；只写域名按 domain: 存
+  "ips": ["geoip:telegram", "203.0.113.0/24"],     // 目标：IP、CIDR、geoip:（可写 geoip:!cn）
+  "network": "",              // "" | "tcp" | "udp" | "tcp,udp"
+  "protocols": [],            // 嗅探到的协议：http | tls | quic | bittorrent
+  "sources": [],              // 访客的来源 IP 或 CIDR；Naive 线路上来源总是 127.0.0.1
+  "action": "exit",           // direct | block | exit
+  "exitId": 3,                // action 为 exit 时的第一个出口，其余为 null
+  "createdAt": "…"
+}
+```
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/rules` | `{"rules": [Rule], "fallbackExitId": null}`，按生效顺序 |
+| POST | `/api/rules` | 请求 Rule 去掉 `id`、`createdAt`，201 Rule，排在最后。`enabled` 不带默认开。至少要有一个条件（`clientIds`、`lineIds` 不为 null 也算），否则 400 `field: match`；`clientIds`/`lineIds` 传 `[]`、写了不存在的 id、域名/IP 格式错（含正则编译不过）、每个列表超过 1000 条，都是 400，`field` 为对应字段。条目会去空白、去重、小写化，CIDR 规整成网络地址 |
+| PUT | `/api/rules/{id}` | 请求同上，整体替换；`enabled` 不带表示不变 |
+| DELETE | `/api/rules/{id}` | 204 |
+| PUT | `/api/rules/order` | 请求 `{"ids": [3, 1, 2]}`，必须恰好列出每条规则一次，否则 400 `field: ids`；返回同 GET |
+| PUT | `/api/rules/fallback` | 请求 `{"exitId": 3}` 或 `{"exitId": null}`（直连）；返回同 GET。没被规则、访客、线路认领的流量走它 |
+
+保存规则、调整顺序、改兜底出口和访客出口时，Xray 先用 `xray run -test` 检查新配置；Xray 拒绝时
+store 回到原样，返回 400 `invalid`（规则为 `field: rule`，顺序为 `ids`，兜底和访客为 `exitId`），`message` 带 Xray 的原话。
+
+生成的 Xray 配置：规则的条件写在同一条路由规则里（同时满足）；访客限定用 `user`（访客的统计标签
+`c<id>`），线路限定用 `inboundTag`（`line-<id>`），来源用 `source`；去向是 `direct`、`block` 或出口链
+`via-…`。访客出口是 `{"user": ["c<id>"], "outboundTag": "via-…"}`，兜底是 `{"network": "tcp,udp", "outboundTag": "via-…"}`。
+只要有任何规则、访客出口、线路出口或兜底，路由就用 `IPOnDemand`，内网拦截对域名同样有效。
 
 ## 订阅（公开，不需登录）
 
@@ -362,7 +403,8 @@ Globalping 对匿名调用按来源 IP 限制每小时 250 次测试，一次测
 `GET /api/audit?limit=50&before=<id>` → `{"entries": [{"id","at","action","target","detail","remoteIp"}]}`，新的在前。
 
 每个改动状态的管理请求、每次登录成功与失败都记一条。`action` 是稳定的英文标识
-（如 `line.create`、`client.rotate`、`login.fail`、`exit.create`、`routing.update`、`settings.traffic`），`target` 是对象名称，
+（如 `line.create`、`client.rotate`、`login.fail`、`exit.create`、`routing.update`、`settings.traffic`、
+`rule.create`、`rule.update`、`rule.delete`、`rule.reorder`、`rule.fallback`），`target` 是对象名称，
 面板自己做的改动来源 IP 为空，如 `line.cover-switch`（定期复查后自动更换 REALITY 伪装站，`detail` 形如 `旧站 → 新站: 原因`），
 
 前端负责把 `action` 翻译成界面语言。密码、密钥、令牌不得写入 `detail`。

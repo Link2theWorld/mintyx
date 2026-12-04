@@ -73,7 +73,9 @@ func (e *fakeEngine) state(ctx context.Context) string {
 	clients, _ := e.st.ListClients(ctx)
 	exits, _ := e.st.ListExits(ctx)
 	policy, _ := e.st.TrafficPolicy(ctx)
-	b, _ := json.Marshal([]any{lines, clients, exits, policy})
+	rules, _ := e.st.ListRules(ctx)
+	fallback, _ := e.st.FallbackExit(ctx)
+	b, _ := json.Marshal([]any{lines, clients, exits, policy, rules, fallback})
 	return string(b)
 }
 

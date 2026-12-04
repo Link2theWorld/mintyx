@@ -3,6 +3,7 @@ package panel
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -23,11 +24,15 @@ type clientDTO struct {
 	// QuotaResetDay is 0 for a quota that never resets; NextResetAt is then null.
 	QuotaResetDay int        `json:"quotaResetDay"`
 	NextResetAt   *time.Time `json:"nextResetAt"`
+	// ExitID is the exit this visitor's traffic leaves through on every line, ahead of the
+	// line's own; null leaves it to the line.
+	ExitID *int64 `json:"exitId"`
 }
 
 func (s *Server) clientToDTO(c model.Client, loc *time.Location) clientDTO {
 	d := clientDTO{ID: c.ID, Name: c.Name, Disabled: c.Disabled, QuotaBytes: c.QuotaBytes, ExpiresAt: c.ExpiresAt,
-		UsedUp: c.UsedUp, UsedDown: c.UsedDown, CreatedAt: c.CreatedAt, QuotaResetDay: c.QuotaResetDay}
+		UsedUp: c.UsedUp, UsedDown: c.UsedDown, CreatedAt: c.CreatedAt, QuotaResetDay: c.QuotaResetDay,
+		ExitID: optionalID(c.ExitID)}
 	if c.QuotaResetDay > 0 {
 		next := quota.NextReset(c.QuotaResetDay, s.now(), loc).UTC()
 		d.NextResetAt = &next
@@ -40,6 +45,8 @@ type clientInput struct {
 	QuotaBytes    int64      `json:"quotaBytes"`
 	ExpiresAt     *time.Time `json:"expiresAt"`
 	QuotaResetDay int        `json:"quotaResetDay"`
+	// ExitID null or absent leaves the visitor's traffic to each line's exit.
+	ExitID *int64 `json:"exitId"`
 }
 
 // setResetDay changes a client's monthly reset day. A new or changed day starts its cycle at
@@ -124,15 +131,32 @@ func (s *Server) createClient(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	c := model.Client{Name: in.Name, Secret: s.keys.NewUUID(), SubToken: newToken(), QuotaBytes: in.QuotaBytes, ExpiresAt: in.ExpiresAt}
+	wasRefused := s.configRefused
+	ctx := context.WithoutCancel(r.Context())
+	c := model.Client{Name: in.Name, Secret: s.keys.NewUUID(), SubToken: newToken(), QuotaBytes: in.QuotaBytes, ExpiresAt: in.ExpiresAt,
+		ExitID: derefID(in.ExitID)}
+	if c.ExitID != 0 {
+		if err := s.checkExitTarget(ctx, "exitId", c.ExitID); err != nil {
+			s.writeFail(w, err)
+			return
+		}
+	}
 	s.setResetDay(&c, in.QuotaResetDay, loc)
 	c.Disabled = quota.Desired(c, s.now())
-	if err := s.st.CreateClient(r.Context(), &c); err != nil {
+	if err := s.st.CreateClient(ctx, &c); err != nil {
 		s.writeFail(w, err)
 		return
 	}
+	// Only a visitor with an exit can be refused: that exit may not have been in use yet.
+	saved := c
+	syncErr, ok := s.syncOrUndo(w, ctx, wasRefused, "exitId", "this visitor's exit",
+		func(ctx context.Context) error { return s.st.DeleteClient(ctx, saved.ID) },
+		func(ctx context.Context) error { c := saved; return s.st.CreateClient(ctx, &c) })
+	if !ok {
+		return
+	}
 	s.audit(r, "client.create", c.Name, "")
-	s.applyAndRespond(w, r, http.StatusCreated, s.clientToDTO(c, loc))
+	respondSynced(w, syncErr, http.StatusCreated, s.clientToDTO(c, loc))
 }
 
 func (s *Server) updateClient(w http.ResponseWriter, r *http.Request) {
@@ -155,23 +179,60 @@ func (s *Server) updateClient(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	c, err := s.st.GetClient(r.Context(), id)
+	wasRefused := s.configRefused
+	ctx := context.WithoutCancel(r.Context())
+	prev, err := s.st.GetClient(ctx, id)
 	if err != nil {
 		s.writeFail(w, err)
 		return
 	}
-	c.Name, c.QuotaBytes, c.ExpiresAt = in.Name, in.QuotaBytes, in.ExpiresAt
+	c := prev
+	c.Name, c.QuotaBytes, c.ExpiresAt, c.ExitID = in.Name, in.QuotaBytes, in.ExpiresAt, derefID(in.ExitID)
+	if c.ExitID != 0 && c.ExitID != prev.ExitID {
+		if err := s.checkExitTarget(ctx, "exitId", c.ExitID); err != nil {
+			s.writeFail(w, err)
+			return
+		}
+	}
 	s.setResetDay(&c, in.QuotaResetDay, loc)
-	if err := s.st.UpdateClient(r.Context(), &c); err != nil {
+	if err := s.st.UpdateClient(ctx, &c); err != nil {
 		s.writeFail(w, err)
 		return
 	}
-	if c, err = s.reconcile(r.Context(), id); err != nil {
+	if c, err = s.reconcile(ctx, id); err != nil {
 		s.writeFail(w, err)
 		return
 	}
-	s.audit(r, "client.update", c.Name, "")
-	s.applyAndRespond(w, r, http.StatusOK, s.clientToDTO(c, loc))
+	// The usual refusal here is a new exit; the visitor's other fields go back with it.
+	next := c
+	syncErr, ok := s.syncOrUndo(w, ctx, wasRefused, "exitId", "this visitor's exit",
+		func(ctx context.Context) error {
+			if err := s.st.UpdateClient(ctx, &prev); err != nil {
+				return err
+			}
+			return s.st.SetClientDisabled(ctx, id, prev.Disabled)
+		},
+		func(ctx context.Context) error {
+			if err := s.st.UpdateClient(ctx, &next); err != nil {
+				return err
+			}
+			return s.st.SetClientDisabled(ctx, id, next.Disabled)
+		})
+	if !ok {
+		return
+	}
+	detail := ""
+	if c.ExitID != prev.ExitID {
+		detail = "exit → the line's"
+		if c.ExitID != 0 {
+			detail = "exit → " + strconv.FormatInt(c.ExitID, 10)
+			if e, err := s.st.GetExit(ctx, c.ExitID); err == nil {
+				detail = "exit → " + e.Name
+			}
+		}
+	}
+	s.audit(r, "client.update", c.Name, detail)
+	respondSynced(w, syncErr, http.StatusOK, s.clientToDTO(c, loc))
 }
 
 func (s *Server) deleteClient(w http.ResponseWriter, r *http.Request) {

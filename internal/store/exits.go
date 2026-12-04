@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 
 	"github.com/Link2theWorld/mintyx/internal/model"
 )
@@ -137,9 +138,25 @@ func (s *Store) UpdateExit(ctx context.Context, e *model.Exit) error {
 		e.Name, e.Region, string(e.Params.Protocol), params, e.ID))
 }
 
-// DeleteExit removes the exit; lines and exits that pointed at it go straight out instead.
+// DeleteExit removes the exit. Lines, visitors and exits that pointed at it go straight out
+// instead, and so does traffic nothing else claims if it was the fallback; rules that sent
+// traffic to it are switched off rather than sending it straight out.
 func (s *Store) DeleteExit(ctx context.Context, id int64) error {
-	return expectOneRow(s.db.ExecContext(ctx, `DELETE FROM exits WHERE id = ?`, id))
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `UPDATE rules SET enabled = 0, action = 'direct', exit_id = NULL WHERE exit_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM settings WHERE key = ? AND value = ?`, settingFallbackExit, strconv.FormatInt(id, 10)); err != nil {
+		return err
+	}
+	if err := expectOneRow(tx.ExecContext(ctx, `DELETE FROM exits WHERE id = ?`, id)); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 const exitCols = `id, name, region, protocol, params, next_id, created_at`

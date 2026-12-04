@@ -9,7 +9,7 @@ import { RemoteLinesDialog, remoteLineSummary } from "./RemoteLinesDialog";
 
 const client: Client = {
   id: 4, name: "phone", disabled: "", quotaBytes: 0, expiresAt: null, usedUp: 0, usedDown: 0,
-  createdAt: "2026-11-01T00:00:00Z", quotaResetDay: 0, nextResetAt: null,
+  createdAt: "2026-11-01T00:00:00Z", quotaResetDay: 0, nextResetAt: null, exitId: null,
 };
 
 const summary = {

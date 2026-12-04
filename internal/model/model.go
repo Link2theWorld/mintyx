@@ -141,6 +141,10 @@ type Client struct {
 	UsedUp     int64
 	UsedDown   int64
 
+	// ExitID is the first exit this visitor's traffic leaves through, on every line, ahead of
+	// the line's own exit; 0 leaves it to the line.
+	ExitID int64
+
 	CreatedAt time.Time
 }
 

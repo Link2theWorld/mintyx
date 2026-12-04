@@ -15,7 +15,7 @@ import { App, Button, Card, Drawer, Dropdown, Empty, Flex, Progress, Space, Tabl
 import type { MenuProps } from "antd";
 import { useState } from "react";
 import { api } from "../api/client";
-import { keys, useClients, useSettings } from "../api/queries";
+import { keys, useClients, useExits, useSettings } from "../api/queries";
 import type { Client, ClientInput } from "../api/schemas";
 import { PageHeader } from "../components/PageHeader";
 import { Ticket } from "../components/Paper";
@@ -46,6 +46,15 @@ function StatusTags({ status }: { status: ClientStatus }) {
       {status.nearExpiry && <Tag color="warning">{t("clients.nearExpiry")}</Tag>}
     </Space>
   );
+}
+
+/** Which exit a visitor with its own exit leaves through. */
+function ExitNote({ exitId }: { exitId: number | null }) {
+  const { t } = useI18n();
+  const exits = useExits();
+  if (exitId === null) return null;
+  const name = exits.data?.find((e) => e.id === exitId)?.name ?? `#${String(exitId)}`;
+  return <Typography.Text type="secondary" style={{ fontSize: 12, display: "block" }}>{t("clients.exitNote", { name })}</Typography.Text>;
 }
 
 function Usage({ client, status }: { client: Client; status: ClientStatus }) {
@@ -102,6 +111,7 @@ export function ClientsPage() {
   const qc = useQueryClient();
   const mobile = useIsMobile();
   const clients = useClients();
+  const exits = useExits();
   const [editing, setEditing] = useState<{ client: Client | null } | null>(null);
   const [sharing, setSharing] = useState<Client | null>(null);
   const [merging, setMerging] = useState<Client | null>(null);
@@ -216,6 +226,7 @@ export function ClientsPage() {
                 <Typography.Text strong style={{ fontSize: 16, minWidth: 0 }} ellipsis>{c.name}</Typography.Text>
                 <StatusTags status={status} />
               </Flex>
+              <ExitNote exitId={c.exitId} />
               <div style={{ marginTop: 8 }}><Usage client={c} status={status} /></div>
               <Flex justify="space-between" align="center" style={{ marginTop: 8 }} gap={8}>
                 <Typography.Text type="secondary">{t("clients.col.expiry")}：{expiryText(c.expiresAt, t)}</Typography.Text>
@@ -231,7 +242,16 @@ export function ClientsPage() {
             dataSource={rows}
             pagination={rows.length > 50 ? { pageSize: 50 } : false}
             columns={[
-              { title: t("clients.col.name"), key: "name", render: (_, r) => <Typography.Text strong style={{ whiteSpace: "nowrap" }}>{r.client.name}</Typography.Text> },
+              {
+                title: t("clients.col.name"),
+                key: "name",
+                render: (_, r) => (
+                  <>
+                    <Typography.Text strong style={{ whiteSpace: "nowrap" }}>{r.client.name}</Typography.Text>
+                    <ExitNote exitId={r.client.exitId} />
+                  </>
+                ),
+              },
               { title: t("clients.col.status"), key: "status", render: (_, r) => <StatusTags status={r.status} /> },
               { title: t("clients.col.usage"), key: "usage", render: (_, r) => <Usage client={r.client} status={r.status} /> },
               {
@@ -254,7 +274,7 @@ export function ClientsPage() {
         size={mobile ? "100%" : 460}
         destroyOnHidden
       >
-        {editing && <ClientForm client={editing.client} onSubmit={save} onCancel={() => setEditing(null)} />}
+        {editing && <ClientForm client={editing.client} exits={exits.data ?? []} onSubmit={save} onCancel={() => setEditing(null)} />}
       </Drawer>
       <ShareDialog client={sharing} onClose={() => setSharing(null)} />
       <RemoteLinesDialog client={merging} onClose={() => setMerging(null)} />

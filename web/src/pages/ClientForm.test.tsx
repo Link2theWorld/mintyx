@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import dayjs from "dayjs";
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
-import type { Client } from "../api/schemas";
+import type { Client, Exit } from "../api/schemas";
 import { LANG_KEY } from "../i18n/I18nProvider";
 import { renderWithProviders } from "../test/render";
 import { ClientForm, toClientInput } from "./ClientForm";
@@ -14,7 +14,7 @@ describe("ClientForm preserves existing limits", () => {
     const client: Client = {
       id: 1, name: "Phone", disabled: "expired", quotaBytes,
       expiresAt: "2026-01-01T12:34:56.123456789Z", usedUp: 0, usedDown: 0,
-      createdAt: "2025-01-01T00:00:00Z", quotaResetDay: 0, nextResetAt: null,
+      createdAt: "2025-01-01T00:00:00Z", quotaResetDay: 0, nextResetAt: null, exitId: null,
     };
     const onSubmit = vi.fn(() => Promise.resolve());
     renderWithProviders(<ClientForm client={client} onSubmit={onSubmit} onCancel={() => undefined} />);
@@ -23,15 +23,15 @@ describe("ClientForm preserves existing limits", () => {
     await userEvent.clear(screen.getByLabelText("Name"));
     await userEvent.type(screen.getByLabelText("Name"), "Tablet");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ name: "Tablet", quotaBytes, expiresAt: client.expiresAt, quotaResetDay: 0 }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ name: "Tablet", quotaBytes, expiresAt: client.expiresAt, quotaResetDay: 0, exitId: null }));
   });
 
   it("converts new limits and handles unlimited clients", () => {
-    expect(toClientInput({ name: " Phone ", quotaGb: 2, expires: dayjs("2027-06-01"), resetDay: 15 })).toEqual({
-      name: "Phone", quotaBytes: 2 * 1024 ** 3, expiresAt: dayjs("2027-06-01").endOf("day").toISOString(), quotaResetDay: 15,
+    expect(toClientInput({ name: " Phone ", quotaGb: 2, expires: dayjs("2027-06-01"), resetDay: 15, exitId: 3 })).toEqual({
+      name: "Phone", quotaBytes: 2 * 1024 ** 3, expiresAt: dayjs("2027-06-01").endOf("day").toISOString(), quotaResetDay: 15, exitId: 3,
     });
-    expect(toClientInput({ name: "Phone", quotaGb: null, expires: null, resetDay: 0 })).toEqual({
-      name: "Phone", quotaBytes: 0, expiresAt: null, quotaResetDay: 0,
+    expect(toClientInput({ name: "Phone", quotaGb: null, expires: null, resetDay: 0, exitId: 0 })).toEqual({
+      name: "Phone", quotaBytes: 0, expiresAt: null, quotaResetDay: 0, exitId: null,
     });
   });
 
@@ -52,14 +52,14 @@ describe("ClientForm preserves existing limits", () => {
     const client: Client = {
       id: 1, name: "Phone", disabled: "", quotaBytes: 1024 ** 3,
       expiresAt: "2027-01-01T12:34:56Z", usedUp: 0, usedDown: 0,
-      createdAt: "2025-01-01T00:00:00Z", quotaResetDay: 0, nextResetAt: null,
+      createdAt: "2025-01-01T00:00:00Z", quotaResetDay: 0, nextResetAt: null, exitId: null,
     };
     renderWithProviders(<ClientForm client={client} onSubmit={onSubmit} onCancel={() => undefined} />);
     await userEvent.clear(screen.getByRole("spinbutton"));
     await userEvent.type(screen.getByRole("spinbutton"), "0");
     await userEvent.click(screen.getByRole("button", { name: "Never" }));
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ name: "Phone", quotaBytes: 0, expiresAt: null, quotaResetDay: 0 }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ name: "Phone", quotaBytes: 0, expiresAt: null, quotaResetDay: 0, exitId: null }));
   });
 
   it("keeps server validation errors on their form field", async () => {
@@ -78,7 +78,7 @@ describe("ClientForm monthly reset", () => {
     const onSubmit = vi.fn(() => Promise.resolve());
     const client: Client = {
       id: 1, name: "Phone", disabled: "", quotaBytes: 1024 ** 3, expiresAt: null, usedUp: 0, usedDown: 0,
-      createdAt: "2025-01-01T00:00:00Z", quotaResetDay: 15, nextResetAt: "2026-12-14T15:00:00Z",
+      createdAt: "2025-01-01T00:00:00Z", quotaResetDay: 15, nextResetAt: "2026-12-14T15:00:00Z", exitId: null,
     };
     renderWithProviders(<ClientForm client={client} onSubmit={onSubmit} onCancel={() => undefined} />);
     expect(screen.getByText("Day 15 of each month")).toBeInTheDocument();
@@ -89,5 +89,46 @@ describe("ClientForm monthly reset", () => {
     await userEvent.click(await screen.findByTitle("Never"));
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ quotaResetDay: 0 })));
+  });
+});
+
+describe("ClientForm exit", () => {
+  const exit = (id: number, name: string): Exit => ({
+    id, name, region: "", nextId: null, createdAt: "2026-01-01T00:00:00Z",
+    summary: { protocol: "shadowsocks", host: "203.0.113.9", port: 8388, network: "", security: "none", serverName: "", flow: "", method: "", auth: false, obfs: false, pinned: false, plaintext: false, udp: false },
+  });
+  const client: Client = {
+    id: 1, name: "Phone", disabled: "", quotaBytes: 0, expiresAt: null, usedUp: 0, usedDown: 0,
+    createdAt: "2025-01-01T00:00:00Z", quotaResetDay: 0, nextResetAt: null, exitId: 7,
+  };
+
+  it("sends the chosen exit and can hand the visitor back to the line", async () => {
+    localStorage.setItem(LANG_KEY, "en");
+    const onSubmit = vi.fn(() => Promise.resolve());
+    renderWithProviders(<ClientForm client={null} exits={[exit(7, "Osaka"), exit(8, "Seoul")]} onSubmit={onSubmit} onCancel={() => undefined} />);
+    await userEvent.type(screen.getByLabelText("Name"), "Phone");
+    await userEvent.click(screen.getByLabelText("Exit"));
+    await userEvent.click(await screen.findByTitle("Seoul"));
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ exitId: 8 })));
+
+    await userEvent.click(screen.getByLabelText("Exit"));
+    await userEvent.click(await screen.findByTitle("Same as the line (default)"));
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ exitId: null })));
+  });
+
+  it("keeps an exit set earlier while the exits are still loading", async () => {
+    localStorage.setItem(LANG_KEY, "en");
+    const onSubmit = vi.fn(() => Promise.resolve());
+    renderWithProviders(<ClientForm client={client} onSubmit={onSubmit} onCancel={() => undefined} />);
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ exitId: 7 })));
+  });
+
+  it("hides the choice when there are no exits", () => {
+    localStorage.setItem(LANG_KEY, "en");
+    renderWithProviders(<ClientForm client={null} onSubmit={() => Promise.resolve()} onCancel={() => undefined} />);
+    expect(screen.getByLabelText("Exit")).not.toBeVisible();
   });
 });
