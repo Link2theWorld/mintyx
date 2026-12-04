@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -104,7 +105,7 @@ func printPlan(w io.Writer, p *importxui.Plan) {
 		if l.Listen != "" {
 			state = ", listening on " + l.Listen + state
 		}
-		fmt.Fprintf(w, "  %s: %s on %d/%s%s%s\n", l.Name, l.Protocol, l.Port, l.Protocol.Network(), lineDetail(l), state)
+		fmt.Fprintf(w, "  %s: %s on %d/%s%s%s\n", l.Name, l.Protocol, l.Port, l.Network(), lineDetail(l), state)
 	}
 	exitName, lineName, clientName := map[int64]string{}, map[int64]string{}, map[int64]string{}
 	for _, e := range p.Exits {
@@ -206,6 +207,8 @@ func lineDetail(l model.Line) string {
 			obfs = ", salamander"
 		}
 		return ", " + l.Hysteria2.Domain + obfs
+	case l.Forward != nil:
+		return ", to " + net.JoinHostPort(l.Forward.Host, strconv.Itoa(l.Forward.Port))
 	}
 	return ""
 }

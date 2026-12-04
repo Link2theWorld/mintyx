@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -410,7 +411,8 @@ func TestBuildConfigValidatesWithRealXray(t *testing.T) {
 	hy := hy2Line(3, 24433, NewPassword())
 	hy.Hysteria2.CertFile, hy.Hysteria2.KeyFile = certFile, keyFile
 	xtls.Listen, hy.Listen = "127.0.0.1", "::1"
-	lines := []model.Line{reality, xtls, xhttpLine(4, 24434, model.XHTTPPlain), hy, naiveLine(5, 24435, 24436)}
+	lines := []model.Line{reality, xtls, xhttpLine(4, 24434, model.XHTTPPlain), hy, naiveLine(5, 24435, 24436),
+		forwardLine(6, 24437, model.TCP, "203.0.113.0/24", "2001:db8::1"), forwardLine(7, 24438, model.UDP)}
 	clients := []model.Client{{ID: 1, Secret: NewUUID()}, {ID: 2, Secret: NewUUID(), LineIDs: []int64{1, 3}}}
 
 	cfg, err := BuildConfig(lines, clients, nil, Options{APIPort: 24430, ConnIdle: 600, Handshake: 8})
@@ -558,5 +560,86 @@ func TestBuildConfigHandshake(t *testing.T) {
 	var oe *OptionsError
 	if !errors.As(err, &oe) || oe.Field != "Handshake" {
 		t.Errorf("negative handshake: err = %v, want OptionsError on Handshake", err)
+	}
+}
+
+func forwardLine(id int64, port int, network model.Network, sources ...string) model.Line {
+	return model.Line{ID: id, Protocol: model.Forward, Port: port, Enabled: true, Forward: &model.ForwardParams{
+		Host: "198.51.100.7", Port: 3389, Network: network, Sources: sources,
+	}}
+}
+
+func TestBuildConfigForward(t *testing.T) {
+	open := forwardLine(2, 443, model.UDP)
+	open.Listen = "192.0.2.10"
+	kept := forwardLine(3, 13389, model.TCP, "203.0.113.0/24", "2001:db8::1")
+	cfg := buildJSON(t, []model.Line{realityLine(1, 443), open, kept}, testClients)
+
+	// REALITY holds 443/tcp; a UDP forward on 443 is no clash.
+	assertEqual(t, "open inbound", inboundByTag(t, cfg, "line-2"), jsonObj{
+		"tag": "line-2", "port": float64(443), "listen": "192.0.2.10", "protocol": "tunnel",
+		"settings": jsonObj{"rewriteAddress": "198.51.100.7", "rewritePort": float64(3389), "allowedNetwork": "udp"},
+	})
+	assertEqual(t, "kept inbound", inboundByTag(t, cfg, "line-3")["settings"],
+		jsonObj{"rewriteAddress": "198.51.100.7", "rewritePort": float64(3389), "allowedNetwork": "tcp"})
+
+	// Forward lines go straight out, ahead of the private-address block: the target may be on
+	// the server's own network. Only the sources a line lets in get through.
+	rules := at(t, cfg, "routing", "rules").([]any)
+	assertEqual(t, "forward rules", rules[1:4], []any{
+		jsonObj{"inboundTag": []any{"line-2"}, "outboundTag": "direct"},
+		jsonObj{"inboundTag": []any{"line-3"}, "source": []any{"203.0.113.0/24", "2001:db8::1"}, "outboundTag": "direct"},
+		jsonObj{"inboundTag": []any{"line-3"}, "outboundTag": "block"},
+	})
+	assertEqual(t, "then private block", rules[4].(jsonObj)["outboundTag"], "block")
+	if _, ok := rules[4].(jsonObj)["ip"]; !ok {
+		t.Fatalf("rule 4 = %v, want the private-address block", rules[4])
+	}
+
+	// A line never routed through an exit stays out of the exit rules too.
+	open.ExitID = 9
+	out, err := BuildConfig([]model.Line{open}, nil, []model.Exit{ssExit(9, 0)}, Options{APIPort: 10085})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(out), `"line-2"`); n != 2 {
+		t.Fatalf("line-2 appears %d times, want its inbound and its one rule:\n%s", n, out)
+	}
+	// A disabled forward line leaves no rule behind.
+	open.Enabled = false
+	if cfg := buildJSON(t, []model.Line{open}, nil); len(at(t, cfg, "routing", "rules").([]any)) != 2 {
+		t.Fatalf("rules = %v", at(t, cfg, "routing", "rules"))
+	}
+}
+
+func TestBuildConfigForwardErrors(t *testing.T) {
+	noHost := forwardLine(2, 13389, model.TCP)
+	noHost.Forward.Host = ""
+	badPort := forwardLine(2, 13389, model.TCP)
+	badPort.Forward.Port = 0
+	badNet := forwardLine(2, 13389, "tcp,udp")
+	badSource := forwardLine(2, 13389, model.TCP, "office")
+	noParams := forwardLine(2, 13389, model.TCP)
+	noParams.Forward = nil
+	for _, tc := range []struct {
+		name  string
+		lines []model.Line
+		want  LineError
+	}{
+		{"no params", []model.Line{noParams}, LineError{2, "Forward", "missing for protocol forward"}},
+		{"no target host", []model.Line{noHost}, LineError{2, "Forward.Host", "empty"}},
+		{"no target port", []model.Line{badPort}, LineError{2, "Forward.Port", "0 is not a port number"}},
+		{"both networks", []model.Line{badNet}, LineError{2, "Forward.Network", `unknown value "tcp,udp"`}},
+		{"bad source", []model.Line{badSource}, LineError{2, "Forward.Sources", `"office" is not an address or range`}},
+		{"tcp forward on a reality port", []model.Line{realityLine(1, 443), forwardLine(2, 443, model.TCP)}, LineError{2, "Port", "443 is already used by line 1"}},
+		{"udp forward on a hysteria2 port", []model.Line{hy2Line(1, 443, ""), forwardLine(2, 443, model.UDP)}, LineError{2, "Port", "443 is already used by line 1"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := BuildConfig(tc.lines, testClients, nil, Options{APIPort: 10085})
+			var le *LineError
+			if !errors.As(err, &le) || *le != tc.want {
+				t.Fatalf("err = %v, want %+v", err, tc.want)
+			}
+		})
 	}
 }

@@ -10,7 +10,7 @@ import {
 import { App, Button, Card, Typography } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client";
-import { keys, useClients, useExitLatency, useExits, useGraphLayout, useLines, useSettings } from "../../api/queries";
+import { keys, useClients, useExitLatency, useExits, useGraphLayout, useSettings, useVisitorLines } from "../../api/queries";
 import type { GraphPositions } from "../../api/schemas";
 import { PageHeader } from "../../components/PageHeader";
 import { QueryState } from "../../components/QueryState";
@@ -56,7 +56,8 @@ function Graph() {
   const mobile = useIsMobile();
   // SVG fill attributes cannot read CSS variables, so the minimap gets the palette's own colours.
   const palette = palettes[useThemePref().resolved];
-  const lines = useLines();
+  // Forward lines take no exit, so the graph has nothing to show for them.
+  const lines = useVisitorLines();
   const exits = useExits();
   const clients = useClients();
   const latency = useExitLatency();

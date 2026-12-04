@@ -207,6 +207,20 @@ INSERT INTO inbounds (id, user_id, up, down, total, all_time, remark, enable, ex
     "path": "/r"
   }
 }', 'inbound-9443', '{"enabled":true,"destOverride":["http","tls","quic"]}');
+INSERT INTO inbounds (id, user_id, up, down, total, all_time, remark, enable, expiry_time, traffic_reset, last_traffic_reset_time, listen, port, protocol, settings, stream_settings, tag, sniffing) VALUES (6, 1, 0, 0, 0, 0, 'office rdp', 0, 0, 'never', 0, '', 13389, 'dokodemo-door', '{
+  "address": "198.51.100.20",
+  "port": 3389,
+  "network": "tcp,udp",
+  "followRedirect": false
+}', '{
+  "network": "tcp",
+  "security": "none"
+}', 'inbound-13389', '{"enabled":false}');
+INSERT INTO inbounds (id, user_id, up, down, total, all_time, remark, enable, expiry_time, traffic_reset, last_traffic_reset_time, listen, port, protocol, settings, stream_settings, tag, sniffing) VALUES (7, 1, 0, 0, 0, 0, 'local web', 1, 0, 'never', 0, '', 18080, 'dokodemo-door', '{
+  "address": "127.0.0.1",
+  "port": 8080,
+  "network": "tcp"
+}', '{}', 'inbound-18080', '{"enabled":false}');
 INSERT INTO client_traffics (inbound_id, enable, email, up, down, all_time, expiry_time, total, reset, last_online) VALUES (1, 1, 'alice@srv', 100, 2000, 2100, 0, 0, 0, 0);
 INSERT INTO client_traffics (inbound_id, enable, email, up, down, all_time, expiry_time, total, reset, last_online) VALUES (2, 1, 'alice-hy2@srv', 50, 500, 550, 0, 0, 0, 0);
 INSERT INTO client_traffics (inbound_id, enable, email, up, down, all_time, expiry_time, total, reset, last_online) VALUES (3, 1, 'alice-x@srv', 7, 70, 77, 0, 0, 0, 0);

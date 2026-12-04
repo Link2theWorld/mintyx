@@ -147,7 +147,8 @@ func (s *Server) reachTargets(ctx context.Context) (targets []reach.Target, line
 	}
 	lines, configured = map[int64]model.Line{}, true
 	for _, l := range all {
-		if !l.Enabled {
+		// A forward line has no share link, and nothing says it is meant for visitors in China.
+		if !l.Enabled || !l.Protocol.ForVisitors() {
 			continue
 		}
 		host, port, err := share.DialAddress(l, publicHost)

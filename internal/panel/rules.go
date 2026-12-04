@@ -253,8 +253,12 @@ func (s *Server) checkRuleRefs(ctx context.Context, r model.Rule) error {
 			return err
 		}
 		for _, id := range r.LineIDs {
-			if !slices.ContainsFunc(lines, func(l model.Line) bool { return l.ID == id }) {
+			i := slices.IndexFunc(lines, func(l model.Line) bool { return l.ID == id })
+			if i < 0 {
 				return invalid("lineIds", fmt.Sprintf("no line %d", id))
+			}
+			if !lines[i].Protocol.ForVisitors() {
+				return invalid("lineIds", fmt.Sprintf("%s is a forward line, which goes straight to its target; rules do not apply to it", lines[i].Name))
 			}
 		}
 	}

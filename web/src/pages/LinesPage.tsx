@@ -4,7 +4,7 @@ import { Alert, App, Button, Card, Drawer, Empty, Flex, Popconfirm, Space, Table
 import { useState } from "react";
 import { api } from "../api/client";
 import { keys, useLines } from "../api/queries";
-import { lineDraftSchema, regionSchema, type Line, type LineDraft, type Protocol, type Region } from "../api/schemas";
+import { lineDraftSchema, lineNetwork, regionSchema, type Line, type LineDraft, type Protocol, type Region } from "../api/schemas";
 import { PageHeader } from "../components/PageHeader";
 import { Ticket } from "../components/Paper";
 import { QueryState } from "../components/QueryState";
@@ -77,7 +77,24 @@ function boundTo(l: Line): string {
 
 /** "8443/udp": the port as a firewall rule names it. */
 export function portRule(l: Line): string {
-  return `${String(l.port)}/${l.protocol === "hysteria2" ? "udp" : "tcp"}`;
+  return `${String(l.port)}/${lineNetwork(l)}`;
+}
+
+/** Where a forward line sends its traffic, "→ 192.0.2.20:3389/tcp"; "" for other lines. */
+export function forwardTarget(l: Line): string {
+  return l.protocol === "forward" ? `→ ${hostPort(l.forward.host, l.forward.port)}/${l.forward.network}` : "";
+}
+
+/** A forward line's target, and how many sources it is kept to. */
+function ForwardTarget({ l }: { l: Extract<Line, { protocol: "forward" }> }) {
+  const { t } = useI18n();
+  const n = l.forward.sources.length;
+  return (
+    <div>
+      <Typography.Text type="secondary" style={{ overflowWrap: "anywhere" }}>{forwardTarget(l)}</Typography.Text>
+      {n > 0 && <Tag style={{ marginInlineStart: 6 }}>{t("lines.forward.sources", { n })}</Tag>}
+    </div>
+  );
 }
 
 /** An enabled line whose port the server's firewall may not let in. */
@@ -186,6 +203,7 @@ export function LinesPage() {
                   <div>
                     <Typography.Text type="secondary">{t(`protocol.${l.protocol}`)} · {t("lines.col.port")} {boundTo(l)}</Typography.Text>
                   </div>
+                  {l.protocol === "forward" && <ForwardTarget l={l} />}
                   {firewallTag(l)}
                 </div>
                 {statusTag(l)}
@@ -202,7 +220,12 @@ export function LinesPage() {
             pagination={false}
             columns={[
               { title: t("lines.col.name"), dataIndex: "name", render: (v: string) => <Typography.Text strong>{v}</Typography.Text> },
-              { title: t("lines.col.protocol"), dataIndex: "protocol", render: (p: Protocol) => t(`protocol.${p}`) },
+              { title: t("lines.col.protocol"), dataIndex: "protocol", render: (p: Protocol, l) => (
+                <>
+                  {t(`protocol.${p}`)}
+                  {l.protocol === "forward" && <ForwardTarget l={l} />}
+                </>
+              ) },
               { title: t("lines.col.port"), dataIndex: "port", width: 120, render: (_, l) => (
                 <>
                   <span style={{ overflowWrap: "anywhere" }}>{boundTo(l)}</span>

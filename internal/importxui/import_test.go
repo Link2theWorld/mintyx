@@ -267,7 +267,7 @@ func TestImportedVisitorsKeepTheirCredentialsAndLinks(t *testing.T) {
 	for name, c := range byName {
 		lines[name] = c.LineIDs
 	}
-	cdn := p.Lines[len(p.Lines)-1].ID
+	cdn := p.Lines[2].ID
 	want := map[string][]int64{"alice": nil, "bob": {reality.ID, hy.ID}, "carol": {reality.ID}, "dave": {hy.ID}}
 	if !reflect.DeepEqual(lines, want) || cdn == reality.ID || cdn == hy.ID {
 		t.Errorf("visitors' lines = %v, want %v", lines, want)
@@ -345,6 +345,8 @@ func TestImportedExitsAndRules(t *testing.T) {
 		"routing rule 7: not carried over: Mintyx rules have no port condition",
 		"outbound dnsout: not carried over: Mintyx has no DNS outbound",
 		"routing rule 9: not carried over: none of its inbounds became lines",
+		`inbound 6 "office rdp" (dokodemo-door, port 13389): it forwarded TCP and UDP; a Mintyx forward line carries one, so this one carries TCP`,
+		`inbound 7 "local web" (dokodemo-door, port 18080): skipped: forward.host: target must be another machine`,
 		"outbound unused-socks: not carried over: no rule sends traffic to it",
 		`outbound us-land: its tcpcongestion "hybla" is not carried over; the system's is used`,
 	} {
@@ -377,7 +379,7 @@ func TestApplyWritesIntoAnEmptyPanelOnly(t *testing.T) {
 	exits, _ := st.ListExits(ctx)
 	rules, _ := st.ListRules(ctx)
 	fallback, _ := st.FallbackExit(ctx)
-	if len(lines) != 3 || len(clients) != 4 || len(exits) != 4 || len(rules) != 4 || fallback != 0 {
+	if len(lines) != 4 || len(clients) != 4 || len(exits) != 4 || len(rules) != 4 || fallback != 0 {
 		t.Fatalf("written: %d lines, %d visitors, %d exits, %d rules", len(lines), len(clients), len(exits), len(rules))
 	}
 	// What the store now holds builds the same config as the plan.
@@ -507,4 +509,24 @@ func writeSelfSignedCert(t *testing.T) (certFile, keyFile string) {
 		t.Fatal(err)
 	}
 	return certFile, keyFile
+}
+
+// A dokodemo-door inbound becomes a forward line, off if it was off, and takes no visitors.
+func TestImportedForwardLine(t *testing.T) {
+	p := loadFixture(t)
+	var fwd []model.Line
+	for _, l := range p.Lines {
+		if l.Protocol == model.Forward {
+			fwd = append(fwd, l)
+		}
+	}
+	want := model.ForwardParams{Host: "198.51.100.20", Port: 3389, Network: model.TCP, Sources: []string{}}
+	if len(fwd) != 1 || fwd[0].Enabled || fwd[0].Port != 13389 || fwd[0].Name != "office rdp" || !reflect.DeepEqual(*fwd[0].Forward, want) {
+		t.Fatalf("forward lines = %+v", fwd)
+	}
+	for _, c := range p.Clients {
+		if slices.Contains(c.LineIDs, fwd[0].ID) {
+			t.Errorf("visitor %s is on the forward line", c.Name)
+		}
+	}
 }

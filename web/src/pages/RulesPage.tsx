@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { App, Button, Card, Drawer, Empty, Flex, Select, Space, Switch, Tag, Typography, theme } from "antd";
 import { useState, type DragEvent } from "react";
 import { api } from "../api/client";
-import { keys, useClients, useExits, useLines, useRules } from "../api/queries";
+import { keys, useClients, useExits, useRules, useVisitorLines } from "../api/queries";
 import type { Rule, RuleInput, Rules } from "../api/schemas";
 import { PageHeader } from "../components/PageHeader";
 import { QueryState } from "../components/QueryState";
@@ -80,7 +80,7 @@ export function RulesPage() {
   const { token } = theme.useToken();
   const rules = useRules();
   const clients = useClients();
-  const lines = useLines();
+  const lines = useVisitorLines();
   const exits = useExits();
   const [editing, setEditing] = useState<{ rule: Rule | null } | null>(null);
   const [dragging, setDragging] = useState<number | null>(null);

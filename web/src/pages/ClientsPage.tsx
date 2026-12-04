@@ -15,7 +15,7 @@ import { App, Button, Card, Drawer, Dropdown, Empty, Flex, Progress, Space, Tabl
 import type { MenuProps } from "antd";
 import { useState } from "react";
 import { api } from "../api/client";
-import { keys, useClients, useExits, useLines, useSettings } from "../api/queries";
+import { keys, useClients, useExits, useLines, useSettings, useVisitorLines } from "../api/queries";
 import type { Client, ClientInput } from "../api/schemas";
 import { PageHeader } from "../components/PageHeader";
 import { Ticket } from "../components/Paper";
@@ -125,7 +125,7 @@ export function ClientsPage() {
   const mobile = useIsMobile();
   const clients = useClients();
   const exits = useExits();
-  const lines = useLines();
+  const lines = useVisitorLines();
   const [editing, setEditing] = useState<{ client: Client | null } | null>(null);
   const [sharing, setSharing] = useState<Client | null>(null);
   const [merging, setMerging] = useState<Client | null>(null);

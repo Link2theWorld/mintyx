@@ -17,6 +17,11 @@ const realityDraft: Extract<LineDraft, { protocol: "vless-reality" }> = {
   reality: { publicKey: "", shortId: "ab12", serverName: "www.example.com", target: "www.example.com:443" },
 };
 
+const forwardDraft: Extract<LineDraft, { protocol: "forward" }> = {
+  protocol: "forward", name: "Forward 31337", port: 31337, enabled: true, host: "", listen: "",
+  forward: { host: "", port: 0, network: "tcp", sources: [] },
+};
+
 const drafts: Record<LineDraft["protocol"], LineDraft> = {
   "vless-reality": realityDraft,
   "vless-xhttp": {
@@ -28,6 +33,7 @@ const drafts: Record<LineDraft["protocol"], LineDraft> = {
     hysteria2: { domain: "h.example.com", certFile: "/c.pem", keyFile: "/k.pem", obfsPassword: "" },
   },
   naive: naiveDraft,
+  forward: forwardDraft,
 };
 
 function renderForm(initial: LineDraft, onSubmit = vi.fn(() => Promise.resolve())) {
@@ -92,6 +98,44 @@ describe("LineForm for Naive", () => {
     renderForm(drafts.naive, onSubmit);
     await userEvent.click(screen.getByRole("button", { name: "Create" }));
     expect(await screen.findByText("This server does not have the Caddy that Naive lines need. Run the deployer again to install it.")).toBeInTheDocument();
+  });
+});
+
+describe("LineForm for forward lines", () => {
+  it("asks for the target and who may use it, and no connect address", () => {
+    renderForm(drafts.forward);
+    expect([has("Target address"), has("Target port"), has("Only from these addresses")]).toEqual([true, true, true]);
+    expect([has("Connect address"), has("Certificate file path"), has("Domain")]).toEqual([false, false, false]);
+    expect(screen.getByRole("radio", { name: "TCP" })).toBeChecked();
+    // A new forward line has no target yet: the port box starts empty, not at 0.
+    expect(screen.getByLabelText("Target port")).toHaveValue("");
+  });
+
+  it("submits the target, the network and the sources, trimmed and without repeats", async () => {
+    const onSubmit = renderForm(drafts.forward);
+    await userEvent.type(screen.getByLabelText("Target address"), " 192.0.2.20 ");
+    await userEvent.type(screen.getByLabelText("Target port"), "3389");
+    await userEvent.click(screen.getByText("UDP"));
+    await userEvent.type(screen.getByLabelText("Only from these addresses (optional)"), "203.0.113.0/24,198.51.100.7,203.0.113.0/24,");
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({
+      ...forwardDraft, forward: { host: "192.0.2.20", port: 3389, network: "udp", sources: ["203.0.113.0/24", "198.51.100.7"] },
+    }));
+  });
+
+  it("needs a target before sending", async () => {
+    const onSubmit = renderForm(drafts.forward);
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(screen.getAllByText("Please fill this in")).toHaveLength(2));
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("puts the server's complaint about the target under it", async () => {
+    const onSubmit = vi.fn(() => Promise.reject(new ApiError(400, "invalid", "target must be another machine", "forward.host")));
+    renderForm({ ...forwardDraft, forward: { ...forwardDraft.forward, host: "127.0.0.1", port: 8080 } }, onSubmit);
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    const item = screen.getByLabelText("Target address").closest(".ant-form-item");
+    await waitFor(() => expect(item).toHaveTextContent("target must be another machine"));
   });
 });
 
@@ -231,6 +275,10 @@ describe("formPathFor", () => {
     ["xhttp.path", "hysteria2", null],
     ["naive.cover", "naive", ["naive", "cover"]],
     ["domain", "naive", ["naive", "domain"]],
+    ["forward.host", "forward", ["forward", "host"]],
+    ["forward.sources", "forward", ["forward", "sources"]],
+    ["host", "forward", "host"],
+    ["forward.host", "naive", null],
   ] as const)("%s on %s → %j", (field, protocol, want) => {
     expect(formPathFor(field, protocol)).toEqual(want);
   });

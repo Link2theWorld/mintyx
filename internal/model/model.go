@@ -16,15 +16,22 @@ const (
 	// Naive is NaiveProxy's HTTP/2 CONNECT tunnel. Xray cannot serve it, so Caddy with the
 	// forwardproxy plugin answers on the line's port and hands each visitor's traffic to Xray.
 	Naive Protocol = "naive"
+	// Forward passes whatever reaches the line's port on to one fixed host:port, as is. It has
+	// no visitors: anyone may use it, unless it lets in only some source addresses.
+	Forward Protocol = "forward"
 )
 
 func (p Protocol) Valid() bool {
 	switch p {
-	case VLESSReality, VLESSXHTTP, Hysteria2, Naive:
+	case VLESSReality, VLESSXHTTP, Hysteria2, Naive, Forward:
 		return true
 	}
 	return false
 }
+
+// ForVisitors says whether lines of protocol p carry visitors: every protocol but Forward.
+// Only those go in subscriptions, take routing rules and exits, and count visitors' traffic.
+func (p Protocol) ForVisitors() bool { return p != Forward }
 
 // Network is the transport a line of this protocol listens on. Two lines may share a port
 // number when one is TCP and the other UDP.
@@ -36,11 +43,20 @@ const (
 )
 
 // Network says whether a line of protocol p listens on TCP or UDP: Hysteria2 runs over QUIC.
+// A forward line chooses its own; see Line.Network.
 func (p Protocol) Network() Network {
 	if p == Hysteria2 {
 		return UDP
 	}
 	return TCP
+}
+
+// Network is the transport the line listens on.
+func (l Line) Network() Network {
+	if l.Protocol == Forward && l.Forward != nil {
+		return l.Forward.Network
+	}
+	return l.Protocol.Network()
 }
 
 // Line is one listening port on the server. Every enabled client may use every enabled line.
@@ -60,8 +76,10 @@ type Line struct {
 	XHTTP     *XHTTPParams
 	Hysteria2 *Hysteria2Params
 	Naive     *NaiveParams
+	Forward   *ForwardParams
 
 	// ExitID is the first exit this line's traffic leaves through; 0 means straight out of this server.
+	// A forward line has none.
 	ExitID int64
 
 	CreatedAt time.Time
@@ -128,6 +146,19 @@ type NaiveParams struct {
 	// RelayPort is the 127.0.0.1 port of the Xray inbound Caddy hands visitors' traffic to. The
 	// panel picks it when the line is created; it is never shown or edited.
 	RelayPort int
+}
+
+// ForwardParams describe a forward line: what reaches its port over Network goes to Host:Port
+// straight out of this server, past every rule, exit and block, the private-address one too, so
+// it can reach a machine on the server's own network.
+type ForwardParams struct {
+	// Host is an IP address or a domain name; Port the port there.
+	Host string
+	Port int
+	// Network is TCP or UDP. One port can carry both as two forward lines.
+	Network Network
+	// Sources are the addresses and CIDR ranges let in; empty lets in everyone.
+	Sources []string
 }
 
 type DisabledReason string

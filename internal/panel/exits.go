@@ -358,7 +358,8 @@ func (s *Server) pointsAtSelf(ctx context.Context, r *http.Request, p model.Exit
 		return false, err
 	}
 	for _, l := range lines {
-		if !l.Enabled || l.Port != p.Port || l.Protocol.Network() != p.Protocol.Network() {
+		// A forward line passes the exit's traffic on to its target: no loop.
+		if !l.Enabled || !l.Protocol.ForVisitors() || l.Port != p.Port || l.Network() != p.Protocol.Network() {
 			continue
 		}
 		host := l.Host
@@ -730,7 +731,9 @@ func (s *Server) loadRouting(ctx context.Context) (routingDTO, error) {
 	}
 	out := routingDTO{Lines: []lineRoute{}, Exits: []exitRoute{}}
 	for _, l := range lines {
-		out.Lines = append(out.Lines, lineRoute{ID: l.ID, ExitID: optionalID(l.ExitID)})
+		if l.Protocol.ForVisitors() {
+			out.Lines = append(out.Lines, lineRoute{ID: l.ID, ExitID: optionalID(l.ExitID)})
+		}
 	}
 	for _, e := range exits {
 		out.Exits = append(out.Exits, exitRoute{ID: e.ID, NextID: optionalID(e.NextID)})
@@ -803,6 +806,10 @@ func (s *Server) putRouting(w http.ResponseWriter, r *http.Request) {
 		target := derefID(lr.ExitID)
 		if _, ok := exitByID[target]; target != 0 && !ok {
 			s.writeFail(w, invalid(field+".exitId", "no such exit"))
+			return
+		}
+		if target != 0 && !l.Protocol.ForVisitors() {
+			s.writeFail(w, invalid(field+".exitId", "a forward line goes straight to its target; it cannot leave through an exit"))
 			return
 		}
 		lineExit[lr.ID] = target

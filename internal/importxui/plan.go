@@ -155,6 +155,18 @@ type xSettings struct {
 	Version    int               `json:"version"`
 }
 
+// xForward is a dokodemo-door inbound's settings, under the old names and Xray's newer ones for
+// the same inbound, tunnel.
+type xForward struct {
+	Address        string `json:"address"`
+	Port           int    `json:"port"`
+	Network        string `json:"network"`
+	RewriteAddress string `json:"rewriteAddress"`
+	RewritePort    int    `json:"rewritePort"`
+	AllowedNetwork string `json:"allowedNetwork"`
+	FollowRedirect bool   `json:"followRedirect"`
+}
+
 type xStream struct {
 	Network  string `json:"network"`
 	Security string `json:"security"`
@@ -286,6 +298,12 @@ func (b *builder) line(in inbound) (parsedInbound, bool) {
 			}
 		}
 		l.Protocol, l.Hysteria2 = model.Hysteria2, p
+	case in.protocol == "dokodemo-door" || in.protocol == "tunnel":
+		p, ok := b.forward(where, in)
+		if !ok {
+			return pi, false
+		}
+		l.Protocol, l.Forward = model.Forward, p
 	case in.protocol == "vless":
 		b.note(where, "skipped: VLESS over %s with security %q is not a line Mintyx serves (REALITY over TCP, or XHTTP with TLS or none)", orDash(st.Network), st.Security)
 		return pi, false
@@ -315,13 +333,14 @@ func (b *builder) line(in inbound) (parsedInbound, bool) {
 	}
 	checked.ID = l.ID
 	for _, o := range b.p.Lines {
-		if o.Port == checked.Port && o.Protocol.Network() == checked.Protocol.Network() {
-			b.note(where, "skipped: line %q already uses port %d/%s", o.Name, o.Port, o.Protocol.Network())
+		if o.Port == checked.Port && o.Network() == checked.Network() {
+			b.note(where, "skipped: line %q already uses port %d/%s", o.Name, o.Port, o.Network())
 			return pi, false
 		}
 	}
 	b.p.Lines = append(b.p.Lines, checked)
-	if in.tag != "" {
+	// Routing rules never apply to a forward line: its traffic goes straight to its target.
+	if in.tag != "" && checked.Protocol.ForVisitors() {
 		b.lineOf[in.tag] = checked.ID
 	}
 	pi.line, pi.clients = checked, set.Clients
@@ -329,6 +348,49 @@ func (b *builder) line(in inbound) (parsedInbound, bool) {
 }
 
 // certFiles reads the first certificate's files and the TLS server name.
+// forward reads a dokodemo-door inbound as a forward line's target.
+func (b *builder) forward(where string, in inbound) (*model.ForwardParams, bool) {
+	var x xForward
+	if err := json.Unmarshal([]byte(orEmpty(in.settings)), &x); err != nil {
+		b.note(where, "skipped: its settings are not readable JSON (%v)", err)
+		return nil, false
+	}
+	if x.FollowRedirect {
+		b.note(where, "skipped: it is a transparent proxy (followRedirect); a Mintyx forward line goes to one fixed target")
+		return nil, false
+	}
+	p := &model.ForwardParams{Host: x.Address, Port: x.Port, Sources: []string{}}
+	if x.RewriteAddress != "" {
+		p.Host = x.RewriteAddress
+	}
+	if x.RewritePort != 0 {
+		p.Port = x.RewritePort
+	}
+	network := x.Network
+	if x.AllowedNetwork != "" {
+		network = x.AllowedNetwork
+	}
+	var tcp, udp bool
+	for _, n := range strings.Split(network, ",") {
+		switch strings.TrimSpace(n) {
+		case "tcp":
+			tcp = true
+		case "udp":
+			udp = true
+		}
+	}
+	switch {
+	case udp && !tcp:
+		p.Network = model.UDP
+	case udp:
+		p.Network = model.TCP
+		b.note(where, "it forwarded TCP and UDP; a Mintyx forward line carries one, so this one carries TCP. Add a UDP forward line on the same port if UDP is needed")
+	default:
+		p.Network = model.TCP
+	}
+	return p, true
+}
+
 func (b *builder) certFiles(where string, st xStream) (cert, key, name string, ok bool) {
 	if st.TLS == nil || len(st.TLS.Certificates) == 0 {
 		b.note(where, "skipped: it has no certificate")
@@ -501,6 +563,12 @@ var subTokenPattern = regexp.MustCompile(`^[A-Za-z0-9_.~-]{1,128}$`)
 
 // visitors turns the people into visitors.
 func (b *builder) visitors(traffic map[string]usage) {
+	visitorLines := 0
+	for _, l := range b.p.Lines {
+		if l.Protocol.ForVisitors() {
+			visitorLines++
+		}
+	}
 	tokens := map[string]bool{}
 	for _, p := range b.people {
 		c := model.Client{ID: int64(len(b.p.Clients) + 1), Secret: p.secret, QuotaBytes: p.quota, ExpiresAt: p.expires}
@@ -516,7 +584,7 @@ func (b *builder) visitors(traffic map[string]usage) {
 		}
 		c.Name = b.clientName(p)
 		// A person on every imported line is on every line, the ones added later too.
-		if len(p.lines) < len(b.p.Lines) {
+		if len(p.lines) < visitorLines {
 			c.LineIDs = slices.Sorted(slices.Values(p.lines))
 		}
 		switch {

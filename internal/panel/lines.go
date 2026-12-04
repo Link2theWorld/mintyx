@@ -60,6 +60,17 @@ type naiveDTO struct {
 	Cover    string `json:"cover"`
 }
 
+// forwardDTO is where a forward line sends what reaches it, and who may use it.
+type forwardDTO struct {
+	Host    string   `json:"host"`
+	Port    int      `json:"port"`
+	Network string   `json:"network"`
+	Sources []string `json:"sources"`
+}
+
+// maxForwardSources bounds a forward line's list of addresses let in.
+const maxForwardSources = 64
+
 // lineDTO is the API shape of a line; it has no field for the REALITY private key by design.
 type lineDTO struct {
 	ID        int64          `json:"id,omitempty"`
@@ -74,6 +85,7 @@ type lineDTO struct {
 	XHTTP     *xhttpDTO      `json:"xhttp,omitempty"`
 	Hysteria2 *hysteria2DTO  `json:"hysteria2,omitempty"`
 	Naive     *naiveDTO      `json:"naive,omitempty"`
+	Forward   *forwardDTO    `json:"forward,omitempty"`
 	// ExitID is read-only here: wiring changes go through PUT /api/routing.
 	ExitID *int64 `json:"exitId"`
 	// Firewall is whether the host firewall lets the port in (open, closed or unknown); only
@@ -103,6 +115,9 @@ func lineToDTO(l model.Line) lineDTO {
 	case l.Protocol == model.Naive && l.Naive != nil:
 		n := l.Naive
 		d.Naive = &naiveDTO{Domain: n.Domain, CertFile: n.CertFile, KeyFile: n.KeyFile, Cover: n.Cover}
+	case l.Protocol == model.Forward && l.Forward != nil:
+		f := l.Forward
+		d.Forward = &forwardDTO{Host: f.Host, Port: f.Port, Network: string(f.Network), Sources: nonNil(f.Sources)}
 	}
 	return d
 }
@@ -176,7 +191,11 @@ func (s *Server) buildLine(d lineDTO, prev *model.Line) (model.Line, error) {
 		return l, invalid("port", "port must be between 1 and 65535")
 	}
 	// The panel and Xray's API listen on TCP only; a UDP line may use the same number.
-	if l.Protocol.Network() == model.TCP && s.reserved[l.Port] {
+	network := l.Protocol.Network()
+	if l.Protocol == model.Forward && d.Forward != nil {
+		network = model.Network(d.Forward.Network)
+	}
+	if network == model.TCP && s.reserved[l.Port] {
 		return l, invalid("port", "port is reserved by the panel")
 	}
 	if l.Host != "" && !validDialHost(l.Host) {
@@ -272,8 +291,82 @@ func (s *Server) buildLine(d lineDTO, prev *model.Line) (model.Line, error) {
 			p.RelayPort = prev.Naive.RelayPort
 		}
 		l.Naive = &p
+	case model.Forward:
+		p, err := buildForward(d.Forward, l.Host)
+		if err != nil {
+			return l, err
+		}
+		l.Forward = &p
 	}
 	return l, nil
+}
+
+// buildForward reads a forward line's target and the sources it lets in.
+func buildForward(f *forwardDTO, host string) (model.ForwardParams, error) {
+	var p model.ForwardParams
+	if f == nil {
+		return p, invalid("forward", "forward parameters are required")
+	}
+	// Host is the address visitors are given; a forward line has none to give it to.
+	if host != "" {
+		return p, invalid("host", "forward lines have no visitors to give an address to; leave host empty")
+	}
+	p = model.ForwardParams{Host: strings.TrimSpace(f.Host), Port: f.Port, Network: model.Network(f.Network)}
+	if strings.HasPrefix(p.Host, "[") && strings.HasSuffix(p.Host, "]") {
+		p.Host = p.Host[1 : len(p.Host)-1]
+	}
+	if !validDialHost(p.Host) {
+		return p, invalid("forward.host", "target must be a domain name or IP address")
+	}
+	// Things listening on this server's loopback only, Xray's API among them, would be open to
+	// the internet.
+	if a, err := netip.ParseAddr(p.Host); err == nil {
+		if a = a.Unmap(); a.IsLoopback() || a.IsUnspecified() {
+			return p, invalid("forward.host", "target must be another machine: forwarding to this server's own loopback would open what listens only there, such as Xray's API")
+		}
+		p.Host = a.String()
+	} else if h := strings.ToLower(p.Host); h == "localhost" || strings.HasSuffix(h, ".localhost") {
+		return p, invalid("forward.host", "target must be another machine: forwarding to this server's own loopback would open what listens only there, such as Xray's API")
+	}
+	if !validPort(p.Port) {
+		return p, invalid("forward.port", "target port must be between 1 and 65535")
+	}
+	if p.Network != model.TCP && p.Network != model.UDP {
+		return p, invalid("forward.network", `network must be "tcp" or "udp"`)
+	}
+	p.Sources = []string{}
+	for _, src := range f.Sources {
+		if src = strings.TrimSpace(src); src == "" {
+			continue
+		}
+		var norm string
+		if pre, err := netip.ParsePrefix(src); err == nil {
+			norm = pre.Masked().String()
+		} else if a, err := netip.ParseAddr(src); err == nil && a.Zone() == "" {
+			norm = a.Unmap().String()
+		} else {
+			return p, invalid("forward.sources", fmt.Sprintf("%q is not an IP address or range such as 203.0.113.0/24", src))
+		}
+		if !slices.Contains(p.Sources, norm) {
+			p.Sources = append(p.Sources, norm)
+		}
+	}
+	if len(p.Sources) > maxForwardSources {
+		return p, invalid("forward.sources", fmt.Sprintf("at most %d addresses or ranges", maxForwardSources))
+	}
+	return p, nil
+}
+
+// lineDetail is the audit log's description of a line.
+func lineDetail(l model.Line) string {
+	d := string(l.Protocol) + " port " + strconv.Itoa(l.Port)
+	if f := l.Forward; f != nil {
+		d += "/" + string(f.Network) + " → " + net.JoinHostPort(f.Host, strconv.Itoa(f.Port))
+		if len(f.Sources) > 0 {
+			d += " from " + strings.Join(f.Sources, ", ")
+		}
+	}
+	return d
 }
 
 // realityList reads one of a REALITY line's lists: the list when given, else the single field.
@@ -422,6 +515,9 @@ func (s *Server) suggestPort(ctx context.Context, p model.Protocol) (int, error)
 		preferred = xhttpPorts
 	case model.Naive:
 		preferred = naivePorts
+	case model.Forward:
+		// Any free port: nothing about a forward line suggests one.
+		preferred = nil
 	}
 	for _, port := range preferred {
 		if free(port) {
@@ -445,7 +541,7 @@ func (s *Server) suggestPort(ctx context.Context, p model.Protocol) (int, error)
 func usedPorts(lines []model.Line) map[portKey]bool {
 	used := map[portKey]bool{}
 	for _, l := range lines {
-		used[portKey{l.Port, l.Protocol.Network()}] = true
+		used[portKey{l.Port, l.Network()}] = true
 		if l.Naive != nil && l.Naive.RelayPort > 0 {
 			used[portKey{l.Naive.RelayPort, model.TCP}] = true
 		}
@@ -508,7 +604,7 @@ func hostPortFree(port int, network model.Network) bool {
 // checkRelayPorts refuses a TCP line on a port a Naive line relays through, its own included;
 // the store only knows about the lines' own ports.
 func (s *Server) checkRelayPorts(ctx context.Context, l model.Line) error {
-	if l.Protocol.Network() != model.TCP {
+	if l.Network() != model.TCP {
 		return nil
 	}
 	if l.Naive != nil && l.Naive.RelayPort == l.Port {
@@ -535,11 +631,11 @@ func (s *Server) checkHostPort(l model.Line, prev *model.Line) error {
 	if !l.Enabled || l.Protocol == model.VLESSReality && l.Port == realityPort {
 		return nil
 	}
-	// The protocol, and so the transport, cannot change in an update.
-	if prev != nil && prev.Enabled && prev.Port == l.Port {
+	// Only a forward line can change its transport in an update.
+	if prev != nil && prev.Enabled && prev.Port == l.Port && prev.Network() == l.Network() {
 		return nil
 	}
-	network := l.Protocol.Network()
+	network := l.Network()
 	if !s.portFree(l.Port, network) {
 		return conflict("port", "port "+strconv.Itoa(l.Port)+"/"+string(network)+" is in use by another program on this server")
 	}
@@ -595,6 +691,7 @@ var protocolLabels = map[model.Protocol]string{
 	model.VLESSXHTTP:   "XHTTP",
 	model.Hysteria2:    "Hysteria2",
 	model.Naive:        "Naive",
+	model.Forward:      "Forward",
 }
 
 func (s *Server) draftLine(w http.ResponseWriter, r *http.Request) {
@@ -642,6 +739,8 @@ func (s *Server) draftLine(w http.ResponseWriter, r *http.Request) {
 		l.Hysteria2 = &model.Hysteria2Params{}
 	case model.Naive:
 		l.Naive = &model.NaiveParams{}
+	case model.Forward:
+		l.Forward = &model.ForwardParams{Network: model.TCP}
 	}
 	writeJSON(w, http.StatusOK, lineToDTO(l))
 }
@@ -693,7 +792,7 @@ func (s *Server) createLine(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	s.audit(r, "line.create", l.Name, string(l.Protocol)+" port "+strconv.Itoa(l.Port))
+	s.audit(r, "line.create", l.Name, lineDetail(l))
 	s.openFirewall(r, l)
 	respondSynced(w, syncErr, http.StatusCreated, lineToDTO(l))
 }
@@ -756,9 +855,13 @@ func (s *Server) updateLine(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	s.audit(r, "line.update", l.Name, "")
+	detail := ""
+	if l.Forward != nil && lineDetail(l) != lineDetail(prev) {
+		detail = lineDetail(l)
+	}
+	s.audit(r, "line.update", l.Name, detail)
 	if prevRule := lineRule(prev); prevRule != lineRule(l) {
-		s.closeFirewall(r, l.Name, prev.Port, prev.Protocol.Network())
+		s.closeFirewall(r, l.Name, prev.Port, prev.Network())
 	}
 	// Also for a line kept on its port: saving one made before the panel opened ports opens its own.
 	s.openFirewall(r, l)
@@ -781,7 +884,7 @@ func (s *Server) deleteLine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.audit(r, "line.delete", prev.Name, "")
-	s.closeFirewall(r, prev.Name, prev.Port, prev.Protocol.Network())
+	s.closeFirewall(r, prev.Name, prev.Port, prev.Network())
 	s.applyAndRespond(w, r, http.StatusNoContent, nil)
 }
 

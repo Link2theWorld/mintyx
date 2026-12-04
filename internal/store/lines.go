@@ -44,9 +44,16 @@ type naiveJSON struct {
 	RelayPort int    `json:"relay_port"`
 }
 
+type forwardJSON struct {
+	Host    string   `json:"host"`
+	Port    int      `json:"port"`
+	Network string   `json:"network"`
+	Sources []string `json:"sources"`
+}
+
 func encodeParams(l *model.Line) (string, error) {
 	set := 0
-	for _, p := range []bool{l.Reality != nil, l.XHTTP != nil, l.Hysteria2 != nil, l.Naive != nil} {
+	for _, p := range []bool{l.Reality != nil, l.XHTTP != nil, l.Hysteria2 != nil, l.Naive != nil, l.Forward != nil} {
 		if p {
 			set++
 		}
@@ -68,6 +75,13 @@ func encodeParams(l *model.Line) (string, error) {
 	case l.Protocol == model.Naive && l.Naive != nil:
 		n := l.Naive
 		v = naiveJSON{n.Domain, n.CertFile, n.KeyFile, n.Cover, n.RelayPort}
+	case l.Protocol == model.Forward && l.Forward != nil:
+		f := l.Forward
+		sources := slices.Clone(f.Sources)
+		if sources == nil {
+			sources = []string{}
+		}
+		v = forwardJSON{f.Host, f.Port, string(f.Network), sources}
 	default:
 		return "", fmt.Errorf("%w: params do not match protocol %q", ErrInvalid, l.Protocol)
 	}
@@ -98,6 +112,11 @@ func decodeParams(l *model.Line, raw string) error {
 		if err = json.Unmarshal([]byte(raw), &n); err == nil {
 			l.Naive = &model.NaiveParams{Domain: n.Domain, CertFile: n.CertFile, KeyFile: n.KeyFile, Cover: n.Cover, RelayPort: n.RelayPort}
 		}
+	case model.Forward:
+		var f forwardJSON
+		if err = json.Unmarshal([]byte(raw), &f); err == nil {
+			l.Forward = &model.ForwardParams{Host: f.Host, Port: f.Port, Network: model.Network(f.Network), Sources: f.Sources}
+		}
 	default:
 		return fmt.Errorf("store: line %d has unknown protocol %q", l.ID, l.Protocol)
 	}
@@ -115,7 +134,7 @@ func (s *Store) CreateLine(ctx context.Context, l *model.Line) error {
 	created := now()
 	res, err := s.db.ExecContext(ctx,
 		`INSERT INTO lines (name, protocol, port, network, enabled, host, listen, params, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		l.Name, string(l.Protocol), l.Port, string(l.Protocol.Network()), l.Enabled, l.Host, l.Listen, params, formatTime(created))
+		l.Name, string(l.Protocol), l.Port, string(l.Network()), l.Enabled, l.Host, l.Listen, params, formatTime(created))
 	if err != nil {
 		return mapErr(err)
 	}
@@ -135,7 +154,7 @@ func (s *Store) UpdateLine(ctx context.Context, l *model.Line) error {
 	}
 	return expectOneRow(s.db.ExecContext(ctx,
 		`UPDATE lines SET name = ?, protocol = ?, port = ?, network = ?, enabled = ?, host = ?, listen = ?, params = ? WHERE id = ?`,
-		l.Name, string(l.Protocol), l.Port, string(l.Protocol.Network()), l.Enabled, l.Host, l.Listen, params, l.ID))
+		l.Name, string(l.Protocol), l.Port, string(l.Network()), l.Enabled, l.Host, l.Listen, params, l.ID))
 }
 
 func (s *Store) DeleteLine(ctx context.Context, id int64) error {

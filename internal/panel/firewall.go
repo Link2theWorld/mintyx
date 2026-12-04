@@ -30,7 +30,7 @@ const (
 )
 
 func lineRule(l model.Line) hostfw.Rule {
-	return hostfw.Rule{Port: l.Port, Proto: string(l.Protocol.Network())}
+	return hostfw.Rule{Port: l.Port, Proto: string(l.Network())}
 }
 
 // firewallSnapshot is what the host firewall lets in, looked at no more than once a minute.
@@ -78,7 +78,7 @@ func (s *Server) openFirewall(r *http.Request, l model.Line) {
 		s.audit(r, "firewall.open.fail", l.Name, rule.String()+": "+err.Error())
 		return
 	}
-	if err := s.st.AddFirewallRule(ctx, rule.Port, l.Protocol.Network(), string(snap.Backend)); err != nil {
+	if err := s.st.AddFirewallRule(ctx, rule.Port, l.Network(), string(snap.Backend)); err != nil {
 		s.log.Error("panel: record a firewall rule", "rule", rule.String(), "err", err)
 	}
 	s.audit(r, "firewall.open", l.Name, rule.String()+" ("+string(snap.Backend)+")")

@@ -6,12 +6,13 @@ import { useI18n } from "../i18n/I18nProvider";
 import type { MessageKey } from "../i18n/zh";
 import { errorText, fieldErrorText } from "../lib/errors";
 
-type Block = "reality" | "xhttp" | "hysteria2" | "naive";
+type Block = "reality" | "xhttp" | "hysteria2" | "naive" | "forward";
 const blockOf: Record<Protocol, Block> = {
   "vless-reality": "reality",
   "vless-xhttp": "xhttp",
   hysteria2: "hysteria2",
   naive: "naive",
+  forward: "forward",
 };
 
 const commonFields = ["name", "port", "enabled", "host", "listen"] as const;
@@ -20,10 +21,11 @@ const blockFields: Record<Block, readonly string[]> = {
   xhttp: ["domain", "path", "security", "certFile", "keyFile"],
   hysteria2: ["domain", "certFile", "keyFile", "obfsPassword"],
   naive: ["domain", "certFile", "keyFile", "cover"],
+  forward: ["host", "port", "network", "sources"],
 };
 
 type CommonField = (typeof commonFields)[number];
-export type LineFieldPath = CommonField | ["reality", string] | ["xhttp", string] | ["hysteria2", string] | ["naive", string];
+export type LineFieldPath = CommonField | ["reality", string] | ["xhttp", string] | ["hysteria2", string] | ["naive", string] | ["forward", string];
 
 function blockPath(block: Block, leaf: string): LineFieldPath {
   switch (block) {
@@ -31,6 +33,7 @@ function blockPath(block: Block, leaf: string): LineFieldPath {
     case "xhttp": return ["xhttp", leaf];
     case "hysteria2": return ["hysteria2", leaf];
     case "naive": return ["naive", leaf];
+    case "forward": return ["forward", leaf];
   }
 }
 
@@ -69,6 +72,16 @@ interface RealityValues {
   privateKey?: string;
 }
 
+interface ForwardValues {
+  /** Server errors are put on fields by name (formPathFor). */
+  [field: string]: string | string[] | number | null | undefined;
+  host?: string;
+  /** null while the box is empty: a new forward line has no target yet. */
+  port?: number | null;
+  network?: "tcp" | "udp";
+  sources?: string[];
+}
+
 interface FormValues {
   name?: string;
   port?: number | null;
@@ -79,6 +92,7 @@ interface FormValues {
   xhttp?: Record<string, string | undefined>;
   hysteria2?: Record<string, string | undefined>;
   naive?: Record<string, string | undefined>;
+  forward?: ForwardValues;
 }
 
 type Reality = Extract<LineDraft, { protocol: "vless-reality" }>["reality"];
@@ -126,7 +140,18 @@ function buildReality(start: Reality, v: RealityValues): Reality {
   };
 }
 
-function startBlockOf(l: Exclude<LineDraft, { protocol: "vless-reality" }>): Record<string, string> {
+type Forward = Extract<LineDraft, { protocol: "forward" }>["forward"];
+
+function buildForward(start: Forward, v: ForwardValues): Forward {
+  return {
+    host: (v.host ?? start.host).trim(),
+    port: v.port ?? start.port,
+    network: v.network ?? start.network,
+    sources: cleanList(v.sources ?? start.sources),
+  };
+}
+
+function startBlockOf(l: Exclude<LineDraft, { protocol: "vless-reality" | "forward" }>): Record<string, string> {
   switch (l.protocol) {
     case "vless-xhttp": return l.xhttp;
     case "hysteria2": return l.hysteria2;
@@ -140,8 +165,10 @@ export function buildLine(initial: LineDraft, v: FormValues): LineDraft {
   let merged: Record<string, unknown>;
   if (initial.protocol === "vless-reality") {
     merged = buildReality(initial.reality, v.reality ?? {});
+  } else if (initial.protocol === "forward") {
+    merged = buildForward(initial.forward, v.forward ?? {});
   } else {
-    const edited = (block === "reality" ? undefined : v[block]) ?? {};
+    const edited = (block === "xhttp" || block === "hysteria2" || block === "naive" ? v[block] : undefined) ?? {};
     const m: Record<string, string> = { ...startBlockOf(initial) };
     for (const [k, val] of Object.entries(edited)) if (val !== undefined) m[k] = val.trim();
     merged = m;
@@ -151,7 +178,8 @@ export function buildLine(initial: LineDraft, v: FormValues): LineDraft {
     name: (v.name ?? initial.name).trim(),
     port: v.port ?? initial.port,
     enabled: v.enabled ?? initial.enabled,
-    host: initial.protocol === "naive" ? "" : (v.host ?? initial.host).trim(),
+    // Naive lines are dialled by their domain; forward lines have no visitors to give an address to.
+    host: initial.protocol === "naive" || initial.protocol === "forward" ? "" : (v.host ?? initial.host).trim(),
     listen: (v.listen ?? initial.listen ?? "").trim(),
     [block]: merged,
   });
@@ -224,13 +252,15 @@ export function LineForm({ mode, initial, onProtocolChange, region = "", onRegio
     <Form.Item
       name="port"
       label={t("lineForm.port")}
-      extra={<Help k={reality ? "lineForm.portHelpReality" : protocol === "naive" ? "lineForm.portHelpNaive" : "lineForm.portHelp"} />}
+      extra={<Help k={reality ? "lineForm.portHelpReality" : protocol === "naive" ? "lineForm.portHelpNaive" : protocol === "forward" ? "lineForm.portHelpForward" : "lineForm.portHelp"} />}
       rules={[{ required: true, message: t("auth.required") }]}
     >
       <InputNumber min={1} max={65535} precision={0} style={{ width: "100%" }} />
     </Form.Item>
   );
-  const initialValues: FormValues = initial.protocol === "vless-reality" ? { ...initial, reality: realityValues(initial.reality) } : initial;
+  const initialValues: FormValues = initial.protocol === "vless-reality" ? { ...initial, reality: realityValues(initial.reality) }
+    : initial.protocol === "forward" ? { ...initial, forward: { ...initial.forward, port: initial.forward.port || null } }
+    : initial;
 
   return (
     <Form<FormValues>
@@ -268,7 +298,7 @@ export function LineForm({ mode, initial, onProtocolChange, region = "", onRegio
         <Input maxLength={64} />
       </Form.Item>
       {!reality && portItem}
-      {protocol !== "naive" && (
+      {protocol !== "naive" && protocol !== "forward" && (
         <Form.Item name="host" label={<Optional k="lineForm.host" />} extra={<Help k="lineForm.hostHelp" />}>
           <Input placeholder="example.com" />
         </Form.Item>
@@ -381,6 +411,23 @@ export function LineForm({ mode, initial, onProtocolChange, region = "", onRegio
           </Form.Item>
           <Form.Item name={["naive", "cover"]} label={<Optional k="lineForm.naive.cover" />} extra={<Help k="lineForm.naive.coverHelp" />}>
             <Input placeholder="https://www.example.com" />
+          </Form.Item>
+        </>
+      )}
+
+      {protocol === "forward" && (
+        <>
+          <Form.Item name={["forward", "host"]} label={t("lineForm.forward.host")} extra={<Help k="lineForm.forward.hostHelp" />} rules={required}>
+            <Input placeholder="192.0.2.20" autoComplete="off" spellCheck={false} />
+          </Form.Item>
+          <Form.Item name={["forward", "port"]} label={t("lineForm.forward.port")} rules={[{ required: true, message: t("auth.required") }]}>
+            <InputNumber min={1} max={65535} precision={0} placeholder="3389" style={{ width: "100%" }} />
+          </Form.Item>
+          <Form.Item name={["forward", "network"]} label={t("lineForm.forward.network")} extra={<Help k="lineForm.forward.networkHelp" />}>
+            <Radio.Group optionType="button" options={[{ value: "tcp", label: "TCP" }, { value: "udp", label: "UDP" }]} />
+          </Form.Item>
+          <Form.Item name={["forward", "sources"]} label={<Optional k="lineForm.forward.sources" />} extra={<Help k="lineForm.forward.sourcesHelp" />}>
+            <Select mode="tags" open={false} suffix={null} tokenSeparators={[",", " "]} placeholder="203.0.113.0/24" />
           </Form.Item>
         </>
       )}
