@@ -23,6 +23,7 @@ import (
 	"github.com/Link2theWorld/mintyx/internal/attack"
 	"github.com/Link2theWorld/mintyx/internal/hostapps"
 	"github.com/Link2theWorld/mintyx/internal/hostcheck"
+	"github.com/Link2theWorld/mintyx/internal/hostfw"
 	"github.com/Link2theWorld/mintyx/internal/hostport"
 	"github.com/Link2theWorld/mintyx/internal/model"
 	"github.com/Link2theWorld/mintyx/internal/probe"
@@ -115,6 +116,8 @@ type Config struct {
 	Apps *hostapps.Manager
 	// Ports makes room on 443/tcp for a REALITY line; nil stops programs on the real host.
 	Ports PortFreer
+	// Firewall lets lines' ports in through the host's ufw or firewalld; nil drives the real host.
+	Firewall HostFirewall
 	// Reach runs the from-China reachability measurements; nil uses the public Globalping API.
 	Reach reach.Pinger
 	// ExitRTT measures the TCP handshake time to an exit; nil uses probe.ConnectTime.
@@ -153,6 +156,11 @@ type Server struct {
 	hostCheck  *hostcheck.Checker
 	apps       *hostapps.Manager
 	ports      PortFreer
+	fw         HostFirewall
+	// fwSeen is the firewall as the line list last saw it, at fwSeenAt; fwMu guards both.
+	fwMu       sync.Mutex
+	fwSeen     *hostfw.Snapshot
+	fwSeenAt   time.Time
 	log        *slog.Logger
 	mux        *http.ServeMux
 	startedAt  time.Time
@@ -227,6 +235,7 @@ func New(cfg Config) (*Server, error) {
 		hostCheck:  cfg.HostCheck,
 		apps:       cfg.Apps,
 		ports:      cfg.Ports,
+		fw:         cfg.Firewall,
 		log:        cfg.Logger,
 		now:        func() time.Time { return time.Now().UTC() },
 		bcryptCost: bcrypt.DefaultCost,
@@ -269,6 +278,9 @@ func New(cfg Config) (*Server, error) {
 	}
 	if s.ports == nil {
 		s.ports = hostport.New(hostport.Options{})
+	}
+	if s.fw == nil {
+		s.fw = hostfw.New(hostfw.Options{})
 	}
 	if s.exitRTT = cfg.ExitRTT; s.exitRTT == nil {
 		s.exitRTT = func(ctx context.Context, host string, port int) (time.Duration, error) {

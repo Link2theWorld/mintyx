@@ -2,7 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
-import type { LineDraft, Region } from "../api/schemas";
+import type { Line, LineDraft, Region } from "../api/schemas";
 import { LANG_KEY } from "../i18n/I18nProvider";
 import { renderWithProviders } from "../test/render";
 import { LinesPage, REGION_KEY } from "./LinesPage";
@@ -58,5 +58,41 @@ describe("new line server region", () => {
     const lineDraft = await openNewLine();
     expect(lineDraft.mock.calls).toEqual([["vless-reality", want]]);
     expect(coverSites()).toHaveTextContent(siteFor(want as Region | undefined));
+  });
+});
+
+describe("lines the firewall may not let in", () => {
+  const line = (id: number, name: string, extra: Partial<Line>): Line => ({
+    id, name, protocol: "hysteria2", port: 8443, enabled: true, host: "", createdAt: "2026-01-01T00:00:00Z", exitId: null,
+    hysteria2: { domain: "hy.example.com", certFile: "/c", keyFile: "/k", obfsPassword: "" }, ...extra,
+  } as Line);
+
+  it("asks to open the port by hand when the panel knows no firewall", async () => {
+    localStorage.setItem(LANG_KEY, "en");
+    vi.spyOn(api, "lines").mockResolvedValue([
+      line(1, "hy2", { firewall: "unknown" }),
+      line(2, "off", { firewall: "unknown", enabled: false, port: 9443 }),
+    ]);
+    renderWithProviders(<LinesPage />);
+    expect(await screen.findByText("Open 8443/udp yourself")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("found no firewall it knows");
+    expect(screen.getByRole("alert")).toHaveTextContent("open these yourself: 8443/udp.");
+    // A disabled line listens on nothing yet.
+    expect(screen.queryByText("Open 9443/udp yourself")).not.toBeInTheDocument();
+  });
+
+  it("names the ports ufw or firewalld does not let in", async () => {
+    localStorage.setItem(LANG_KEY, "en");
+    vi.spyOn(api, "lines").mockResolvedValue([
+      line(1, "hy2", { firewall: "closed" }),
+      {
+        id: 2, name: "reality", protocol: "vless-reality", port: 443, enabled: true, host: "", createdAt: "2026-01-01T00:00:00Z",
+        exitId: null, firewall: "open", reality: { publicKey: "pk", shortId: "ab", serverName: "a.example", target: "a.example:443" },
+      },
+    ]);
+    renderWithProviders(<LinesPage />);
+    expect(await screen.findByText("Open 8443/udp yourself")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("does not let these ports in: 8443/udp");
+    expect(screen.queryByText("Open 443/tcp yourself")).not.toBeInTheDocument();
   });
 });

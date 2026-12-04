@@ -197,6 +197,16 @@ CREATE TABLE api_tokens (
 );
 ALTER TABLE audit_log ADD COLUMN actor TEXT NOT NULL DEFAULT '';
 `,
+	// Host firewall rules the panel added for its lines, so it takes back only its own. Two lines
+	// never share a port of one network, so the port names the rule.
+	`
+CREATE TABLE firewall_rules (
+	port    INTEGER NOT NULL,
+	network TEXT    NOT NULL CHECK (network IN ('tcp', 'udp')),
+	backend TEXT    NOT NULL,
+	PRIMARY KEY (port, network)
+);
+`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {
