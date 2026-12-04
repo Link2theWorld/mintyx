@@ -171,6 +171,19 @@ UPDATE lines SET params = json_set(json_remove(params, '$.short_id', '$.server_n
 	'$.server_names', json_array(json_extract(params, '$.server_name')))
 WHERE protocol = 'vless-reality';
 `,
+	// A line may bind one address instead of all of them; a visitor may be kept to some lines.
+	// all_lines = 1 is every line, as before; otherwise client_lines lists them, and a visitor
+	// whose lines were all deleted is on none.
+	`
+ALTER TABLE lines ADD COLUMN listen TEXT NOT NULL DEFAULT '';
+ALTER TABLE clients ADD COLUMN all_lines INTEGER NOT NULL DEFAULT 1;
+CREATE TABLE client_lines (
+	client_id INTEGER NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+	line_id   INTEGER NOT NULL REFERENCES lines(id) ON DELETE CASCADE,
+	PRIMARY KEY (client_id, line_id)
+) WITHOUT ROWID;
+CREATE INDEX client_lines_line ON client_lines (line_id);
+`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {

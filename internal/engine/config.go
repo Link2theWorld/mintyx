@@ -4,6 +4,7 @@ package engine
 import (
 	"encoding/json"
 	"fmt"
+	"net/netip"
 	"regexp"
 	"sort"
 	"strconv"
@@ -167,7 +168,7 @@ func BuildConfig(lines []model.Line, clients []model.Client, exits []model.Exit,
 		"settings": obj{"rewriteAddress": "127.0.0.1"},
 	}}
 	for _, l := range enabled {
-		in, err := buildInbound(l, active)
+		in, err := buildInbound(l, OnLine(active, l.ID))
 		if err != nil {
 			return nil, err
 		}
@@ -302,6 +303,17 @@ func enabledClients(clients []model.Client) []model.Client {
 	return out
 }
 
+// OnLine is the visitors among clients that may use line id, in the same order.
+func OnLine(clients []model.Client, id int64) []model.Client {
+	var out []model.Client
+	for _, c := range clients {
+		if c.OnLine(id) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 // checkPorts rejects two listeners on the same port and transport; Xray's -test does not bind, so it would not catch this.
 func checkPorts(lines []model.Line, apiPort int) error {
 	type key struct {
@@ -339,6 +351,9 @@ func buildInbound(l model.Line, clients []model.Client) (obj, error) {
 		return nil, err
 	}
 	in := obj{"tag": InboundTag(l.ID), "port": l.Port, "sniffing": sniffing()}
+	if l.Listen != "" {
+		in["listen"] = l.Listen
+	}
 	switch l.Protocol {
 	case model.VLESSReality:
 		stream, err := realityStream(l)
@@ -405,6 +420,11 @@ func checkParamsMatch(l model.Line) error {
 	for _, p := range []model.Protocol{model.VLESSReality, model.VLESSXHTTP, model.Hysteria2, model.Naive} {
 		if p != l.Protocol && set[p] {
 			return &LineError{LineID: l.ID, Field: fields[p], Problem: "set on a " + string(l.Protocol) + " line"}
+		}
+	}
+	if l.Listen != "" {
+		if a, err := netip.ParseAddr(l.Listen); err != nil || a.Zone() != "" || a.String() != l.Listen {
+			return &LineError{LineID: l.ID, Field: "Listen", Problem: fmt.Sprintf("%q is not an IP address", l.Listen)}
 		}
 	}
 	return nil

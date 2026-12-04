@@ -82,7 +82,7 @@ INSERT INTO inbounds (id, user_id, up, down, total, all_time, remark, enable, ex
     }
   }
 }', 'inbound-443', '{"enabled":true,"destOverride":["http","tls","quic"]}');
-INSERT INTO inbounds (id, user_id, up, down, total, all_time, remark, enable, expiry_time, traffic_reset, last_traffic_reset_time, listen, port, protocol, settings, stream_settings, tag, sniffing) VALUES (2, 1, 0, 0, 0, 0, 'Tokyo HY2', 1, 0, 'never', 0, '', 443, 'hysteria', '{
+INSERT INTO inbounds (id, user_id, up, down, total, all_time, remark, enable, expiry_time, traffic_reset, last_traffic_reset_time, listen, port, protocol, settings, stream_settings, tag, sniffing) VALUES (2, 1, 0, 0, 0, 0, 'Tokyo HY2', 1, 0, 'never', 0, '192.0.2.10', 443, 'hysteria', '{
   "version": 2,
   "clients": [
     {

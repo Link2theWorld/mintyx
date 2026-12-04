@@ -13,6 +13,7 @@ import { errorText, isEngineError } from "../lib/errors";
 import { readPref, writePref } from "../lib/storage";
 import { useIsMobile } from "../lib/useIsMobile";
 import { LineForm } from "./LineForm";
+import { hostPort } from "./graph/exitForm";
 
 type Editing = { mode: "create"; protocol: Protocol } | { mode: "edit"; line: Line } | null;
 
@@ -67,6 +68,11 @@ function CreateLine({ protocol, onProtocolChange, onSubmit, onCancel }: {
       onCancel={onCancel}
     />
   );
+}
+
+/** The port, with the address in front when the line listens on one only. */
+function boundTo(l: Line): string {
+  return l.listen ? hostPort(l.listen, l.port) : String(l.port);
 }
 
 export function LinesPage() {
@@ -157,7 +163,7 @@ export function LinesPage() {
                 <div style={{ minWidth: 0 }}>
                   <Typography.Text strong style={{ fontSize: 16 }}>{l.name}</Typography.Text>
                   <div>
-                    <Typography.Text type="secondary">{t(`protocol.${l.protocol}`)} · {t("lines.col.port")} {l.port}</Typography.Text>
+                    <Typography.Text type="secondary">{t(`protocol.${l.protocol}`)} · {t("lines.col.port")} {boundTo(l)}</Typography.Text>
                   </div>
                 </div>
                 {statusTag(l)}
@@ -175,7 +181,7 @@ export function LinesPage() {
             columns={[
               { title: t("lines.col.name"), dataIndex: "name", render: (v: string) => <Typography.Text strong>{v}</Typography.Text> },
               { title: t("lines.col.protocol"), dataIndex: "protocol", render: (p: Protocol) => t(`protocol.${p}`) },
-              { title: t("lines.col.port"), dataIndex: "port", width: 100 },
+              { title: t("lines.col.port"), dataIndex: "port", width: 120, render: (_, l) => <span style={{ overflowWrap: "anywhere" }}>{boundTo(l)}</span> },
               { title: t("lines.col.status"), key: "status", width: 100, render: (_, l) => statusTag(l) },
               { title: t("lines.col.actions"), key: "actions", width: 120, align: "right", render: (_, l) => actions(l) },
             ]}

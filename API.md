@@ -42,6 +42,7 @@
 {
   "id": 1, "name": "东京直连", "protocol": "vless-reality", // | "vless-xhttp" | "hysteria2" | "naive"
   "port": 443, "enabled": true, "host": "", "createdAt": "…",
+  "listen": "",    // 只监听的本机地址；"" 表示所有地址（IPv4 和 IPv6）
   "reality":   {"publicKey","shortIds","serverNames","shortId","serverName","target"}, // 不返回私钥
   "xhttp":     {"path","domain","security","certFile","keyFile"},  // security: "tls" | "none"
   "hysteria2": {"domain","certFile","keyFile","obfsPassword"},
@@ -50,6 +51,11 @@
 }
 ```
 四个参数块只出现与 `protocol` 对应的那一个。
+
+`listen` 写入时可选：一个 IP 地址（IPv6 可带方括号，IPv4 映射地址按 IPv4 存），必须是服务器某块网卡上的地址
+（在 NAT 后面的云主机上是网卡的内网地址，不是公网地址），否则 400 `invalid`，`field` 为 `listen`。
+`0.0.0.0` 和 `::` 在 Xray 里同样会监听 IPv6，所以不收，想监听所有地址留空。Naive 线路的 `listen` 给 Caddy，
+Xray 的中转端口仍然只在 127.0.0.1。PUT 不带 `listen` 等于留空。
 
 REALITY 线路：
 - `serverNames`、`shortIds` 是客户端可以用的全部伪装域名和短 ID，各最多 16 个；`serverName`、`shortId`
@@ -75,7 +81,7 @@ Naive 线路：
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/lines` | `{"lines": [Line]}` |
-| POST | `/api/lines/draft` | 请求 `{"protocol","region"}`，返回一个未保存、已填好默认值的 Line（含建议端口，无 `id`）。端口：REALITY 固定为 443，即使 443 已被别的线路占用（保存时才 409）；XHTTP 取 8443、2053、2083、2087、2096 里第一个空闲的；Hysteria2 取 443/udp（空闲时），与 REALITY 的 443/tcp 互不影响；Naive 取 8443、9443 里第一个空闲的，不用 443；都被占用时取随机高位端口。端口是否空闲按「端口号 + 传输层」判断，既不能被别的线路占用，也不能正被服务器上别的程序占用。REALITY 的 `publicKey` 留空，密钥对在保存时生成。`region` 可省略，是服务器所在地区：`jp` `kr` `hk` `tw` `sg` `us` `eu` `other`，REALITY 的 `serverName`/`target` 从该地区的合格站点（TLS 1.3、HTTP/2、X25519、证书有效且覆盖该域名、首页不跳转）里挑：握手延迟不超过最快者 1.5 倍的几个中随机取一个，当地都不可用时退回全球站点及其他地区的站点（`other` 直接在这些站点里挑）；热门伪装站（微软、苹果、Cloudflare 系、lovelive-anime.jp、speedtest.net、Discord）不会被选中；开启连通性检测时候选还要通过 Globalping 的大陆 DNS / HTTPS 校验（规则见 SPEC §2，结论缓存 3 天，可能让这个请求多等几十秒）；省略时用设置里的 `serverRegion`，那也没有时按美西高校站点挑选；一个可用站点都没有时两项留空。未知地区 400 `invalid`，`field` 为 `region` |
+| POST | `/api/lines/draft` | 请求 `{"protocol","region"}`，返回一个未保存、已填好默认值的 Line（含建议端口，无 `id`）。端口：REALITY 取 443，已有线路占用 443/tcp 时取随机高位空闲端口（443 只被别的程序占用时仍给 443，保存时腾出来）；XHTTP 取 8443、2053、2083、2087、2096 里第一个空闲的；Hysteria2 取 443/udp（空闲时），与 REALITY 的 443/tcp 互不影响；Naive 取 8443、9443 里第一个空闲的，不用 443；都被占用时取随机高位端口。端口是否空闲按「端口号 + 传输层」判断，既不能被别的线路占用，也不能正被服务器上别的程序占用。REALITY 的 `publicKey` 留空，密钥对在保存时生成。`region` 可省略，是服务器所在地区：`jp` `kr` `hk` `tw` `sg` `us` `eu` `other`，REALITY 的 `serverName`/`target` 从该地区的合格站点（TLS 1.3、HTTP/2、X25519、证书有效且覆盖该域名、首页不跳转）里挑：握手延迟不超过最快者 1.5 倍的几个中随机取一个，当地都不可用时退回全球站点及其他地区的站点（`other` 直接在这些站点里挑）；热门伪装站（微软、苹果、Cloudflare 系、lovelive-anime.jp、speedtest.net、Discord）不会被选中；开启连通性检测时候选还要通过 Globalping 的大陆 DNS / HTTPS 校验（规则见 SPEC §2，结论缓存 3 天，可能让这个请求多等几十秒）；省略时用设置里的 `serverRegion`，那也没有时按美西高校站点挑选；一个可用站点都没有时两项留空。未知地区 400 `invalid`，`field` 为 `region` |
 | POST | `/api/lines` | 请求为 Line（无 `id`）。REALITY 省略 `publicKey` 时后端生成一对密钥 |
 | PUT | `/api/lines/{id}` | 整体更新。不能改 `protocol` |
 
@@ -84,8 +90,8 @@ Naive 线路：
 - 保存启用的线路时，端口若正被服务器上别的程序占用（按这条线路的传输层），409 `conflict`，
   `field` 为 `port`，`message` 写明是哪个端口；这条线路之前已在用的端口除外（那是面板自己的 Xray
   或 Caddy）。停用的线路不占端口，不检查。443 上的 REALITY 线路不做这项检查，按下面的规则腾出 443/tcp。
-- REALITY 线路的端口必须是 443，否则 400 `invalid`，`field` 为 `port`。之前已存在别的端口上的
-  REALITY 线路，更新时可以保留原端口，或改到 443。一台服务器因此只有一条 REALITY 线路（443 上）。
+- REALITY 线路默认用 443，也可以用别的端口；一台服务器可以有多条 REALITY 线路，端口不同即可。
+  在 443 以外的端口上跑一个冒充大网站的 TLS 服务比较显眼，更容易被识别，前端在“高级”里提示这一点。
 - 保存后处于启用状态、端口为 443 的 REALITY 线路，在交给 Xray 之前先腾出 443/tcp：除面板自己
   和它的 Xray 以外，监听 443/tcp 的程序都会被停掉。属于 systemd 系统服务的执行
   `systemctl disable --now`（停止并取消开机自启），其他进程先发 SIGTERM，几秒内不退出再发 SIGKILL。
@@ -104,7 +110,8 @@ Naive 线路：
   "quotaResetDay": 0,    // 0 = 流量不循环；1–31 = 每月这一天的 0 点清零（没有这一天的月份按月底）
   "nextResetAt": null,   // 下次清零的时刻；不循环时为 null
   "exitId": null,        // 这个访客自己的出口：在每条线路上都先于线路的出口；null 表示跟线路走
-  "hasHy2Secret": false  // true：Hysteria2 线路用这个访客单独的密码，而不是 secret
+  "hasHy2Secret": false, // true：Hysteria2 线路用这个访客单独的密码，而不是 secret
+  "lineIds": null        // 可用线路：null 表示所有线路（包括以后新建的）；[] 表示这些线路都被删了，哪条也不能用
 }
 ```
 `secret`、单独的 Hysteria2 密码与订阅令牌不出现在列表里，只通过 share 接口的链接给出。
@@ -117,14 +124,19 @@ Naive 线路：
   区分访客，所以任何两个访客在 Hysteria2 上实际用的密码不能相同，冲突 409 `conflict`，`field` 为
   `hy2Secret`（只改 `secret` 引起的冲突为 `secret`）。
 
+可用线路：`lineIds` 不为 null 时，访客只出现在这些线路的入口里，分享链接和订阅也只有这些线路，其他线路
+不出现在“缺少的线路”里。写入时 `[]` 和不存在的线路 id 是 400 `invalid`，`field` 为 `lineIds`；id 会去重并
+排序。线路被删时从列表里去掉，列表删空了访客就哪条线路也用不了（不会变成所有线路）。远程线路（remote-lines）
+本来就属于单个访客，不受这个列表影响。
+
 按月循环：每月清零按设置里的 `timeZone` 计算 0 点。清零时用量归零，因超量停用的访客随即恢复，
 审计日志记一条 `client.cycle-reset`（来源 IP 为空）。新设或改动重置日只确定周期起点，不会立刻清零。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/clients` | `{"clients": [Client]}` |
-| POST | `/api/clients` | 请求 `{"name","quotaBytes","expiresAt","quotaResetDay","exitId","secret","hy2Secret"}`（后两项可省略，见上），后端生成订阅令牌，没给 `secret` 时也生成密钥。`exitId` 不存在或出口链有问题为 400（`field` 为 `exitId`）；Xray 拒绝这个出口时不保存，同样 400 |
-| PUT | `/api/clients/{id}` | 请求同上，整体替换：不带 `exitId` 等于设为 `null`；不带 `secret`、`hy2Secret` 则保持不变 |
+| POST | `/api/clients` | 请求 `{"name","quotaBytes","expiresAt","quotaResetDay","exitId","lineIds","secret","hy2Secret"}`（`lineIds` 和后两项可省略，见上），后端生成订阅令牌，没给 `secret` 时也生成密钥。`exitId` 不存在或出口链有问题为 400（`field` 为 `exitId`）；Xray 拒绝这个出口时不保存，同样 400 |
+| PUT | `/api/clients/{id}` | 请求同上，整体替换：不带 `exitId`、`lineIds` 等于设为 `null`（`lineIds` 为 null 就是所有线路）；不带 `secret`、`hy2Secret` 则保持不变 |
 | DELETE | `/api/clients/{id}` | 204 |
 | POST | `/api/clients/{id}/disable` | 手动停用 |
 | POST | `/api/clients/{id}/enable` | 解除手动停用。超限或到期的停用由续期、重置流量自动解除 |

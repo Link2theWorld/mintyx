@@ -76,10 +76,17 @@ func (s *Server) shareClient(w http.ResponseWriter, r *http.Request) {
 		s.writeFail(w, err)
 		return
 	}
-	lines, err := s.st.ListLines(ctx)
+	all, err := s.st.ListLines(ctx)
 	if err != nil {
 		s.writeFail(w, err)
 		return
+	}
+	// Only the lines this visitor may use: the others are neither linked nor reported missing.
+	var lines []model.Line
+	for _, l := range all {
+		if c.OnLine(l.ID) {
+			lines = append(lines, l)
+		}
 	}
 	host, err := s.dialHost(ctx, r)
 	if err != nil {

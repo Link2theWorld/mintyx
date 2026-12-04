@@ -8,23 +8,23 @@ import { renderWithProviders } from "../test/render";
 import { LineForm, formPathFor } from "./LineForm";
 
 const naiveDraft: Extract<LineDraft, { protocol: "naive" }> = {
-  protocol: "naive", name: "Naive", port: 8443, enabled: true, host: "",
+  protocol: "naive", name: "Naive", port: 8443, enabled: true, host: "", listen: "",
   naive: { domain: "n.example.com", certFile: "/c.pem", keyFile: "/k.pem", cover: "" },
 };
 
 const realityDraft: Extract<LineDraft, { protocol: "vless-reality" }> = {
-  protocol: "vless-reality", name: "Tokyo", port: 443, enabled: true, host: "",
+  protocol: "vless-reality", name: "Tokyo", port: 443, enabled: true, host: "", listen: "",
   reality: { publicKey: "", shortId: "ab12", serverName: "www.example.com", target: "www.example.com:443" },
 };
 
 const drafts: Record<LineDraft["protocol"], LineDraft> = {
   "vless-reality": realityDraft,
   "vless-xhttp": {
-    protocol: "vless-xhttp", name: "CDN", port: 8443, enabled: true, host: "",
+    protocol: "vless-xhttp", name: "CDN", port: 8443, enabled: true, host: "", listen: "",
     xhttp: { path: "/p", domain: "a.example.com", security: "none", certFile: "", keyFile: "" },
   },
   hysteria2: {
-    protocol: "hysteria2", name: "UDP", port: 9443, enabled: true, host: "",
+    protocol: "hysteria2", name: "UDP", port: 9443, enabled: true, host: "", listen: "",
     hysteria2: { domain: "h.example.com", certFile: "/c.pem", keyFile: "/k.pem", obfsPassword: "" },
   },
   naive: naiveDraft,
@@ -147,7 +147,7 @@ describe("LineForm server errors", () => {
 
 describe("LineForm REALITY lists and key", () => {
   const moved: Extract<LineDraft, { protocol: "vless-reality" }> = {
-    protocol: "vless-reality", name: "Moved", port: 443, enabled: true, host: "",
+    protocol: "vless-reality", name: "Moved", port: 443, enabled: true, host: "", listen: "",
     reality: { publicKey: "pub", shortId: "", serverName: "a.example.com", shortIds: ["", "0a1b"], serverNames: ["a.example.com", "b.example.com"], target: "a.example.com:443" },
   };
 
@@ -183,9 +183,46 @@ describe("LineForm REALITY lists and key", () => {
   });
 });
 
+describe("LineForm advanced: REALITY port and listen address", () => {
+  it("keeps REALITY on 443 unless changed under Advanced, and warns when it is", async () => {
+    const onSubmit = renderForm(drafts["vless-reality"]);
+    expect(screen.queryByText(/Not 443/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByText("Advanced"));
+    const port = screen.getByLabelText("Port");
+    await userEvent.clear(port);
+    await userEvent.type(port, "8443");
+    expect(await screen.findByText(/Not 443: a TLS server posing as a big website/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ protocol: "vless-reality", port: 8443 })));
+  });
+
+  it("opens Advanced at once for a REALITY draft off 443", () => {
+    renderForm({ ...realityDraft, port: 24431 });
+    expect(screen.getByText(/Not 443/)).toBeVisible();
+    expect(screen.getByLabelText("Port")).toBeVisible();
+  });
+
+  it("sends the listen address, and puts the server's complaint on it", async () => {
+    const onSubmit = vi.fn()
+      .mockRejectedValueOnce(new ApiError(400, "invalid", "0.0.0.0 listens on every address, IPv6 included", "listen"))
+      .mockResolvedValue(undefined);
+    renderForm(drafts.hysteria2, onSubmit);
+    await userEvent.click(screen.getByText("Advanced"));
+    const listen = screen.getByLabelText("Listen address (optional)");
+    await userEvent.type(listen, "0.0.0.0");
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    expect(await screen.findByText(/listens on every address, IPv6 included/)).toBeInTheDocument();
+    await userEvent.clear(listen);
+    await userEvent.type(listen, " 192.0.2.10 ");
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ protocol: "hysteria2", port: 9443, listen: "192.0.2.10" })));
+  });
+});
+
 describe("formPathFor", () => {
   it.each([
     ["port", "hysteria2", "port"],
+    ["listen", "vless-reality", "listen"],
     ["reality.serverName", "vless-reality", ["reality", "serverNames"]],
     ["serverName", "vless-reality", ["reality", "serverNames"]],
     ["reality.shortIds", "vless-reality", ["reality", "shortIds"]],

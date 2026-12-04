@@ -1,8 +1,8 @@
-import { App, Button, Checkbox, Collapse, DatePicker, Flex, Form, Input, InputNumber, Select, Space } from "antd";
+import { App, Button, Checkbox, Collapse, DatePicker, Flex, Form, Input, InputNumber, Radio, Select, Space } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useState } from "react";
 import { ApiError } from "../api/client";
-import type { Client, ClientInput, Exit } from "../api/schemas";
+import type { Client, ClientInput, Exit, Line } from "../api/schemas";
 import { useI18n } from "../i18n/I18nProvider";
 import { errorText, fieldErrorText } from "../lib/errors";
 import { MAX_QUOTA_GB, bytesToGb, gbToBytes } from "../lib/format";
@@ -14,6 +14,9 @@ interface Values {
   resetDay: number;
   /** 0: the line's exit decides. */
   exitId?: number;
+  /** all: every line, the ones added later too; some: only lineIds. */
+  lineScope: "all" | "some";
+  lineIds: number[];
   /** Empty: a random one on create, the current one on edit. */
   secret?: string;
   /** Empty: none on create, the current one on edit. */
@@ -24,7 +27,7 @@ interface Values {
 
 const serverFieldToForm: Record<string, keyof Values> = {
   name: "name", quotaBytes: "quotaGb", expiresAt: "expires", quotaResetDay: "resetDay", exitId: "exitId",
-  secret: "secret", hy2Secret: "hy2Secret",
+  lineIds: "lineIds", secret: "secret", hy2Secret: "hy2Secret",
 };
 
 const uuidPattern = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
@@ -39,16 +42,19 @@ export function toClientInput(v: Values): ClientInput {
     expiresAt: v.expires ? v.expires.endOf("day").toISOString() : null,
     quotaResetDay: v.resetDay,
     exitId: v.exitId ? v.exitId : null,
+    lineIds: v.lineScope === "all" ? null : v.lineIds,
     // Left out, the server keeps what the visitor has (or makes a secret for a new one).
     ...(v.secret?.trim() ? { secret: v.secret.trim().toLowerCase() } : {}),
     ...(v.removeHy2 ? { hy2Secret: "" } : v.hy2Secret ? { hy2Secret: v.hy2Secret } : {}),
   };
 }
 
-export function ClientForm({ client, exits = [], onSubmit, onCancel }: {
+export function ClientForm({ client, exits = [], lines = [], onSubmit, onCancel }: {
   client: Client | null;
   /** The exits a visitor can be sent through; the choice is hidden while there are none. */
   exits?: Exit[];
+  /** The lines a visitor can be kept to; the choice is hidden while there are none. */
+  lines?: Line[];
   onSubmit: (c: ClientInput) => Promise<void>;
   onCancel: () => void;
 }) {
@@ -64,12 +70,17 @@ export function ClientForm({ client, exits = [], onSubmit, onCancel }: {
     expires: client?.expiresAt ? dayjs(client.expiresAt) : null,
     resetDay: client?.quotaResetDay ?? 0,
     exitId: client?.exitId ?? 0,
+    // A visitor whose lines were all deleted shows as kept to none, so saving cannot widen it.
+    lineScope: client?.lineIds == null ? "all" : "some",
+    lineIds: client?.lineIds ?? [],
     secret: "",
     hy2Secret: "",
     removeHy2: false,
   };
   const hasHy2 = client?.hasHy2Secret === true;
   const removeHy2 = Form.useWatch("removeHy2", form) === true;
+  const lineScope = Form.useWatch("lineScope", form);
+  const linesGone = client?.lineIds?.length === 0;
 
   const finish = async (v: Values) => {
     setBusy(true);
@@ -118,6 +129,28 @@ export function ClientForm({ client, exits = [], onSubmit, onCancel }: {
           ]}
         />
       </Form.Item>
+      {/* Kept in the form while hidden too, so a save never widens a visitor kept to some lines. */}
+      <Form.Item
+        name="lineScope"
+        label={t("clientForm.lines")}
+        extra={linesGone ? t("clientForm.linesGone") : t("clientForm.linesHelp")}
+        hidden={lines.length === 0 && initial.lineScope === "all"}
+      >
+        <Radio.Group>
+          <Radio value="all">{t("clientForm.linesAll")}</Radio>
+          <Radio value="some">{t("clientForm.linesSome")}</Radio>
+        </Radio.Group>
+      </Form.Item>
+      {lineScope === "some" && (
+        <Form.Item name="lineIds" rules={[{ required: true, type: "array", min: 1, message: t("rules.form.pickLine") }]}>
+          <Select
+            mode="multiple"
+            aria-label={t("clientForm.lines")}
+            showSearch={{ optionFilterProp: "label" }}
+            options={lines.map((l) => ({ value: l.id, label: l.name }))}
+          />
+        </Form.Item>
+      )}
       <Form.Item label={t("clientForm.expiry")} extra={t("clientForm.expiryHelp")}>
         <Space wrap style={{ marginBottom: 8 }}>
           <Button size="small" onClick={() => setExpiry(dayjs().add(30, "day"))}>{t("clientForm.in30Days")}</Button>

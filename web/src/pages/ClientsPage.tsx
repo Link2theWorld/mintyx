@@ -15,7 +15,7 @@ import { App, Button, Card, Drawer, Dropdown, Empty, Flex, Progress, Space, Tabl
 import type { MenuProps } from "antd";
 import { useState } from "react";
 import { api } from "../api/client";
-import { keys, useClients, useExits, useSettings } from "../api/queries";
+import { keys, useClients, useExits, useLines, useSettings } from "../api/queries";
 import type { Client, ClientInput } from "../api/schemas";
 import { PageHeader } from "../components/PageHeader";
 import { Ticket } from "../components/Paper";
@@ -55,6 +55,19 @@ function ExitNote({ exitId }: { exitId: number | null }) {
   if (exitId === null) return null;
   const name = exits.data?.find((e) => e.id === exitId)?.name ?? `#${String(exitId)}`;
   return <Typography.Text type="secondary" style={{ fontSize: 12, display: "block" }}>{t("clients.exitNote", { name })}</Typography.Text>;
+}
+
+/** The lines a visitor kept to some lines may use. */
+function LinesNote({ lineIds }: { lineIds: number[] | null | undefined }) {
+  const { t } = useI18n();
+  const lines = useLines();
+  if (lineIds == null) return null;
+  const names = lineIds.map((id) => lines.data?.find((l) => l.id === id)?.name ?? `#${String(id)}`);
+  return (
+    <Typography.Text type={names.length ? "secondary" : "warning"} style={{ fontSize: 12, display: "block" }}>
+      {names.length ? t("clients.linesNote", { names: names.join("、") }) : t("clients.noLines")}
+    </Typography.Text>
+  );
 }
 
 function Usage({ client, status }: { client: Client; status: ClientStatus }) {
@@ -112,6 +125,7 @@ export function ClientsPage() {
   const mobile = useIsMobile();
   const clients = useClients();
   const exits = useExits();
+  const lines = useLines();
   const [editing, setEditing] = useState<{ client: Client | null } | null>(null);
   const [sharing, setSharing] = useState<Client | null>(null);
   const [merging, setMerging] = useState<Client | null>(null);
@@ -227,6 +241,7 @@ export function ClientsPage() {
                 <StatusTags status={status} />
               </Flex>
               <ExitNote exitId={c.exitId} />
+              <LinesNote lineIds={c.lineIds} />
               <div style={{ marginTop: 8 }}><Usage client={c} status={status} /></div>
               <Flex justify="space-between" align="center" style={{ marginTop: 8 }} gap={8}>
                 <Typography.Text type="secondary">{t("clients.col.expiry")}：{expiryText(c.expiresAt, t)}</Typography.Text>
@@ -249,6 +264,7 @@ export function ClientsPage() {
                   <>
                     <Typography.Text strong style={{ whiteSpace: "nowrap" }}>{r.client.name}</Typography.Text>
                     <ExitNote exitId={r.client.exitId} />
+                    <LinesNote lineIds={r.client.lineIds} />
                   </>
                 ),
               },
@@ -274,7 +290,7 @@ export function ClientsPage() {
         size={mobile ? "100%" : 460}
         destroyOnHidden
       >
-        {editing && <ClientForm client={editing.client} exits={exits.data ?? []} onSubmit={save} onCancel={() => setEditing(null)} />}
+        {editing && <ClientForm client={editing.client} exits={exits.data ?? []} lines={lines.data ?? []} onSubmit={save} onCancel={() => setEditing(null)} />}
       </Drawer>
       <ShareDialog client={sharing} onClose={() => setSharing(null)} />
       <RemoteLinesDialog client={merging} onClose={() => setMerging(null)} />

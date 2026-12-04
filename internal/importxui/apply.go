@@ -97,6 +97,7 @@ func Apply(ctx context.Context, st *store.Store, p *Plan, now time.Time) (err er
 		if c.Disabled != model.DisabledManual {
 			c.Disabled = quota.Desired(c, now)
 		}
+		c.LineIDs = mapIDs(c.LineIDs, lineID)
 		if err := st.CreateClient(ctx, &c); err != nil {
 			return fmt.Errorf("visitor %q: %w", c.Name, err)
 		}

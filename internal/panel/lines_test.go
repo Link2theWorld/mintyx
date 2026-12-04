@@ -123,29 +123,36 @@ func TestLineDuplicatePortConflict(t *testing.T) {
 	expectError(t, f.do("POST", "/api/lines", xhttpLine("d", 8443), withCookie(c)), http.StatusConflict, codeConflict, "port")
 }
 
-func TestRealityLineIsOn443(t *testing.T) {
+func TestRealityLinesOnTwoPorts(t *testing.T) {
 	f := newFixture(t, nil)
 	c := f.setup()
-	expectError(t, f.do("POST", "/api/lines", realityLine("a", 8443), withCookie(c)), http.StatusBadRequest, codeInvalid, "port")
-	created := decodeBody[lineDTO](t, f.do("POST", "/api/lines", realityLine("a", 443), withCookie(c)))
-	if created.Port != 443 {
-		t.Fatalf("created port = %d", created.Port)
+	first := decodeBody[lineDTO](t, f.do("POST", "/api/lines", realityLine("public", 443), withCookie(c)))
+	// A second REALITY line on another port, for one customer or for the relays, is fine.
+	w := f.do("POST", "/api/lines", realityLine("customer", 8443), withCookie(c))
+	expectStatus(t, w, http.StatusCreated)
+	second := decodeBody[lineDTO](t, w)
+	if first.Port != 443 || second.Port != 8443 || first.Reality.PublicKey == second.Reality.PublicKey {
+		t.Fatalf("lines = %+v and %+v, want 443 and 8443 with keys of their own", first, second)
 	}
-	body := realityLine("a", 2053)
-	body["reality"].(map[string]any)["publicKey"] = created.Reality.PublicKey
-	expectError(t, f.do("PUT", "/api/lines/"+itoa(created.ID), body, withCookie(c)), http.StatusBadRequest, codeInvalid, "port")
+	// Only 443 is taken from other programs; another port must be free.
+	if calls := f.ports.callsMade(); len(calls) != 1 || calls[0].port != 443 {
+		t.Fatalf("FreeTCP calls = %+v, want only the one for 443", calls)
+	}
+	f.srv.portFree = func(port int, _ model.Network) bool { return port != 2053 }
+	expectError(t, f.do("POST", "/api/lines", realityLine("busy", 2053), withCookie(c)), http.StatusConflict, codeConflict, "port")
+	expectError(t, f.do("POST", "/api/lines", realityLine("again", 443), withCookie(c)), http.StatusConflict, codeConflict, "port")
 
-	// A line saved on another port before REALITY was pinned to 443 keeps working and may move to 443.
-	old := model.Line{Name: "old", Protocol: model.VLESSReality, Port: 8443, Enabled: true,
-		Reality: &model.RealityParams{PrivateKey: "K", PublicKey: "P", ShortIDs: []string{"ab"}, ServerNames: []string{"www.example.com"}, Target: "www.example.com:443"}}
-	if err := f.st.CreateLine(t.Context(), &old); err != nil {
+	// Moving a line off 443 and back is an ordinary port change.
+	body := realityLine("public", 9443)
+	body["reality"].(map[string]any)["publicKey"] = first.Reality.PublicKey
+	expectStatus(t, f.do("PUT", "/api/lines/"+itoa(first.ID), body, withCookie(c)), http.StatusOK)
+	lines, err := f.st.ListLines(t.Context())
+	if err != nil {
 		t.Fatal(err)
 	}
-	body = realityLine("old renamed", 8443)
-	body["reality"].(map[string]any)["publicKey"] = "P"
-	expectStatus(t, f.do("PUT", "/api/lines/"+itoa(old.ID), body, withCookie(c)), http.StatusOK)
-	body["port"] = 9443
-	expectError(t, f.do("PUT", "/api/lines/"+itoa(old.ID), body, withCookie(c)), http.StatusBadRequest, codeInvalid, "port")
+	if len(lines) != 2 || lines[0].Port != 9443 || lines[1].Port != 8443 {
+		t.Fatalf("stored lines = %+v", lines)
+	}
 }
 
 func TestRealityLineFreesPort443(t *testing.T) {
@@ -319,9 +326,9 @@ func TestLineDraftSuggestsPortByProtocol(t *testing.T) {
 		t.Fatalf("second XHTTP draft port = %v, want 2053", p)
 	}
 	expectStatus(t, f.do("POST", "/api/lines", realityLine("a", 443), withCookie(c)), http.StatusCreated)
-	// Even with 443 taken, REALITY is drafted on 443; saving a second one is what fails.
-	if p := draftPort("vless-reality"); p != 443 {
-		t.Fatalf("REALITY draft port with 443 taken = %v, want 443", p)
+	// With 443 held by a line, a further REALITY line is drafted on a free port of its own.
+	if p := draftPort("vless-reality"); p == 443 || p < 10000 {
+		t.Fatalf("REALITY draft port with 443 taken = %v, want a free high port", p)
 	}
 	// REALITY holds 443/tcp, which leaves 443/udp to Hysteria2.
 	if p := draftPort("hysteria2"); p != 443 {

@@ -32,12 +32,17 @@ func (s *Store) CreateClient(ctx context.Context, c *model.Client) error {
 	if !validReason(c.Disabled) {
 		return fmt.Errorf("%w: disabled reason %q", ErrInvalid, c.Disabled)
 	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
 	created := now()
-	res, err := s.db.ExecContext(ctx,
+	res, err := tx.ExecContext(ctx,
 		`INSERT INTO clients (name, secret, hy2_secret, sub_token, disabled, quota_bytes, expires_at, quota_reset_day, cycle_start,
-		 used_up, used_down, exit_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 used_up, used_down, exit_id, all_lines, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		c.Name, c.Secret, c.HY2Secret, c.SubToken, string(c.Disabled), c.QuotaBytes, nullableTime(c.ExpiresAt), c.QuotaResetDay,
-		nullableTime(c.CycleStart), c.UsedUp, c.UsedDown, nullableID(c.ExitID), formatTime(created))
+		nullableTime(c.CycleStart), c.UsedUp, c.UsedDown, nullableID(c.ExitID), c.LineIDs == nil, formatTime(created))
 	if err != nil {
 		return mapErr(err)
 	}
@@ -45,18 +50,49 @@ func (s *Store) CreateClient(ctx context.Context, c *model.Client) error {
 	if err != nil {
 		return err
 	}
+	if err := writeClientLines(ctx, tx, id, c.LineIDs); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
 	c.ID, c.CreatedAt = id, created
 	return nil
 }
 
-// UpdateClient writes the admin-editable fields only, the cycle settings and the exit included.
-// Usage counters belong to AddTraffic/ResetTraffic/StartCycle and Disabled to SetClientDisabled.
+// UpdateClient writes the admin-editable fields only, the cycle settings, the exit and the lines
+// included. Usage counters belong to AddTraffic/ResetTraffic/StartCycle and Disabled to
+// SetClientDisabled.
 func (s *Store) UpdateClient(ctx context.Context, c *model.Client) error {
-	return expectOneRow(s.db.ExecContext(ctx,
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := expectOneRow(tx.ExecContext(ctx,
 		`UPDATE clients SET name = ?, secret = ?, hy2_secret = ?, sub_token = ?, quota_bytes = ?, expires_at = ?, quota_reset_day = ?,
-		 cycle_start = ?, exit_id = ? WHERE id = ?`,
+		 cycle_start = ?, exit_id = ?, all_lines = ? WHERE id = ?`,
 		c.Name, c.Secret, c.HY2Secret, c.SubToken, c.QuotaBytes, nullableTime(c.ExpiresAt), c.QuotaResetDay, nullableTime(c.CycleStart),
-		nullableID(c.ExitID), c.ID))
+		nullableID(c.ExitID), c.LineIDs == nil, c.ID)); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM client_lines WHERE client_id = ?`, c.ID); err != nil {
+		return err
+	}
+	if err := writeClientLines(ctx, tx, c.ID, c.LineIDs); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// writeClientLines stores the lines a visitor is kept to; an unknown line is ErrInvalid.
+func writeClientLines(ctx context.Context, tx *sql.Tx, id int64, lines []int64) error {
+	for _, l := range lines {
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO client_lines (client_id, line_id) VALUES (?, ?)`, id, l); err != nil {
+			return mapErr(err)
+		}
+	}
+	return nil
 }
 
 // DeleteClient removes the client; rules limited to it lose it from their list, and a rule
@@ -127,16 +163,22 @@ func (s *Store) StartCycle(ctx context.Context, id int64, start time.Time, zeroU
 }
 
 const clientCols = `id, name, secret, hy2_secret, sub_token, disabled, quota_bytes, expires_at, quota_reset_day, cycle_start,
-	used_up, used_down, exit_id, created_at`
+	used_up, used_down, exit_id, all_lines, created_at`
 
+// scanClient reads one row; a visitor kept to some lines comes back with an empty, non-nil
+// LineIDs for the caller to fill.
 func scanClient(row interface{ Scan(...any) error }) (model.Client, error) {
 	var c model.Client
 	var disabled, created string
 	var expires, cycle sql.NullString
 	var exitID sql.NullInt64
+	var allLines bool
 	if err := row.Scan(&c.ID, &c.Name, &c.Secret, &c.HY2Secret, &c.SubToken, &disabled, &c.QuotaBytes, &expires, &c.QuotaResetDay, &cycle,
-		&c.UsedUp, &c.UsedDown, &exitID, &created); err != nil {
+		&c.UsedUp, &c.UsedDown, &exitID, &allLines, &created); err != nil {
 		return model.Client{}, err
+	}
+	if !allLines {
+		c.LineIDs = []int64{}
 	}
 	c.ExitID = exitID.Int64
 	c.Disabled = model.DisabledReason(disabled)
@@ -158,6 +200,11 @@ func (s *Store) getClientWhere(ctx context.Context, where string, arg any) (mode
 	if errors.Is(err, sql.ErrNoRows) {
 		return model.Client{}, ErrNotFound
 	}
+	if err != nil || c.LineIDs == nil {
+		return c, err
+	}
+	lines, err := s.ruleScope(ctx, `SELECT client_id, line_id FROM client_lines WHERE client_id = ? ORDER BY line_id`, c.ID)
+	c.LineIDs = append(c.LineIDs, lines[c.ID]...)
 	return c, err
 }
 
@@ -179,9 +226,23 @@ func (s *Store) ListClients(ctx context.Context) ([]model.Client, error) {
 	for rows.Next() {
 		c, err := scanClient(rows)
 		if err != nil {
+			rows.Close()
 			return nil, err
 		}
 		out = append(out, c)
 	}
-	return out, rows.Err()
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	lines, err := s.ruleScope(ctx, `SELECT client_id, line_id FROM client_lines ORDER BY client_id, line_id`)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		if out[i].LineIDs != nil {
+			out[i].LineIDs = append(out[i].LineIDs, lines[out[i].ID]...)
+		}
+	}
+	return out, nil
 }

@@ -239,8 +239,9 @@ func (s *Store) listRules(ctx context.Context, where string, args ...any) ([]mod
 	return out, nil
 }
 
-func (s *Store) ruleScope(ctx context.Context, query string) (map[int64][]int64, error) {
-	rows, err := s.rdb.QueryContext(ctx, query)
+// ruleScope reads (owner, member) pairs into lists by owner.
+func (s *Store) ruleScope(ctx context.Context, query string, args ...any) (map[int64][]int64, error) {
+	rows, err := s.rdb.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

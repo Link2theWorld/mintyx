@@ -136,6 +136,25 @@ func TestBuildConfigChainsOneProxyPerVisitor(t *testing.T) {
 	}
 }
 
+func TestBuildConfigListenAddressAndVisitorsKeptToLines(t *testing.T) {
+	v4, v6 := line(5, 8443, 20005), line(6, 9443, 20006)
+	v4.Listen, v6.Listen = "192.0.2.10", "2001:db8::10"
+	kept := bob
+	kept.LineIDs = []int64{6}
+	c := build(t, []model.Line{v4, v6}, []model.Client{alice, kept})
+	for name, want := range map[string]string{"line-5": "192.0.2.10:8443", "line-6": "[2001:db8::10]:9443"} {
+		if got := strings.Join(c.Apps.HTTP.Servers[name].Listen, ","); got != want {
+			t.Errorf("%s listens on %q, want %q", name, got, want)
+		}
+	}
+	if n := len(c.Apps.HTTP.Servers["line-5"].Routes[0].Handle); n != 1 {
+		t.Errorf("line-5 has %d visitors, want alice only", n)
+	}
+	if n := len(c.Apps.HTTP.Servers["line-6"].Routes[0].Handle); n != 2 {
+		t.Errorf("line-6 has %d visitors, want alice and bob", n)
+	}
+}
+
 func TestBuildConfigCoverSite(t *testing.T) {
 	l := line(5, 8443, 20005)
 	l.Naive.Cover = "https://www.example.org"

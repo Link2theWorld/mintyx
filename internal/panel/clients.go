@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -33,12 +34,15 @@ type clientDTO struct {
 	// HasHY2Secret tells whether Hysteria2 lines take a password of the visitor's own rather
 	// than its secret. Neither value is shown here.
 	HasHY2Secret bool `json:"hasHy2Secret"`
+	// LineIDs are the lines the visitor may use; null is every line, [] none (its lines were
+	// all deleted).
+	LineIDs []int64 `json:"lineIds"`
 }
 
 func (s *Server) clientToDTO(c model.Client, loc *time.Location) clientDTO {
 	d := clientDTO{ID: c.ID, Name: c.Name, Disabled: c.Disabled, QuotaBytes: c.QuotaBytes, ExpiresAt: c.ExpiresAt,
 		UsedUp: c.UsedUp, UsedDown: c.UsedDown, CreatedAt: c.CreatedAt, QuotaResetDay: c.QuotaResetDay,
-		ExitID: optionalID(c.ExitID), HasHY2Secret: c.HY2Secret != ""}
+		ExitID: optionalID(c.ExitID), HasHY2Secret: c.HY2Secret != "", LineIDs: c.LineIDs}
 	if c.QuotaResetDay > 0 {
 		next := quota.NextReset(c.QuotaResetDay, s.now(), loc).UTC()
 		d.NextResetAt = &next
@@ -60,6 +64,46 @@ type clientInput struct {
 	// HY2Secret is a Hysteria2 password of the visitor's own. Null or absent keeps the current
 	// one; "" drops it, so Hysteria2 takes Secret again.
 	HY2Secret *string `json:"hy2Secret"`
+	// LineIDs keeps the visitor to these lines' inbounds and subscription; null or absent is
+	// every line, the ones added later included.
+	LineIDs []int64 `json:"lineIds"`
+}
+
+// checkClientLines refuses a line list naming a line that does not exist.
+func (s *Server) checkClientLines(ctx context.Context, ids []int64) error {
+	if ids == nil {
+		return nil
+	}
+	lines, err := s.st.ListLines(ctx)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if !slices.ContainsFunc(lines, func(l model.Line) bool { return l.ID == id }) {
+			return invalid("lineIds", fmt.Sprintf("no line %d", id))
+		}
+	}
+	return nil
+}
+
+// linesChange says in the audit log which lines a visitor is now kept to.
+func (s *Server) linesChange(ctx context.Context, ids []int64) string {
+	if ids == nil {
+		return "lines → all"
+	}
+	names := make([]string, 0, len(ids))
+	lines, _ := s.st.ListLines(ctx)
+	for _, id := range ids {
+		name := strconv.FormatInt(id, 10)
+		if i := slices.IndexFunc(lines, func(l model.Line) bool { return l.ID == id }); i >= 0 {
+			name = lines[i].Name
+		}
+		names = append(names, name)
+	}
+	if len(names) == 0 {
+		return "lines → none"
+	}
+	return "lines → " + strings.Join(names, ", ")
 }
 
 // maxHY2Secret bounds a Hysteria2 password; it travels in every share link.
@@ -106,7 +150,9 @@ func (in *clientInput) validate() error {
 			return invalid("hy2Secret", "must not contain spaces or control characters")
 		}
 	}
-	return nil
+	var err error
+	in.LineIDs, err = ruleIDs("lineIds", "line", in.LineIDs)
+	return err
 }
 
 // isUUID reports whether s is a UUID in its lower-case 8-4-4-4-12 form.
@@ -238,9 +284,13 @@ func (s *Server) createClient(w http.ResponseWriter, r *http.Request) {
 	wasRefused := s.configRefused
 	ctx := context.WithoutCancel(r.Context())
 	c := model.Client{Name: in.Name, Secret: s.keys.NewUUID(), SubToken: newToken(), QuotaBytes: in.QuotaBytes, ExpiresAt: in.ExpiresAt,
-		ExitID: derefID(in.ExitID)}
+		ExitID: derefID(in.ExitID), LineIDs: in.LineIDs}
 	in.setCredentials(&c)
 	if err := s.checkCredentials(ctx, c); err != nil {
+		s.writeFail(w, err)
+		return
+	}
+	if err := s.checkClientLines(ctx, c.LineIDs); err != nil {
 		s.writeFail(w, err)
 		return
 	}
@@ -264,7 +314,11 @@ func (s *Server) createClient(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.audit(r, "client.create", c.Name, strings.Join(credentialChanges(model.Client{Secret: c.Secret}, c), "; "))
+	changes := credentialChanges(model.Client{Secret: c.Secret}, c)
+	if c.LineIDs != nil {
+		changes = append(changes, s.linesChange(ctx, c.LineIDs))
+	}
+	s.audit(r, "client.create", c.Name, strings.Join(changes, "; "))
 	respondSynced(w, syncErr, http.StatusCreated, s.clientToDTO(c, loc))
 }
 
@@ -297,12 +351,17 @@ func (s *Server) updateClient(w http.ResponseWriter, r *http.Request) {
 	}
 	c := prev
 	c.Name, c.QuotaBytes, c.ExpiresAt, c.ExitID = in.Name, in.QuotaBytes, in.ExpiresAt, derefID(in.ExitID)
+	c.LineIDs = in.LineIDs
 	in.setCredentials(&c)
 	if c.Secret != prev.Secret || c.HY2Secret != prev.HY2Secret {
 		if err := s.checkCredentials(ctx, c); err != nil {
 			s.writeFail(w, err)
 			return
 		}
+	}
+	if err := s.checkClientLines(ctx, c.LineIDs); err != nil {
+		s.writeFail(w, err)
+		return
 	}
 	if c.ExitID != 0 && c.ExitID != prev.ExitID {
 		if err := s.checkExitTarget(ctx, "exitId", c.ExitID); err != nil {
@@ -347,6 +406,9 @@ func (s *Server) updateClient(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		changes = append(changes, exit)
+	}
+	if !slices.Equal(c.LineIDs, prev.LineIDs) || (c.LineIDs == nil) != (prev.LineIDs == nil) {
+		changes = append(changes, s.linesChange(ctx, c.LineIDs))
 	}
 	s.audit(r, "client.update", c.Name, strings.Join(changes, "; "))
 	respondSynced(w, syncErr, http.StatusOK, s.clientToDTO(c, loc))

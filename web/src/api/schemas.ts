@@ -58,6 +58,8 @@ const lineCommon = {
   port: z.number().int(),
   enabled: z.boolean(),
   host: z.string(),
+  /** The one address of this server the line binds; "" or absent for all of them. */
+  listen: z.string().optional(),
 };
 
 const lineVariants = [
@@ -100,16 +102,20 @@ export const clientSchema = z.object({
   exitId: z.number().int().nullable().default(null),
   /** Hysteria2 lines take a password of the visitor's own rather than its secret. */
   hasHy2Secret: z.boolean().optional(),
+  /** The lines this visitor may use; null or absent: every line. [] when they were all deleted. */
+  lineIds: z.array(z.number().int()).nullable().optional(),
 });
 export type Client = z.infer<typeof clientSchema>;
 export const clientsResponseSchema = z.object({ clients: z.array(clientSchema) });
 
 /**
- * PUT replaces the visitor: exitId null hands its traffic back to each line's exit. secret (a UUID)
- * left out makes one on create and keeps it on update; hy2Secret left out keeps it, "" drops it.
+ * PUT replaces the visitor: exitId null hands its traffic back to each line's exit, lineIds null
+ * puts it on every line. secret (a UUID) left out makes one on create and keeps it on update;
+ * hy2Secret left out keeps it, "" drops it.
  */
 export type ClientInput = {
   name: string; quotaBytes: number; expiresAt: string | null; quotaResetDay: number; exitId: number | null;
+  lineIds: number[] | null;
   secret?: string; hy2Secret?: string;
 };
 

@@ -68,7 +68,7 @@ const state = {
     { id: 3, name: "小王", disabled: "quota", quotaBytes: 20 * GB, expiresAt: iso(60 * DAY), usedUp: 1 * GB, usedDown: 19.2 * GB, createdAt: iso(-25 * DAY) },
     { id: 4, name: "旧笔记本", disabled: "expired", quotaBytes: 0, expiresAt: iso(-5 * DAY), usedUp: 0.2 * GB, usedDown: 3 * GB, createdAt: iso(-90 * DAY) },
     { id: 5, name: "办公室电脑", disabled: "manual", quotaBytes: 100 * GB, expiresAt: iso(200 * DAY), usedUp: 0, usedDown: 12 * GB, createdAt: iso(-10 * DAY) },
-  ].map((c) => withCycle({ ...c, usedUp: Math.round(c.usedUp), usedDown: Math.round(c.usedDown), quotaResetDay: c.id === 2 ? 1 : 0, exitId: c.id === 2 ? 3 : null, hasHy2Secret: c.id === 1 })),
+  ].map((c) => withCycle({ ...c, usedUp: Math.round(c.usedUp), usedDown: Math.round(c.usedDown), quotaResetDay: c.id === 2 ? 1 : 0, exitId: c.id === 2 ? 3 : null, hasHy2Secret: c.id === 1, lineIds: c.id === 5 ? [1] : null })),
   exits: [
     { id: 1, name: "大阪中转", region: "jp", nextId: 2, createdAt: iso(-3 * DAY), summary: { protocol: "shadowsocks", host: "203.0.113.20", port: 8388, network: "", security: "none", serverName: "", flow: "", method: "2022-blake3-aes-128-gcm", auth: false, obfs: false, pinned: false, plaintext: false, udp: false } },
     { id: 2, name: "首尔落地", region: "kr", nextId: null, createdAt: iso(-3 * DAY), summary: { protocol: "vless", host: "198.51.100.8", port: 443, network: "raw", security: "reality", serverName: "www.samsung.com", flow: "xtls-rprx-vision", method: "", auth: false, obfs: false, pinned: false, plaintext: false, udp: false } },
@@ -152,8 +152,8 @@ const portTaken = (b: Json, exceptId?: number) =>
 
 // Like the panel: REALITY is always drafted on 443; XHTTP tries the CDN-friendly ports, Hysteria2 tries 443/udp.
 function draftPort(protocol: string): number {
-  if (protocol === "vless-reality") return 443;
   const used = new Set(state.lines.filter((l) => network(l.protocol) === network(protocol)).map((l) => l.port));
+  if (protocol === "vless-reality" && !used.has(443)) return 443;
   const preferred = protocol === "vless-xhttp" ? [8443, 2053, 2083, 2087, 2096] : [443];
   const free = preferred.find((p) => !used.has(p));
   if (free !== undefined) return free;
@@ -162,9 +162,14 @@ function draftPort(protocol: string): number {
   return port;
 }
 
+/** Like the panel: 0.0.0.0 and :: would still listen on IPv6. */
+function badListen(b: Json): boolean {
+  return b.listen === "0.0.0.0" || b.listen === "::";
+}
+
 function draft(protocol: string, site: string): Json {
   const port = draftPort(protocol);
-  const base = { name: "", protocol, port, enabled: true, host: "" };
+  const base = { name: "", protocol, port, enabled: true, host: "", listen: "" };
   if (protocol === "vless-xhttp") return { ...base, xhttp: { path: "/x" + Math.random().toString(16).slice(2, 8), domain: "", security: "tls", certFile: "", keyFile: "" } };
   if (protocol === "hysteria2") return { ...base, hysteria2: { domain: "", certFile: "", keyFile: "", obfsPassword: "" } };
   const shortId = Math.random().toString(16).slice(2, 10);
@@ -231,7 +236,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   }
   if (path === "/api/lines" && method === "POST") {
     const b = await readBody(req);
-    if (b.protocol === "vless-reality" && b.port !== 443) return fail(res, 400, "invalid", "REALITY lines listen on port 443", "port");
+    if (badListen(b)) return fail(res, 400, "invalid", `${String(b.listen)} listens on every address, IPv6 included; leave listen empty for that, or give one address of this server`, "listen");
     if (portTaken(b)) return fail(res, 409, "conflict", "port already used", "port");
     // exitId is read-only (API.md): a new line leaves directly until PUT /api/routing says otherwise.
     state.lines.push({ ...withRealityLists(b), id: state.nextId++, exitId: null, createdAt: new Date().toISOString() });
@@ -242,9 +247,14 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     const id = Number(lineMatch[1]);
     const i = state.lines.findIndex((l) => l.id === id);
     if (i < 0) return fail(res, 404, "not_found", "no such line");
-    if (method === "DELETE") { state.lines.splice(i, 1); return send(res, 204); }
+    if (method === "DELETE") {
+      state.lines.splice(i, 1);
+      // Like the store: a visitor kept to some lines loses this one, and is left on none when it was the last.
+      for (const c of state.clients) if (Array.isArray(c.lineIds)) c.lineIds = (c.lineIds as number[]).filter((x) => x !== id);
+      return send(res, 204);
+    }
     const b = await readBody(req);
-    if (b.protocol === "vless-reality" && b.port !== 443 && b.port !== state.lines[i]?.port) return fail(res, 400, "invalid", "REALITY lines listen on port 443", "port");
+    if (badListen(b)) return fail(res, 400, "invalid", `${String(b.listen)} listens on every address, IPv6 included; leave listen empty for that, or give one address of this server`, "listen");
     if (portTaken(b, id)) return fail(res, 409, "conflict", "port already used", "port");
     state.lines[i] = { ...state.lines[i], ...withRealityLists(b, state.lines[i]), exitId: state.lines[i]?.exitId ?? null };
     return send(res, 200, state.lines[i]);
@@ -253,7 +263,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (path === "/api/clients" && method === "GET") return send(res, 200, { clients: state.clients });
   if (path === "/api/clients" && method === "POST") {
     const b = await readBody(req);
-    state.clients.push(withCycle({ ...withCredentials(b), id: state.nextId++, disabled: "", usedUp: 0, usedDown: 0, createdAt: new Date().toISOString() }));
+    if (Array.isArray(b.lineIds) && b.lineIds.length === 0) return fail(res, 400, "invalid", "choose at least one line, or null for every line", "lineIds");
+    state.clients.push(withCycle({ ...withCredentials(b), lineIds: b.lineIds ?? null, id: state.nextId++, disabled: "", usedUp: 0, usedDown: 0, createdAt: new Date().toISOString() }));
     return send(res, 201, state.clients[state.clients.length - 1]);
   }
   const remoteMatch = /^\/api\/clients\/(\d+)\/remote-lines(?:\/(\d+))?$/.exec(path);
@@ -292,13 +303,14 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     if (op === "share") {
       const token = "tok" + String(id) + "x7Kp2";
       const base = state.settings.subscriptionBaseUrl || "https://" + state.settings.publicHost;
-      const omitted = state.lines.filter((l) => !l.enabled).map((l) => ({ lineId: l.id, lineName: l.name, reason: "line is disabled" }));
+      const mine = state.lines.filter((l) => !Array.isArray(c.lineIds) || (c.lineIds as number[]).includes(Number(l.id)));
+      const omitted = mine.filter((l) => !l.enabled).map((l) => ({ lineId: l.id, lineName: l.name, reason: "line is disabled" }));
       return send(res, 200, {
         subscriptions: [
           { format: "links", url: `${base}/sub/${token}`, omitted },
           { format: "mihomo", url: `${base}/sub/${token}?format=mihomo`, omitted: [...omitted, { lineId: 2, lineName: "CDN 备用", reason: "XHTTP is not supported by mihomo" }] },
         ],
-        links: state.lines.filter((l) => l.enabled).map((l) => ({ lineId: l.id, lineName: l.name, uri: `vless://0b6c1e2a-7f2d-4d3c-9a51-4c2f1e7d8b90@${state.settings.publicHost}:${String(l.port)}?security=reality#${encodeURIComponent(String(l.name))}` })),
+        links: mine.filter((l) => l.enabled).map((l) => ({ lineId: l.id, lineName: l.name, uri: `vless://0b6c1e2a-7f2d-4d3c-9a51-4c2f1e7d8b90@${state.settings.publicHost}:${String(l.port)}?security=reality#${encodeURIComponent(String(l.name))}` })),
       });
     }
     if (method === "DELETE") { state.clients = state.clients.filter((x) => x.id !== id); return send(res, 204); }
@@ -306,7 +318,9 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     if (op === "enable") { c.disabled = ""; return send(res, 204); }
     if (op === "reset-traffic") { c.usedUp = 0; c.usedDown = 0; if (c.disabled === "quota") c.disabled = ""; return send(res, 204); }
     if (op === "rotate") { c.hasHy2Secret = false; return send(res, 204); }
-    Object.assign(c, withCycle({ ...c, ...withCredentials(await readBody(req), c) }));
+    const b = await readBody(req);
+    if (Array.isArray(b.lineIds) && b.lineIds.length === 0) return fail(res, 400, "invalid", "choose at least one line, or null for every line", "lineIds");
+    Object.assign(c, withCycle({ ...c, ...withCredentials(b, c), lineIds: b.lineIds ?? null }));
     return send(res, 200, c);
   }
 

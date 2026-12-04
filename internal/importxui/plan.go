@@ -94,6 +94,7 @@ type person struct {
 	usedDown  int64
 	limitIP   bool
 	resetDays int
+	lines     []int64 // plan ids of the lines its clients were on
 }
 
 func (b *builder) note(where, format string, args ...any) {
@@ -123,9 +124,6 @@ func build(ctx context.Context, src source, opt Options) *Plan {
 		b.clients(pi)
 	}
 	b.visitors(src.traffic)
-	if len(b.p.Lines) > 1 {
-		b.note("visitors", "in 3x-ui each client belongs to one inbound; in Mintyx every visitor may use every line")
-	}
 	b.routing(src.template)
 	return b.p
 }
@@ -302,8 +300,12 @@ func (b *builder) line(in inbound) (parsedInbound, bool) {
 	if len(set.Fallbacks) > 0 {
 		b.note(where, "its %d fallbacks are not carried over", len(set.Fallbacks))
 	}
-	if in.listen != "" && in.listen != "0.0.0.0" && in.listen != "::" {
-		b.note(where, "it listened on %s only; the line listens on every address", in.listen)
+	// 0.0.0.0 and :: bind every address in Xray, as an empty listen does.
+	if a, err := netip.ParseAddr(in.listen); err == nil && !a.IsUnspecified() {
+		l.Listen = a.String()
+	} else if in.listen != "" && err != nil {
+		b.note(where, "skipped: it listened on %s, which is not an IP address; Mintyx lines listen on an IP address or on all of them", in.listen)
+		return pi, false
 	}
 	l.ID = int64(len(b.p.Lines) + 1)
 	checked, err := panel.CheckLine(l, b.keys)
@@ -391,6 +393,9 @@ func (b *builder) clients(pi parsedInbound) {
 		if p == nil {
 			p = &person{where: c.Email}
 			b.people = append(b.people, p)
+		}
+		if !slices.Contains(p.lines, pi.line.ID) {
+			p.lines = append(p.lines, pi.line.ID)
 		}
 		if isHy {
 			p.hy2 = cred
@@ -510,6 +515,10 @@ func (b *builder) visitors(traffic map[string]usage) {
 			continue
 		}
 		c.Name = b.clientName(p)
+		// A person on every imported line is on every line, the ones added later too.
+		if len(p.lines) < len(b.p.Lines) {
+			c.LineIDs = slices.Sorted(slices.Values(p.lines))
+		}
 		switch {
 		case p.subID != "" && subTokenPattern.MatchString(p.subID) && !tokens[p.subID]:
 			c.SubToken = p.subID

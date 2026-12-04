@@ -1,4 +1,4 @@
-import { Alert, App, Button, Checkbox, Flex, Form, Input, InputNumber, Radio, Select, Switch, Typography } from "antd";
+import { Alert, App, Button, Checkbox, Collapse, Flex, Form, Input, InputNumber, Radio, Select, Switch, Typography } from "antd";
 import { useEffect, useState } from "react";
 import { ApiError } from "../api/client";
 import { lineDraftSchema, protocols, regions, type LineDraft, type Protocol, type Region } from "../api/schemas";
@@ -14,7 +14,7 @@ const blockOf: Record<Protocol, Block> = {
   naive: "naive",
 };
 
-const commonFields = ["name", "port", "enabled", "host"] as const;
+const commonFields = ["name", "port", "enabled", "host", "listen"] as const;
 const blockFields: Record<Block, readonly string[]> = {
   reality: ["serverNames", "target", "shortIds", "publicKey", "privateKey"],
   xhttp: ["domain", "path", "security", "certFile", "keyFile"],
@@ -74,6 +74,7 @@ interface FormValues {
   port?: number | null;
   enabled?: boolean;
   host?: string;
+  listen?: string;
   reality?: RealityValues;
   xhttp?: Record<string, string | undefined>;
   hysteria2?: Record<string, string | undefined>;
@@ -151,6 +152,7 @@ export function buildLine(initial: LineDraft, v: FormValues): LineDraft {
     port: v.port ?? initial.port,
     enabled: v.enabled ?? initial.enabled,
     host: initial.protocol === "naive" ? "" : (v.host ?? initial.host).trim(),
+    listen: (v.listen ?? initial.listen ?? "").trim(),
     [block]: merged,
   });
 }
@@ -213,6 +215,21 @@ export function LineForm({ mode, initial, onProtocolChange, region = "", onRegio
 
   const publicKey = initial.protocol === "vless-reality" ? initial.reality.publicKey : "";
   const shortIds = Form.useWatch(["reality", "shortIds"], form) as string[] | undefined;
+  const port = Form.useWatch("port", form);
+  const reality = protocol === "vless-reality";
+  // REALITY's port sits under Advanced: 443 is what it should use. Open when it does not, or when
+  // the line listens on one address, so nothing set there is out of sight.
+  const advancedOpen = (reality && initial.port !== 443) || !!initial.listen;
+  const portItem = (
+    <Form.Item
+      name="port"
+      label={t("lineForm.port")}
+      extra={<Help k={reality ? "lineForm.portHelpReality" : protocol === "naive" ? "lineForm.portHelpNaive" : "lineForm.portHelp"} />}
+      rules={[{ required: true, message: t("auth.required") }]}
+    >
+      <InputNumber min={1} max={65535} precision={0} style={{ width: "100%" }} />
+    </Form.Item>
+  );
   const initialValues: FormValues = initial.protocol === "vless-reality" ? { ...initial, reality: realityValues(initial.reality) } : initial;
 
   return (
@@ -250,14 +267,7 @@ export function LineForm({ mode, initial, onProtocolChange, region = "", onRegio
       <Form.Item name="name" label={t("lineForm.name")} extra={<Help k="lineForm.nameHelp" />} rules={required}>
         <Input maxLength={64} />
       </Form.Item>
-      <Form.Item
-        name="port"
-        label={t("lineForm.port")}
-        extra={<Help k={protocol === "vless-reality" ? "lineForm.portHelpReality" : protocol === "naive" ? "lineForm.portHelpNaive" : "lineForm.portHelp"} />}
-        rules={[{ required: true, message: t("auth.required") }]}
-      >
-        <InputNumber min={1} max={65535} precision={0} style={{ width: "100%" }} />
-      </Form.Item>
+      {!reality && portItem}
       {protocol !== "naive" && (
         <Form.Item name="host" label={<Optional k="lineForm.host" />} extra={<Help k="lineForm.hostHelp" />}>
           <Input placeholder="example.com" />
@@ -374,6 +384,30 @@ export function LineForm({ mode, initial, onProtocolChange, region = "", onRegio
           </Form.Item>
         </>
       )}
+
+      {/* Rendered while folded, so the port and address in it still reach finish(). */}
+      <Collapse
+        ghost
+        size="small"
+        style={{ marginBottom: 16 }}
+        defaultActiveKey={advancedOpen ? ["advanced"] : []}
+        items={[{
+          key: "advanced",
+          forceRender: true,
+          label: t("lineForm.advanced"),
+          children: (
+            <>
+              {reality && portItem}
+              {reality && port != null && port !== 443 && (
+                <Alert type="warning" showIcon style={{ marginTop: -8, marginBottom: 16 }} title={t("lineForm.realityPortRisk")} />
+              )}
+              <Form.Item name="listen" label={<Optional k="lineForm.listen" />} extra={<Help k="lineForm.listenHelp" />}>
+                <Input placeholder="203.0.113.7" autoComplete="off" spellCheck={false} />
+              </Form.Item>
+            </>
+          ),
+        }]}
+      />
 
       <Form.Item name="enabled" label={t("lineForm.enabled")} valuePropName="checked">
         <Switch />
