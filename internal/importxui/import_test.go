@@ -130,17 +130,6 @@ func field(list any, key string, onlyEnabled bool) []string {
 	return out
 }
 
-// hasAll reports whether got holds every entry of want. Until visitors can be kept to some
-// lines, every visitor reaches every line, so a line may take more credentials than it had.
-func hasAll(got, want []string) bool {
-	for _, w := range want {
-		if !slices.Contains(got, w) {
-			return false
-		}
-	}
-	return true
-}
-
 func mustCheck(t *testing.T, r model.Rule) model.Rule {
 	t.Helper()
 	checked, err := panel.CheckRule(r)
@@ -167,7 +156,7 @@ func TestImportedConfigMatchesTheSource(t *testing.T) {
 	// REALITY: the same UUIDs, private key, server names, short IDs and target.
 	srcSet, srcStream := sourceInbound(t, 443, "vless")
 	in := inboundOn(t, cfg, 443, "vless")
-	if got, want := field(in["settings"].(obj)["clients"], "id", false), field(srcSet["clients"], "id", true); !hasAll(got, want) {
+	if got, want := field(in["settings"].(obj)["clients"], "id", false), field(srcSet["clients"], "id", true); !slices.Equal(got, want) {
 		t.Errorf("REALITY ids = %v, want %v", got, want)
 	}
 	rs := in["streamSettings"].(obj)["realitySettings"].(obj)
@@ -184,7 +173,7 @@ func TestImportedConfigMatchesTheSource(t *testing.T) {
 	// Hysteria2: the same passwords, certificate and obfuscation.
 	srcSet, srcStream = sourceInbound(t, 443, "hysteria")
 	in = inboundOn(t, cfg, 443, "hysteria")
-	if got, want := field(in["settings"].(obj)["users"], "auth", false), field(srcSet["clients"], "auth", true); !hasAll(got, want) {
+	if got, want := field(in["settings"].(obj)["users"], "auth", false), field(srcSet["clients"], "auth", true); !slices.Equal(got, want) {
 		t.Errorf("Hysteria2 passwords = %v, want %v", got, want)
 	}
 	st := in["streamSettings"].(obj)
@@ -195,8 +184,15 @@ func TestImportedConfigMatchesTheSource(t *testing.T) {
 
 	// XHTTP: the same UUID, path and certificate.
 	in = inboundOn(t, cfg, 8443, "vless")
-	if got := field(in["settings"].(obj)["clients"], "id", false); !hasAll(got, []string{uuidA}) {
+	if got := field(in["settings"].(obj)["clients"], "id", false); !slices.Equal(got, []string{uuidA}) {
 		t.Errorf("XHTTP ids = %v", got)
+	}
+	// Listening on one address carries over; 0.0.0.0 is every address, as no listen is.
+	if got := inboundOn(t, cfg, 443, "hysteria")["listen"]; got != "192.0.2.10" {
+		t.Errorf("Hysteria2 listen = %v", got)
+	}
+	if got, ok := in["listen"]; ok {
+		t.Errorf("XHTTP listen = %v, want none", got)
 	}
 	st = in["streamSettings"].(obj)
 	if st["xhttpSettings"].(obj)["path"] != "/x8k2" || st["tlsSettings"].(obj)["certificates"].([]any)[0].(obj)["keyFile"] != "/etc/ssl/cdn/privkey.pem" {
@@ -264,6 +260,17 @@ func TestImportedVisitorsKeepTheirCredentialsAndLinks(t *testing.T) {
 	link, err = share.Link(hy, alice, "203.0.113.7")
 	if err != nil || !strings.HasPrefix(link, "hysteria2://alice-hy-pass@203.0.113.7:443/?") || !strings.Contains(link, "obfs-password=obfs-secret") {
 		t.Errorf("Hysteria2 link = %s, %v", link, err)
+	}
+
+	// Each visitor keeps to the inbounds its clients were on; one on all of them is on every line.
+	lines := map[string][]int64{}
+	for name, c := range byName {
+		lines[name] = c.LineIDs
+	}
+	cdn := p.Lines[len(p.Lines)-1].ID
+	want := map[string][]int64{"alice": nil, "bob": {reality.ID, hy.ID}, "carol": {reality.ID}, "dave": {hy.ID}}
+	if !reflect.DeepEqual(lines, want) || cdn == reality.ID || cdn == hy.ID {
+		t.Errorf("visitors' lines = %v, want %v", lines, want)
 	}
 }
 
@@ -333,7 +340,6 @@ func TestImportedExitsAndRules(t *testing.T) {
 		"outbound dnsout: not carried over: Mintyx has no DNS outbound",
 		"routing rule 9: not carried over: none of its inbounds became lines",
 		"outbound unused-socks: not carried over: no rule sends traffic to it",
-		"visitors: in 3x-ui each client belongs to one inbound",
 	} {
 		if !strings.Contains(notes, want) {
 			t.Errorf("notes lack %q:\n%s", want, notes)

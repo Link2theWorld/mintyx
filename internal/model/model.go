@@ -3,6 +3,7 @@ package model
 
 import (
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -51,6 +52,8 @@ type Line struct {
 	Enabled  bool
 	// Host is the address clients dial; empty means the panel-wide public host.
 	Host string
+	// Listen is the one local address the inbound binds; empty means all of them.
+	Listen string
 
 	// Exactly one of these is set, matching Protocol.
 	Reality   *RealityParams
@@ -163,10 +166,19 @@ type Client struct {
 	// the line's own exit; 0 leaves it to the line.
 	ExitID int64
 
+	// LineIDs are the lines this visitor may use: nil means every line, otherwise only these,
+	// none at all once every one of them was deleted.
+	LineIDs []int64
+
 	CreatedAt time.Time
 }
 
 func (c Client) Enabled() bool { return c.Disabled == NotDisabled }
+
+// OnLine reports whether the visitor may use line id.
+func (c Client) OnLine(id int64) bool {
+	return c.LineIDs == nil || slices.Contains(c.LineIDs, id)
+}
 
 // HysteriaPassword is what the client signs in with on Hysteria2 lines.
 func (c Client) HysteriaPassword() string {

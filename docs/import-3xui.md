@@ -40,6 +40,9 @@ sudo systemctl stop x-ui && sudo systemctl restart mintyx
 或者 UUID 相同。VLESS 的 UUID 成为访客的 `secret`；Hysteria2 的密码和 UUID 不同时，存成访客单独的 Hysteria2 密码。
 只在 Hysteria2 上有的人，面板给他新生成一个 UUID。
 
+3x-ui 里一个客户端只属于一个入站。导入后访客只能用他原来所在入站变成的线路（“可用线路”）；
+原来在每个入站上都有的人，在 Mintyx 里能用所有线路，以后新建的也算。入站只监听某个 IP 地址（`listen`）的，线路照样只监听它。
+
 订阅 ID 成为访客的订阅令牌，所以 `/sub/<订阅 ID>` 在 Mintyx 上照样能用。域名、端口和路径前缀是 Mintyx 的
 （面板设置里的订阅地址），和 3x-ui 的订阅服务不一样时，要在反向代理上把原来的地址转到 Mintyx，或者让大家换一次订阅地址。
 
@@ -48,8 +51,7 @@ sudo systemctl stop x-ui && sudo systemctl restart mintyx
 导入时会一条条列出来，常见的有：
 
 - VMess、Trojan、Shadowsocks 等其他入站，XHTTP + REALITY，带 fallbacks 的入站，证书直接粘贴在面板里（而不是文件）的入站。
-- 3x-ui 里每个客户端只属于一个入站；Mintyx 目前每个访客都能用所有线路。
-- 只监听某个地址（`listen`）的入站，在 Mintyx 里监听所有地址。
+- 只监听 Unix 套接字或域名（而不是 IP 地址）的入站。
 - REALITY 客户端没有 `xtls-rprx-vision` flow 的：Mintyx 的 REALITY 线路要求它，需要在设备上补上。
 - 设备 IP 数限制（limitIp）、每 N 天重置流量（Mintyx 是每月某一天）。
 - “首次使用后 N 天到期”：Mintyx 从导入那天开始算 N 天。

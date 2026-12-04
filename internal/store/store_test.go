@@ -752,6 +752,10 @@ func TestMigrationMakesRealityListsAndHY2Secrets(t *testing.T) {
 	if err != nil || c.HY2Secret != "" || c.HysteriaPassword() != "s1" {
 		t.Fatalf("client after migration = %+v, %v", c, err)
 	}
+	// Migration 9: existing visitors stay on every line and lines on every address.
+	if c.LineIDs != nil || l.Listen != "" {
+		t.Fatalf("after migration 9: client lines %#v, line listen %q", c.LineIDs, l.Listen)
+	}
 	// Own Hysteria2 passwords are unique, but any number of visitors may have none.
 	c.HY2Secret = "own"
 	if err := s.UpdateClient(ctx, &c); err != nil {
@@ -762,5 +766,81 @@ func TestMigrationMakesRealityListsAndHY2Secrets(t *testing.T) {
 	var ce *ConflictError
 	if err := s.UpdateClient(ctx, &other); !errors.As(err, &ce) || ce.Field != "hy2_secret" {
 		t.Fatalf("duplicate hy2_secret err = %v", err)
+	}
+}
+
+func TestVisitorLinesAndListenAddress(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	a, b := realityLine(443), hy2Line(443)
+	b.Listen = "192.0.2.10"
+	for _, l := range []*model.Line{a, b} {
+		if err := s.CreateLine(ctx, l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, _ := s.GetLine(ctx, b.ID); got.Listen != "192.0.2.10" {
+		t.Fatalf("listen = %q", got.Listen)
+	}
+	b.Listen = ""
+	if err := s.UpdateLine(ctx, b); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.GetLine(ctx, b.ID); got.Listen != "" {
+		t.Fatalf("listen after clearing = %q", got.Listen)
+	}
+
+	every, kept := newClient("every"), newClient("kept")
+	kept.LineIDs = []int64{b.ID}
+	for _, c := range []*model.Client{every, kept} {
+		if err := s.CreateClient(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lineIDs := func(id int64) []int64 {
+		t.Helper()
+		c, err := s.GetClient(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all, err := s.ListClients(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, l := range all {
+			if l.ID == id && !reflect.DeepEqual(l.LineIDs, c.LineIDs) {
+				t.Fatalf("ListClients says %v, GetClient %v", l.LineIDs, c.LineIDs)
+			}
+		}
+		return c.LineIDs
+	}
+	if got := lineIDs(every.ID); got != nil {
+		t.Fatalf("visitor on every line has %v", got)
+	}
+	if got := lineIDs(kept.ID); !reflect.DeepEqual(got, []int64{b.ID}) {
+		t.Fatalf("kept visitor's lines = %v", got)
+	}
+	kept.LineIDs = []int64{b.ID, a.ID}
+	if err := s.UpdateClient(ctx, kept); err != nil {
+		t.Fatal(err)
+	}
+	if got := lineIDs(kept.ID); !reflect.DeepEqual(got, []int64{a.ID, b.ID}) {
+		t.Fatalf("lines after update = %v", got)
+	}
+	// Deleting the lines leaves the visitor on none: it is not widened to every line.
+	for _, id := range []int64{a.ID, b.ID} {
+		if err := s.DeleteLine(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := lineIDs(kept.ID); got == nil || len(got) != 0 {
+		t.Fatalf("lines after deleting them = %#v, want an empty list", got)
+	}
+	kept.LineIDs = []int64{99}
+	if err := s.UpdateClient(ctx, kept); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("unknown line err = %v, want ErrInvalid", err)
+	}
+	if got := lineIDs(kept.ID); got == nil || len(got) != 0 {
+		t.Fatalf("a refused update changed the lines to %#v", got)
 	}
 }

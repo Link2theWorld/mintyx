@@ -252,6 +252,24 @@ func TestRenderLinks(t *testing.T) {
 	}
 }
 
+func TestRenderOnlyTheVisitorsLines(t *testing.T) {
+	lines := allLines()
+	c := testClient()
+	c.LineIDs = []int64{lines[3].ID}
+	body, _, err := Render(FormatLinks, lines, nil, c, "203.0.113.7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := base64.StdEncoding.DecodeString(string(body))
+	if u := mustParse(t, string(raw)); u.Scheme != "hysteria2" || strings.Contains(string(raw), "\n") {
+		t.Fatalf("subscription = %q, want the Hysteria2 line alone", raw)
+	}
+	c.LineIDs = []int64{}
+	if body, _, _ := Render(FormatMihomo, lines, nil, c, "203.0.113.7"); strings.Contains(string(body), "server:") {
+		t.Fatalf("a visitor on no line got proxies:\n%s", body)
+	}
+}
+
 func TestRenderEmpty(t *testing.T) {
 	off := testClient()
 	off.Disabled = model.DisabledQuota

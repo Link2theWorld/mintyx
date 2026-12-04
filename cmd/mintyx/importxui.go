@@ -101,27 +101,10 @@ func printPlan(w io.Writer, p *importxui.Plan) {
 		if !l.Enabled {
 			state = ", off"
 		}
+		if l.Listen != "" {
+			state = ", listening on " + l.Listen + state
+		}
 		fmt.Fprintf(w, "  %s: %s on %d/%s%s%s\n", l.Name, l.Protocol, l.Port, l.Protocol.Network(), lineDetail(l), state)
-	}
-	fmt.Fprintf(w, "\nVisitors (%d; %d keep their subscription ID as the token in /sub/ links):\n", len(p.Clients), p.SubTokensKept)
-	for _, c := range p.Clients {
-		var d []string
-		if c.HY2Secret != "" {
-			d = append(d, "own Hysteria2 password")
-		}
-		if c.QuotaBytes > 0 {
-			d = append(d, "quota "+sizeText(c.QuotaBytes))
-		}
-		if c.ExpiresAt != nil {
-			d = append(d, "expires "+c.ExpiresAt.Format("2006-01-02"))
-		}
-		if used := c.UsedUp + c.UsedDown; used > 0 {
-			d = append(d, "used "+sizeText(used))
-		}
-		if c.Disabled == model.DisabledManual {
-			d = append(d, "off")
-		}
-		fmt.Fprintf(w, "  %s: UUID %s…%s\n", c.Name, c.Secret[:8], joinDetail(d))
 	}
 	exitName, lineName, clientName := map[int64]string{}, map[int64]string{}, map[int64]string{}
 	for _, e := range p.Exits {
@@ -139,6 +122,29 @@ func printPlan(w io.Writer, p *importxui.Plan) {
 			out = append(out, of[id])
 		}
 		return strings.Join(out, ", ")
+	}
+	fmt.Fprintf(w, "\nVisitors (%d; %d keep their subscription ID as the token in /sub/ links):\n", len(p.Clients), p.SubTokensKept)
+	for _, c := range p.Clients {
+		var d []string
+		if c.HY2Secret != "" {
+			d = append(d, "own Hysteria2 password")
+		}
+		if c.LineIDs != nil {
+			d = append(d, "only on "+names(c.LineIDs, lineName))
+		}
+		if c.QuotaBytes > 0 {
+			d = append(d, "quota "+sizeText(c.QuotaBytes))
+		}
+		if c.ExpiresAt != nil {
+			d = append(d, "expires "+c.ExpiresAt.Format("2006-01-02"))
+		}
+		if used := c.UsedUp + c.UsedDown; used > 0 {
+			d = append(d, "used "+sizeText(used))
+		}
+		if c.Disabled == model.DisabledManual {
+			d = append(d, "off")
+		}
+		fmt.Fprintf(w, "  %s: UUID %s…%s\n", c.Name, c.Secret[:8], joinDetail(d))
 	}
 	fmt.Fprintf(w, "\nExits (%d):\n", len(p.Exits))
 	for _, e := range p.Exits {

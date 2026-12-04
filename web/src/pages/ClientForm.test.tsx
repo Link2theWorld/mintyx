@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import dayjs from "dayjs";
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
-import type { Client, Exit } from "../api/schemas";
+import type { Client, Exit, Line } from "../api/schemas";
 import { LANG_KEY } from "../i18n/I18nProvider";
 import { renderWithProviders } from "../test/render";
 import { ClientForm, toClientInput } from "./ClientForm";
@@ -23,15 +23,15 @@ describe("ClientForm preserves existing limits", () => {
     await userEvent.clear(screen.getByLabelText("Name"));
     await userEvent.type(screen.getByLabelText("Name"), "Tablet");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ name: "Tablet", quotaBytes, expiresAt: client.expiresAt, quotaResetDay: 0, exitId: null }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ name: "Tablet", quotaBytes, expiresAt: client.expiresAt, quotaResetDay: 0, exitId: null, lineIds: null }));
   });
 
   it("converts new limits and handles unlimited clients", () => {
-    expect(toClientInput({ name: " Phone ", quotaGb: 2, expires: dayjs("2027-06-01"), resetDay: 15, exitId: 3 })).toEqual({
-      name: "Phone", quotaBytes: 2 * 1024 ** 3, expiresAt: dayjs("2027-06-01").endOf("day").toISOString(), quotaResetDay: 15, exitId: 3,
+    expect(toClientInput({ name: " Phone ", quotaGb: 2, expires: dayjs("2027-06-01"), resetDay: 15, exitId: 3, lineScope: "some", lineIds: [4, 6] })).toEqual({
+      name: "Phone", quotaBytes: 2 * 1024 ** 3, expiresAt: dayjs("2027-06-01").endOf("day").toISOString(), quotaResetDay: 15, exitId: 3, lineIds: [4, 6],
     });
-    expect(toClientInput({ name: "Phone", quotaGb: null, expires: null, resetDay: 0, exitId: 0 })).toEqual({
-      name: "Phone", quotaBytes: 0, expiresAt: null, quotaResetDay: 0, exitId: null,
+    expect(toClientInput({ name: "Phone", quotaGb: null, expires: null, resetDay: 0, exitId: 0, lineScope: "all", lineIds: [4] })).toEqual({
+      name: "Phone", quotaBytes: 0, expiresAt: null, quotaResetDay: 0, exitId: null, lineIds: null,
     });
   });
 
@@ -59,7 +59,7 @@ describe("ClientForm preserves existing limits", () => {
     await userEvent.type(screen.getByRole("spinbutton"), "0");
     await userEvent.click(screen.getByRole("button", { name: "Never" }));
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ name: "Phone", quotaBytes: 0, expiresAt: null, quotaResetDay: 0, exitId: null }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ name: "Phone", quotaBytes: 0, expiresAt: null, quotaResetDay: 0, exitId: null, lineIds: null }));
   });
 
   it("keeps server validation errors on their form field", async () => {
@@ -140,7 +140,7 @@ describe("ClientForm credentials", () => {
   };
 
   it("sends credentials only when given, and removal as an empty password", () => {
-    const v = { name: "a", quotaGb: null, expires: null, resetDay: 0, exitId: 0 };
+    const v = { name: "a", quotaGb: null, expires: null, resetDay: 0, exitId: 0, lineScope: "all" as const, lineIds: [] };
     expect(toClientInput({ ...v, secret: " ", hy2Secret: "" })).not.toHaveProperty("secret");
     expect(toClientInput({ ...v, secret: " B831381D-6324-4D53-AD4F-8CDA48B30811 ", hy2Secret: "hy pass" })).toMatchObject({
       secret: "b831381d-6324-4d53-ad4f-8cda48b30811", hy2Secret: "hy pass",
@@ -173,7 +173,7 @@ describe("ClientForm credentials", () => {
     renderWithProviders(<ClientForm client={moved} onSubmit={onSubmit} onCancel={() => undefined} />);
     expect(screen.getByText("Set separately; left empty, it stays.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ name: "Moved", quotaBytes: 0, expiresAt: null, quotaResetDay: 0, exitId: null }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ name: "Moved", quotaBytes: 0, expiresAt: null, quotaResetDay: 0, exitId: null, lineIds: null }));
     await userEvent.click(screen.getByRole("checkbox", { name: "Remove it and use the UUID" }));
     expect(screen.getByLabelText("Hysteria2 password")).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -187,5 +187,53 @@ describe("ClientForm credentials", () => {
     await userEvent.type(screen.getByLabelText("Hysteria2 password"), "taken");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText(/Another visitor already uses this Hysteria2 password/)).toBeInTheDocument();
+  });
+});
+
+describe("ClientForm lines", () => {
+  const line = (id: number, name: string): Line => ({
+    id, name, protocol: "hysteria2", port: 443, enabled: true, host: "", createdAt: "2026-01-01T00:00:00Z", exitId: null,
+    hysteria2: { domain: "hy.example.com", certFile: "/c", keyFile: "/k", obfsPassword: "" },
+  });
+  const lines = [line(4, "Public"), line(6, "Customer")];
+  const kept: Client = {
+    id: 3, name: "VIP", disabled: "", quotaBytes: 0, expiresAt: null, usedUp: 0, usedDown: 0,
+    createdAt: "2025-01-01T00:00:00Z", quotaResetDay: 0, nextResetAt: null, exitId: null, lineIds: [6],
+  };
+
+  it("keeps a new visitor to the chosen lines", async () => {
+    localStorage.setItem(LANG_KEY, "en");
+    const onSubmit = vi.fn(() => Promise.resolve());
+    renderWithProviders(<ClientForm client={null} lines={lines} onSubmit={onSubmit} onCancel={() => undefined} />);
+    await userEvent.type(screen.getByLabelText("Name"), "VIP");
+    await userEvent.click(screen.getByRole("radio", { name: "Only the lines I choose" }));
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    expect(await screen.findByText("Pick at least one line")).toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText("Lines", { selector: "input" }));
+    await userEvent.click(await screen.findByTitle("Customer"));
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ name: "VIP", lineIds: [6] })));
+  });
+
+  it("puts a kept visitor back on every line", async () => {
+    localStorage.setItem(LANG_KEY, "en");
+    const onSubmit = vi.fn(() => Promise.resolve());
+    renderWithProviders(<ClientForm client={kept} lines={lines} onSubmit={onSubmit} onCancel={() => undefined} />);
+    expect(screen.getByRole("radio", { name: "Only the lines I choose" })).toBeChecked();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ lineIds: [6] })));
+    await userEvent.click(screen.getByRole("radio", { name: "Every line (new ones too)" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ lineIds: null })));
+  });
+
+  it("does not widen a visitor whose lines were all deleted", async () => {
+    localStorage.setItem(LANG_KEY, "en");
+    const onSubmit = vi.fn(() => Promise.resolve());
+    renderWithProviders(<ClientForm client={{ ...kept, lineIds: [] }} lines={lines} onSubmit={onSubmit} onCancel={() => undefined} />);
+    expect(screen.getByText(/The lines it had were all deleted/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Pick at least one line")).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 });

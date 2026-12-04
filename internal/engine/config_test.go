@@ -409,8 +409,9 @@ func TestBuildConfigValidatesWithRealXray(t *testing.T) {
 	xtls.XHTTP.CertFile, xtls.XHTTP.KeyFile = certFile, keyFile
 	hy := hy2Line(3, 24433, NewPassword())
 	hy.Hysteria2.CertFile, hy.Hysteria2.KeyFile = certFile, keyFile
+	xtls.Listen, hy.Listen = "127.0.0.1", "::1"
 	lines := []model.Line{reality, xtls, xhttpLine(4, 24434, model.XHTTPPlain), hy, naiveLine(5, 24435, 24436)}
-	clients := []model.Client{{ID: 1, Secret: NewUUID()}, {ID: 2, Secret: NewUUID()}}
+	clients := []model.Client{{ID: 1, Secret: NewUUID()}, {ID: 2, Secret: NewUUID(), LineIDs: []int64{1, 3}}}
 
 	cfg, err := BuildConfig(lines, clients, nil, Options{APIPort: 24430})
 	if err != nil {
@@ -484,5 +485,53 @@ func TestRealityListsAndSeparateHysteriaPasswords(t *testing.T) {
 	line.Reality.ServerNames = nil
 	if _, err := BuildConfig([]model.Line{line}, clients[:1], nil, Options{APIPort: 10085}); err == nil {
 		t.Error("a REALITY line without server names was accepted")
+	}
+}
+
+func TestVisitorsKeptToSomeLinesAndListenAddress(t *testing.T) {
+	public, customer := realityLine(1, 443), realityLine(2, 8443)
+	customer.Listen = "192.0.2.10"
+	hy := hy2Line(3, 443, "")
+	hy.Listen = "2001:db8::10"
+	nv := naiveLine(4, 9443, 20001)
+	nv.Listen = "192.0.2.10"
+	clients := []model.Client{
+		{ID: 1, Secret: "b831381d-6324-4d53-ad4f-8cda48b30811"},
+		{ID: 2, Secret: "2c0d4a2f-7c16-4e41-9a49-8a1b6a0f0b9e", LineIDs: []int64{2, 3}},
+		// Its lines were all deleted: it is on none, not on every one.
+		{ID: 3, Secret: "e2b7b8f0-0a37-4f8a-9e5b-1d1d4b3a9f00", LineIDs: []int64{}},
+	}
+	cfg := buildJSON(t, []model.Line{public, customer, hy, nv}, clients)
+	emails := func(in jsonObj, list string) []string {
+		var out []string
+		for _, u := range at(t, in, "settings", list).([]any) {
+			key := "email"
+			if list == "accounts" {
+				key = "user"
+			}
+			out = append(out, u.(jsonObj)[key].(string))
+		}
+		return out
+	}
+	assertEqual(t, "public REALITY clients", emails(inboundByTag(t, cfg, InboundTag(1)), "clients"), []string{"c1"})
+	assertEqual(t, "customer REALITY clients", emails(inboundByTag(t, cfg, InboundTag(2)), "clients"), []string{"c1", "c2"})
+	assertEqual(t, "Hysteria2 users", emails(inboundByTag(t, cfg, InboundTag(3)), "users"), []string{"c1", "c2"})
+	assertEqual(t, "Naive relay accounts", emails(inboundByTag(t, cfg, InboundTag(4)), "accounts"), []string{"c1"})
+
+	if _, ok := inboundByTag(t, cfg, InboundTag(1))["listen"]; ok {
+		t.Error("a line without a listen address got one")
+	}
+	assertEqual(t, "customer listen", inboundByTag(t, cfg, InboundTag(2))["listen"], "192.0.2.10")
+	assertEqual(t, "Hysteria2 listen", inboundByTag(t, cfg, InboundTag(3))["listen"], "2001:db8::10")
+	// Caddy owns a Naive line's public port; Xray's relay behind it stays on loopback.
+	assertEqual(t, "Naive relay listen", inboundByTag(t, cfg, InboundTag(4))["listen"], "127.0.0.1")
+
+	for _, bad := range []string{"localhost", "192.0.2.10:443", "fe80::1%eth0", "2001:DB8::10"} {
+		l := realityLine(5, 2053)
+		l.Listen = bad
+		var le *LineError
+		if _, err := BuildConfig([]model.Line{l}, clients, nil, Options{APIPort: 10085}); !errors.As(err, &le) || le.Field != "Listen" {
+			t.Errorf("listen %q: err = %v, want a Listen LineError", bad, err)
+		}
 	}
 }

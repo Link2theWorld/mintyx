@@ -9,6 +9,7 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -67,6 +68,7 @@ type lineDTO struct {
 	Port      int            `json:"port"`
 	Enabled   *bool          `json:"enabled"`
 	Host      string         `json:"host"`
+	Listen    string         `json:"listen"`
 	CreatedAt *time.Time     `json:"createdAt,omitempty"`
 	Reality   *realityDTO    `json:"reality,omitempty"`
 	XHTTP     *xhttpDTO      `json:"xhttp,omitempty"`
@@ -78,7 +80,8 @@ type lineDTO struct {
 
 func lineToDTO(l model.Line) lineDTO {
 	enabled := l.Enabled
-	d := lineDTO{ID: l.ID, Name: l.Name, Protocol: l.Protocol, Port: l.Port, Enabled: &enabled, Host: l.Host, ExitID: optionalID(l.ExitID)}
+	d := lineDTO{ID: l.ID, Name: l.Name, Protocol: l.Protocol, Port: l.Port, Enabled: &enabled, Host: l.Host, Listen: l.Listen,
+		ExitID: optionalID(l.ExitID)}
 	if !l.CreatedAt.IsZero() {
 		t := l.CreatedAt
 		d.CreatedAt = &t
@@ -173,13 +176,14 @@ func (s *Server) buildLine(d lineDTO, prev *model.Line) (model.Line, error) {
 	if l.Protocol.Network() == model.TCP && s.reserved[l.Port] {
 		return l, invalid("port", "port is reserved by the panel")
 	}
-	// A line saved on another port before REALITY was pinned to 443 may keep that port.
-	if l.Protocol == model.VLESSReality && l.Port != realityPort && (prev == nil || l.Port != prev.Port) {
-		return l, invalid("port", "REALITY lines listen on port 443")
-	}
 	if l.Host != "" && !validDialHost(l.Host) {
 		return l, invalid("host", "host must be a domain name or IP address")
 	}
+	listen, err := s.checkListen(d.Listen)
+	if err != nil {
+		return l, err
+	}
+	l.Listen = listen
 
 	switch l.Protocol {
 	case model.VLESSReality:
@@ -369,8 +373,9 @@ func (s *Server) listLines(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"lines": out})
 }
 
-// realityPort is the one port REALITY lines use: a TLS server on any other port stands out,
-// and the cover site it borrows answers on 443 too.
+// realityPort is the port REALITY lines are drafted with: a TLS server on any other port stands
+// out, and the cover site it borrows answers on 443 too. Another port is allowed, for a second
+// REALITY line or one only other servers dial.
 const realityPort = 443
 
 // xhttpPorts are offered to new XHTTP lines first: HTTPS ports that CDNs pass through.
@@ -385,19 +390,19 @@ type portKey struct {
 	network model.Network
 }
 
-// suggestPort picks the port a new line of protocol p is drafted with. REALITY always gets 443,
-// taken or not: a second REALITY line is refused when it is saved, and saving one frees 443/tcp
-// from other programs. Hysteria2 also asks for 443, on UDP, so it sits next to REALITY's
-// 443/tcp. Other ports are offered only if no program on this server holds them.
+// suggestPort picks the port a new line of protocol p is drafted with. REALITY gets 443 unless a
+// line holds 443/tcp, even when another program does: saving the line frees 443/tcp from it.
+// Hysteria2 also asks for 443, on UDP, so it sits next to REALITY's 443/tcp. Other ports, a
+// further REALITY line's included, are offered only if no program on this server holds them.
 func (s *Server) suggestPort(ctx context.Context, p model.Protocol) (int, error) {
-	if p == model.VLESSReality {
-		return realityPort, nil
-	}
 	lines, err := s.st.ListLines(ctx)
 	if err != nil {
 		return 0, err
 	}
 	used := usedPorts(lines)
+	if p == model.VLESSReality && !used[portKey{realityPort, model.TCP}] {
+		return realityPort, nil
+	}
 	network := p.Network()
 	free := func(port int) bool {
 		if used[portKey{port, network}] || network == model.TCP && s.reserved[port] {
@@ -533,6 +538,44 @@ func (s *Server) checkHostPort(l model.Line, prev *model.Line) error {
 		return conflict("port", "port "+strconv.Itoa(l.Port)+"/"+string(network)+" is in use by another program on this server")
 	}
 	return nil
+}
+
+// checkListen reads a line's listen address: empty for every address, else one IP address of
+// this server, which Xray (or Caddy) binds alone. An address the server does not have would make
+// Xray exit on start, taking every line down with it.
+func (s *Server) checkListen(listen string) (string, error) {
+	listen = strings.TrimSpace(listen)
+	if listen == "" {
+		return "", nil
+	}
+	a, err := netip.ParseAddr(strings.TrimSuffix(strings.TrimPrefix(listen, "["), "]"))
+	if err != nil || a.Zone() != "" {
+		return "", invalid("listen", "listen must be one IP address of this server, such as 203.0.113.7, or empty for all of them")
+	}
+	a = a.Unmap()
+	if a.IsUnspecified() {
+		return "", invalid("listen", a.String()+" listens on every address, IPv6 included; leave listen empty for that, or give one address of this server")
+	}
+	if s.localAddr != nil && !s.localAddr(a) {
+		return "", invalid("listen", a.String()+" is not an address of this server's network interfaces; behind NAT, give the interface's own address, not the public one")
+	}
+	return a.String(), nil
+}
+
+// hostHasAddr says whether one of this server's network interfaces has address a.
+func hostHasAddr(a netip.Addr) bool {
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return false
+	}
+	for _, n := range addrs {
+		if ipn, ok := n.(*net.IPNet); ok {
+			if b, ok := netip.AddrFromSlice(ipn.IP); ok && b.Unmap() == a {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // naiveAvailable says whether this server has the Caddy that Naive lines need.

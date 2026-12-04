@@ -66,7 +66,7 @@ func plan(lines []model.Line, c model.Client, defaultHost string) ([]endpoint, [
 	var eps []endpoint
 	var om []Omission
 	for _, l := range lines {
-		if !l.Enabled {
+		if !l.Enabled || !c.OnLine(l.ID) {
 			continue
 		}
 		ep, err := resolve(l, c, defaultHost)
@@ -79,8 +79,8 @@ func plan(lines []model.Line, c model.Client, defaultHost string) ([]endpoint, [
 	return eps, om
 }
 
-// Render builds client c's subscription body: this server's lines, then remotes, the client's
-// lines on other servers. A disabled client or no usable lines yields a valid empty
+// Render builds client c's subscription body: this server's lines that c may use, then remotes,
+// the client's lines on other servers. A disabled client or no usable lines yields a valid empty
 // subscription; unusable lines are skipped (see Omitted), and so are remote lines CheckRemote
 // refuses.
 func Render(format Format, lines []model.Line, remotes []model.RemoteLine, c model.Client, defaultHost string) ([]byte, string, error) {

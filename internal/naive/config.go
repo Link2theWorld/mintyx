@@ -114,6 +114,9 @@ func BuildConfig(lines []model.Line, clients []model.Client, opt Options) ([]byt
 		name := ServerName(l.ID)
 		proxies := make([]any, 0, len(active))
 		for _, c := range active {
+			if !c.OnLine(l.ID) {
+				continue
+			}
 			if c.Secret == "" {
 				return nil, fmt.Errorf("client %d: Secret: empty", c.ID)
 			}
@@ -142,7 +145,7 @@ func BuildConfig(lines []model.Line, clients []model.Client, opt Options) ([]byt
 			routes = append(routes, obj{"handle": []any{cover}})
 		}
 		servers[name] = obj{
-			"listen": []string{":" + strconv.Itoa(l.Port)},
+			"listen": []string{net.JoinHostPort(l.Listen, strconv.Itoa(l.Port))},
 			// HTTP/3 would also take the port on UDP, where a Hysteria2 line may be listening.
 			"protocols": []string{"h1", "h2"},
 			// The certificate is the admin's; Caddy must not ask a CA for one or open port 80.

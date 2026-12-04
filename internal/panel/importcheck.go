@@ -4,8 +4,8 @@ import "github.com/Link2theWorld/mintyx/internal/model"
 
 // CheckLine checks a line made outside a request, such as by mintyx import-3xui, as the API
 // checks one, and fills in what the API fills in: a REALITY line given its private key gets the
-// public key that goes with it. The line keeps its port even when the API would only give a new
-// REALITY line 443; whether the port is free is for the store and the host to say.
+// public key that goes with it. Whether the port is free, and whether this server has the listen
+// address, is for the store and the host to say.
 func CheckLine(l model.Line, keys KeyGen) (model.Line, error) {
 	s := &Server{keys: keys}
 	d := lineToDTO(l)
@@ -13,11 +13,9 @@ func CheckLine(l model.Line, keys KeyGen) (model.Line, error) {
 		d.Reality.PrivateKey = l.Reality.PrivateKey
 		d.Reality.PublicKey = ""
 	}
-	// Checked as if already saved on its port, the way a line from before REALITY was pinned to
-	// 443 is.
-	prev := l
-	prev.Reality = nil
-	return s.buildLine(d, &prev)
+	checked, err := s.buildLine(d, nil)
+	checked.ID = l.ID
+	return checked, err
 }
 
 // CheckRule checks a rule made outside a request as the API checks one, and returns it the way
