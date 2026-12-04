@@ -32,6 +32,7 @@ sudo systemctl stop x-ui && sudo systemctl restart mintyx
 | VLESS + REALITY（TCP）入站 | REALITY 线路：端口、私钥（公钥由它算出）、全部 serverName 和 shortId、target |
 | VLESS + XHTTP（TLS 或不加密）入站 | XHTTP 线路：端口、路径、域名、证书文件 |
 | Hysteria2 入站 | Hysteria2 线路：端口、域名、证书文件、salamander 混淆密码 |
+| dokodemo-door（tunnel）入站 | 转发线路：端口、目标地址和端口、启用状态。原来同时转 TCP 和 UDP 的只转 TCP（会提示，需要 UDP 时自己再建一条）；目标是本机回环的不导入 |
 | 入站里的客户端 | 访客：UUID、Hysteria2 密码、流量上限、到期时间、已用流量、停用状态、订阅 ID |
 | 出站（VLESS、Trojan、Shadowsocks、SOCKS、Hysteria2、WireGuard、带参数的 freedom） | 出口；`dialerProxy` 变成出口链；`sockopt` 里的 `tcpFastOpen`、`tcpKeepAliveIdle`、`tcpKeepAliveInterval`、`tcpcongestion` 变成出口的 TCP 选项 |
 | 路由规则 | 分流规则，顺序不变；第一个出站变成兜底 |
@@ -51,6 +52,7 @@ sudo systemctl stop x-ui && sudo systemctl restart mintyx
 导入时会一条条列出来，常见的有：
 
 - VMess、Trojan、Shadowsocks 等其他入站，XHTTP + REALITY，带 fallbacks 的入站，证书直接粘贴在面板里（而不是文件）的入站。
+- 透明代理式的 dokodemo-door 入站（`followRedirect`）。路由规则里指向转发入站的条件不导入：转发线路的流量总是直接出网。
 - 只监听 Unix 套接字或域名（而不是 IP 地址）的入站。
 - REALITY 客户端没有 `xtls-rprx-vision` flow 的：Mintyx 的 REALITY 线路要求它，需要在设备上补上。
 - 设备 IP 数限制（limitIp）、每 N 天重置流量（Mintyx 是每月某一天）。

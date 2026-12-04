@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/netip"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 
@@ -222,10 +223,9 @@ func BuildConfig(lines []model.Line, clients []model.Client, exits []model.Exit,
 			}
 		}
 	}
-	rules := []any{
-		obj{"inboundTag": []string{apiTag}, "outboundTag": apiTag},
-		obj{"ip": privateDestinations, "outboundTag": blockTag},
-	}
+	rules := []any{obj{"inboundTag": []string{apiTag}, "outboundTag": apiTag}}
+	rules = append(rules, forwardRules(enabled)...)
+	rules = append(rules, obj{"ip": privateDestinations, "outboundTag": blockTag})
 	rules = append(rules, policyRules(opt.Policy)...)
 
 	cfg := obj{
@@ -338,7 +338,7 @@ func checkPorts(lines []model.Line, apiPort int) error {
 		if l.Port < 1 || l.Port > 65535 {
 			return &LineError{LineID: l.ID, Field: "Port", Problem: fmt.Sprintf("%d is not a port number", l.Port)}
 		}
-		k := key{l.Port, l.Protocol.Network()}
+		k := key{l.Port, l.Network()}
 		if other, taken := owner[k]; taken {
 			return &LineError{LineID: l.ID, Field: "Port", Problem: fmt.Sprintf("%d is already used by %s", l.Port, other)}
 		}
@@ -396,6 +396,12 @@ func buildInbound(l model.Line, clients []model.Client) (obj, error) {
 		in["protocol"] = "hysteria"
 		in["settings"] = obj{"version": 2, "users": users}
 		in["streamSettings"] = stream
+	case model.Forward:
+		// Nobody signs in, and the destination is fixed: there is nothing to sniff for.
+		f := l.Forward
+		delete(in, "sniffing")
+		in["protocol"] = "tunnel"
+		in["settings"] = obj{"rewriteAddress": f.Host, "rewritePort": f.Port, "allowedNetwork": string(f.Network)}
 	case model.Naive:
 		// Caddy owns the public port and passes each visitor's tunnels on as SOCKS, signed in
 		// with the visitor's stats tag, which Xray counts the traffic under.
@@ -420,17 +426,19 @@ func checkParamsMatch(l model.Line) error {
 		model.VLESSXHTTP:   l.XHTTP != nil,
 		model.Hysteria2:    l.Hysteria2 != nil,
 		model.Naive:        l.Naive != nil,
+		model.Forward:      l.Forward != nil,
 	}
 	fields := map[model.Protocol]string{
 		model.VLESSReality: "Reality",
 		model.VLESSXHTTP:   "XHTTP",
 		model.Hysteria2:    "Hysteria2",
 		model.Naive:        "Naive",
+		model.Forward:      "Forward",
 	}
 	if !set[l.Protocol] {
 		return &LineError{LineID: l.ID, Field: fields[l.Protocol], Problem: "missing for protocol " + string(l.Protocol)}
 	}
-	for _, p := range []model.Protocol{model.VLESSReality, model.VLESSXHTTP, model.Hysteria2, model.Naive} {
+	for _, p := range []model.Protocol{model.VLESSReality, model.VLESSXHTTP, model.Hysteria2, model.Naive, model.Forward} {
 		if p != l.Protocol && set[p] {
 			return &LineError{LineID: l.ID, Field: fields[p], Problem: "set on a " + string(l.Protocol) + " line"}
 		}
@@ -440,7 +448,45 @@ func checkParamsMatch(l model.Line) error {
 			return &LineError{LineID: l.ID, Field: "Listen", Problem: fmt.Sprintf("%q is not an IP address", l.Listen)}
 		}
 	}
+	if f := l.Forward; f != nil {
+		switch {
+		case f.Host == "":
+			return &LineError{LineID: l.ID, Field: "Forward.Host", Problem: "empty"}
+		case f.Port < 1 || f.Port > 65535:
+			return &LineError{LineID: l.ID, Field: "Forward.Port", Problem: fmt.Sprintf("%d is not a port number", f.Port)}
+		case f.Network != model.TCP && f.Network != model.UDP:
+			return &LineError{LineID: l.ID, Field: "Forward.Network", Problem: fmt.Sprintf("unknown value %q", f.Network)}
+		}
+		for _, src := range f.Sources {
+			if _, err := netip.ParsePrefix(src); err != nil {
+				if _, err := netip.ParseAddr(src); err != nil {
+					return &LineError{LineID: l.ID, Field: "Forward.Sources", Problem: fmt.Sprintf("%q is not an address or range", src)}
+				}
+			}
+		}
+	}
 	return nil
+}
+
+// forwardRules send each forward line's traffic straight out, ahead of the private-address block
+// and everything after it: the line's target is the admin's choice, a machine on the server's own
+// network included. A line that lets in only some sources blocks everyone else.
+func forwardRules(lines []model.Line) []any {
+	var rules []any
+	for _, l := range lines {
+		if l.Protocol != model.Forward || l.Forward == nil {
+			continue
+		}
+		tag := []string{InboundTag(l.ID)}
+		if len(l.Forward.Sources) == 0 {
+			rules = append(rules, obj{"inboundTag": tag, "outboundTag": directTag})
+			continue
+		}
+		rules = append(rules,
+			obj{"inboundTag": tag, "source": slices.Clone(l.Forward.Sources), "outboundTag": directTag},
+			obj{"inboundTag": tag, "outboundTag": blockTag})
+	}
+	return rules
 }
 
 func vlessSettings(clients []model.Client, flow string) obj {

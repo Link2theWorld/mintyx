@@ -96,3 +96,19 @@ describe("lines the firewall may not let in", () => {
     expect(screen.queryByText("Open 443/tcp yourself")).not.toBeInTheDocument();
   });
 });
+
+describe("forward lines", () => {
+  it("show where they forward to, and the port on their own network", async () => {
+    localStorage.setItem(LANG_KEY, "en");
+    vi.spyOn(api, "lines").mockResolvedValue([
+      {
+        id: 3, name: "office", protocol: "forward", port: 13389, enabled: true, host: "", createdAt: "2026-01-01T00:00:00Z",
+        exitId: null, firewall: "unknown", forward: { host: "2001:db8::20", port: 3389, network: "udp", sources: ["203.0.113.0/24", "198.51.100.7"] },
+      },
+    ]);
+    renderWithProviders(<LinesPage />);
+    expect(await screen.findByText("→ [2001:db8::20]:3389/udp")).toBeInTheDocument();
+    expect(screen.getByText("2 sources only")).toBeInTheDocument();
+    expect(screen.getByText("Open 13389/udp yourself")).toBeInTheDocument();
+  });
+});

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, api, errorFromResponse, setUnauthorizedHandler } from "./client";
+import { lineNetwork, visitorLines } from "./schemas";
 
 type Call = { url: string; init: RequestInit };
 
@@ -76,6 +77,25 @@ describe("naive lines", () => {
     };
     stubFetch(200, { lines: [line] });
     expect(await api.lines()).toEqual([line]);
+  });
+});
+
+describe("forward lines", () => {
+  const forward = {
+    id: 4, createdAt: "2026-12-01T00:00:00Z", exitId: null, protocol: "forward", name: "F", port: 13389, enabled: false, host: "",
+    forward: { host: "192.0.2.20", port: 3389, network: "udp", sources: [] },
+  };
+  const naive = {
+    id: 3, createdAt: "2026-12-01T00:00:00Z", exitId: null, protocol: "naive", name: "N", port: 8443, enabled: true, host: "",
+    naive: { domain: "n.example.com", certFile: "/c", keyFile: "/k", cover: "" },
+  };
+
+  it("parse with their own block, and are left out of the lines visitors use", async () => {
+    stubFetch(200, { lines: [naive, forward] });
+    const lines = await api.lines();
+    expect(lines).toEqual([naive, forward]);
+    expect(visitorLines(lines).map((l) => l.id)).toEqual([3]);
+    expect(lines.map(lineNetwork)).toEqual(["tcp", "udp"]);
   });
 });
 

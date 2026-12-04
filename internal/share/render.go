@@ -66,7 +66,7 @@ func plan(lines []model.Line, c model.Client, defaultHost string) ([]endpoint, [
 	var eps []endpoint
 	var om []Omission
 	for _, l := range lines {
-		if !l.Enabled || !c.OnLine(l.ID) {
+		if !l.Enabled || !c.OnLine(l.ID) || !l.Protocol.ForVisitors() {
 			continue
 		}
 		ep, err := resolve(l, c, defaultHost)

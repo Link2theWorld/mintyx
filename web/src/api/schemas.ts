@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const protocols = ["vless-reality", "vless-xhttp", "hysteria2", "naive"] as const;
+export const protocols = ["vless-reality", "vless-xhttp", "hysteria2", "naive", "forward"] as const;
 export const protocolSchema = z.enum(protocols);
 export type Protocol = z.infer<typeof protocolSchema>;
 
@@ -53,6 +53,18 @@ export const naiveSchema = z.object({
   cover: z.string(),
 });
 
+/**
+ * A forward line passes what reaches its port on to host:port, over one network. sources, when not
+ * empty, are the only addresses or ranges let in. It has no visitors.
+ */
+export const forwardNetworks = ["tcp", "udp"] as const;
+export const forwardSchema = z.object({
+  host: z.string(),
+  port: z.number().int(),
+  network: z.enum(forwardNetworks),
+  sources: z.array(z.string()),
+});
+
 const lineCommon = {
   name: z.string(),
   port: z.number().int(),
@@ -67,6 +79,7 @@ const lineVariants = [
   z.object({ ...lineCommon, protocol: z.literal("vless-xhttp"), xhttp: xhttpSchema }),
   z.object({ ...lineCommon, protocol: z.literal("hysteria2"), hysteria2: hysteria2Schema }),
   z.object({ ...lineCommon, protocol: z.literal("naive"), naive: naiveSchema }),
+  z.object({ ...lineCommon, protocol: z.literal("forward"), forward: forwardSchema }),
 ] as const;
 
 /** A line as sent to the server on create/update, and as returned by the draft endpoint. */
@@ -88,8 +101,20 @@ export const lineSchema = z.discriminatedUnion("protocol", [
   lineVariants[1].extend(saved),
   lineVariants[2].extend(saved),
   lineVariants[3].extend(saved),
+  lineVariants[4].extend(saved),
 ]);
 export type Line = z.infer<typeof lineSchema>;
+
+/** The network a line's port is on: Hysteria2 is UDP, a forward line says which, the rest are TCP. */
+export function lineNetwork(l: LineDraft): "tcp" | "udp" {
+  if (l.protocol === "forward") return l.forward.network;
+  return l.protocol === "hysteria2" ? "udp" : "tcp";
+}
+
+/** Lines visitors connect to: all but forward lines, which have no visitors, links or exits. */
+export function visitorLines(lines: Line[]): Line[] {
+  return lines.filter((l) => l.protocol !== "forward");
+}
 
 export const linesResponseSchema = z.object({ lines: z.array(lineSchema) });
 

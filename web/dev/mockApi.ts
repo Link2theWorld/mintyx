@@ -69,6 +69,10 @@ const state = {
       id: 3, name: "UDP 加速", protocol: "hysteria2", port: 443, enabled: false, host: "", createdAt: iso(-3 * DAY),
       hysteria2: { domain: "hy.example.com", certFile: "/etc/ssl/hy/fullchain.pem", keyFile: "/etc/ssl/hy/privkey.pem", obfsPassword: "" },
     },
+    {
+      id: 4, name: "内网远程桌面", protocol: "forward", port: 13389, enabled: false, host: "", createdAt: iso(-60 * DAY),
+      forward: { host: "192.168.1.20", port: 3389, network: "tcp", sources: ["203.0.113.0/24"] },
+    },
   ].map((l) => ({ ...l, exitId: l.id === 1 ? 1 : null })) as Json[],
   clients: [
     { id: 1, name: "我的手机", disabled: "", quotaBytes: 0, expiresAt: null, usedUp: 3.1 * GB, usedDown: 48.7 * GB, createdAt: iso(-40 * DAY) },
@@ -154,16 +158,19 @@ const coverSites: Record<string, string> = {
   sg: "www.ntu.edu.sg", us: "www.berkeley.edu", eu: "www.cam.ac.uk", other: "www.nvidia.com",
 };
 
-// Hysteria2 listens on UDP, the others on TCP; 443/tcp and 443/udp are different ports.
-const network = (protocol: unknown) => (protocol === "hysteria2" ? "udp" : "tcp");
+// Hysteria2 listens on UDP, a forward line on the network it names, the others on TCP; 443/tcp and
+// 443/udp are different ports.
+const network = (l: Json) => (l.protocol === "hysteria2" || (l.protocol === "forward" && (l.forward as Json | undefined)?.network === "udp") ? "udp" : "tcp");
 const portTaken = (b: Json, exceptId?: number) =>
-  state.lines.some((l) => l.port === b.port && network(l.protocol) === network(b.protocol) && l.id !== exceptId);
+  state.lines.some((l) => l.port === b.port && network(l) === network(b) && l.id !== exceptId);
+// Like the panel: a forward line may not open this server's own loopback.
+const loopback = (host: unknown) => typeof host === "string" && /^(127\.|::1$|\[::1\]$|0\.0\.0\.0$|::$|localhost$)/i.test(host.trim());
 
 // Like the panel: REALITY is always drafted on 443; XHTTP tries the CDN-friendly ports, Hysteria2 tries 443/udp.
 function draftPort(protocol: string): number {
-  const used = new Set(state.lines.filter((l) => network(l.protocol) === network(protocol)).map((l) => l.port));
+  const used = new Set(state.lines.filter((l) => network(l) === network({ protocol })).map((l) => l.port));
   if (protocol === "vless-reality" && !used.has(443)) return 443;
-  const preferred = protocol === "vless-xhttp" ? [8443, 2053, 2083, 2087, 2096] : [443];
+  const preferred = protocol === "vless-xhttp" ? [8443, 2053, 2083, 2087, 2096] : protocol === "forward" ? [] : [443];
   const free = preferred.find((p) => !used.has(p));
   if (free !== undefined) return free;
   let port = 20000;
@@ -181,6 +188,7 @@ function draft(protocol: string, site: string): Json {
   const base = { name: "", protocol, port, enabled: true, host: "", listen: "" };
   if (protocol === "vless-xhttp") return { ...base, xhttp: { path: "/x" + Math.random().toString(16).slice(2, 8), domain: "", security: "tls", certFile: "", keyFile: "" } };
   if (protocol === "hysteria2") return { ...base, hysteria2: { domain: "", certFile: "", keyFile: "", obfsPassword: "" } };
+  if (protocol === "forward") return { ...base, name: `Forward ${String(port)}`, forward: { host: "", port: 0, network: "tcp", sources: [] } };
   const shortId = Math.random().toString(16).slice(2, 10);
   return { ...base, reality: { publicKey: "", shortId, serverName: site, shortIds: [shortId], serverNames: [site], target: site + ":443" } };
 }
@@ -193,7 +201,7 @@ function reachConfig(): Json {
 function reachStatus(): Json {
   const enabled = state.reach.config.enabled === true;
   const host = state.settings.publicHost;
-  const targets = state.lines.filter((l) => l.enabled && (l.host !== "" || host !== "")).map((l) => {
+  const targets = state.lines.filter((l) => l.enabled && l.protocol !== "forward" && (l.host !== "" || host !== "")).map((l) => {
     const [verdict, lastResult] = state.reach.verdicts[Number(l.id)] ?? ["ok", "ok"];
     const blocked = lastResult !== "ok";
     return {
@@ -303,6 +311,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (path === "/api/lines" && method === "POST") {
     const b = await readBody(req);
     if (badListen(b)) return fail(res, 400, "invalid", `${String(b.listen)} listens on every address, IPv6 included; leave listen empty for that, or give one address of this server`, "listen");
+    if (b.protocol === "forward" && loopback((b.forward as Json | undefined)?.host)) return fail(res, 400, "invalid", "target must be another machine: forwarding to this server's own loopback would open what listens only there, such as Xray's API", "forward.host");
     if (portTaken(b)) return fail(res, 409, "conflict", "port already used", "port");
     // exitId is read-only (API.md): a new line leaves directly until PUT /api/routing says otherwise.
     state.lines.push({ ...withRealityLists(b), id: state.nextId++, exitId: null, createdAt: new Date().toISOString() });
@@ -321,6 +330,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     }
     const b = await readBody(req);
     if (badListen(b)) return fail(res, 400, "invalid", `${String(b.listen)} listens on every address, IPv6 included; leave listen empty for that, or give one address of this server`, "listen");
+    if (b.protocol === "forward" && loopback((b.forward as Json | undefined)?.host)) return fail(res, 400, "invalid", "target must be another machine: forwarding to this server's own loopback would open what listens only there, such as Xray's API", "forward.host");
     if (portTaken(b, id)) return fail(res, 409, "conflict", "port already used", "port");
     state.lines[i] = { ...state.lines[i], ...withRealityLists(b, state.lines[i]), exitId: state.lines[i]?.exitId ?? null };
     return send(res, 200, state.lines[i]);
@@ -369,7 +379,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     if (op === "share") {
       const token = "tok" + String(id) + "x7Kp2";
       const base = state.settings.subscriptionBaseUrl || "https://" + state.settings.publicHost;
-      const mine = state.lines.filter((l) => !Array.isArray(c.lineIds) || (c.lineIds as number[]).includes(Number(l.id)));
+      const mine = state.lines.filter((l) => l.protocol !== "forward" && (!Array.isArray(c.lineIds) || (c.lineIds as number[]).includes(Number(l.id))));
       const omitted = mine.filter((l) => !l.enabled).map((l) => ({ lineId: l.id, lineName: l.name, reason: "line is disabled" }));
       return send(res, 200, {
         subscriptions: [

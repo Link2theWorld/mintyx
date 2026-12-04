@@ -52,6 +52,14 @@ func TestLineParamsRoundTrip(t *testing.T) {
 			Name: "h", Protocol: model.Hysteria2, Port: 4443, Enabled: true,
 			Hysteria2: &model.Hysteria2Params{Domain: "h.example.org", CertFile: "/c", KeyFile: "/k", ObfsPassword: "salamander"},
 		},
+		{
+			Name: "f", Protocol: model.Forward, Port: 4443, Enabled: true, Listen: "192.0.2.10",
+			Forward: &model.ForwardParams{Host: "rdp.example.org", Port: 3389, Network: model.TCP, Sources: []string{"203.0.113.0/24", "2001:db8::1"}},
+		},
+		{
+			Name: "fu", Protocol: model.Forward, Port: 5353, Enabled: true,
+			Forward: &model.ForwardParams{Host: "198.51.100.53", Port: 53, Network: model.UDP, Sources: []string{}},
+		},
 	}
 	ctx := context.Background()
 	s := openTest(t)

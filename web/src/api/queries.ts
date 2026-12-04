@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { api } from "./client";
+import { visitorLines } from "./schemas";
 
 export const keys = {
   session: ["session"] as const,
@@ -35,6 +36,8 @@ export const AUDIT_PAGE = 50;
 
 export const useSession = () => useQuery({ queryKey: keys.session, queryFn: api.session, staleTime: 60_000 });
 export const useLines = () => useQuery({ queryKey: keys.lines, queryFn: api.lines });
+/** The lines visitors, rules and exits can be given: forward lines are left out. */
+export const useVisitorLines = () => useQuery({ queryKey: keys.lines, queryFn: api.lines, select: visitorLines });
 export const useClients = () => useQuery({ queryKey: keys.clients, queryFn: api.clients, refetchInterval: 30_000 });
 export const useShare = (id: number | null) =>
   useQuery({ queryKey: keys.share(id ?? -1), queryFn: () => api.share(id ?? -1), enabled: id !== null, gcTime: 0 });

@@ -84,7 +84,7 @@ func (s *Server) shareClient(w http.ResponseWriter, r *http.Request) {
 	// Only the lines this visitor may use: the others are neither linked nor reported missing.
 	var lines []model.Line
 	for _, l := range all {
-		if c.OnLine(l.ID) {
+		if c.OnLine(l.ID) && l.Protocol.ForVisitors() {
 			lines = append(lines, l)
 		}
 	}

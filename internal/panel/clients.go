@@ -79,8 +79,12 @@ func (s *Server) checkClientLines(ctx context.Context, ids []int64) error {
 		return err
 	}
 	for _, id := range ids {
-		if !slices.ContainsFunc(lines, func(l model.Line) bool { return l.ID == id }) {
+		i := slices.IndexFunc(lines, func(l model.Line) bool { return l.ID == id })
+		if i < 0 {
 			return invalid("lineIds", fmt.Sprintf("no line %d", id))
+		}
+		if !lines[i].Protocol.ForVisitors() {
+			return invalid("lineIds", fmt.Sprintf("%s is a forward line, which has no visitors", lines[i].Name))
 		}
 	}
 	return nil

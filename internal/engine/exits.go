@@ -493,7 +493,8 @@ func route(lines []model.Line, clients []model.Client, exits []model.Exit, rules
 		out.clients = append(out.clients, obj{"user": []string{c.StatsTag()}, "outboundTag": tag})
 	}
 	for _, l := range lines {
-		if l.ExitID == 0 {
+		// A forward line goes straight out whatever it is wired to; see forwardRules.
+		if l.ExitID == 0 || !l.Protocol.ForVisitors() {
 			continue
 		}
 		tag, err := rt.chain(l.ExitID)
