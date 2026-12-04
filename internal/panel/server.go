@@ -84,6 +84,8 @@ type PortFreer interface {
 type KeyGen interface {
 	NewUUID() string
 	NewRealityKeyPair() (private, public string, err error)
+	// RealityPublicKey works out the public key of a REALITY private key given in base64url.
+	RealityPublicKey(private string) (string, error)
 	NewShortID() string
 	NewPassword() string
 }

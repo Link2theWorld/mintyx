@@ -119,7 +119,7 @@ func realityLineAt(t *testing.T, id int64) model.Line {
 		t.Fatal(err)
 	}
 	return model.Line{ID: id, Name: "reality", Protocol: model.VLESSReality, Port: freeTCPPort(t), Enabled: true,
-		Reality: &model.RealityParams{PrivateKey: priv, PublicKey: pub, ShortID: engine.NewShortID(), ServerName: realitySite, Target: realitySite + ":443"}}
+		Reality: &model.RealityParams{PrivateKey: priv, PublicKey: pub, ShortIDs: []string{engine.NewShortID()}, ServerNames: []string{realitySite}, Target: realitySite + ":443"}}
 }
 
 func parseExit(t *testing.T, id, next int64, link string) model.Exit {

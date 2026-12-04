@@ -34,9 +34,9 @@ func (s *Store) CreateClient(ctx context.Context, c *model.Client) error {
 	}
 	created := now()
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO clients (name, secret, sub_token, disabled, quota_bytes, expires_at, quota_reset_day, cycle_start,
-		 used_up, used_down, exit_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		c.Name, c.Secret, c.SubToken, string(c.Disabled), c.QuotaBytes, nullableTime(c.ExpiresAt), c.QuotaResetDay,
+		`INSERT INTO clients (name, secret, hy2_secret, sub_token, disabled, quota_bytes, expires_at, quota_reset_day, cycle_start,
+		 used_up, used_down, exit_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		c.Name, c.Secret, c.HY2Secret, c.SubToken, string(c.Disabled), c.QuotaBytes, nullableTime(c.ExpiresAt), c.QuotaResetDay,
 		nullableTime(c.CycleStart), c.UsedUp, c.UsedDown, nullableID(c.ExitID), formatTime(created))
 	if err != nil {
 		return mapErr(err)
@@ -53,9 +53,9 @@ func (s *Store) CreateClient(ctx context.Context, c *model.Client) error {
 // Usage counters belong to AddTraffic/ResetTraffic/StartCycle and Disabled to SetClientDisabled.
 func (s *Store) UpdateClient(ctx context.Context, c *model.Client) error {
 	return expectOneRow(s.db.ExecContext(ctx,
-		`UPDATE clients SET name = ?, secret = ?, sub_token = ?, quota_bytes = ?, expires_at = ?, quota_reset_day = ?,
+		`UPDATE clients SET name = ?, secret = ?, hy2_secret = ?, sub_token = ?, quota_bytes = ?, expires_at = ?, quota_reset_day = ?,
 		 cycle_start = ?, exit_id = ? WHERE id = ?`,
-		c.Name, c.Secret, c.SubToken, c.QuotaBytes, nullableTime(c.ExpiresAt), c.QuotaResetDay, nullableTime(c.CycleStart),
+		c.Name, c.Secret, c.HY2Secret, c.SubToken, c.QuotaBytes, nullableTime(c.ExpiresAt), c.QuotaResetDay, nullableTime(c.CycleStart),
 		nullableID(c.ExitID), c.ID))
 }
 
@@ -126,7 +126,7 @@ func (s *Store) StartCycle(ctx context.Context, id int64, start time.Time, zeroU
 	return n > 0, err
 }
 
-const clientCols = `id, name, secret, sub_token, disabled, quota_bytes, expires_at, quota_reset_day, cycle_start,
+const clientCols = `id, name, secret, hy2_secret, sub_token, disabled, quota_bytes, expires_at, quota_reset_day, cycle_start,
 	used_up, used_down, exit_id, created_at`
 
 func scanClient(row interface{ Scan(...any) error }) (model.Client, error) {
@@ -134,7 +134,7 @@ func scanClient(row interface{ Scan(...any) error }) (model.Client, error) {
 	var disabled, created string
 	var expires, cycle sql.NullString
 	var exitID sql.NullInt64
-	if err := row.Scan(&c.ID, &c.Name, &c.Secret, &c.SubToken, &disabled, &c.QuotaBytes, &expires, &c.QuotaResetDay, &cycle,
+	if err := row.Scan(&c.ID, &c.Name, &c.Secret, &c.HY2Secret, &c.SubToken, &disabled, &c.QuotaBytes, &expires, &c.QuotaResetDay, &cycle,
 		&c.UsedUp, &c.UsedDown, &exitID, &created); err != nil {
 		return model.Client{}, err
 	}

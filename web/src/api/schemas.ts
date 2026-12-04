@@ -15,10 +15,18 @@ export const sessionSchema = z.object({
 });
 export type Session = z.infer<typeof sessionSchema>;
 
+/**
+ * shortIds and serverNames are every value clients may use; shortId and serverName repeat the first
+ * of each, the ones share links carry. On write a list, when sent, wins. privateKey is write-only:
+ * a key pair made elsewhere, such as on the panel a line moves from; the public key is worked out from it.
+ */
 export const realitySchema = z.object({
   publicKey: z.string(),
   shortId: z.string(),
   serverName: z.string(),
+  shortIds: z.array(z.string()).optional(),
+  serverNames: z.array(z.string()).optional(),
+  privateKey: z.string().optional(),
   target: z.string(),
 });
 
@@ -90,12 +98,20 @@ export const clientSchema = z.object({
   nextResetAt: z.string().nullable(),
   /** The exit this visitor's traffic leaves through on every line, ahead of the line's own; null: the line decides. */
   exitId: z.number().int().nullable().default(null),
+  /** Hysteria2 lines take a password of the visitor's own rather than its secret. */
+  hasHy2Secret: z.boolean().optional(),
 });
 export type Client = z.infer<typeof clientSchema>;
 export const clientsResponseSchema = z.object({ clients: z.array(clientSchema) });
 
-/** PUT replaces the visitor: exitId null hands its traffic back to each line's exit. */
-export type ClientInput = { name: string; quotaBytes: number; expiresAt: string | null; quotaResetDay: number; exitId: number | null };
+/**
+ * PUT replaces the visitor: exitId null hands its traffic back to each line's exit. secret (a UUID)
+ * left out makes one on create and keeps it on update; hy2Secret left out keeps it, "" drops it.
+ */
+export type ClientInput = {
+  name: string; quotaBytes: number; expiresAt: string | null; quotaResetDay: number; exitId: number | null;
+  secret?: string; hy2Secret?: string;
+};
 
 export const omittedLineSchema = z.object({
   lineId: z.number().int(),

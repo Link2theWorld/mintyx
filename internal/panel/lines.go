@@ -2,11 +2,14 @@ package panel
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -17,11 +20,21 @@ import (
 )
 
 type realityDTO struct {
-	PublicKey  string `json:"publicKey"`
-	ShortID    string `json:"shortId"`
-	ServerName string `json:"serverName"`
-	Target     string `json:"target"`
+	PublicKey string `json:"publicKey"`
+	// PrivateKey is write-only: a key pair made elsewhere, such as on the panel a line moves from.
+	// The public key is worked out from it. It is never sent back.
+	PrivateKey string `json:"privateKey,omitempty"`
+	// ShortIDs and ServerNames are the lists clients may use; ShortID and ServerName repeat the
+	// first of each, the ones share links carry. On write a list, when given, wins.
+	ShortIDs    []string `json:"shortIds"`
+	ServerNames []string `json:"serverNames"`
+	ShortID     string   `json:"shortId"`
+	ServerName  string   `json:"serverName"`
+	Target      string   `json:"target"`
 }
+
+// maxRealityNames bounds each of a REALITY line's lists.
+const maxRealityNames = 16
 
 type xhttpDTO struct {
 	Path     string `json:"path"`
@@ -73,7 +86,8 @@ func lineToDTO(l model.Line) lineDTO {
 	switch {
 	case l.Protocol == model.VLESSReality && l.Reality != nil:
 		r := l.Reality
-		d.Reality = &realityDTO{PublicKey: r.PublicKey, ShortID: r.ShortID, ServerName: r.ServerName, Target: r.Target}
+		d.Reality = &realityDTO{PublicKey: r.PublicKey, ShortIDs: nonNil(r.ShortIDs), ServerNames: nonNil(r.ServerNames),
+			ShortID: r.ShortID(), ServerName: r.ServerName(), Target: r.Target}
 	case l.Protocol == model.VLESSXHTTP && l.XHTTP != nil:
 		x := l.XHTTP
 		d.XHTTP = &xhttpDTO{Path: x.Path, Domain: x.Domain, Security: string(x.Security), CertFile: x.CertFile, KeyFile: x.KeyFile}
@@ -255,28 +269,80 @@ func (s *Server) buildLine(d lineDTO, prev *model.Line) (model.Line, error) {
 	return l, nil
 }
 
+// realityList reads one of a REALITY line's lists: the list when given, else the single field.
+// Entries are trimmed (and lower-cased, for short IDs) and repeats dropped; the field named in
+// errors is the one the request used.
+func realityList(list []string, single, listField, singleField string, lower bool) ([]string, string) {
+	field := listField
+	if list == nil {
+		list, field = []string{single}, singleField
+	}
+	var out []string
+	for _, v := range list {
+		v = strings.TrimSpace(v)
+		if lower {
+			// Hex is case-insensitive, but the config builder only takes the lowercase form.
+			v = strings.ToLower(v)
+		}
+		if !slices.Contains(out, v) {
+			out = append(out, v)
+		}
+	}
+	return out, field
+}
+
 // buildReality keeps the stored private key while the public key is echoed back unchanged;
-// an empty public key asks for a fresh pair. Any other value has no private key to go with it.
+// an empty public key asks for a fresh pair, and a private key given uses that pair. Any other
+// public key has no private key to go with it.
 func (s *Server) buildReality(l *model.Line, r *realityDTO, prev *model.Line) error {
 	if r == nil {
 		return invalid("reality", "reality parameters are required")
 	}
-	// Hex is case-insensitive, but the config builder only takes the lowercase form.
-	p := model.RealityParams{PublicKey: strings.TrimSpace(r.PublicKey), ShortID: strings.ToLower(strings.TrimSpace(r.ShortID)),
-		ServerName: strings.TrimSpace(r.ServerName), Target: strings.TrimSpace(r.Target)}
-	if !validHostname(p.ServerName) {
-		return invalid("reality.serverName", "server name is required")
+	p := model.RealityParams{PublicKey: strings.TrimSpace(r.PublicKey), Target: strings.TrimSpace(r.Target)}
+	names, field := realityList(r.ServerNames, r.ServerName, "reality.serverNames", "reality.serverName", false)
+	names = slices.DeleteFunc(names, func(n string) bool { return n == "" })
+	if len(names) == 0 {
+		return invalid(field, "server name is required")
 	}
+	if len(names) > maxRealityNames {
+		return invalid(field, fmt.Sprintf("at most %d server names", maxRealityNames))
+	}
+	for _, n := range names {
+		if !validHostname(n) {
+			return invalid(field, fmt.Sprintf("%q is not a domain name", n))
+		}
+	}
+	p.ServerNames = names
 	host, port, err := net.SplitHostPort(p.Target)
 	n, perr := strconv.Atoi(port)
 	if err != nil || host == "" || perr != nil || !validPort(n) ||
 		(!validDialHost(host) && !validHostname(strings.TrimSuffix(host, "."))) {
 		return invalid("reality.target", "target must be host:port")
 	}
-	if !validShortID(p.ShortID) {
-		return invalid("reality.shortId", "short ID must be up to 16 hex digits, even length")
+	ids, field := realityList(r.ShortIDs, r.ShortID, "reality.shortIds", "reality.shortId", true)
+	if len(ids) == 0 {
+		// An empty list is a client presenting no short ID, which Xray spells as one empty one.
+		ids = []string{""}
 	}
+	if len(ids) > maxRealityNames {
+		return invalid(field, fmt.Sprintf("at most %d short IDs", maxRealityNames))
+	}
+	for _, id := range ids {
+		if !validShortID(id) {
+			return invalid(field, "short ID must be up to 16 hex digits, even length")
+		}
+	}
+	p.ShortIDs = ids
 	switch {
+	case strings.TrimSpace(r.PrivateKey) != "":
+		raw, ok := decodeBase64Key(strings.TrimSpace(r.PrivateKey))
+		if !ok || len(raw) != 32 {
+			return invalid("reality.privateKey", "private key must be 32 bytes in base64, as xray x25519 prints it")
+		}
+		p.PrivateKey = base64.RawURLEncoding.EncodeToString(raw)
+		if p.PublicKey, err = s.keys.RealityPublicKey(p.PrivateKey); err != nil {
+			return invalid("reality.privateKey", "not an X25519 private key")
+		}
 	case prev != nil && prev.Reality != nil && prev.Reality.PrivateKey != "" && p.PublicKey == prev.Reality.PublicKey:
 		p.PrivateKey = prev.Reality.PrivateKey
 	case p.PublicKey == "":
@@ -515,10 +581,10 @@ func (s *Server) draftLine(w http.ResponseWriter, r *http.Request) {
 	l := model.Line{Name: protocolLabels[in.Protocol] + " " + strconv.Itoa(port), Protocol: in.Protocol, Port: port, Enabled: true}
 	switch in.Protocol {
 	case model.VLESSReality:
-		l.Reality = &model.RealityParams{ShortID: s.keys.NewShortID()}
+		l.Reality = &model.RealityParams{ShortIDs: []string{s.keys.NewShortID()}}
 		if s.coverSite != nil {
 			if site := s.coverSite(r.Context(), in.Region); site != "" {
-				l.Reality.ServerName, l.Reality.Target = site, site+":443"
+				l.Reality.ServerNames, l.Reality.Target = []string{site}, site+":443"
 			}
 		}
 	case model.VLESSXHTTP:
@@ -712,4 +778,11 @@ func (s *Server) prepareNaive(ctx context.Context, l *model.Line) error {
 	}
 	l.Naive.RelayPort = port
 	return nil
+}
+
+// decodeBase64Key reads a key in the standard or URL-safe base64 alphabet, padded or not.
+func decodeBase64Key(s string) ([]byte, bool) {
+	s = strings.NewReplacer("+", "-", "/", "_").Replace(strings.TrimRight(s, "="))
+	b, err := base64.RawURLEncoding.DecodeString(s)
+	return b, err == nil
 }

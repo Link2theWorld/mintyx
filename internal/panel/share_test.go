@@ -63,7 +63,7 @@ func TestShareMatchesLinkOutput(t *testing.T) {
 	// A stored line the API would no longer accept (its key pair is gone) is reported, not linked.
 	broken := storedLine
 	broken.Name, broken.Port = "broken", 444
-	broken.Reality = &model.RealityParams{ServerName: "www.example.com", Target: "www.example.com:443"}
+	broken.Reality = &model.RealityParams{ServerNames: []string{"www.example.com"}, Target: "www.example.com:443"}
 	if err := f.st.CreateLine(t.Context(), &broken); err != nil {
 		t.Fatal(err)
 	}

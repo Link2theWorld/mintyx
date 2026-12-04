@@ -55,8 +55,8 @@ func newTestEngine(t *testing.T) (*Engine, *fakeProc, *store.Store) {
 	line := &model.Line{
 		Name: "tokyo", Protocol: model.VLESSReality, Port: 8443, Enabled: true,
 		Reality: &model.RealityParams{
-			PrivateKey: priv, PublicKey: pub, ShortID: "0123456789abcdef",
-			ServerName: "www.example.com", Target: "www.example.com:443",
+			PrivateKey: priv, PublicKey: pub, ShortIDs: []string{"0123456789abcdef"},
+			ServerNames: []string{"www.example.com"}, Target: "www.example.com:443",
 		},
 	}
 	if err := st.CreateLine(context.Background(), line); err != nil {

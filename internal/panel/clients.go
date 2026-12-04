@@ -2,10 +2,13 @@ package panel
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/Link2theWorld/mintyx/internal/model"
 	"github.com/Link2theWorld/mintyx/internal/quota"
@@ -27,12 +30,15 @@ type clientDTO struct {
 	// ExitID is the exit this visitor's traffic leaves through on every line, ahead of the
 	// line's own; null leaves it to the line.
 	ExitID *int64 `json:"exitId"`
+	// HasHY2Secret tells whether Hysteria2 lines take a password of the visitor's own rather
+	// than its secret. Neither value is shown here.
+	HasHY2Secret bool `json:"hasHy2Secret"`
 }
 
 func (s *Server) clientToDTO(c model.Client, loc *time.Location) clientDTO {
 	d := clientDTO{ID: c.ID, Name: c.Name, Disabled: c.Disabled, QuotaBytes: c.QuotaBytes, ExpiresAt: c.ExpiresAt,
 		UsedUp: c.UsedUp, UsedDown: c.UsedDown, CreatedAt: c.CreatedAt, QuotaResetDay: c.QuotaResetDay,
-		ExitID: optionalID(c.ExitID)}
+		ExitID: optionalID(c.ExitID), HasHY2Secret: c.HY2Secret != ""}
 	if c.QuotaResetDay > 0 {
 		next := quota.NextReset(c.QuotaResetDay, s.now(), loc).UTC()
 		d.NextResetAt = &next
@@ -47,7 +53,17 @@ type clientInput struct {
 	QuotaResetDay int        `json:"quotaResetDay"`
 	// ExitID null or absent leaves the visitor's traffic to each line's exit.
 	ExitID *int64 `json:"exitId"`
+	// Secret is the visitor's UUID: its VLESS ID and, without an HY2Secret, its password on the
+	// other lines. Empty makes a random one on create and keeps the current one on update, so a
+	// visitor moved from another panel keeps working without touching its devices.
+	Secret string `json:"secret"`
+	// HY2Secret is a Hysteria2 password of the visitor's own. Null or absent keeps the current
+	// one; "" drops it, so Hysteria2 takes Secret again.
+	HY2Secret *string `json:"hy2Secret"`
 }
+
+// maxHY2Secret bounds a Hysteria2 password; it travels in every share link.
+const maxHY2Secret = 128
 
 // setResetDay changes a client's monthly reset day. A new or changed day starts its cycle at
 // the current period without touching usage: the admin is choosing a calendar, not resetting.
@@ -78,7 +94,95 @@ func (in *clientInput) validate() error {
 		t := in.ExpiresAt.UTC()
 		in.ExpiresAt = &t
 	}
+	if in.Secret = strings.ToLower(strings.TrimSpace(in.Secret)); in.Secret != "" && !isUUID(in.Secret) {
+		return invalid("secret", "must be a UUID such as b831381d-6324-4d53-ad4f-8cda48b30811")
+	}
+	if in.HY2Secret != nil {
+		v := *in.HY2Secret
+		if len(v) > maxHY2Secret {
+			return invalid("hy2Secret", fmt.Sprintf("must be at most %d characters", maxHY2Secret))
+		}
+		if strings.ContainsFunc(v, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) || !utf8.ValidString(v) {
+			return invalid("hy2Secret", "must not contain spaces or control characters")
+		}
+	}
 	return nil
+}
+
+// isUUID reports whether s is a UUID in its lower-case 8-4-4-4-12 form.
+func isUUID(s string) bool {
+	if len(s) != 36 {
+		return false
+	}
+	for i, r := range s {
+		switch i {
+		case 8, 13, 18, 23:
+			if r != '-' {
+				return false
+			}
+		default:
+			if (r < '0' || r > '9') && (r < 'a' || r > 'f') {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// setCredentials puts the input's credentials on c. A Hysteria2 password equal to the secret is
+// stored as none: it is what Hysteria2 takes anyway.
+func (in *clientInput) setCredentials(c *model.Client) {
+	if in.Secret != "" {
+		c.Secret = in.Secret
+	}
+	if in.HY2Secret != nil {
+		c.HY2Secret = *in.HY2Secret
+	}
+	if c.HY2Secret == c.Secret {
+		c.HY2Secret = ""
+	}
+}
+
+// checkCredentials refuses credentials another visitor already has. Hysteria2 tells visitors
+// apart by password alone, so no two may end up with the same one there, whichever field it
+// comes from; the store's unique indexes catch the rest.
+func (s *Server) checkCredentials(ctx context.Context, c model.Client) error {
+	all, err := s.st.ListClients(ctx)
+	if err != nil {
+		return err
+	}
+	for _, o := range all {
+		if o.ID == c.ID {
+			continue
+		}
+		if o.Secret == c.Secret {
+			return conflict("secret", "another visitor already has this secret")
+		}
+		if o.HysteriaPassword() == c.HysteriaPassword() {
+			field := "secret"
+			if c.HY2Secret != "" {
+				field = "hy2Secret"
+			}
+			return conflict(field, "another visitor already uses this as its Hysteria2 password")
+		}
+	}
+	return nil
+}
+
+// credentialChanges names, for the audit log, which credentials changed; never their values.
+func credentialChanges(prev, c model.Client) []string {
+	var out []string
+	if c.Secret != prev.Secret {
+		out = append(out, "secret changed")
+	}
+	switch {
+	case c.HY2Secret == prev.HY2Secret:
+	case c.HY2Secret == "":
+		out = append(out, "Hysteria2 password removed")
+	default:
+		out = append(out, "Hysteria2 password set")
+	}
+	return out
 }
 
 // reconcile moves a client to the block state quota.Desired gives now, so a raised quota,
@@ -135,6 +239,11 @@ func (s *Server) createClient(w http.ResponseWriter, r *http.Request) {
 	ctx := context.WithoutCancel(r.Context())
 	c := model.Client{Name: in.Name, Secret: s.keys.NewUUID(), SubToken: newToken(), QuotaBytes: in.QuotaBytes, ExpiresAt: in.ExpiresAt,
 		ExitID: derefID(in.ExitID)}
+	in.setCredentials(&c)
+	if err := s.checkCredentials(ctx, c); err != nil {
+		s.writeFail(w, err)
+		return
+	}
 	if c.ExitID != 0 {
 		if err := s.checkExitTarget(ctx, "exitId", c.ExitID); err != nil {
 			s.writeFail(w, err)
@@ -155,7 +264,7 @@ func (s *Server) createClient(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.audit(r, "client.create", c.Name, "")
+	s.audit(r, "client.create", c.Name, strings.Join(credentialChanges(model.Client{Secret: c.Secret}, c), "; "))
 	respondSynced(w, syncErr, http.StatusCreated, s.clientToDTO(c, loc))
 }
 
@@ -188,6 +297,13 @@ func (s *Server) updateClient(w http.ResponseWriter, r *http.Request) {
 	}
 	c := prev
 	c.Name, c.QuotaBytes, c.ExpiresAt, c.ExitID = in.Name, in.QuotaBytes, in.ExpiresAt, derefID(in.ExitID)
+	in.setCredentials(&c)
+	if c.Secret != prev.Secret || c.HY2Secret != prev.HY2Secret {
+		if err := s.checkCredentials(ctx, c); err != nil {
+			s.writeFail(w, err)
+			return
+		}
+	}
 	if c.ExitID != 0 && c.ExitID != prev.ExitID {
 		if err := s.checkExitTarget(ctx, "exitId", c.ExitID); err != nil {
 			s.writeFail(w, err)
@@ -221,17 +337,18 @@ func (s *Server) updateClient(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	detail := ""
+	changes := credentialChanges(prev, c)
 	if c.ExitID != prev.ExitID {
-		detail = "exit → the line's"
+		exit := "exit → the line's"
 		if c.ExitID != 0 {
-			detail = "exit → " + strconv.FormatInt(c.ExitID, 10)
+			exit = "exit → " + strconv.FormatInt(c.ExitID, 10)
 			if e, err := s.st.GetExit(ctx, c.ExitID); err == nil {
-				detail = "exit → " + e.Name
+				exit = "exit → " + e.Name
 			}
 		}
+		changes = append(changes, exit)
 	}
-	s.audit(r, "client.update", c.Name, detail)
+	s.audit(r, "client.update", c.Name, strings.Join(changes, "; "))
 	respondSynced(w, syncErr, http.StatusOK, s.clientToDTO(c, loc))
 }
 
@@ -307,7 +424,8 @@ func (s *Server) resetClientTraffic(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) rotateClient(w http.ResponseWriter, r *http.Request) {
 	s.clientAction("client.rotate", func(ctx context.Context, c model.Client) error {
-		c.Secret, c.SubToken = s.keys.NewUUID(), newToken()
+		// The own Hysteria2 password goes too: rotating is how an admin cuts off old links.
+		c.Secret, c.HY2Secret, c.SubToken = s.keys.NewUUID(), "", newToken()
 		return s.st.UpdateClient(ctx, &c)
 	})(w, r)
 }

@@ -28,7 +28,7 @@ func realityLine(port int) *model.Line {
 	return &model.Line{
 		Name: fmt.Sprintf("r%d", port), Protocol: model.VLESSReality, Port: port, Enabled: true,
 		Reality: &model.RealityParams{
-			PrivateKey: "priv", PublicKey: "pub", ShortID: "0a1b", ServerName: "www.example.com", Target: "www.example.com:443",
+			PrivateKey: "priv", PublicKey: "pub", ShortIDs: []string{"0a1b"}, ServerNames: []string{"www.example.com"}, Target: "www.example.com:443",
 		},
 	}
 }
@@ -704,5 +704,63 @@ func TestMonthlyCycleFieldsAndStartCycle(t *testing.T) {
 	}
 	if again, _ := s.GetClient(ctx, c.ID); again.QuotaResetDay != 0 || again.CycleStart != nil || again.UsedDown != 3 {
 		t.Fatalf("after turning the cycle off = %+v, want no cycle and usage kept", again)
+	}
+}
+
+// Migration 8 turns a REALITY line's one short ID and server name into lists of one, and gives
+// every visitor no Hysteria2 password of its own.
+func TestMigrationMakesRealityListsAndHY2Secrets(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "mintyx.db")
+	old, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const before = 7
+	stmts := append([]string{`CREATE TABLE schema_version (version INTEGER NOT NULL)`}, migrations[:before]...)
+	stmts = append(stmts,
+		fmt.Sprintf(`INSERT INTO schema_version (version) VALUES (%d)`, before),
+		`INSERT INTO lines (id, name, protocol, port, network, enabled, host, params, created_at) VALUES
+			(2, 'tokyo', 'vless-reality', 443, 'tcp', 1, '', '{"private_key":"k","public_key":"p","short_id":"","server_name":"www.example.com","target":"www.example.com:443"}', '2026-01-01T00:00:00.000000000Z'),
+			(5, 'quic', 'hysteria2', 8443, 'udp', 1, '', '{"cert_file":"/c","key_file":"/k"}', '2026-01-01T00:00:00.000000000Z')`,
+		`INSERT INTO clients (id, name, secret, sub_token, created_at) VALUES
+			(3, 'phone', 's1', 't1', '2026-01-01T00:00:00.000000000Z'), (4, 'laptop', 's2', 't2', '2026-01-01T00:00:00.000000000Z')`,
+	)
+	for _, q := range stmts {
+		if _, err := old.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	_ = old.Close()
+	s, err := Open(path)
+	if err != nil {
+		t.Fatalf("Open after migration: %v", err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	l, err := s.GetLine(ctx, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(*l.Reality, model.RealityParams{PrivateKey: "k", PublicKey: "p", ShortIDs: []string{""},
+		ServerNames: []string{"www.example.com"}, Target: "www.example.com:443"}) {
+		t.Fatalf("reality after migration = %+v", *l.Reality)
+	}
+	if h, err := s.GetLine(ctx, 5); err != nil || h.Hysteria2 == nil || h.Hysteria2.CertFile != "/c" {
+		t.Fatalf("hysteria2 line after migration = %+v, %v", h, err)
+	}
+	c, err := s.GetClient(ctx, 3)
+	if err != nil || c.HY2Secret != "" || c.HysteriaPassword() != "s1" {
+		t.Fatalf("client after migration = %+v, %v", c, err)
+	}
+	// Own Hysteria2 passwords are unique, but any number of visitors may have none.
+	c.HY2Secret = "own"
+	if err := s.UpdateClient(ctx, &c); err != nil {
+		t.Fatal(err)
+	}
+	other, _ := s.GetClient(ctx, 4)
+	other.HY2Secret = "own"
+	var ce *ConflictError
+	if err := s.UpdateClient(ctx, &other); !errors.As(err, &ce) || ce.Field != "hy2_secret" {
+		t.Fatalf("duplicate hy2_secret err = %v", err)
 	}
 }

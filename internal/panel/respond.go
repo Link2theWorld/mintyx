@@ -73,8 +73,11 @@ func (s *Server) writeFail(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusConflict, codeConflict, pc.msg, pc.field)
 	case errors.As(err, &ce):
 		field := ce.Field
-		if field == "sub_token" {
+		switch field {
+		case "sub_token":
 			field = "subToken"
+		case "hy2_secret":
+			field = "hy2Secret"
 		}
 		writeErr(w, http.StatusConflict, codeConflict, field+" is already in use", field)
 	case errors.Is(err, store.ErrNotFound):

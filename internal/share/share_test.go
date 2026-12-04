@@ -19,8 +19,8 @@ func realityLine() model.Line {
 	return model.Line{
 		ID: 1, Name: "Tokyo", Protocol: model.VLESSReality, Port: 443, Enabled: true,
 		Reality: &model.RealityParams{
-			PrivateKey: "PRIV", PublicKey: "Zm9vYmFyYmF6cHVibGlja2V5", ShortID: "6ba85179e30d4fc2",
-			ServerName: "www.example.com", Target: "www.example.com:443",
+			PrivateKey: "PRIV", PublicKey: "Zm9vYmFyYmF6cHVibGlja2V5", ShortIDs: []string{"6ba85179e30d4fc2"},
+			ServerNames: []string{"www.example.com"}, Target: "www.example.com:443",
 		},
 	}
 }
@@ -372,7 +372,7 @@ func TestRenderMihomo(t *testing.T) {
 func TestRenderSkipsBrokenLineAndReportsIt(t *testing.T) {
 	broken := realityLine()
 	broken.ID, broken.Name = 5, "Broken"
-	broken.Reality = &model.RealityParams{ServerName: "x"}
+	broken.Reality = &model.RealityParams{ServerNames: []string{"x"}}
 	lines := []model.Line{broken, hy2Line("")}
 	body, _, err := Render(FormatLinks, lines, nil, testClient(), "203.0.113.7")
 	if err != nil {
@@ -503,5 +503,33 @@ func TestNaiveInSubscriptions(t *testing.T) {
 	om := Omitted(FormatMihomo, lines, "203.0.113.7")
 	if len(om) != 1 || om[0].LineID != 9 || !strings.Contains(om[0].Reason, "Naive") {
 		t.Errorf("mihomo omitted = %+v", om)
+	}
+}
+
+// A visitor brought over from another panel keeps both its credentials: the UUID on VLESS
+// lines, its own password on Hysteria2 lines. REALITY links carry the first short ID and name.
+func TestSeparateHysteriaPasswordAndRealityLists(t *testing.T) {
+	c := testClient()
+	c.HY2Secret = "hy-only-pass"
+	reality := realityLine()
+	reality.Reality.ShortIDs = []string{"0a1b", "", "6ba85179e30d4fc2"}
+	reality.Reality.ServerNames = []string{"first.example.com", "second.example.com"}
+	got, err := Link(reality, c, "203.0.113.7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(got, "vless://"+testUUID+"@") || !strings.Contains(got, "&sni=first.example.com&") || !strings.Contains(got, "&sid=0a1b&") {
+		t.Errorf("reality link = %s", got)
+	}
+	got, err = Link(hy2Line(""), c, "203.0.113.7")
+	if err != nil || got != "hysteria2://hy-only-pass@203.0.113.7:8443/?sni=hy.example.com#Hy" {
+		t.Errorf("hysteria2 link = %s, %v", got, err)
+	}
+	body, _, err := Render(FormatMihomo, []model.Line{reality, hy2Line("")}, nil, c, "203.0.113.7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := string(body); !strings.Contains(s, "password: hy-only-pass") || !strings.Contains(s, "uuid: "+testUUID) || !strings.Contains(s, "short-id: 0a1b") {
+		t.Errorf("mihomo =\n%s", s)
 	}
 }

@@ -602,8 +602,8 @@ func TestVLESSReality(t *testing.T) {
 	line := model.Line{
 		ID: 1, Name: "reality", Protocol: model.VLESSReality, Port: freeTCPPort(t), Enabled: true,
 		Reality: &model.RealityParams{
-			PrivateKey: priv, PublicKey: pub, ShortID: engine.NewShortID(),
-			ServerName: realitySite, Target: realitySite + ":443",
+			PrivateKey: priv, PublicKey: pub, ShortIDs: []string{engine.NewShortID()},
+			ServerNames: []string{realitySite}, Target: realitySite + ":443",
 		},
 	}
 	good, wrong := clients(engine.NewUUID)

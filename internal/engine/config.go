@@ -142,10 +142,16 @@ func BuildConfig(lines []model.Line, clients []model.Client, exits []model.Exit,
 	}
 
 	active := enabledClients(clients)
+	// Hysteria2 tells visitors apart by password alone, so two may not share one.
+	hy2 := map[string]int64{}
 	for _, c := range active {
 		if c.Secret == "" {
 			return nil, &ClientError{ClientID: c.ID, Field: "Secret", Problem: "empty"}
 		}
+		if other, ok := hy2[c.HysteriaPassword()]; ok {
+			return nil, &ClientError{ClientID: c.ID, Field: "HY2Secret", Problem: fmt.Sprintf("the same Hysteria2 password as client %d", other)}
+		}
+		hy2[c.HysteriaPassword()] = c.ID
 	}
 
 	enabled := enabledLines(lines)
@@ -357,7 +363,7 @@ func buildInbound(l model.Line, clients []model.Client) (obj, error) {
 		}
 		users := make([]any, 0, len(clients))
 		for _, c := range clients {
-			users = append(users, obj{"auth": c.Secret, "email": c.StatsTag()})
+			users = append(users, obj{"auth": c.HysteriaPassword(), "email": c.StatsTag()})
 		}
 		in["protocol"] = "hysteria"
 		in["settings"] = obj{"version": 2, "users": users}
@@ -421,8 +427,13 @@ func realityStream(l model.Line) (obj, error) {
 	bad := func(field, problem string) error {
 		return &LineError{LineID: l.ID, Field: "Reality." + field, Problem: problem}
 	}
-	if p.ServerName == "" {
-		return nil, bad("ServerName", "empty")
+	if len(p.ServerNames) == 0 {
+		return nil, bad("ServerNames", "empty")
+	}
+	for _, n := range p.ServerNames {
+		if n == "" {
+			return nil, bad("ServerNames", "has an empty name")
+		}
 	}
 	if p.Target == "" {
 		return nil, bad("Target", "empty")
@@ -433,17 +444,22 @@ func realityStream(l model.Line) (obj, error) {
 	if raw, err := decodeKey(p.PrivateKey); err != nil || len(raw) != realityKeyBytes {
 		return nil, bad("PrivateKey", "not a base64url X25519 key")
 	}
-	if !shortIDPattern.MatchString(p.ShortID) {
-		return nil, bad("ShortID", fmt.Sprintf("%q is not 0-16 lowercase hex digits of even length", p.ShortID))
+	if len(p.ShortIDs) == 0 {
+		return nil, bad("ShortIDs", "empty")
+	}
+	for _, id := range p.ShortIDs {
+		if !shortIDPattern.MatchString(id) {
+			return nil, bad("ShortIDs", fmt.Sprintf("%q is not 0-16 lowercase hex digits of even length", id))
+		}
 	}
 	return obj{
 		"network":  "raw",
 		"security": "reality",
 		"realitySettings": obj{
 			"target":      p.Target,
-			"serverNames": []string{p.ServerName},
+			"serverNames": p.ServerNames,
 			"privateKey":  p.PrivateKey,
-			"shortIds":    []string{p.ShortID},
+			"shortIds":    p.ShortIDs,
 		},
 	}, nil
 }
