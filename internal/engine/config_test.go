@@ -44,6 +44,12 @@ func hy2Line(id int64, port int, obfs string) model.Line {
 	}}
 }
 
+func naiveLine(id int64, port, relay int) model.Line {
+	return model.Line{ID: id, Protocol: model.Naive, Port: port, Enabled: true, Naive: &model.NaiveParams{
+		Domain: "n.example.com", CertFile: "/etc/ssl/n.crt", KeyFile: "/etc/ssl/n.key", RelayPort: relay,
+	}}
+}
+
 var testClients = []model.Client{
 	{ID: 7, Secret: "b831381d-6324-4d53-ad4f-8cda48b30811"},
 	{ID: 2, Secret: "2c0d4a2f-7c16-4e41-9a49-8a1b6a0f0b9e"},
@@ -190,6 +196,25 @@ func TestBuildConfigHysteria2(t *testing.T) {
 	}
 }
 
+// Caddy owns a Naive line's port; Xray only takes the tunnels Caddy hands on, over loopback.
+func TestBuildConfigNaive(t *testing.T) {
+	cfg := buildJSON(t, []model.Line{naiveLine(5, 8443, 20005)}, testClients)
+	assertEqual(t, "inbound", inboundByTag(t, cfg, "line-5"), jsonObj{
+		"tag":      "line-5",
+		"listen":   "127.0.0.1",
+		"port":     float64(20005),
+		"protocol": "socks",
+		"settings": jsonObj{
+			"auth": "password",
+			"udp":  false,
+			"accounts": []any{
+				jsonObj{"user": "c2", "pass": "2c0d4a2f-7c16-4e41-9a49-8a1b6a0f0b9e"},
+				jsonObj{"user": "c7", "pass": "b831381d-6324-4d53-ad4f-8cda48b30811"},
+			},
+		},
+	})
+}
+
 func TestBuildConfigStatsAPIAndRouting(t *testing.T) {
 	cfg := buildJSON(t, []model.Line{realityLine(1, 443)}, testClients)
 	assertEqual(t, "api", cfg["api"], jsonObj{"tag": "api", "services": []any{"HandlerService", "StatsService"}})
@@ -289,6 +314,8 @@ func TestBuildConfigErrors(t *testing.T) {
 	hyNoKey.Hysteria2.KeyFile = ""
 	unknown := realityLine(8, 443)
 	unknown.Protocol = "trojan"
+	naiveNoParams := naiveLine(9, 8443, 20009)
+	naiveNoParams.Naive = nil
 
 	cases := []struct {
 		name  string
@@ -307,6 +334,11 @@ func TestBuildConfigErrors(t *testing.T) {
 		{"two tcp lines on one port", []model.Line{realityLine(1, 443), xhttpLine(2, 443, model.XHTTPPlain)}, LineError{2, "Port", "443 is already used by line 1"}},
 		{"line on the api port", []model.Line{realityLine(1, 10085)}, LineError{1, "Port", "10085 is already used by the API inbound"}},
 		{"port out of range", []model.Line{realityLine(1, 70000)}, LineError{1, "Port", "70000 is not a port number"}},
+		{"naive line with nil params", []model.Line{naiveNoParams}, LineError{9, "Naive", "missing for protocol naive"}},
+		{"naive relay port missing", []model.Line{naiveLine(9, 8443, 0)}, LineError{9, "Naive.RelayPort", "0 is not a port number"}},
+		{"naive relay on a line's port", []model.Line{xhttpLine(2, 20009, model.XHTTPPlain), naiveLine(9, 8443, 20009)}, LineError{9, "Naive.RelayPort", "20009 is already used by line 2"}},
+		{"line on a naive relay", []model.Line{naiveLine(2, 8443, 20009), xhttpLine(9, 20009, model.XHTTPPlain)}, LineError{9, "Port", "20009 is already used by line 2's relay"}},
+		{"naive relay on the api port", []model.Line{naiveLine(9, 8443, 10085)}, LineError{9, "Naive.RelayPort", "10085 is already used by the API inbound"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -376,7 +408,7 @@ func TestBuildConfigValidatesWithRealXray(t *testing.T) {
 	xtls.XHTTP.CertFile, xtls.XHTTP.KeyFile = certFile, keyFile
 	hy := hy2Line(3, 24433, NewPassword())
 	hy.Hysteria2.CertFile, hy.Hysteria2.KeyFile = certFile, keyFile
-	lines := []model.Line{reality, xtls, xhttpLine(4, 24434, model.XHTTPPlain), hy}
+	lines := []model.Line{reality, xtls, xhttpLine(4, 24434, model.XHTTPPlain), hy, naiveLine(5, 24435, 24436)}
 	clients := []model.Client{{ID: 1, Secret: NewUUID()}, {ID: 2, Secret: NewUUID()}}
 
 	cfg, err := BuildConfig(lines, clients, nil, Options{APIPort: 24430})

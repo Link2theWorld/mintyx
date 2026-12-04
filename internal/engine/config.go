@@ -232,6 +232,18 @@ func checkPorts(lines []model.Line, apiPort int) error {
 			return &LineError{LineID: l.ID, Field: "Port", Problem: fmt.Sprintf("%d is already used by %s", l.Port, other)}
 		}
 		owner[k] = fmt.Sprintf("line %d", l.ID)
+		// Caddy listens on a Naive line's port; Xray takes its traffic on the relay port.
+		if l.Protocol == model.Naive && l.Naive != nil {
+			p := l.Naive.RelayPort
+			if p < 1 || p > 65535 {
+				return &LineError{LineID: l.ID, Field: "Naive.RelayPort", Problem: fmt.Sprintf("%d is not a port number", p)}
+			}
+			k := key{p, model.TCP}
+			if other, taken := owner[k]; taken {
+				return &LineError{LineID: l.ID, Field: "Naive.RelayPort", Problem: fmt.Sprintf("%d is already used by %s", p, other)}
+			}
+			owner[k] = fmt.Sprintf("line %d's relay", l.ID)
+		}
 	}
 	return nil
 }
@@ -270,6 +282,17 @@ func buildInbound(l model.Line, clients []model.Client) (obj, error) {
 		in["protocol"] = "hysteria"
 		in["settings"] = obj{"version": 2, "users": users}
 		in["streamSettings"] = stream
+	case model.Naive:
+		// Caddy owns the public port and passes each visitor's tunnels on as SOCKS, signed in
+		// with the visitor's stats tag, which Xray counts the traffic under.
+		accounts := make([]any, 0, len(clients))
+		for _, c := range clients {
+			accounts = append(accounts, obj{"user": c.StatsTag(), "pass": c.Secret})
+		}
+		in["listen"] = "127.0.0.1"
+		in["port"] = l.Naive.RelayPort
+		in["protocol"] = "socks"
+		in["settings"] = obj{"auth": "password", "accounts": accounts, "udp": false}
 	}
 	return in, nil
 }
@@ -282,16 +305,18 @@ func checkParamsMatch(l model.Line) error {
 		model.VLESSReality: l.Reality != nil,
 		model.VLESSXHTTP:   l.XHTTP != nil,
 		model.Hysteria2:    l.Hysteria2 != nil,
+		model.Naive:        l.Naive != nil,
 	}
 	fields := map[model.Protocol]string{
 		model.VLESSReality: "Reality",
 		model.VLESSXHTTP:   "XHTTP",
 		model.Hysteria2:    "Hysteria2",
+		model.Naive:        "Naive",
 	}
 	if !set[l.Protocol] {
 		return &LineError{LineID: l.ID, Field: fields[l.Protocol], Problem: "missing for protocol " + string(l.Protocol)}
 	}
-	for _, p := range []model.Protocol{model.VLESSReality, model.VLESSXHTTP, model.Hysteria2} {
+	for _, p := range []model.Protocol{model.VLESSReality, model.VLESSXHTTP, model.Hysteria2, model.Naive} {
 		if p != l.Protocol && set[p] {
 			return &LineError{LineID: l.ID, Field: fields[p], Problem: "set on a " + string(l.Protocol) + " line"}
 		}

@@ -18,6 +18,7 @@ const (
 	salamander    = "salamander"
 	schemeVLESS   = "vless"
 	schemeHy2     = "hysteria2"
+	schemeNaive   = "naive+https"
 	vlessEncNone  = "none"
 	xhttpNetwork  = "xhttp"
 	realityTCPNet = "tcp"
@@ -30,6 +31,8 @@ type endpoint struct {
 	host   string
 	port   int
 	secret string
+	// user is the user name a Naive line signs in with; other lines need only the secret.
+	user string
 
 	// tls is true when the client must speak TLS (REALITY has its own field).
 	tls        bool
@@ -108,6 +111,19 @@ func resolve(line model.Line, c model.Client, defaultHost string) (endpoint, err
 		ep.tls = true
 		ep.serverName = h.Domain
 		ep.obfsPass = h.ObfsPassword
+	case model.Naive:
+		n := line.Naive
+		if n == nil {
+			return endpoint{}, errors.New("missing naive parameters")
+		}
+		if n.Domain == "" {
+			return endpoint{}, errors.New("naive line has no domain")
+		}
+		// The client dials the name its certificate is for; there is no separate SNI to give.
+		ep.tls = true
+		ep.host = n.Domain
+		ep.serverName = n.Domain
+		ep.user = c.StatsTag()
 	default:
 		return endpoint{}, fmt.Errorf("unknown protocol %q", line.Protocol)
 	}
@@ -183,10 +199,17 @@ func (ep endpoint) uri() string {
 		if ep.serverName != "" {
 			q.add("sni", ep.serverName)
 		}
+	case model.Naive:
+		// NaiveProxy's own form, "naive+https://user:pass@host:port", with the name after #.
+		scheme = schemeNaive
 	}
 	var b strings.Builder
 	b.WriteString(scheme)
 	b.WriteString("://")
+	if ep.user != "" {
+		b.WriteString(escape(ep.user))
+		b.WriteByte(':')
+	}
 	b.WriteString(escape(ep.secret))
 	b.WriteByte('@')
 	b.WriteString(net.JoinHostPort(ep.host, strconv.Itoa(ep.port)))

@@ -364,7 +364,7 @@ func TestRenderMihomo(t *testing.T) {
 	if !reflect.DeepEqual(doc.Rules, []string{"MATCH," + doc.Groups[0].Name}) {
 		t.Errorf("rules = %v", doc.Rules)
 	}
-	if got := Omitted(lines, "203.0.113.7"); len(got) != 0 {
+	if got := Omitted(FormatMihomo, lines, "203.0.113.7"); len(got) != 0 {
 		t.Errorf("mihomo omitted = %+v, want none", got)
 	}
 }
@@ -382,7 +382,7 @@ func TestRenderSkipsBrokenLineAndReportsIt(t *testing.T) {
 	if u := mustParse(t, string(raw)); u.Fragment != "Hy" {
 		t.Errorf("body = %q, want only the Hy line", raw)
 	}
-	om := Omitted(lines, "203.0.113.7")
+	om := Omitted(FormatLinks, lines, "203.0.113.7")
 	if len(om) != 1 || om[0].LineID != 5 || !strings.Contains(om[0].Reason, "public key") {
 		t.Errorf("omitted = %+v", om)
 	}
@@ -443,5 +443,65 @@ func TestUserInfoHeader(t *testing.T) {
 				t.Fatalf("UserInfoHeader = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func naiveLine() model.Line {
+	return model.Line{ID: 9, Name: "Naive", Protocol: model.Naive, Port: 8443, Enabled: true,
+		Naive: &model.NaiveParams{Domain: "n.example.com", CertFile: "/c", KeyFile: "/k", RelayPort: 20009}}
+}
+
+// A Naive link is NaiveProxy's own form; the client dials the line's domain, never the panel's
+// public host, because that is the name its certificate is for.
+func TestNaiveLink(t *testing.T) {
+	c := testClient()
+	c.Secret = "p@ss word/#"
+	got, err := Link(naiveLine(), c, "203.0.113.7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "naive+https://c7:p%40ss%20word%2F%23@n.example.com:8443#Naive"; got != want {
+		t.Fatalf("Link = %q\nwant %q", got, want)
+	}
+	u := mustParse(t, got)
+	if pass, _ := u.User.Password(); u.User.Username() != "c7" || pass != c.Secret {
+		t.Fatalf("credentials do not round-trip: %v", u.User)
+	}
+	if host, port, err := DialAddress(naiveLine(), "203.0.113.7"); err != nil || host != "n.example.com" || port != 8443 {
+		t.Fatalf("DialAddress = %s, %d, %v", host, port, err)
+	}
+	noDomain := naiveLine()
+	noDomain.Naive.Domain = ""
+	if _, err := Link(noDomain, c, "203.0.113.7"); err == nil {
+		t.Fatal("a Naive line without a domain gave a link")
+	}
+}
+
+// mihomo has no Naive client, so its subscription leaves Naive lines out and says so; the links
+// subscription carries them.
+func TestNaiveInSubscriptions(t *testing.T) {
+	lines := []model.Line{hy2Line(""), naiveLine()}
+	body, _, err := Render(FormatLinks, lines, nil, testClient(), "203.0.113.7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := base64.StdEncoding.DecodeString(string(body))
+	if !strings.Contains(string(raw), "naive+https://c7:") {
+		t.Errorf("links subscription = %q, want the Naive line", raw)
+	}
+	if om := Omitted(FormatLinks, lines, "203.0.113.7"); len(om) != 0 {
+		t.Errorf("links omitted = %+v", om)
+	}
+
+	body, _, err = Render(FormatMihomo, lines, nil, testClient(), "203.0.113.7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(body), "Naive") || !strings.Contains(string(body), "Hy") {
+		t.Errorf("mihomo subscription =\n%s\nwant Hy only", body)
+	}
+	om := Omitted(FormatMihomo, lines, "203.0.113.7")
+	if len(om) != 1 || om[0].LineID != 9 || !strings.Contains(om[0].Reason, "Naive") {
+		t.Errorf("mihomo omitted = %+v", om)
 	}
 }

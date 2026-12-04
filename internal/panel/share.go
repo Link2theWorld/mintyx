@@ -92,15 +92,15 @@ func (s *Server) shareClient(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	subURL := base + "/sub/" + url.PathEscape(c.SubToken)
-	om := []omissionDTO{}
-	for _, o := range share.Omitted(lines, host) {
-		om = append(om, omissionDTO{LineID: o.LineID, LineName: o.LineName, Reason: o.Reason})
-	}
 	subs := make([]subscriptionDTO, 0, len(subFormats))
 	for _, f := range subFormats {
 		u := subURL
 		if f != share.FormatLinks {
 			u += "?format=" + string(f)
+		}
+		om := []omissionDTO{}
+		for _, o := range share.Omitted(f, lines, host) {
+			om = append(om, omissionDTO{LineID: o.LineID, LineName: o.LineName, Reason: o.Reason})
 		}
 		subs = append(subs, subscriptionDTO{Format: f, URL: u, Omitted: om})
 	}

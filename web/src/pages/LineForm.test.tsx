@@ -7,6 +7,11 @@ import { LANG_KEY } from "../i18n/I18nProvider";
 import { renderWithProviders } from "../test/render";
 import { LineForm, formPathFor } from "./LineForm";
 
+const naiveDraft: Extract<LineDraft, { protocol: "naive" }> = {
+  protocol: "naive", name: "Naive", port: 8443, enabled: true, host: "",
+  naive: { domain: "n.example.com", certFile: "/c.pem", keyFile: "/k.pem", cover: "" },
+};
+
 const drafts: Record<LineDraft["protocol"], LineDraft> = {
   "vless-reality": {
     protocol: "vless-reality", name: "Tokyo", port: 443, enabled: true, host: "",
@@ -20,6 +25,7 @@ const drafts: Record<LineDraft["protocol"], LineDraft> = {
     protocol: "hysteria2", name: "UDP", port: 9443, enabled: true, host: "",
     hysteria2: { domain: "h.example.com", certFile: "/c.pem", keyFile: "/k.pem", obfsPassword: "" },
   },
+  naive: naiveDraft,
 };
 
 function renderForm(initial: LineDraft, onSubmit = vi.fn(() => Promise.resolve())) {
@@ -52,6 +58,38 @@ describe("LineForm fields per protocol", () => {
     expect([has("Certificate file path"), has("Private key file path"), has("Obfuscation password")]).toEqual([true, true, true]);
     expect(screen.getByText(/block UDP by its fingerprint/)).toBeInTheDocument();
     expect([has("Cover website"), has("Path")]).toEqual([false, false]);
+  });
+});
+
+describe("LineForm for Naive", () => {
+  it("asks for domain, certificate and cover site, and no separate address", () => {
+    renderForm(drafts.naive);
+    expect([has("Domain"), has("Certificate file path"), has("Private key file path"), has("Cover website")]).toEqual([true, true, true, true]);
+    expect([has("Connect address"), has("Obfuscation password"), has("Path")]).toEqual([false, false, false]);
+    expect(screen.getByText(/443 is kept for REALITY/)).toBeInTheDocument();
+  });
+
+  it("submits the cover site and never a host", async () => {
+    const onSubmit = renderForm({ ...drafts.naive, host: "stale.example.com" });
+    await userEvent.type(screen.getByLabelText("Cover website (optional)"), " https://www.example.com ");
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({
+      ...naiveDraft, naive: { ...naiveDraft.naive, cover: "https://www.example.com" },
+    }));
+  });
+
+  it("warns before anything is typed when the server has no Caddy", () => {
+    localStorage.setItem(LANG_KEY, "en");
+    const props = { onSubmit: () => Promise.resolve(), onCancel: () => undefined };
+    renderWithProviders(<LineForm mode="create" initial={drafts.naive} naiveMissing {...props} />);
+    expect(screen.getByText(/does not have the Caddy that Naive lines need/)).toBeInTheDocument();
+  });
+
+  it("explains the server's refusal for lack of Caddy", async () => {
+    const onSubmit = vi.fn(() => Promise.reject(new ApiError(409, "conflict", "Naive lines need Caddy", "protocol")));
+    renderForm(drafts.naive, onSubmit);
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    expect(await screen.findByText("This server does not have the Caddy that Naive lines need. Run the deployer again to install it.")).toBeInTheDocument();
   });
 });
 
@@ -111,6 +149,8 @@ describe("formPathFor", () => {
     ["serverName", "vless-reality", ["reality", "serverName"]],
     ["obfsPassword", "vless-reality", null],
     ["xhttp.path", "hysteria2", null],
+    ["naive.cover", "naive", ["naive", "cover"]],
+    ["domain", "naive", ["naive", "domain"]],
   ] as const)("%s on %s → %j", (field, protocol, want) => {
     expect(formPathFor(field, protocol)).toEqual(want);
   });

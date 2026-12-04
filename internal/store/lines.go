@@ -35,9 +35,17 @@ type hysteria2JSON struct {
 	ObfsPassword string `json:"obfs_password"`
 }
 
+type naiveJSON struct {
+	Domain    string `json:"domain"`
+	CertFile  string `json:"cert_file"`
+	KeyFile   string `json:"key_file"`
+	Cover     string `json:"cover"`
+	RelayPort int    `json:"relay_port"`
+}
+
 func encodeParams(l *model.Line) (string, error) {
 	set := 0
-	for _, p := range []bool{l.Reality != nil, l.XHTTP != nil, l.Hysteria2 != nil} {
+	for _, p := range []bool{l.Reality != nil, l.XHTTP != nil, l.Hysteria2 != nil, l.Naive != nil} {
 		if p {
 			set++
 		}
@@ -56,6 +64,9 @@ func encodeParams(l *model.Line) (string, error) {
 	case l.Protocol == model.Hysteria2 && l.Hysteria2 != nil:
 		h := l.Hysteria2
 		v = hysteria2JSON{h.Domain, h.CertFile, h.KeyFile, h.ObfsPassword}
+	case l.Protocol == model.Naive && l.Naive != nil:
+		n := l.Naive
+		v = naiveJSON{n.Domain, n.CertFile, n.KeyFile, n.Cover, n.RelayPort}
 	default:
 		return "", fmt.Errorf("%w: params do not match protocol %q", ErrInvalid, l.Protocol)
 	}
@@ -80,6 +91,11 @@ func decodeParams(l *model.Line, raw string) error {
 		var h hysteria2JSON
 		if err = json.Unmarshal([]byte(raw), &h); err == nil {
 			l.Hysteria2 = &model.Hysteria2Params{Domain: h.Domain, CertFile: h.CertFile, KeyFile: h.KeyFile, ObfsPassword: h.ObfsPassword}
+		}
+	case model.Naive:
+		var n naiveJSON
+		if err = json.Unmarshal([]byte(raw), &n); err == nil {
+			l.Naive = &model.NaiveParams{Domain: n.Domain, CertFile: n.CertFile, KeyFile: n.KeyFile, Cover: n.Cover, RelayPort: n.RelayPort}
 		}
 	default:
 		return fmt.Errorf("store: line %d has unknown protocol %q", l.ID, l.Protocol)

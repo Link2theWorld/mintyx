@@ -1,4 +1,4 @@
-import { App, Button, Flex, Form, Input, InputNumber, Radio, Select, Switch, Typography } from "antd";
+import { Alert, App, Button, Flex, Form, Input, InputNumber, Radio, Select, Switch, Typography } from "antd";
 import { useEffect, useState } from "react";
 import { ApiError } from "../api/client";
 import { lineDraftSchema, protocols, regions, type LineDraft, type Protocol, type Region } from "../api/schemas";
@@ -6,11 +6,12 @@ import { useI18n } from "../i18n/I18nProvider";
 import type { MessageKey } from "../i18n/zh";
 import { errorText, fieldErrorText } from "../lib/errors";
 
-type Block = "reality" | "xhttp" | "hysteria2";
+type Block = "reality" | "xhttp" | "hysteria2" | "naive";
 const blockOf: Record<Protocol, Block> = {
   "vless-reality": "reality",
   "vless-xhttp": "xhttp",
   hysteria2: "hysteria2",
+  naive: "naive",
 };
 
 const commonFields = ["name", "port", "enabled", "host"] as const;
@@ -18,16 +19,18 @@ const blockFields: Record<Block, readonly string[]> = {
   reality: ["serverName", "target", "shortId", "publicKey"],
   xhttp: ["domain", "path", "security", "certFile", "keyFile"],
   hysteria2: ["domain", "certFile", "keyFile", "obfsPassword"],
+  naive: ["domain", "certFile", "keyFile", "cover"],
 };
 
 type CommonField = (typeof commonFields)[number];
-export type LineFieldPath = CommonField | ["reality", string] | ["xhttp", string] | ["hysteria2", string];
+export type LineFieldPath = CommonField | ["reality", string] | ["xhttp", string] | ["hysteria2", string] | ["naive", string];
 
 function blockPath(block: Block, leaf: string): LineFieldPath {
   switch (block) {
     case "reality": return ["reality", leaf];
     case "xhttp": return ["xhttp", leaf];
     case "hysteria2": return ["hysteria2", leaf];
+    case "naive": return ["naive", leaf];
   }
 }
 
@@ -59,13 +62,22 @@ interface FormValues {
   reality?: Record<string, string | undefined>;
   xhttp?: Record<string, string | undefined>;
   hysteria2?: Record<string, string | undefined>;
+  naive?: Record<string, string | undefined>;
+}
+
+function startBlockOf(l: LineDraft): Record<string, string> {
+  switch (l.protocol) {
+    case "vless-reality": return l.reality;
+    case "vless-xhttp": return l.xhttp;
+    case "hysteria2": return l.hysteria2;
+    case "naive": return l.naive;
+  }
 }
 
 /** Merges edited values over the starting line so unrendered fields (e.g. publicKey) survive. */
 export function buildLine(initial: LineDraft, v: FormValues): LineDraft {
   const block = blockOf[initial.protocol];
-  const startBlock: Record<string, string> =
-    initial.protocol === "vless-reality" ? initial.reality : initial.protocol === "vless-xhttp" ? initial.xhttp : initial.hysteria2;
+  const startBlock: Record<string, string> = startBlockOf(initial);
   const edited = v[block] ?? {};
   const merged: Record<string, string> = { ...startBlock };
   for (const [k, val] of Object.entries(edited)) if (val !== undefined) merged[k] = val.trim();
@@ -74,7 +86,7 @@ export function buildLine(initial: LineDraft, v: FormValues): LineDraft {
     name: (v.name ?? initial.name).trim(),
     port: v.port ?? initial.port,
     enabled: v.enabled ?? initial.enabled,
-    host: (v.host ?? initial.host).trim(),
+    host: initial.protocol === "naive" ? "" : (v.host ?? initial.host).trim(),
     [block]: merged,
   });
 }
@@ -97,11 +109,13 @@ export interface LineFormProps {
   /** Create mode only: where the server is, "" for not sure. A change makes the parent fetch a draft for it. */
   region?: Region | "";
   onRegionChange?: (r: Region | "") => void;
+  /** This server has no Caddy to serve Naive lines, so a new one would be refused. */
+  naiveMissing?: boolean;
   onSubmit: (line: LineDraft) => Promise<void>;
   onCancel: () => void;
 }
 
-export function LineForm({ mode, initial, onProtocolChange, region = "", onRegionChange, onSubmit, onCancel }: LineFormProps) {
+export function LineForm({ mode, initial, onProtocolChange, region = "", onRegionChange, naiveMissing = false, onSubmit, onCancel }: LineFormProps) {
   const { t } = useI18n();
   const { message } = App.useApp();
   const [form] = Form.useForm<FormValues>();
@@ -163,20 +177,26 @@ export function LineForm({ mode, initial, onProtocolChange, region = "", onRegio
         </Radio.Group>
       </Form.Item>
 
+      {protocol === "naive" && naiveMissing && mode === "create" && (
+        <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={t("lineForm.naive.noCaddy")} />
+      )}
+
       <Form.Item name="name" label={t("lineForm.name")} extra={<Help k="lineForm.nameHelp" />} rules={required}>
         <Input maxLength={64} />
       </Form.Item>
       <Form.Item
         name="port"
         label={t("lineForm.port")}
-        extra={<Help k={protocol === "vless-reality" ? "lineForm.portHelpReality" : "lineForm.portHelp"} />}
+        extra={<Help k={protocol === "vless-reality" ? "lineForm.portHelpReality" : protocol === "naive" ? "lineForm.portHelpNaive" : "lineForm.portHelp"} />}
         rules={[{ required: true, message: t("auth.required") }]}
       >
         <InputNumber min={1} max={65535} precision={0} style={{ width: "100%" }} />
       </Form.Item>
-      <Form.Item name="host" label={<Optional k="lineForm.host" />} extra={<Help k="lineForm.hostHelp" />}>
-        <Input placeholder="example.com" />
-      </Form.Item>
+      {protocol !== "naive" && (
+        <Form.Item name="host" label={<Optional k="lineForm.host" />} extra={<Help k="lineForm.hostHelp" />}>
+          <Input placeholder="example.com" />
+        </Form.Item>
+      )}
 
       {protocol === "vless-reality" && (
         <>
@@ -252,6 +272,23 @@ export function LineForm({ mode, initial, onProtocolChange, region = "", onRegio
           </Form.Item>
           <Form.Item name={["hysteria2", "obfsPassword"]} label={<Optional k="lineForm.hy2.obfs" />} extra={<Help k="lineForm.hy2.obfsHelp" />}>
             <Input.Password autoComplete="off" visibilityToggle />
+          </Form.Item>
+        </>
+      )}
+
+      {protocol === "naive" && (
+        <>
+          <Form.Item name={["naive", "domain"]} label={t("lineForm.naive.domain")} extra={<Help k="lineForm.naive.domainHelp" />} rules={required}>
+            <Input placeholder="example.com" />
+          </Form.Item>
+          <Form.Item name={["naive", "certFile"]} label={t("lineForm.certFile")} extra={<Help k="lineForm.certFileHelp" />} rules={required}>
+            <Input placeholder="/etc/ssl/example.com/fullchain.pem" />
+          </Form.Item>
+          <Form.Item name={["naive", "keyFile"]} label={t("lineForm.keyFile")} extra={<Help k="lineForm.keyFileHelp" />} rules={required}>
+            <Input placeholder="/etc/ssl/example.com/privkey.pem" />
+          </Form.Item>
+          <Form.Item name={["naive", "cover"]} label={<Optional k="lineForm.naive.cover" />} extra={<Help k="lineForm.naive.coverHelp" />}>
+            <Input placeholder="https://www.example.com" />
           </Form.Item>
         </>
       )}

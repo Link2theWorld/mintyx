@@ -12,11 +12,14 @@ const (
 	VLESSReality Protocol = "vless-reality"
 	VLESSXHTTP   Protocol = "vless-xhttp"
 	Hysteria2    Protocol = "hysteria2"
+	// Naive is NaiveProxy's HTTP/2 CONNECT tunnel. Xray cannot serve it, so Caddy with the
+	// forwardproxy plugin answers on the line's port and hands each visitor's traffic to Xray.
+	Naive Protocol = "naive"
 )
 
 func (p Protocol) Valid() bool {
 	switch p {
-	case VLESSReality, VLESSXHTTP, Hysteria2:
+	case VLESSReality, VLESSXHTTP, Hysteria2, Naive:
 		return true
 	}
 	return false
@@ -53,6 +56,7 @@ type Line struct {
 	Reality   *RealityParams
 	XHTTP     *XHTTPParams
 	Hysteria2 *Hysteria2Params
+	Naive     *NaiveParams
 
 	// ExitID is the first exit this line's traffic leaves through; 0 means straight out of this server.
 	ExitID int64
@@ -94,6 +98,20 @@ type Hysteria2Params struct {
 	ObfsPassword string
 }
 
+// NaiveParams describe a NaiveProxy line. Caddy terminates TLS with CertFile/KeyFile for Domain,
+// which clients dial by name, and passes each visitor's tunnels to Xray over loopback.
+type NaiveParams struct {
+	Domain   string
+	CertFile string
+	KeyFile  string
+	// Cover is the https:// site Caddy shows to anyone who is not a visitor; empty shows the
+	// empty page a bare Caddy server answers with.
+	Cover string
+	// RelayPort is the 127.0.0.1 port of the Xray inbound Caddy hands visitors' traffic to. The
+	// panel picks it when the line is created; it is never shown or edited.
+	RelayPort int
+}
+
 type DisabledReason string
 
 const (
@@ -103,7 +121,8 @@ const (
 	DisabledExpired DisabledReason = "expired"
 )
 
-// Client is one device or person. Secret is its UUID on VLESS lines and its password on Hysteria2.
+// Client is one device or person. Secret is its UUID on VLESS lines and its password on
+// Hysteria2 and Naive lines.
 type Client struct {
 	ID       int64
 	Name     string
@@ -127,7 +146,8 @@ type Client struct {
 
 func (c Client) Enabled() bool { return c.Disabled == NotDisabled }
 
-// StatsTag is the per-user label Xray counts this client's traffic under, on every line.
+// StatsTag is the per-user label Xray counts this client's traffic under, on every line. It is
+// also the client's user name on Naive lines.
 func (c Client) StatsTag() string { return fmt.Sprintf("c%d", c.ID) }
 
 type Traffic struct {

@@ -20,10 +20,22 @@ func (s *Server) getEngine(w http.ResponseWriter, r *http.Request) {
 		t := st.StartedAt.UTC()
 		started = &t
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	out := map[string]any{
 		"running": st.Running, "pid": st.PID, "startedAt": started, "lastExit": st.LastExit,
-		"restarts": st.Restarts, "version": st.Version, "binaryFound": st.BinaryFound,
-	})
+		"restarts": st.Restarts, "version": st.Version, "binaryFound": st.BinaryFound, "naive": nil,
+	}
+	if n := st.Naive; n != nil {
+		var nStarted *time.Time
+		if !n.StartedAt.IsZero() {
+			t := n.StartedAt.UTC()
+			nStarted = &t
+		}
+		out["naive"] = map[string]any{
+			"binaryFound": n.BinaryFound, "running": n.Running, "pid": n.PID, "startedAt": nStarted,
+			"lastExit": n.LastExit, "restarts": n.Restarts, "version": n.Version,
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) restartEngine(w http.ResponseWriter, r *http.Request) {

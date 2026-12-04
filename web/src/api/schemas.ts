@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const protocols = ["vless-reality", "vless-xhttp", "hysteria2"] as const;
+export const protocols = ["vless-reality", "vless-xhttp", "hysteria2", "naive"] as const;
 export const protocolSchema = z.enum(protocols);
 export type Protocol = z.infer<typeof protocolSchema>;
 
@@ -37,6 +37,14 @@ export const hysteria2Schema = z.object({
   obfsPassword: z.string(),
 });
 
+/** Naive lines are served by Caddy, which hands each visitor's traffic to Xray. cover is "" or "https://host". */
+export const naiveSchema = z.object({
+  domain: z.string(),
+  certFile: z.string(),
+  keyFile: z.string(),
+  cover: z.string(),
+});
+
 const lineCommon = {
   name: z.string(),
   port: z.number().int(),
@@ -48,6 +56,7 @@ const lineVariants = [
   z.object({ ...lineCommon, protocol: z.literal("vless-reality"), reality: realitySchema }),
   z.object({ ...lineCommon, protocol: z.literal("vless-xhttp"), xhttp: xhttpSchema }),
   z.object({ ...lineCommon, protocol: z.literal("hysteria2"), hysteria2: hysteria2Schema }),
+  z.object({ ...lineCommon, protocol: z.literal("naive"), naive: naiveSchema }),
 ] as const;
 
 /** A line as sent to the server on create/update, and as returned by the draft endpoint. */
@@ -60,6 +69,7 @@ export const lineSchema = z.discriminatedUnion("protocol", [
   lineVariants[0].extend(saved),
   lineVariants[1].extend(saved),
   lineVariants[2].extend(saved),
+  lineVariants[3].extend(saved),
 ]);
 export type Line = z.infer<typeof lineSchema>;
 
@@ -97,7 +107,7 @@ export const shareSchema = z.object({
 });
 export type Share = z.infer<typeof shareSchema>;
 
-export const engineSchema = z.object({
+const processSchema = {
   running: z.boolean(),
   pid: z.number().int(),
   startedAt: z.string().nullable(),
@@ -105,6 +115,14 @@ export const engineSchema = z.object({
   restarts: z.number().int(),
   version: z.string(),
   binaryFound: z.boolean(),
+};
+/** Caddy for Naive lines: runs only while an enabled Naive line needs it. */
+export const naiveEngineSchema = z.object(processSchema);
+export type NaiveEngine = z.infer<typeof naiveEngineSchema>;
+export const engineSchema = z.object({
+  ...processSchema,
+  // null when the panel runs without a Caddy for Naive lines; absent from older servers.
+  naive: naiveEngineSchema.nullable().default(null),
 });
 export type Engine = z.infer<typeof engineSchema>;
 
