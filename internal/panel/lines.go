@@ -320,8 +320,9 @@ type portKey struct {
 }
 
 // suggestPort picks the port a new line of protocol p is drafted with. REALITY always gets 443,
-// taken or not: a second REALITY line is refused when it is saved. Hysteria2 also asks for 443,
-// on UDP, so it sits next to REALITY's 443/tcp.
+// taken or not: a second REALITY line is refused when it is saved, and saving one frees 443/tcp
+// from other programs. Hysteria2 also asks for 443, on UDP, so it sits next to REALITY's
+// 443/tcp. Other ports are offered only if no program on this server holds them.
 func (s *Server) suggestPort(ctx context.Context, p model.Protocol) (int, error) {
 	if p == model.VLESSReality {
 		return realityPort, nil
@@ -336,8 +337,7 @@ func (s *Server) suggestPort(ctx context.Context, p model.Protocol) (int, error)
 		if used[portKey{port, network}] || network == model.TCP && s.reserved[port] {
 			return false
 		}
-		// Caddy serves every Naive line, so one port held by another program stops them all.
-		return p != model.Naive || s.tcpFree(port)
+		return s.portFree(port, network)
 	}
 	preferred := []int{realityPort}
 	switch p {
@@ -408,9 +408,19 @@ func loopbackPortFree(port int) bool {
 	return true
 }
 
-// tcpPortFree says whether nothing listens on port on any address right now.
-func tcpPortFree(port int) bool {
-	l, err := net.Listen("tcp", ":"+strconv.Itoa(port))
+// hostPortFree says whether port can be bound on all addresses right now, as the line's
+// listener will bind it: nothing listens on it over TCP, or holds it over UDP.
+func hostPortFree(port int, network model.Network) bool {
+	addr := ":" + strconv.Itoa(port)
+	if network == model.UDP {
+		c, err := net.ListenPacket("udp", addr)
+		if err != nil {
+			return false
+		}
+		c.Close()
+		return true
+	}
+	l, err := net.Listen("tcp", addr)
 	if err != nil {
 		return false
 	}
@@ -439,18 +449,22 @@ func (s *Server) checkRelayPorts(ctx context.Context, l model.Line) error {
 	return nil
 }
 
-// checkNaivePort refuses an enabled Naive line on a TCP port another program on this server
-// listens on: Caddy could not start, and every Naive line would go down with it. prev is the
-// line before an update; a port it already served is Caddy's own.
-func (s *Server) checkNaivePort(l model.Line, prev *model.Line) error {
-	if l.Protocol != model.Naive || !l.Enabled {
+// checkHostPort refuses an enabled line on a port another program on this server holds. Xray
+// (or Caddy, for Naive lines) could not bind it and would exit, taking every other line it
+// serves down too; `xray run -test` does not bind ports, so nothing else would catch it. prev is
+// the line before an update; a port it already served is held by our own Xray or Caddy. REALITY
+// on 443 is left to claimRealityPort, which stops whatever holds 443/tcp.
+func (s *Server) checkHostPort(l model.Line, prev *model.Line) error {
+	if !l.Enabled || l.Protocol == model.VLESSReality && l.Port == realityPort {
 		return nil
 	}
+	// The protocol, and so the transport, cannot change in an update.
 	if prev != nil && prev.Enabled && prev.Port == l.Port {
 		return nil
 	}
-	if !s.tcpFree(l.Port) {
-		return conflict("port", "port "+strconv.Itoa(l.Port)+"/tcp is in use by another program on this server")
+	network := l.Protocol.Network()
+	if !s.portFree(l.Port, network) {
+		return conflict("port", "port "+strconv.Itoa(l.Port)+"/"+string(network)+" is in use by another program on this server")
 	}
 	return nil
 }
@@ -533,7 +547,7 @@ func (s *Server) createLine(w http.ResponseWriter, r *http.Request) {
 		err = s.checkRelayPorts(r.Context(), l)
 	}
 	if err == nil {
-		err = s.checkNaivePort(l, nil)
+		err = s.checkHostPort(l, nil)
 	}
 	if err == nil {
 		err = s.st.CreateLine(r.Context(), &l)
@@ -593,7 +607,7 @@ func (s *Server) updateLine(w http.ResponseWriter, r *http.Request) {
 		err = s.checkRelayPorts(r.Context(), l)
 	}
 	if err == nil {
-		err = s.checkNaivePort(l, &prev)
+		err = s.checkHostPort(l, &prev)
 	}
 	if err == nil {
 		l.ExitID = prev.ExitID // wiring belongs to PUT /api/routing
