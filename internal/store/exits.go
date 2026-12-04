@@ -73,6 +73,35 @@ type exitRealityJSON struct {
 	MLDSA65Verify string `json:"mldsa65_verify,omitempty"`
 }
 
+// exitSockoptJSON is the stored sockopt column; an exit without options stores an empty string.
+type exitSockoptJSON struct {
+	TCPFastOpen       bool   `json:"tcp_fast_open,omitempty"`
+	KeepAliveIdle     int    `json:"keep_alive_idle,omitempty"`
+	KeepAliveInterval int    `json:"keep_alive_interval,omitempty"`
+	Congestion        string `json:"congestion,omitempty"`
+}
+
+func encodeExitSockopt(o model.ExitSockopt) (string, error) {
+	if o.IsZero() {
+		return "", nil
+	}
+	b, err := json.Marshal(exitSockoptJSON{TCPFastOpen: o.TCPFastOpen, KeepAliveIdle: o.KeepAliveIdle,
+		KeepAliveInterval: o.KeepAliveInterval, Congestion: o.Congestion})
+	return string(b), err
+}
+
+func decodeExitSockopt(raw string) (model.ExitSockopt, error) {
+	if raw == "" {
+		return model.ExitSockopt{}, nil
+	}
+	var j exitSockoptJSON
+	if err := json.Unmarshal([]byte(raw), &j); err != nil {
+		return model.ExitSockopt{}, fmt.Errorf("store: exit sockopt: %w", err)
+	}
+	return model.ExitSockopt{TCPFastOpen: j.TCPFastOpen, KeepAliveIdle: j.KeepAliveIdle,
+		KeepAliveInterval: j.KeepAliveInterval, Congestion: j.Congestion}, nil
+}
+
 func encodeExitParams(p model.ExitParams) (string, error) {
 	if !p.Protocol.Valid() {
 		return "", fmt.Errorf("%w: exit protocol %q", ErrInvalid, p.Protocol)
@@ -145,10 +174,14 @@ func (s *Store) CreateExit(ctx context.Context, e *model.Exit) error {
 	if err != nil {
 		return err
 	}
+	sockopt, err := encodeExitSockopt(e.Sockopt)
+	if err != nil {
+		return err
+	}
 	created := now()
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO exits (name, region, protocol, params, next_id, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
-		e.Name, e.Region, string(e.Params.Protocol), params, nullableID(e.NextID), formatTime(created))
+		`INSERT INTO exits (name, region, protocol, params, sockopt, next_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		e.Name, e.Region, string(e.Params.Protocol), params, sockopt, nullableID(e.NextID), formatTime(created))
 	if err != nil {
 		return mapErr(err)
 	}
@@ -160,15 +193,19 @@ func (s *Store) CreateExit(ctx context.Context, e *model.Exit) error {
 	return nil
 }
 
-// UpdateExit rewrites name, region and params. NextID belongs to SetRouting.
+// UpdateExit rewrites name, region, params and sockopt. NextID belongs to SetRouting.
 func (s *Store) UpdateExit(ctx context.Context, e *model.Exit) error {
 	params, err := encodeExitParams(e.Params)
 	if err != nil {
 		return err
 	}
+	sockopt, err := encodeExitSockopt(e.Sockopt)
+	if err != nil {
+		return err
+	}
 	return expectOneRow(s.db.ExecContext(ctx,
-		`UPDATE exits SET name = ?, region = ?, protocol = ?, params = ? WHERE id = ?`,
-		e.Name, e.Region, string(e.Params.Protocol), params, e.ID))
+		`UPDATE exits SET name = ?, region = ?, protocol = ?, params = ?, sockopt = ? WHERE id = ?`,
+		e.Name, e.Region, string(e.Params.Protocol), params, sockopt, e.ID))
 }
 
 // DeleteExit removes the exit. Lines, visitors and exits that pointed at it go straight out
@@ -192,13 +229,13 @@ func (s *Store) DeleteExit(ctx context.Context, id int64) error {
 	return tx.Commit()
 }
 
-const exitCols = `id, name, region, protocol, params, next_id, created_at`
+const exitCols = `id, name, region, protocol, params, sockopt, next_id, created_at`
 
 func scanExit(row interface{ Scan(...any) error }) (model.Exit, error) {
 	var e model.Exit
-	var protocol, params, created string
+	var protocol, params, sockopt, created string
 	var next sql.NullInt64
-	if err := row.Scan(&e.ID, &e.Name, &e.Region, &protocol, &params, &next, &created); err != nil {
+	if err := row.Scan(&e.ID, &e.Name, &e.Region, &protocol, &params, &sockopt, &next, &created); err != nil {
 		return model.Exit{}, err
 	}
 	e.NextID = next.Int64
@@ -207,6 +244,9 @@ func scanExit(row interface{ Scan(...any) error }) (model.Exit, error) {
 		return model.Exit{}, err
 	}
 	if e.Params, err = decodeExitParams(protocol, params); err != nil {
+		return model.Exit{}, err
+	}
+	if e.Sockopt, err = decodeExitSockopt(sockopt); err != nil {
 		return model.Exit{}, err
 	}
 	return e, nil

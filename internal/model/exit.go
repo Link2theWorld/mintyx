@@ -52,9 +52,47 @@ type Exit struct {
 	// Region is "" or one of the region codes the panel knows (jp, kr, ...); for display only.
 	Region string
 	// NextID is 0 when traffic leaves this exit for the internet.
-	NextID    int64
-	Params    ExitParams
+	NextID int64
+	Params ExitParams
+	// Sockopt is kept apart from Params, which a new link replaces whole.
+	Sockopt   ExitSockopt
 	CreatedAt time.Time
+}
+
+// ExitSockopt tunes the TCP connections this server opens to an exit; the zero value leaves
+// everything to Xray and the kernel. It applies only where this server dials the exit itself
+// over TCP: not to Hysteria2 or WireGuard exits, which run over UDP, and not to a hop dialled
+// through another exit, whose connection belongs to that exit.
+type ExitSockopt struct {
+	TCPFastOpen bool
+	// KeepAliveIdle and KeepAliveInterval are seconds; 0 leaves the system's value.
+	KeepAliveIdle     int
+	KeepAliveInterval int
+	// Congestion is the TCP congestion control, one of TCPCongestions; "" for the system's.
+	Congestion string
+}
+
+// TCPCongestions are the congestion controls an exit may ask for: ones a stock Linux kernel
+// ships. Asking for one the kernel lacks makes every connection to the exit fail.
+var TCPCongestions = []string{"bbr", "cubic", "reno"}
+
+// MaxTCPKeepAlive is the largest keepalive time Linux takes, in seconds.
+const MaxTCPKeepAlive = 32767
+
+func (o ExitSockopt) IsZero() bool { return o == ExitSockopt{} }
+
+// Check reports the first field Xray or the kernel would not take, or "" when all are fine.
+func (o ExitSockopt) Check() (field, problem string) {
+	if o.KeepAliveIdle < 0 || o.KeepAliveIdle > MaxTCPKeepAlive {
+		return "KeepAliveIdle", fmt.Sprintf("must be 0 for the system's value, or 1 to %d seconds", MaxTCPKeepAlive)
+	}
+	if o.KeepAliveInterval < 0 || o.KeepAliveInterval > MaxTCPKeepAlive {
+		return "KeepAliveInterval", fmt.Sprintf("must be 0 for the system's value, or 1 to %d seconds", MaxTCPKeepAlive)
+	}
+	if o.Congestion != "" && !slices.Contains(TCPCongestions, o.Congestion) {
+		return "Congestion", fmt.Sprintf("unknown value %q", o.Congestion)
+	}
+	return "", ""
 }
 
 // ExitParams is everything needed to dial an exit, parsed from its share link.

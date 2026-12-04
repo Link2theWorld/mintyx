@@ -25,7 +25,8 @@ func TestExitParamsRoundTrip(t *testing.T) {
 		{Name: "trojan ws", Params: model.ExitParams{Protocol: model.ExitTrojan, Host: "t.example.com", Port: 443, Secret: "pw",
 			Transport: model.ExitTransport{Network: model.ExitWS, Path: "/ws", Host: "cdn.example.com"},
 			TLS:       &model.ExitTLS{ServerName: "t.example.com", Fingerprint: "chrome", ALPN: []string{"h2", "http/1.1"}, PinSHA256: "ab"}}},
-		{Name: "ss", Params: model.ExitParams{Protocol: model.ExitShadowsocks, Host: "10.0.0.2", Port: 8388, Method: "aes-128-gcm", Secret: "k"}},
+		{Name: "ss", Params: model.ExitParams{Protocol: model.ExitShadowsocks, Host: "10.0.0.2", Port: 8388, Method: "aes-128-gcm", Secret: "k"},
+			Sockopt: model.ExitSockopt{TCPFastOpen: true, KeepAliveIdle: 30, KeepAliveInterval: 10, Congestion: "bbr"}},
 		{Name: "socks", Params: model.ExitParams{Protocol: model.ExitSOCKS, Host: "10.0.0.3", Port: 1080, Username: "u", Secret: "p"}},
 		{Name: "hy2", Params: model.ExitParams{Protocol: model.ExitHysteria2, Host: "hy.example.com", Port: 443, Secret: "auth",
 			ObfsPassword: "o", TLS: &model.ExitTLS{ServerName: "hy.example.com", ALPN: []string{"h3"}}}},
@@ -118,5 +119,45 @@ func TestSetRoutingAndDeleteUnlinks(t *testing.T) {
 	}
 	if err := s.DeleteExit(ctx, a.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("second delete err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestExitSockoptSurvivesUpdates(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	e := vlessExit("a")
+	e.Sockopt = model.ExitSockopt{Congestion: "cubic"}
+	if err := s.CreateExit(ctx, e); err != nil {
+		t.Fatal(err)
+	}
+	e.Sockopt = model.ExitSockopt{TCPFastOpen: true}
+	if err := s.UpdateExit(ctx, e); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.GetExit(ctx, e.ID); got.Sockopt != e.Sockopt {
+		t.Fatalf("sockopt = %+v, want %+v", got.Sockopt, e.Sockopt)
+	}
+	e.Sockopt = model.ExitSockopt{}
+	if err := s.UpdateExit(ctx, e); err != nil {
+		t.Fatal(err)
+	}
+	var raw string
+	if err := s.db.QueryRowContext(ctx, `SELECT sockopt FROM exits WHERE id = ?`, e.ID).Scan(&raw); err != nil || raw != "" {
+		t.Fatalf("no options stored as %q, %v; want an empty column", raw, err)
+	}
+}
+
+func TestConnPolicyDefaultsToZero(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	if p, err := s.ConnPolicy(ctx); err != nil || p != (model.ConnPolicy{}) {
+		t.Fatalf("fresh store: %+v, %v", p, err)
+	}
+	want := model.ConnPolicy{ConnIdle: 600, Handshake: 8}
+	if err := s.SetConnPolicy(ctx, want); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := s.ConnPolicy(ctx); err != nil || p != want {
+		t.Fatalf("got %+v, %v; want %+v", p, err, want)
 	}
 }

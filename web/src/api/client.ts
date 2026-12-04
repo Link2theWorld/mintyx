@@ -32,6 +32,7 @@ import {
   sessionSchema,
   settingsSchema,
   trafficPolicySchema,
+  connectionSchema,
   shareSchema,
   statusSchema,
   totpSetupSchema,
@@ -52,6 +53,7 @@ import {
   type Settings,
   type TokenScope,
   type TrafficPolicyInput,
+  type ConnectionInput,
 } from "./schemas";
 
 export const serverErrorCodes = [
@@ -219,6 +221,8 @@ export const api = {
   saveSettings: (s: Settings) => request("PUT", "/api/settings", null, s),
   trafficPolicy: () => request("GET", "/api/settings/traffic", trafficPolicySchema),
   saveTrafficPolicy: (p: TrafficPolicyInput) => request("PUT", "/api/settings/traffic", trafficPolicySchema, p),
+  connection: () => request("GET", "/api/settings/connection", connectionSchema),
+  saveConnection: (c: ConnectionInput) => request("PUT", "/api/settings/connection", connectionSchema, c),
 
   exits: async () => (await request("GET", "/api/exits", exitsResponseSchema)).exits,
   parseExit: (link: string) => request("POST", "/api/exits/parse", exitParseSchema, { link }),

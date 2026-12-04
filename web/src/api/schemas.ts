@@ -227,6 +227,16 @@ export const trafficPolicySchema = z.object({
 export type TrafficPolicy = z.infer<typeof trafficPolicySchema>;
 export type TrafficPolicyInput = Omit<TrafficPolicy, "defaultDnsServers">;
 
+/** How long Xray keeps connections. 0 means the default beside it; the defaults are only answered. */
+export const connectionSchema = z.object({
+  connIdle: z.number().int(),
+  handshake: z.number().int(),
+  defaultConnIdle: z.number().int(),
+  defaultHandshake: z.number().int(),
+});
+export type Connection = z.infer<typeof connectionSchema>;
+export type ConnectionInput = Pick<Connection, "connIdle" | "handshake">;
+
 export const hostSshSchema = z.object({ passwordLogin: z.enum(["on", "off", "unknown"]) });
 export type HostSsh = z.infer<typeof hostSshSchema>;
 
@@ -397,6 +407,19 @@ export const exitSummarySchema = z.object({
 });
 export type ExitSummary = z.infer<typeof exitSummarySchema>;
 
+/** The TCP congestion controls an exit may ask for. */
+export const tcpCongestions = ["bbr", "cubic", "reno"] as const;
+
+/** TCP options for this server's connections to an exit; 0, false and "" leave the system's. */
+export const exitSockoptSchema = z.object({
+  tcpFastOpen: z.boolean(),
+  keepAliveIdle: z.number().int(),
+  keepAliveInterval: z.number().int(),
+  congestion: z.string(),
+});
+export type ExitSockopt = z.infer<typeof exitSockoptSchema>;
+export const noSockopt: ExitSockopt = { tcpFastOpen: false, keepAliveIdle: 0, keepAliveInterval: 0, congestion: "" };
+
 /** Another proxy server lines can leave through. Its credentials never reach the browser. */
 export const exitSchema = z.object({
   id: z.number().int(),
@@ -405,6 +428,7 @@ export const exitSchema = z.object({
   nextId: z.number().int().nullable(),
   createdAt: z.string(),
   summary: exitSummarySchema,
+  sockopt: exitSockoptSchema,
 });
 export type Exit = z.infer<typeof exitSchema>;
 export const exitsResponseSchema = z.object({ exits: z.array(exitSchema) });
@@ -421,8 +445,8 @@ export type WireGuardInput = {
   keepAlive: number;
 };
 export type FreedomInput = { sendThrough: string; interface: string; domainStrategy: string };
-/** At most one of link, wireguard and freedom; on update, none keeps the exit's parameters. */
-export type ExitInput = { name: string; region: string; link?: string; wireguard?: WireGuardInput; freedom?: FreedomInput };
+/** At most one of link, wireguard and freedom; on update, none keeps the exit's parameters. sockopt left out keeps the stored options. */
+export type ExitInput = { name: string; region: string; link?: string; wireguard?: WireGuardInput; freedom?: FreedomInput; sockopt?: ExitSockopt };
 
 /** A visitor's line on another server, merged into its subscription. The credential stays on the server. */
 export const remoteLineSchema = z.object({

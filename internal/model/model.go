@@ -210,6 +210,14 @@ type AuditEntry struct {
 	Actor string
 }
 
+// ConnPolicy is how long Xray keeps connections, in seconds; zero leaves the panel's default.
+type ConnPolicy struct {
+	// ConnIdle closes a connection idle this long.
+	ConnIdle int
+	// Handshake is how long a new connection has to finish its handshake.
+	Handshake int
+}
+
 // TokenScope is what an API token may do: read only, or read and write.
 type TokenScope string
 

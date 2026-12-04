@@ -259,7 +259,9 @@ Naive 线路：
                    "endpointName": "engage.cloudflareclient.com" },  // 填的是域名时保留原名，host 是保存时解析出的 IP
     // 只有 freedom 出口有：
     "freedom": { "sendThrough": "", "interface": "warp0", "domainStrategy": "UseIPv4" }
-  }
+  },
+  // 本机连这个出口时的 TCP 选项，全为 0 / false / "" 表示交给 Xray 和系统
+  "sockopt": { "tcpFastOpen": false, "keepAliveIdle": 0, "keepAliveInterval": 0, "congestion": "" }
 }
 ```
 
@@ -279,9 +281,21 @@ Naive 线路：
     "reserved": [1, 2, 3],      // 可选，连 Cloudflare WARP 时需要
     "mtu": 0, "keepAlive": 0    // 0 表示 Xray 默认（MTU 1420）/ 不发保活
   },
-  "freedom": { "interface": "warp0", "sendThrough": "", "domainStrategy": "" }  // 都可选；domainStrategy 取 Xray freedom 的值（AsIs、UseIPv4、ForceIPv4…）
+  "freedom": { "interface": "warp0", "sendThrough": "", "domainStrategy": "" },  // 都可选；domainStrategy 取 Xray freedom 的值（AsIs、UseIPv4、ForceIPv4…）
+  // 可选，调优用；不给（或 null）表示保留原值（创建时为全默认）
+  "sockopt": {
+    "tcpFastOpen": true,
+    "keepAliveIdle": 30,        // 秒，0 表示系统默认，最大 32767
+    "keepAliveInterval": 10,    // 同上
+    "congestion": "bbr"         // "" | bbr | cubic | reno；内核没有这个算法时连这个出口会全部失败
+  }
 }
 ```
+
+`sockopt` 只在本机直接用 TCP 连这个出口时写进 Xray 的 `streamSettings.sockopt`（`tcpFastOpen`、
+`tcpKeepAliveIdle`、`tcpKeepAliveInterval`、`tcpcongestion`）。hysteria2 和 wireguard 走 UDP，给了非默认值为
+400 `invalid`，`field` 为 `sockopt`；换成这两种链接时原有的选项被清掉。出口作为链里的后一跳时，连接走前一个出口，
+Xray 不看这些选项，所以只在它被直接连时生效。值不对为 400，`field` 为 `sockopt.<字段>`。
 
 WireGuard 出口在 Xray 里是 `wireguard` outbound，带 `noKernelTun: true`（不改本机路由），对端 `allowedIPs` 固定为全部地址；本机地址全是 IPv4 时 `domainStrategy` 为 `ForceIPv4`。开着“只用 IPv4”时，没选 `domainStrategy` 的 freedom 出口和所有 WireGuard 出口都用 `ForceIPv4`。
 
@@ -290,7 +304,7 @@ WireGuard 出口在 Xray 里是 `wireguard` outbound，带 `noKernelTun: true`�
 | GET | `/api/exits` | `{"exits": [Exit]}` |
 | POST | `/api/exits/parse` | 请求 `{"link"}`（链接或 WireGuard 配置文件），返回 `{"name","summary"}`：只预览，不保存，也不解析域名 |
 | POST | `/api/exits` | 请求见上，201 Exit。`name` 为空时取链接 `#` 后的备注，再没有就用“协议 地址”（freedom 用网卡名或源地址，都没有为 `FREEDOM direct`）。链接错误为 400 `invalid`，`field` 为 `link.<部分>`（如 `link.pbk`、`link.scheme`，配置文件里的错误如 `link.publicKey`）；手填的错误为 `wireguard.<字段>` 或 `freedom.<字段>`；三项给了不止一项或一项都没给时 `field` 为 `link`；指向本面板自己的线路时 `field` 为给的那一项。新出口不接线，不会重启 Xray |
-| PUT | `/api/exits/{id}` | 请求同上；三项都不给表示保留原参数。Xray 拒绝新参数时整次修改回滚，400 的 `field` 为给的那一项 |
+| PUT | `/api/exits/{id}` | 请求同上；三项都不给表示保留原参数。Xray 拒绝新参数或新的 `sockopt` 时整次修改回滚，400 的 `field` 为给的那一项（只改了 `sockopt` 时为 `sockopt`） |
 | POST | `/api/exits/{id}/copy` | 在服务器端复制一份（含密钥），名称加“ (2)”，不接线。同一台服务器既当终点又当中间跳时用 |
 | DELETE | `/api/exits/{id}` | 204。还有线路、出口、访客、分流规则或兜底出口用它时 409 `conflict`（`field` 为 `exit`，`message` 列出引用者），带 `?unlink=1` 才删除：线路和出口改为直接出网，访客改为跟线路走，兜底改回直连，指向它的规则被**停用**并改成直连（而不是让它的流量悄悄直连出去） |
 | GET | `/api/routing` | `{"lines":[{"id","exitId"}],"exits":[{"id","nextId"}]}` |
@@ -554,6 +568,22 @@ PUT 时同样可以不带。
 Xray 不接受新规则时（例如缺 geo 文件）不保存，400 `invalid`，`field` 为 `traffic`。
 
 所有线路的入站都开着流量嗅探（`http`、`tls`、`quic`，`routeOnly`），拦截规则排在私有地址拦截之后、线路出口之前。
+
+### 连接超时
+
+`GET /api/settings/connection` / `PUT /api/settings/connection`：
+
+```json
+{"connIdle": 0, "handshake": 0, "defaultConnIdle": 180, "defaultHandshake": 4}
+```
+
+写进 Xray 的 `policy.levels.0`，对所有线路生效。`0` 表示用旁边的默认值；`default*` 只读、PUT 时忽略。
+
+- `connIdle`：连接空闲多少秒后断开。`0`，或 10–86400。
+- `handshake`：新连接要在多少秒内完成握手。`0`，或 1–60；为 `0` 时配置里不写这一项，用 Xray 自己的默认值。
+
+超出范围为 400 `invalid`，`field` 为该字段。保存后 Xray 重启一次；Xray 不接受时不保存，400 `invalid`，
+`field` 为 `connection`。审计动作为 `settings.connection`，`detail` 写出改前改后的值。
 
 ## 主机检查
 

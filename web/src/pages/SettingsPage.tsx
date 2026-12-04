@@ -13,6 +13,7 @@ import { PreferencesBlock } from "../layout/Preferences";
 import { errorText } from "../lib/errors";
 import { ApiTokensCard } from "./ApiTokensCard";
 import { AttackSettingsCard } from "./AttackSettingsCard";
+import { ConnectionSettingsCard } from "./ConnectionSettingsCard";
 import { MIN_PASSWORD } from "./AuthPages";
 import { ReachSettingsCard } from "./ReachSettingsCard";
 import { TrafficSettingsCard } from "./TrafficSettingsCard";
@@ -156,6 +157,7 @@ export function SettingsPage() {
       <Flex vertical gap={16}>
         <GeneralCard />
         <TrafficSettingsCard />
+        <ConnectionSettingsCard />
         <ReachSettingsCard />
         <AttackSettingsCard />
         <PasswordCard />

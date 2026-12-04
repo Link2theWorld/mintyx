@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import dayjs from "dayjs";
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
-import type { Client, Exit, Line } from "../api/schemas";
+import { noSockopt, type Client, type Exit, type Line } from "../api/schemas";
 import { LANG_KEY } from "../i18n/I18nProvider";
 import { renderWithProviders } from "../test/render";
 import { ClientForm, toClientInput } from "./ClientForm";
@@ -96,6 +96,7 @@ describe("ClientForm exit", () => {
   const exit = (id: number, name: string): Exit => ({
     id, name, region: "", nextId: null, createdAt: "2026-01-01T00:00:00Z",
     summary: { protocol: "shadowsocks", host: "203.0.113.9", port: 8388, network: "", security: "none", serverName: "", flow: "", method: "", auth: false, obfs: false, pinned: false, plaintext: false, udp: false },
+    sockopt: noSockopt,
   });
   const client: Client = {
     id: 1, name: "Phone", disabled: "", quotaBytes: 0, expiresAt: null, usedUp: 0, usedDown: 0,

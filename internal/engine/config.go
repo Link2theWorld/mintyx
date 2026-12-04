@@ -19,10 +19,13 @@ const (
 
 	vlessVisionFlow = "xtls-rprx-vision"
 	defaultLogLevel = "warning"
-	// defaultConnIdle is policy.levels.0.connIdle in seconds. Xray's own default keeps an idle
+	// DefaultConnIdle is policy.levels.0.connIdle in seconds. Xray's own default keeps an idle
 	// connection open for 300s; closing it sooner frees the server's sockets and keeps clients from
 	// holding long-lived quiet tunnels that stand out.
-	defaultConnIdle = 180
+	DefaultConnIdle = 180
+	// DefaultHandshake is Xray's own policy handshake: seconds a new connection has to finish
+	// its handshake. It is only written into the config when set to something else.
+	DefaultHandshake = 4
 )
 
 // Options carries the panel-wide settings that are not part of any line.
@@ -32,8 +35,11 @@ type Options struct {
 	// LogLevel is Xray's log.loglevel: debug, info, warning, error or none. Empty means warning.
 	LogLevel string
 	// ConnIdle is how many seconds a connection may stay idle before Xray closes it
-	// (policy connIdle). Zero means defaultConnIdle.
+	// (policy connIdle). Zero means DefaultConnIdle.
 	ConnIdle int
+	// Handshake is how many seconds a new connection has to finish its handshake (policy
+	// handshake). Zero leaves Xray's DefaultHandshake.
+	Handshake int
 	// Policy is what every line blocks and how the server reaches out. The zero value blocks
 	// nothing beyond private addresses and leaves Xray's own DNS and address family choice.
 	Policy model.TrafficPolicy
@@ -136,10 +142,21 @@ func BuildConfig(lines []model.Line, clients []model.Client, exits []model.Exit,
 	}
 	connIdle := opt.ConnIdle
 	if connIdle == 0 {
-		connIdle = defaultConnIdle
+		connIdle = DefaultConnIdle
 	}
 	if connIdle < 0 {
 		return nil, &OptionsError{Field: "ConnIdle", Problem: fmt.Sprintf("%d is not a number of seconds", opt.ConnIdle)}
+	}
+	if opt.Handshake < 0 {
+		return nil, &OptionsError{Field: "Handshake", Problem: fmt.Sprintf("%d is not a number of seconds", opt.Handshake)}
+	}
+	level := obj{
+		"connIdle":          connIdle,
+		"statsUserUplink":   true,
+		"statsUserDownlink": true,
+	}
+	if opt.Handshake > 0 {
+		level["handshake"] = opt.Handshake
 	}
 
 	active := enabledClients(clients)
@@ -219,11 +236,7 @@ func BuildConfig(lines []model.Line, clients []model.Client, exits []model.Exit,
 		},
 		"stats": obj{},
 		"policy": obj{
-			"levels": obj{"0": obj{
-				"connIdle":          connIdle,
-				"statsUserUplink":   true,
-				"statsUserDownlink": true,
-			}},
+			"levels": obj{"0": level},
 		},
 		"inbounds": inbounds,
 		// direct stays first: Xray sends anything no rule matches to the first outbound.

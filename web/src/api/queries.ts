@@ -13,6 +13,7 @@ export const keys = {
   audit: ["audit"] as const,
   settings: ["settings"] as const,
   trafficPolicy: ["settings", "traffic"] as const,
+  connection: ["settings", "connection"] as const,
   hostSsh: ["host", "ssh"] as const,
   apps: ["apps"] as const,
   reachConfig: ["reach", "config"] as const,
@@ -44,6 +45,7 @@ export const useEngineLogs = () => useQuery({ queryKey: keys.engineLogs, queryFn
 export const useStatus = () => useQuery({ queryKey: keys.status, queryFn: api.status, refetchInterval: 15_000 });
 export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: api.settings });
 export const useTrafficPolicy = () => useQuery({ queryKey: keys.trafficPolicy, queryFn: api.trafficPolicy });
+export const useConnection = () => useQuery({ queryKey: keys.connection, queryFn: api.connection });
 // sshd's configuration rarely changes; one look per visit is plenty.
 export const useHostSsh = (enabled: boolean) =>
   useQuery({ queryKey: keys.hostSsh, queryFn: () => api.hostSsh(), enabled, staleTime: 5 * 60_000, retry: false });

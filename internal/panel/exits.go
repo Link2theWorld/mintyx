@@ -129,6 +129,60 @@ type exitDTO struct {
 	NextID    *int64      `json:"nextId"`
 	CreatedAt time.Time   `json:"createdAt"`
 	Summary   exitSummary `json:"summary"`
+	Sockopt   sockoptDTO  `json:"sockopt"`
+}
+
+// sockoptDTO is model.ExitSockopt: TCP options for dialling the exit, 0 and "" for the default.
+type sockoptDTO struct {
+	TCPFastOpen       bool   `json:"tcpFastOpen"`
+	KeepAliveIdle     int    `json:"keepAliveIdle"`
+	KeepAliveInterval int    `json:"keepAliveInterval"`
+	Congestion        string `json:"congestion"`
+}
+
+func (d sockoptDTO) model() model.ExitSockopt {
+	return model.ExitSockopt{TCPFastOpen: d.TCPFastOpen, KeepAliveIdle: d.KeepAliveIdle,
+		KeepAliveInterval: d.KeepAliveInterval, Congestion: d.Congestion}
+}
+
+// exitSockopt reads the TCP options an exit request asks for. nil keeps stored; options on an
+// exit dialled over UDP are refused, and a stored set is dropped when a new link makes it one.
+func exitSockopt(in *sockoptDTO, p model.ExitProtocol, stored model.ExitSockopt) (model.ExitSockopt, error) {
+	o := stored
+	if in != nil {
+		o = in.model()
+		if field, problem := o.Check(); field != "" {
+			return o, invalid("sockopt."+strings.ToLower(field[:1])+field[1:], problem)
+		}
+	}
+	if p.Network() != model.TCP {
+		if in != nil && !o.IsZero() {
+			return o, invalid("sockopt", "this exit is dialled over UDP; TCP options do not apply to it")
+		}
+		return model.ExitSockopt{}, nil
+	}
+	return o, nil
+}
+
+// sockoptDetail is the audit log's description of an exit's TCP options.
+func sockoptDetail(o model.ExitSockopt) string {
+	if o.IsZero() {
+		return "default TCP options"
+	}
+	var parts []string
+	if o.TCPFastOpen {
+		parts = append(parts, "fast open")
+	}
+	if o.KeepAliveIdle > 0 {
+		parts = append(parts, fmt.Sprintf("keepalive idle %ds", o.KeepAliveIdle))
+	}
+	if o.KeepAliveInterval > 0 {
+		parts = append(parts, fmt.Sprintf("keepalive interval %ds", o.KeepAliveInterval))
+	}
+	if o.Congestion != "" {
+		parts = append(parts, o.Congestion)
+	}
+	return "TCP " + strings.Join(parts, ", ")
 }
 
 func optionalID(id int64) *int64 {
@@ -139,7 +193,9 @@ func optionalID(id int64) *int64 {
 }
 
 func exitToDTO(e model.Exit) exitDTO {
-	return exitDTO{ID: e.ID, Name: e.Name, Region: e.Region, NextID: optionalID(e.NextID), CreatedAt: e.CreatedAt, Summary: summarize(e.Params)}
+	o := e.Sockopt
+	return exitDTO{ID: e.ID, Name: e.Name, Region: e.Region, NextID: optionalID(e.NextID), CreatedAt: e.CreatedAt, Summary: summarize(e.Params),
+		Sockopt: sockoptDTO{TCPFastOpen: o.TCPFastOpen, KeepAliveIdle: o.KeepAliveIdle, KeepAliveInterval: o.KeepAliveInterval, Congestion: o.Congestion}}
 }
 
 type exitInput struct {
@@ -150,6 +206,8 @@ type exitInput struct {
 	Link      string          `json:"link"`
 	WireGuard *wireGuardInput `json:"wireguard"`
 	Freedom   *freedomSummary `json:"freedom"`
+	// Sockopt left out or null keeps the stored options (none on create).
+	Sockopt *sockoptDTO `json:"sockopt"`
 }
 
 // wireGuardInput is a WireGuard peer filled in by hand.
@@ -401,7 +459,12 @@ func (s *Server) createExit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := *params
-	e := model.Exit{Name: exitName(in.Name, linkName, p), Region: in.Region, Params: p}
+	sockopt, err := exitSockopt(in.Sockopt, p.Protocol, model.ExitSockopt{})
+	if err != nil {
+		s.writeFail(w, err)
+		return
+	}
+	e := model.Exit{Name: exitName(in.Name, linkName, p), Region: in.Region, Params: p, Sockopt: sockopt}
 	if err := validateName("name", e.Name); err != nil {
 		s.writeFail(w, err)
 		return
@@ -419,7 +482,11 @@ func (s *Server) createExit(w http.ResponseWriter, r *http.Request) {
 		s.writeFail(w, err)
 		return
 	}
-	s.audit(r, "exit.create", e.Name, exitDetail(p))
+	detail := exitDetail(p)
+	if !sockopt.IsZero() {
+		detail += "; " + sockoptDetail(sockopt)
+	}
+	s.audit(r, "exit.create", e.Name, detail)
 	// A new exit is not wired to anything yet, so the config does not change and Xray keeps running.
 	writeJSON(w, http.StatusCreated, exitToDTO(e))
 }
@@ -463,6 +530,17 @@ func (s *Server) updateExit(w http.ResponseWriter, r *http.Request) {
 		}
 		e.Params, detail = *params, field+" replaced: "+exitDetail(*params)
 	}
+	if e.Sockopt, err = exitSockopt(in.Sockopt, e.Params.Protocol, before.Sockopt); err != nil {
+		s.writeFail(w, err)
+		return
+	}
+	sockoptChanged := e.Sockopt != before.Sockopt
+	if sockoptChanged {
+		detail = strings.TrimPrefix(detail+"; "+sockoptDetail(e.Sockopt), "; ")
+		if field == "" {
+			field = "sockopt"
+		}
+	}
 	e.Name, e.Region = exitName(in.Name, linkName, e.Params), in.Region
 	if err := validateName("name", e.Name); err != nil {
 		s.writeFail(w, err)
@@ -475,10 +553,10 @@ func (s *Server) updateExit(w http.ResponseWriter, r *http.Request) {
 	ctx := context.WithoutCancel(r.Context())
 	syncErr := s.syncLocked(ctx)
 	// A name/region-only edit cannot be what Xray refused (neither is in the config), so only
-	// link replacements roll back. When one does, the whole edit is undone so the 400 "nothing
-	// was changed" response stays truthful and the old link is not left with the refused link's
-	// name or region.
-	if params != nil && errors.Is(syncErr, ErrConfigRejected) {
+	// link and TCP option changes roll back. When one does, the whole edit is undone so the 400
+	// "nothing was changed" response stays truthful and the old link is not left with the refused
+	// link's name or region.
+	if (params != nil || sockoptChanged) && errors.Is(syncErr, ErrConfigRejected) {
 		undone, err := s.undoRefused(ctx, wasRefused,
 			func(ctx context.Context) error { return s.st.UpdateExit(ctx, &before) },
 			func(ctx context.Context) error { return s.st.UpdateExit(ctx, &e) })
@@ -531,7 +609,7 @@ func (s *Server) copyExit(w http.ResponseWriter, r *http.Request) {
 		suffix := fmt.Sprintf(" (%d)", n)
 		name = truncateRunes(src.Name, maxNameRunes-utf8.RuneCountInString(suffix)) + suffix
 	}
-	cp := model.Exit{Name: name, Region: src.Region, Params: src.Params}
+	cp := model.Exit{Name: name, Region: src.Region, Params: src.Params, Sockopt: src.Sockopt}
 	if err := s.st.CreateExit(r.Context(), &cp); err != nil {
 		s.writeFail(w, err)
 		return

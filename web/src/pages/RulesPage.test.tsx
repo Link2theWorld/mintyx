@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { Exit, Rule, RuleInput, Rules } from "../api/schemas";
+import { noSockopt, type Exit, type Rule, type RuleInput, type Rules } from "../api/schemas";
 import { LANG_KEY } from "../i18n/I18nProvider";
 import { fakeApi } from "../test/fakeApi";
 import { renderWithProviders } from "../test/render";
@@ -11,6 +11,7 @@ import { RulesPage, moveId } from "./RulesPage";
 const exit = (id: number, name: string): Exit => ({
   id, name, region: "", nextId: null, createdAt: "2026-01-01T00:00:00Z",
   summary: { protocol: "shadowsocks", host: "203.0.113.9", port: 8388, network: "", security: "none", serverName: "", flow: "", method: "", auth: false, obfs: false, pinned: false, plaintext: false, udp: false },
+  sockopt: noSockopt,
 });
 
 const rule = (over: Partial<Rule>): Rule => ({

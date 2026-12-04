@@ -300,6 +300,7 @@ func TestExitConfigValidatesWithRealXray(t *testing.T) {
 	}
 	reality := realityExit(1, 2)
 	reality.Params.Reality.PublicKey = pub
+	reality.Sockopt = tunedTCP
 	trojanWS := model.Exit{ID: 4, NextID: 5, Params: model.ExitParams{Protocol: model.ExitTrojan, Host: "t.example.com", Port: 443, Secret: "pw",
 		Transport: model.ExitTransport{Network: model.ExitWS, Path: "/ws"}, TLS: &model.ExitTLS{ServerName: "t.example.com"}}}
 	grpc := model.Exit{ID: 5, NextID: 6, Params: model.ExitParams{Protocol: model.ExitVLESS, Host: "g.example.com", Port: 443, Secret: NewUUID(),
@@ -528,5 +529,45 @@ func TestWireGuardAndFreedomValidateWithRealXray(t *testing.T) {
 	}
 	if err := Validate(context.Background(), bin, nil, cfg); err != nil {
 		t.Fatalf("xray rejected the config with wireguard and freedom exits: %v\n%s", err, cfg)
+	}
+}
+
+var tunedTCP = model.ExitSockopt{TCPFastOpen: true, KeepAliveIdle: 30, KeepAliveInterval: 10, Congestion: "bbr"}
+
+// TCP options go where this server dials the exit itself over TCP, and nowhere else.
+func TestExitSockopt(t *testing.T) {
+	first, second := realityExit(1, 2), ssExit(2, 0)
+	first.Sockopt, second.Sockopt = tunedTCP, tunedTCP
+	hy2 := hy2Exit(3, 0)
+	hy2.Sockopt = tunedTCP
+	nic := freedomExit(4, 0)
+	nic.Sockopt = model.ExitSockopt{Congestion: "cubic"}
+	lines := []model.Line{realityLine(1, 443), realityLine(2, 444), realityLine(3, 445), realityLine(4, 446)}
+	lines[0].ExitID, lines[1].ExitID, lines[2].ExitID, lines[3].ExitID = 1, 2, 3, 4
+	out, err := BuildConfig(lines, testClients, []model.Exit{first, second, hy2, nic}, Options{APIPort: 10085})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg jsonObj
+	if err := json.Unmarshal(out, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	tuned := jsonObj{"tcpFastOpen": true, "tcpKeepAliveIdle": float64(30), "tcpKeepAliveInterval": float64(10), "tcpcongestion": "bbr"}
+	assertEqual(t, "via-1 sockopt", at(t, outboundByTag(t, cfg, "via-1"), "streamSettings", "sockopt"), tuned)
+	// The second hop rides the first one's connection: only the dialer.
+	assertEqual(t, "via-1-2 sockopt", at(t, outboundByTag(t, cfg, "via-1-2"), "streamSettings", "sockopt"), jsonObj{"dialerProxy": "via-1"})
+	// The same exit dialled directly by another line gets its options.
+	assertEqual(t, "via-2 sockopt", at(t, outboundByTag(t, cfg, "via-2"), "streamSettings", "sockopt"), tuned)
+	if s, ok := at(t, outboundByTag(t, cfg, "via-3"), "streamSettings").(jsonObj)["sockopt"]; ok {
+		t.Errorf("Hysteria2 exit got TCP options: %v", s)
+	}
+	assertEqual(t, "via-4 sockopt", at(t, outboundByTag(t, cfg, "via-4"), "streamSettings", "sockopt"), jsonObj{"interface": "warp0", "tcpcongestion": "cubic"})
+
+	bad := realityExit(1, 0)
+	bad.Sockopt = model.ExitSockopt{Congestion: "vegas"}
+	_, err = BuildConfig(lines[:1], testClients, []model.Exit{bad}, Options{APIPort: 10085})
+	var ee *ExitError
+	if !errors.As(err, &ee) || ee.ExitID != 1 || ee.Field != "Sockopt.Congestion" {
+		t.Fatalf("unknown congestion control: err = %v", err)
 	}
 }

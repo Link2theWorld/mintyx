@@ -179,6 +179,16 @@ func (e *Engine) build(ctx context.Context) (built, error) {
 	if opt.FallbackExitID, err = e.Store.FallbackExit(ctx); err != nil {
 		return built{}, err
 	}
+	conn, err := e.Store.ConnPolicy(ctx)
+	if err != nil {
+		return built{}, err
+	}
+	if conn.ConnIdle > 0 {
+		opt.ConnIdle = conn.ConnIdle
+	}
+	if conn.Handshake > 0 {
+		opt.Handshake = conn.Handshake
+	}
 	b := built{exits: exits}
 	if b.xray, err = engine.BuildConfig(lines, clients, exits, opt); err != nil {
 		return built{}, err

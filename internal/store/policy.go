@@ -8,7 +8,36 @@ import (
 	"github.com/Link2theWorld/mintyx/internal/model"
 )
 
-const settingTrafficPolicy = "traffic.policy"
+const (
+	settingTrafficPolicy = "traffic.policy"
+	settingConnPolicy    = "xray.connection"
+)
+
+type connPolicyJSON struct {
+	ConnIdle  int `json:"connIdle"`
+	Handshake int `json:"handshake"`
+}
+
+// ConnPolicy is the connection timeouts the admin set; zero values when never set.
+func (s *Store) ConnPolicy(ctx context.Context) (model.ConnPolicy, error) {
+	raw, found, err := s.GetSetting(ctx, settingConnPolicy)
+	if err != nil || !found {
+		return model.ConnPolicy{}, err
+	}
+	var j connPolicyJSON
+	if err := json.Unmarshal([]byte(raw), &j); err != nil {
+		return model.ConnPolicy{}, fmt.Errorf("store: stored connection policy: %w", err)
+	}
+	return model.ConnPolicy(j), nil
+}
+
+func (s *Store) SetConnPolicy(ctx context.Context, p model.ConnPolicy) error {
+	raw, err := json.Marshal(connPolicyJSON(p))
+	if err != nil {
+		return err
+	}
+	return s.SetSetting(ctx, settingConnPolicy, string(raw))
+}
 
 type trafficPolicyJSON struct {
 	BlockChina      bool     `json:"blockChina"`

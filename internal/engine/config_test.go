@@ -413,7 +413,7 @@ func TestBuildConfigValidatesWithRealXray(t *testing.T) {
 	lines := []model.Line{reality, xtls, xhttpLine(4, 24434, model.XHTTPPlain), hy, naiveLine(5, 24435, 24436)}
 	clients := []model.Client{{ID: 1, Secret: NewUUID()}, {ID: 2, Secret: NewUUID(), LineIDs: []int64{1, 3}}}
 
-	cfg, err := BuildConfig(lines, clients, nil, Options{APIPort: 24430})
+	cfg, err := BuildConfig(lines, clients, nil, Options{APIPort: 24430, ConnIdle: 600, Handshake: 8})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -533,5 +533,30 @@ func TestVisitorsKeptToSomeLinesAndListenAddress(t *testing.T) {
 		if _, err := BuildConfig([]model.Line{l}, clients, nil, Options{APIPort: 10085}); !errors.As(err, &le) || le.Field != "Listen" {
 			t.Errorf("listen %q: err = %v, want a Listen LineError", bad, err)
 		}
+	}
+}
+
+func TestBuildConfigHandshake(t *testing.T) {
+	for _, tc := range []struct {
+		handshake int
+		want      any
+	}{{0, nil}, {8, float64(8)}} {
+		out, err := BuildConfig(nil, nil, nil, Options{APIPort: 10085, Handshake: tc.handshake})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var cfg jsonObj
+		if err := json.Unmarshal(out, &cfg); err != nil {
+			t.Fatal(err)
+		}
+		// 0 leaves the key out, so Xray keeps its own default.
+		if got := at(t, cfg, "policy", "levels", "0").(jsonObj)["handshake"]; got != tc.want {
+			t.Errorf("handshake %d: config has %v, want %v", tc.handshake, got, tc.want)
+		}
+	}
+	_, err := BuildConfig(nil, nil, nil, Options{APIPort: 1, Handshake: -1})
+	var oe *OptionsError
+	if !errors.As(err, &oe) || oe.Field != "Handshake" {
+		t.Errorf("negative handshake: err = %v, want OptionsError on Handshake", err)
 	}
 }

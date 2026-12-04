@@ -175,6 +175,37 @@ func ExitOutbound(id int64, tag string, p model.ExitParams, dialer string, befor
 	return out, nil
 }
 
+// tuneSockopt adds an exit's TCP options to out, its outbound when this server dials it
+// directly. Hysteria2 and WireGuard dial over UDP, which the options do not touch; a hop
+// dialled through another exit rides that exit's connection, so Xray would ignore them there.
+func tuneSockopt(out obj, p model.ExitProtocol, o model.ExitSockopt) {
+	if o.IsZero() || p.Network() != model.TCP {
+		return
+	}
+	stream, _ := out["streamSettings"].(obj)
+	if stream == nil {
+		stream = obj{}
+		out["streamSettings"] = stream
+	}
+	sockopt, _ := stream["sockopt"].(obj)
+	if sockopt == nil {
+		sockopt = obj{}
+		stream["sockopt"] = sockopt
+	}
+	if o.TCPFastOpen {
+		sockopt["tcpFastOpen"] = true
+	}
+	if o.KeepAliveIdle > 0 {
+		sockopt["tcpKeepAliveIdle"] = o.KeepAliveIdle
+	}
+	if o.KeepAliveInterval > 0 {
+		sockopt["tcpKeepAliveInterval"] = o.KeepAliveInterval
+	}
+	if o.Congestion != "" {
+		sockopt["tcpcongestion"] = o.Congestion
+	}
+}
+
 // WireGuardKey reports whether k is a WireGuard key: 32 bytes in standard base64.
 func WireGuardKey(k string) bool {
 	b, err := base64.StdEncoding.DecodeString(k)
@@ -402,6 +433,12 @@ func (rt *router) chain(first int64) (string, error) {
 		out, err := ExitOutbound(e.ID, tag, e.Params, dialer, beforeHy2)
 		if err != nil {
 			return "", err
+		}
+		if field, problem := e.Sockopt.Check(); field != "" {
+			return "", &ExitError{ExitID: e.ID, Field: "Sockopt." + field, Problem: problem}
+		}
+		if dialer == "" {
+			tuneSockopt(out, e.Params.Protocol, e.Sockopt)
 		}
 		rt.hops = append(rt.hops, hop{path: slices.Clone(ids[:i+1]), out: out})
 	}
