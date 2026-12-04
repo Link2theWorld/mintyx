@@ -163,6 +163,11 @@ func (k *fakeKeys) NewRealityKeyPair() (string, string, error) {
 	return fmt.Sprintf("PRIVATEKEY%d", n), fmt.Sprintf("pub%d", n), nil
 }
 
+// RealityPublicKey stands in for X25519: the same private key always gives the same public one.
+func (k *fakeKeys) RealityPublicKey(private string) (string, error) {
+	return "pub-of-" + private[:8], nil
+}
+
 func (k *fakeKeys) NewShortID() string  { return fmt.Sprintf("%016x", k.next()) }
 func (k *fakeKeys) NewPassword() string { return fmt.Sprintf("pw%d", k.next()) }
 

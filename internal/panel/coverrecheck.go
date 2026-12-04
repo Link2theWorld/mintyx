@@ -36,13 +36,15 @@ type coverRecheckState struct {
 }
 
 // managedCover returns the cover site of an enabled REALITY line whose cover the panel looks after:
-// one whose target is its server name on port 443, the way the panel sets lines up. A line that
-// forwards elsewhere, such as to a web server of its own, was set up by hand and is left alone.
+// one with a single server name and its target that name on port 443, the way the panel sets
+// lines up. A line that forwards elsewhere, such as to a web server of its own, or that answers
+// to several names, was set up by hand and is left alone.
 func managedCover(l model.Line) (string, bool) {
-	if l.Protocol != model.VLESSReality || !l.Enabled || l.Reality == nil || l.Reality.ServerName == "" {
+	if l.Protocol != model.VLESSReality || !l.Enabled || l.Reality == nil || len(l.Reality.ServerNames) != 1 || l.Reality.ServerName() == "" {
 		return "", false
 	}
-	return l.Reality.ServerName, l.Reality.Target == l.Reality.ServerName+":443"
+	name := l.Reality.ServerName()
+	return name, l.Reality.Target == name+":443"
 }
 
 func (s *Server) loadCoverRecheck(ctx context.Context) (coverRecheckState, error) {
@@ -151,7 +153,7 @@ func (s *Server) switchCover(ctx context.Context, id int64, old, region string, 
 	}
 	before := *l.Reality
 	after := before
-	after.ServerName, after.Target = site, site+":443"
+	after.ServerNames, after.Target = []string{site}, site+":443"
 	l.Reality = &after
 	ctx = context.WithoutCancel(ctx)
 	if err := s.st.UpdateLine(ctx, &l); err != nil {

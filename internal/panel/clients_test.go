@@ -320,3 +320,76 @@ func TestMonthlyResetWaitsForAReadableTimeZone(t *testing.T) {
 		t.Fatalf("usage once the zone is readable = %d, want the reset", got.UsedDown)
 	}
 }
+
+// A visitor moved from another panel keeps its UUID and its own Hysteria2 password, so its
+// devices keep working; neither value shows in the visitor JSON.
+func TestClientCredentialsCanBeGivenKeptAndRotated(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	const given = "B831381D-6324-4d53-ad4f-8cda48b30811"
+	w := f.do("POST", "/api/clients", map[string]any{"name": "moved", "secret": given, "hy2Secret": "hy-pass-1"}, withCookie(c))
+	expectStatus(t, w, http.StatusCreated)
+	dto := decodeBody[clientDTO](t, w)
+	if !dto.HasHY2Secret || strings.Contains(w.Body.String(), "hy-pass-1") || strings.Contains(w.Body.String(), "8cda48b30811") {
+		t.Fatalf("created = %s", w.Body.String())
+	}
+	if a := f.lastAudit(); a.Action != "client.create" || a.Detail != "Hysteria2 password set" {
+		t.Errorf("audit = %+v", a)
+	}
+	got, _ := f.st.GetClient(t.Context(), dto.ID)
+	if got.Secret != strings.ToLower(given) || got.HY2Secret != "hy-pass-1" {
+		t.Fatalf("stored = %q / %q", got.Secret, got.HY2Secret)
+	}
+
+	// Leaving both out keeps them.
+	path := "/api/clients/" + itoa(dto.ID)
+	expectStatus(t, f.do("PUT", path, map[string]any{"name": "moved2"}, withCookie(c)), http.StatusOK)
+	if got, _ := f.st.GetClient(t.Context(), dto.ID); got.Secret != strings.ToLower(given) || got.HY2Secret != "hy-pass-1" {
+		t.Fatalf("after a rename = %q / %q", got.Secret, got.HY2Secret)
+	}
+	// "" drops the own password; one equal to the secret is no password of its own.
+	w = f.do("PUT", path, map[string]any{"name": "moved2", "hy2Secret": ""}, withCookie(c))
+	expectStatus(t, w, http.StatusOK)
+	if decodeBody[clientDTO](t, w).HasHY2Secret {
+		t.Error("hy2Secret \"\" kept the password")
+	}
+	if a := f.lastAudit(); a.Detail != "Hysteria2 password removed" {
+		t.Errorf("audit = %+v", a)
+	}
+	expectStatus(t, f.do("PUT", path, map[string]any{"name": "moved2", "hy2Secret": strings.ToLower(given)}, withCookie(c)), http.StatusOK)
+	if got, _ := f.st.GetClient(t.Context(), dto.ID); got.HY2Secret != "" {
+		t.Errorf("a password equal to the secret was stored: %q", got.HY2Secret)
+	}
+
+	other := f.createClient(c, "other", 0)
+	otherPath := "/api/clients/" + itoa(other.ID)
+	for _, tc := range []struct {
+		name, method, path string
+		body               map[string]any
+		status             int
+		field              string
+	}{
+		{"not a UUID", "POST", "/api/clients", map[string]any{"name": "x", "secret": "not-a-uuid"}, http.StatusBadRequest, "secret"},
+		{"space in password", "POST", "/api/clients", map[string]any{"name": "x", "hy2Secret": "a b"}, http.StatusBadRequest, "hy2Secret"},
+		{"long password", "POST", "/api/clients", map[string]any{"name": "x", "hy2Secret": strings.Repeat("a", 129)}, http.StatusBadRequest, "hy2Secret"},
+		{"taken secret", "PUT", otherPath, map[string]any{"name": "other", "secret": given}, http.StatusConflict, "secret"},
+		// The other visitor's Hysteria2 password is its secret: a second one would be ambiguous.
+		{"password is another's secret", "PUT", otherPath, map[string]any{"name": "other", "hy2Secret": strings.ToLower(given)}, http.StatusConflict, "hy2Secret"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			code := codeInvalid
+			if tc.status == http.StatusConflict {
+				code = codeConflict
+			}
+			expectError(t, f.do(tc.method, tc.path, tc.body, withCookie(c)), tc.status, code, tc.field)
+		})
+	}
+	expectStatus(t, f.do("PUT", otherPath, map[string]any{"name": "other", "hy2Secret": "hy-pass-2"}, withCookie(c)), http.StatusOK)
+	expectError(t, f.do("PUT", path, map[string]any{"name": "moved2", "hy2Secret": "hy-pass-2"}, withCookie(c)), http.StatusConflict, codeConflict, "hy2Secret")
+
+	// Rotating cuts off every old link, the Hysteria2 ones included.
+	expectStatus(t, f.do("POST", otherPath+"/rotate", nil, withCookie(c)), http.StatusNoContent)
+	if got, _ := f.st.GetClient(t.Context(), other.ID); got.HY2Secret != "" {
+		t.Errorf("rotate kept the Hysteria2 password")
+	}
+}

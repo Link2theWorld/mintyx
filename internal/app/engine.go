@@ -338,8 +338,11 @@ type Keys struct{}
 
 func (Keys) NewUUID() string                            { return engine.NewUUID() }
 func (Keys) NewRealityKeyPair() (string, string, error) { return engine.NewRealityKeyPair() }
-func (Keys) NewShortID() string                         { return engine.NewShortID() }
-func (Keys) NewPassword() string                        { return engine.NewPassword() }
+func (Keys) RealityPublicKey(private string) (string, error) {
+	return engine.RealityPublicKey(private)
+}
+func (Keys) NewShortID() string  { return engine.NewShortID() }
+func (Keys) NewPassword() string { return engine.NewPassword() }
 
 // redactExitSecrets hides exit credentials that Xray may echo in its error text, such as a
 // Shadowsocks key it could not decode, before the error reaches the API response and the log.

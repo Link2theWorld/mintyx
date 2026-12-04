@@ -524,8 +524,8 @@ func TestParsePanelLinks(t *testing.T) {
 			line: model.Line{
 				ID: 1, Name: "Tokyo #1", Protocol: model.VLESSReality, Port: 443, Enabled: true,
 				Reality: &model.RealityParams{
-					PrivateKey: "PRIV", PublicKey: tPBKURL, ShortID: "6ba85179e30d4fc2",
-					ServerName: "www.example.com", Target: "www.example.com:443",
+					PrivateKey: "PRIV", PublicKey: tPBKURL, ShortIDs: []string{"6ba85179e30d4fc2"},
+					ServerNames: []string{"www.example.com"}, Target: "www.example.com:443",
 				},
 			},
 			client: client,

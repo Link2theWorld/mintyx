@@ -161,6 +161,16 @@ CREATE TABLE rule_lines (
 ) WITHOUT ROWID;
 CREATE INDEX rule_lines_line ON rule_lines (line_id);
 `,
+	// A visitor's own Hysteria2 password, unique when set; a REALITY line's short IDs and server
+	// names become lists, each existing value a list of one.
+	`
+ALTER TABLE clients ADD COLUMN hy2_secret TEXT NOT NULL DEFAULT '';
+CREATE UNIQUE INDEX clients_hy2_secret ON clients (hy2_secret) WHERE hy2_secret <> '';
+UPDATE lines SET params = json_set(json_remove(params, '$.short_id', '$.server_name'),
+	'$.short_ids', json_array(json_extract(params, '$.short_id')),
+	'$.server_names', json_array(json_extract(params, '$.server_name')))
+WHERE protocol = 'vless-reality';
+`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {

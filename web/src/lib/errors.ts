@@ -6,6 +6,7 @@ const conflictKeys: Record<string, MessageKey> = {
   port: "err.portTaken",
   name: "err.nameTaken",
   secret: "err.secretTaken",
+  hy2Secret: "err.hy2SecretTaken",
   subToken: "err.subTokenTaken",
   // The only conflict on a line's protocol: a Naive line on a server without Caddy.
   protocol: "err.noCaddy",

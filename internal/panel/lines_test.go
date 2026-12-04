@@ -2,6 +2,7 @@ package panel
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/http"
 	"slices"
@@ -136,7 +137,7 @@ func TestRealityLineIsOn443(t *testing.T) {
 
 	// A line saved on another port before REALITY was pinned to 443 keeps working and may move to 443.
 	old := model.Line{Name: "old", Protocol: model.VLESSReality, Port: 8443, Enabled: true,
-		Reality: &model.RealityParams{PrivateKey: "K", PublicKey: "P", ShortID: "ab", ServerName: "www.example.com", Target: "www.example.com:443"}}
+		Reality: &model.RealityParams{PrivateKey: "K", PublicKey: "P", ShortIDs: []string{"ab"}, ServerNames: []string{"www.example.com"}, Target: "www.example.com:443"}}
 	if err := f.st.CreateLine(t.Context(), &old); err != nil {
 		t.Fatal(err)
 	}
@@ -531,4 +532,64 @@ func TestLineDeleteSyncsAndAudits(t *testing.T) {
 		t.Fatalf("audit = %+v", e[0])
 	}
 	expectError(t, f.do("DELETE", "/api/lines/"+itoa(created.ID), nil, withCookie(c)), http.StatusNotFound, codeNotFound, "")
+}
+
+// A REALITY line moved from another panel keeps its key pair, short IDs and server names, so
+// clients set up there connect unchanged.
+func TestRealityLineTakesGivenKeyAndLists(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	body := realityLine("moved", 443)
+	r := body["reality"].(map[string]any)
+	r["privateKey"] = " dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo= " // the RFC 7748 example key, standard base64
+	r["serverNames"] = []string{"www.example.com", "cdn.example.com", "www.example.com"}
+	r["shortIds"] = []string{"", "0A1B", "6ba85179e30d4fc2"}
+	w := f.do("POST", "/api/lines", body, withCookie(c))
+	expectStatus(t, w, http.StatusCreated)
+	if strings.Contains(w.Body.String(), "pX08FsFy") {
+		t.Fatalf("create response leaks the private key: %s", w.Body)
+	}
+	dto := decodeBody[lineDTO](t, w)
+	if dto.Reality.PublicKey != "pub-of-dwdtCnMY" || dto.Reality.ServerName != "www.example.com" || dto.Reality.ShortID != "" ||
+		!slices.Equal(dto.Reality.ServerNames, []string{"www.example.com", "cdn.example.com"}) ||
+		!slices.Equal(dto.Reality.ShortIDs, []string{"", "0a1b", "6ba85179e30d4fc2"}) {
+		t.Fatalf("reality = %+v", *dto.Reality)
+	}
+	stored, _ := f.st.GetLine(t.Context(), dto.ID)
+	if stored.Reality.PrivateKey != "dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo" {
+		t.Errorf("stored private key = %q", stored.Reality.PrivateKey)
+	}
+
+	// An edit that sends the singular fields only, as older clients do, still works; the
+	// echoed public key keeps the given pair.
+	upd := realityLine("moved", 443)
+	upd["reality"].(map[string]any)["publicKey"] = "pub-of-dwdtCnMY"
+	expectStatus(t, f.do("PUT", "/api/lines/"+itoa(dto.ID), upd, withCookie(c)), http.StatusOK)
+	stored, _ = f.st.GetLine(t.Context(), dto.ID)
+	if stored.Reality.PrivateKey != "dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo" || !slices.Equal(stored.Reality.ShortIDs, []string{"abcd"}) {
+		t.Errorf("after a singular edit = %+v", *stored.Reality)
+	}
+
+	many := make([]string, 17)
+	for i := range many {
+		many[i] = fmt.Sprintf("s%d.example.com", i)
+	}
+	for _, tc := range []struct {
+		name, key string
+		value     any
+		field     string
+	}{
+		{"short private key", "privateKey", "c2hvcnQ=", "reality.privateKey"},
+		{"not base64", "privateKey", "not base64!", "reality.privateKey"},
+		{"bad short ID", "shortIds", []string{"abc"}, "reality.shortIds"},
+		{"no server names", "serverNames", []string{" "}, "reality.serverNames"},
+		{"too many server names", "serverNames", many, "reality.serverNames"},
+		{"bad server name", "serverNames", []string{"www.example.com", "not a host"}, "reality.serverNames"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := realityLine("x", 443)
+			b["reality"].(map[string]any)[tc.key] = tc.value
+			expectError(t, f.do("PUT", "/api/lines/"+itoa(dto.ID), b, withCookie(c)), http.StatusBadRequest, codeInvalid, tc.field)
+		})
+	}
 }

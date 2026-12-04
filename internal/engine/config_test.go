@@ -25,8 +25,8 @@ const testPrivateKey = "dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo"
 
 func realityLine(id int64, port int) model.Line {
 	return model.Line{ID: id, Protocol: model.VLESSReality, Port: port, Enabled: true, Reality: &model.RealityParams{
-		PrivateKey: testPrivateKey, PublicKey: "unused", ShortID: "0123abcd",
-		ServerName: "www.example.com", Target: "www.example.com:443",
+		PrivateKey: testPrivateKey, PublicKey: "unused", ShortIDs: []string{"0123abcd"},
+		ServerNames: []string{"www.example.com"}, Target: "www.example.com:443",
 	}}
 }
 
@@ -302,7 +302,7 @@ func TestBuildConfigErrors(t *testing.T) {
 	nilReality := realityLine(1, 443)
 	nilReality.Reality = nil
 	badShortID := realityLine(1, 443)
-	badShortID.Reality.ShortID = "XYZ"
+	badShortID.Reality.ShortIDs = []string{"XYZ"}
 	badKey := realityLine(1, 443)
 	badKey.Reality.PrivateKey = "short"
 	badTarget := realityLine(1, 443)
@@ -325,7 +325,7 @@ func TestBuildConfigErrors(t *testing.T) {
 	}{
 		{"reality line with nil params", []model.Line{nilReality}, LineError{1, "Reality", "missing for protocol vless-reality"}},
 		{"reality line with xhttp params too", []model.Line{mismatch}, LineError{1, "XHTTP", "set on a vless-reality line"}},
-		{"bad short id", []model.Line{badShortID}, LineError{1, "Reality.ShortID", `"XYZ" is not 0-16 lowercase hex digits of even length`}},
+		{"bad short id", []model.Line{badShortID}, LineError{1, "Reality.ShortIDs", `"XYZ" is not 0-16 lowercase hex digits of even length`}},
 		{"bad private key", []model.Line{badKey}, LineError{1, "Reality.PrivateKey", "not a base64url X25519 key"}},
 		{"target without port", []model.Line{badTarget}, LineError{1, "Reality.Target", `"example.com" is not host:port`}},
 		{"xhttp tls without cert", []model.Line{tlsNoCert}, LineError{4, "XHTTP.CertFile", "empty with tls security"}},
@@ -404,7 +404,7 @@ func TestBuildConfigValidatesWithRealXray(t *testing.T) {
 	}
 	reality := realityLine(1, 24431)
 	reality.Reality.PrivateKey = priv
-	reality.Reality.ShortID = NewShortID()
+	reality.Reality.ShortIDs = []string{NewShortID()}
 	xtls := xhttpLine(2, 24432, model.XHTTPTLS)
 	xtls.XHTTP.CertFile, xtls.XHTTP.KeyFile = certFile, keyFile
 	hy := hy2Line(3, 24433, NewPassword())
@@ -456,4 +456,33 @@ func writeSelfSignedCert(t *testing.T) (certFile, keyFile string) {
 		t.Fatal(err)
 	}
 	return certFile, keyFile
+}
+
+func TestRealityListsAndSeparateHysteriaPasswords(t *testing.T) {
+	line := realityLine(1, 443)
+	line.Reality.ShortIDs = []string{"", "0a1b", "6ba85179e30d4fc2"}
+	line.Reality.ServerNames = []string{"www.example.com", "cdn.example.com"}
+	clients := []model.Client{testClients[0], {ID: 2, Secret: testClients[1].Secret, HY2Secret: "own-hy2"}}
+	cfg := buildJSON(t, []model.Line{line, hy2Line(2, 8443, "")}, clients)
+
+	rs := at(t, inboundByTag(t, cfg, "line-1"), "streamSettings", "realitySettings").(jsonObj)
+	assertEqual(t, "serverNames", rs["serverNames"], []any{"www.example.com", "cdn.example.com"})
+	assertEqual(t, "shortIds", rs["shortIds"], []any{"", "0a1b", "6ba85179e30d4fc2"})
+	// VLESS still takes the UUID; Hysteria2 takes the visitor's own password when it has one.
+	assertEqual(t, "vless users", at(t, inboundByTag(t, cfg, "line-1"), "settings", "clients", 0, "id"), testClients[1].Secret)
+	assertEqual(t, "hysteria users", at(t, inboundByTag(t, cfg, "line-2"), "settings", "users"), []any{
+		jsonObj{"auth": "own-hy2", "email": "c2"},
+		jsonObj{"auth": testClients[0].Secret, "email": "c7"},
+	})
+
+	// Hysteria2 tells visitors apart by password alone.
+	clients[1].HY2Secret = testClients[0].Secret
+	var ce *ClientError
+	if _, err := BuildConfig([]model.Line{hy2Line(2, 8443, "")}, clients, nil, Options{APIPort: 10085}); !errors.As(err, &ce) || ce.Field != "HY2Secret" {
+		t.Errorf("shared hysteria2 password: %v", err)
+	}
+	line.Reality.ServerNames = nil
+	if _, err := BuildConfig([]model.Line{line}, clients[:1], nil, Options{APIPort: 10085}); err == nil {
+		t.Error("a REALITY line without server names was accepted")
+	}
 }

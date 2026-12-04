@@ -132,3 +132,60 @@ describe("ClientForm exit", () => {
     expect(screen.getByLabelText("Exit")).not.toBeVisible();
   });
 });
+
+describe("ClientForm credentials", () => {
+  const moved: Client = {
+    id: 2, name: "Moved", disabled: "", quotaBytes: 0, expiresAt: null, usedUp: 0, usedDown: 0,
+    createdAt: "2025-01-01T00:00:00Z", quotaResetDay: 0, nextResetAt: null, exitId: null, hasHy2Secret: true,
+  };
+
+  it("sends credentials only when given, and removal as an empty password", () => {
+    const v = { name: "a", quotaGb: null, expires: null, resetDay: 0, exitId: 0 };
+    expect(toClientInput({ ...v, secret: " ", hy2Secret: "" })).not.toHaveProperty("secret");
+    expect(toClientInput({ ...v, secret: " B831381D-6324-4D53-AD4F-8CDA48B30811 ", hy2Secret: "hy pass" })).toMatchObject({
+      secret: "b831381d-6324-4d53-ad4f-8cda48b30811", hy2Secret: "hy pass",
+    });
+    expect(toClientInput({ ...v, hy2Secret: "typed", removeHy2: true }).hy2Secret).toBe("");
+    expect(toClientInput({ ...v, hy2Secret: "" })).not.toHaveProperty("hy2Secret");
+  });
+
+  it("creates a visitor with the UUID and Hysteria2 password it had before", async () => {
+    localStorage.setItem(LANG_KEY, "en");
+    const onSubmit = vi.fn(() => Promise.resolve());
+    renderWithProviders(<ClientForm client={null} onSubmit={onSubmit} onCancel={() => undefined} />);
+    await userEvent.type(screen.getByLabelText("Name"), "Moved");
+    await userEvent.click(screen.getByText(/UUID and Hysteria2 password/));
+    await userEvent.type(screen.getByLabelText("UUID"), "not-a-uuid");
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    expect(await screen.findByText(/Enter a UUID/)).toBeInTheDocument();
+    await userEvent.clear(screen.getByLabelText("UUID"));
+    await userEvent.type(screen.getByLabelText("UUID"), "b831381d-6324-4d53-ad4f-8cda48b30811");
+    await userEvent.type(screen.getByLabelText("Hysteria2 password"), "old-hy2");
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({
+      name: "Moved", secret: "b831381d-6324-4d53-ad4f-8cda48b30811", hy2Secret: "old-hy2",
+    })));
+  });
+
+  it("keeps a visitor's own Hysteria2 password unless it is removed", async () => {
+    localStorage.setItem(LANG_KEY, "en");
+    const onSubmit = vi.fn(() => Promise.resolve());
+    renderWithProviders(<ClientForm client={moved} onSubmit={onSubmit} onCancel={() => undefined} />);
+    expect(screen.getByText("Set separately; left empty, it stays.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ name: "Moved", quotaBytes: 0, expiresAt: null, quotaResetDay: 0, exitId: null }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Remove it and use the UUID" }));
+    expect(screen.getByLabelText("Hysteria2 password")).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ hy2Secret: "" })));
+  });
+
+  it("puts a taken password back on its field", async () => {
+    localStorage.setItem(LANG_KEY, "en");
+    const onSubmit = vi.fn(() => Promise.reject(new ApiError(409, "conflict", "another visitor already uses this as its Hysteria2 password", "hy2Secret")));
+    renderWithProviders(<ClientForm client={moved} onSubmit={onSubmit} onCancel={() => undefined} />);
+    await userEvent.type(screen.getByLabelText("Hysteria2 password"), "taken");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/Another visitor already uses this Hysteria2 password/)).toBeInTheDocument();
+  });
+});

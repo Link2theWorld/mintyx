@@ -12,11 +12,13 @@ const naiveDraft: Extract<LineDraft, { protocol: "naive" }> = {
   naive: { domain: "n.example.com", certFile: "/c.pem", keyFile: "/k.pem", cover: "" },
 };
 
+const realityDraft: Extract<LineDraft, { protocol: "vless-reality" }> = {
+  protocol: "vless-reality", name: "Tokyo", port: 443, enabled: true, host: "",
+  reality: { publicKey: "", shortId: "ab12", serverName: "www.example.com", target: "www.example.com:443" },
+};
+
 const drafts: Record<LineDraft["protocol"], LineDraft> = {
-  "vless-reality": {
-    protocol: "vless-reality", name: "Tokyo", port: 443, enabled: true, host: "",
-    reality: { publicKey: "", shortId: "ab12", serverName: "www.example.com", target: "www.example.com:443" },
-  },
+  "vless-reality": realityDraft,
   "vless-xhttp": {
     protocol: "vless-xhttp", name: "CDN", port: 8443, enabled: true, host: "",
     xhttp: { path: "/p", domain: "a.example.com", security: "none", certFile: "", keyFile: "" },
@@ -138,15 +140,56 @@ describe("LineForm server errors", () => {
   it("submits the merged line, keeping fields the form does not render", async () => {
     const onSubmit = renderForm(drafts["vless-reality"]);
     await userEvent.click(screen.getByRole("button", { name: "Create" }));
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(drafts["vless-reality"]));
+    const d = realityDraft;
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ ...d, reality: { ...d.reality, serverNames: ["www.example.com"], shortIds: ["ab12"] } }));
+  });
+});
+
+describe("LineForm REALITY lists and key", () => {
+  const moved: Extract<LineDraft, { protocol: "vless-reality" }> = {
+    protocol: "vless-reality", name: "Moved", port: 443, enabled: true, host: "",
+    reality: { publicKey: "pub", shortId: "", serverName: "a.example.com", shortIds: ["", "0a1b"], serverNames: ["a.example.com", "b.example.com"], target: "a.example.com:443" },
+  };
+
+  it("keeps the lists as they were, an empty short ID first included", async () => {
+    const onSubmit = renderForm(moved);
+    expect(screen.getByRole("checkbox", { name: "Also accept clients that send no short ID" })).toBeChecked();
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(moved));
+  });
+
+  it("adds server names and short IDs, and sends a private key given", async () => {
+    const onSubmit = renderForm(drafts["vless-reality"]);
+    await userEvent.type(screen.getByLabelText("Cover website"), "cdn.example.com,");
+    await userEvent.type(screen.getByLabelText("Short ID (optional)"), "6BA85179E30D4FC2,");
+    await userEvent.click(screen.getByRole("checkbox", { name: "Also accept clients that send no short ID" }));
+    await userEvent.type(screen.getByLabelText("Private key (optional)"), " dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo ");
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({
+      reality: {
+        publicKey: "", serverName: "www.example.com", shortId: "ab12", target: "www.example.com:443",
+        serverNames: ["www.example.com", "cdn.example.com"], shortIds: ["ab12", "6ba85179e30d4fc2", ""],
+        privateKey: "dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo",
+      },
+    })));
+  });
+
+  it("checks short IDs before sending", async () => {
+    const onSubmit = renderForm(drafts["vless-reality"]);
+    await userEvent.type(screen.getByLabelText("Short ID (optional)"), "abc,");
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    expect(await screen.findByText(/up to 16 hex digits/)).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 });
 
 describe("formPathFor", () => {
   it.each([
     ["port", "hysteria2", "port"],
-    ["reality.serverName", "vless-reality", ["reality", "serverName"]],
-    ["serverName", "vless-reality", ["reality", "serverName"]],
+    ["reality.serverName", "vless-reality", ["reality", "serverNames"]],
+    ["serverName", "vless-reality", ["reality", "serverNames"]],
+    ["reality.shortIds", "vless-reality", ["reality", "shortIds"]],
+    ["reality.privateKey", "vless-reality", ["reality", "privateKey"]],
     ["obfsPassword", "vless-reality", null],
     ["xhttp.path", "hysteria2", null],
     ["naive.cover", "naive", ["naive", "cover"]],

@@ -200,7 +200,7 @@ func renderMihomo(eps []endpoint, balance bool) ([]byte, error) {
 		case model.VLESSReality:
 			p.Type, p.UUID, p.Network, p.TLS, p.Flow = "vless", ep.secret, realityTCPNet, true, ep.flow
 			p.ServerName, p.ClientFingerprint = ep.serverName, ep.fp
-			p.RealityOpts = &mihomoRealityOpts{PublicKey: ep.reality.PublicKey, ShortID: ep.reality.ShortID, SupportX25519MLKEM768: true}
+			p.RealityOpts = &mihomoRealityOpts{PublicKey: ep.reality.PublicKey, ShortID: ep.reality.ShortID(), SupportX25519MLKEM768: true}
 		case model.VLESSXHTTP:
 			p.Type, p.UUID, p.Network, p.TLS = "vless", ep.secret, xhttpNetwork, true
 			p.ServerName, p.ClientFingerprint = ep.serverName, ep.fp

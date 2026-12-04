@@ -287,7 +287,7 @@ func (s *Server) pointsAtSelf(ctx context.Context, r *http.Request, p model.Exit
 		return false, err
 	}
 	for _, c := range clients {
-		if p.Secret != "" && p.Secret == c.Secret {
+		if p.Secret != "" && (p.Secret == c.Secret || p.Secret == c.HY2Secret) {
 			return true, nil
 		}
 	}

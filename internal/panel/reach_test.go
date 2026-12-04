@@ -394,7 +394,7 @@ func TestReachDisabledByDefaultProbesNothing(t *testing.T) {
 func TestReachCheckNowReportsVerdictsAndThrottles(t *testing.T) {
 	f := newReachFixture(t)
 	hy := model.Line{Name: "hy", Protocol: model.Hysteria2, Port: 8443, Enabled: true, Hysteria2: &model.Hysteria2Params{Domain: "hy.example.com"}}
-	off := model.Line{Name: "off", Protocol: model.VLESSReality, Port: 9443, Reality: &model.RealityParams{PublicKey: "k", ServerName: "s"}}
+	off := model.Line{Name: "off", Protocol: model.VLESSReality, Port: 9443, Reality: &model.RealityParams{PublicKey: "k", ServerNames: []string{"s"}}}
 	for _, l := range []*model.Line{&hy, &off} {
 		if err := f.st.CreateLine(t.Context(), l); err != nil {
 			t.Fatal(err)

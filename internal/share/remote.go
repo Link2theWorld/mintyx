@@ -50,7 +50,7 @@ func remoteEndpoint(r model.RemoteLine) (endpoint, error) {
 				return refuse("flow", "%s cannot go into a mihomo subscription; use %s", p.Flow, visionFlow)
 			}
 			line.Protocol = model.VLESSReality
-			ep.reality = &model.RealityParams{PublicKey: x.PublicKey, ShortID: x.ShortID, ServerName: x.ServerName}
+			ep.reality = &model.RealityParams{PublicKey: x.PublicKey, ShortIDs: []string{x.ShortID}, ServerNames: []string{x.ServerName}}
 			ep.serverName, ep.flow, fp = x.ServerName, p.Flow, x.Fingerprint
 		case model.ExitXHTTP:
 			t := p.TLS

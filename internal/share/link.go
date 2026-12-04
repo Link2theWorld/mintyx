@@ -70,11 +70,11 @@ func resolve(line model.Line, c model.Client, defaultHost string) (endpoint, err
 		if r.PublicKey == "" {
 			return endpoint{}, errors.New("reality public key is empty")
 		}
-		if r.ServerName == "" {
+		if r.ServerName() == "" {
 			return endpoint{}, errors.New("reality server name is empty")
 		}
 		ep.reality = r
-		ep.serverName = r.ServerName
+		ep.serverName = r.ServerName()
 		ep.fp, ep.flow = defaultFP, visionFlow
 	case model.VLESSXHTTP:
 		x := line.XHTTP
@@ -111,6 +111,7 @@ func resolve(line model.Line, c model.Client, defaultHost string) (endpoint, err
 		ep.tls = true
 		ep.serverName = h.Domain
 		ep.obfsPass = h.ObfsPassword
+		ep.secret = c.HysteriaPassword()
 	case model.Naive:
 		n := line.Naive
 		if n == nil {
@@ -172,8 +173,8 @@ func (ep endpoint) uri() string {
 		q.add("sni", ep.serverName)
 		q.add("fp", ep.fp)
 		q.add("pbk", ep.reality.PublicKey)
-		if ep.reality.ShortID != "" {
-			q.add("sid", ep.reality.ShortID)
+		if sid := ep.reality.ShortID(); sid != "" {
+			q.add("sid", sid)
 		}
 		q.add("type", realityTCPNet)
 	case model.VLESSXHTTP:

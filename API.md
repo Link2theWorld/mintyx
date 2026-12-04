@@ -42,7 +42,7 @@
 {
   "id": 1, "name": "东京直连", "protocol": "vless-reality", // | "vless-xhttp" | "hysteria2" | "naive"
   "port": 443, "enabled": true, "host": "", "createdAt": "…",
-  "reality":   {"publicKey","shortId","serverName","target"},      // 不返回私钥
+  "reality":   {"publicKey","shortIds","serverNames","shortId","serverName","target"}, // 不返回私钥
   "xhttp":     {"path","domain","security","certFile","keyFile"},  // security: "tls" | "none"
   "hysteria2": {"domain","certFile","keyFile","obfsPassword"},
   "naive":     {"domain","certFile","keyFile","cover"},            // cover: "" 或 "https://域名"
@@ -50,6 +50,16 @@
 }
 ```
 四个参数块只出现与 `protocol` 对应的那一个。
+
+REALITY 线路：
+- `serverNames`、`shortIds` 是客户端可以用的全部伪装域名和短 ID，各最多 16 个；`serverName`、`shortId`
+  总是等于两个列表的第一项，分享链接和订阅用的就是它们。写入时带了列表就以列表为准（去空格、去重，短 ID
+  转小写），没带列表时用单个字段，兼容旧客户端。`shortIds` 为空等于 `[""]`，即客户端不带短 ID；列表里
+  有 `""` 时也接受不带短 ID 的客户端。不合格 400 `invalid`，`field` 为 `reality.serverNames` /
+  `reality.shortIds`（只发了单个字段时为 `reality.serverName` / `reality.shortId`）。
+- `privateKey` 只写不读：填了就用这把私钥（`xray x25519` 打印的 base64，标准或 URL 安全写法都行），
+  公钥由它算出，用于从别的面板原样搬线路；格式不对 400 `invalid`，`field` 为 `reality.privateKey`。
+  不填时 `publicKey` 原样带回沿用现有密钥对，留空重新生成。
 
 Naive 线路：
 - `host` 必须为空（客户端按 `domain` 连接），否则 400 `invalid`，`field` 为 `host`。`domain`、`certFile`、
@@ -93,10 +103,19 @@ Naive 线路：
   "quotaBytes": 0, "expiresAt": null, "usedUp": 0, "usedDown": 0, "createdAt": "…",
   "quotaResetDay": 0,    // 0 = 流量不循环；1–31 = 每月这一天的 0 点清零（没有这一天的月份按月底）
   "nextResetAt": null,   // 下次清零的时刻；不循环时为 null
-  "exitId": null         // 这个访客自己的出口：在每条线路上都先于线路的出口；null 表示跟线路走
+  "exitId": null,        // 这个访客自己的出口：在每条线路上都先于线路的出口；null 表示跟线路走
+  "hasHy2Secret": false  // true：Hysteria2 线路用这个访客单独的密码，而不是 secret
 }
 ```
-`secret` 与订阅令牌不出现在列表里，只通过 share 接口给出。
+`secret`、单独的 Hysteria2 密码与订阅令牌不出现在列表里，只通过 share 接口的链接给出。
+
+凭据（用于从别的面板原样搬访客，客户端不用重新导入）：
+- `secret` 是访客的 UUID：VLESS 的 id，没有单独密码时也是 Hysteria2 / Naive 的密码。写入时可选：必须是
+  UUID（统一存成小写），空着时新建随机生成、编辑保持不变。和别的访客重复 409 `conflict`，`field` 为 `secret`。
+- `hy2Secret` 是 Hysteria2 单独的密码：不带或 `null` 保持不变，`""` 删掉（改回用 `secret`），其他值设成它；
+  最多 128 个字符，不能有空白和控制字符，否则 400。和 `secret` 相同时按没有单独密码存。Hysteria2 只靠密码
+  区分访客，所以任何两个访客在 Hysteria2 上实际用的密码不能相同，冲突 409 `conflict`，`field` 为
+  `hy2Secret`（只改 `secret` 引起的冲突为 `secret`）。
 
 按月循环：每月清零按设置里的 `timeZone` 计算 0 点。清零时用量归零，因超量停用的访客随即恢复，
 审计日志记一条 `client.cycle-reset`（来源 IP 为空）。新设或改动重置日只确定周期起点，不会立刻清零。
@@ -104,13 +123,13 @@ Naive 线路：
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/clients` | `{"clients": [Client]}` |
-| POST | `/api/clients` | 请求 `{"name","quotaBytes","expiresAt","quotaResetDay","exitId"}`，后端生成密钥与订阅令牌。`exitId` 不存在或出口链有问题为 400（`field` 为 `exitId`）；Xray 拒绝这个出口时不保存，同样 400 |
-| PUT | `/api/clients/{id}` | 请求同上，整体替换：不带 `exitId` 等于设为 `null` |
+| POST | `/api/clients` | 请求 `{"name","quotaBytes","expiresAt","quotaResetDay","exitId","secret","hy2Secret"}`（后两项可省略，见上），后端生成订阅令牌，没给 `secret` 时也生成密钥。`exitId` 不存在或出口链有问题为 400（`field` 为 `exitId`）；Xray 拒绝这个出口时不保存，同样 400 |
+| PUT | `/api/clients/{id}` | 请求同上，整体替换：不带 `exitId` 等于设为 `null`；不带 `secret`、`hy2Secret` 则保持不变 |
 | DELETE | `/api/clients/{id}` | 204 |
 | POST | `/api/clients/{id}/disable` | 手动停用 |
 | POST | `/api/clients/{id}/enable` | 解除手动停用。超限或到期的停用由续期、重置流量自动解除 |
 | POST | `/api/clients/{id}/reset-traffic` | 用量清零 |
-| POST | `/api/clients/{id}/rotate` | 换新密钥和订阅令牌，旧链接立即失效 |
+| POST | `/api/clients/{id}/rotate` | 换新密钥和订阅令牌，并删掉单独的 Hysteria2 密码，旧链接立即失效 |
 | GET | `/api/clients/{id}/share` | 见下 |
 
 ```jsonc

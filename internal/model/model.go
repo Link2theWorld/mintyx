@@ -67,10 +67,25 @@ type Line struct {
 type RealityParams struct {
 	PrivateKey string
 	PublicKey  string
-	ShortID    string
-	// ServerName is the SNI clients present; Target is the host:port Xray forwards probes to.
-	ServerName string
-	Target     string
+	// ShortIDs are the short IDs a client may present and ServerNames the SNIs; there is at
+	// least one of each, and share links use the first. Target is the host:port Xray forwards
+	// probes to.
+	ShortIDs    []string
+	ServerNames []string
+	Target      string
+}
+
+// ShortID is the short ID share links carry: the first one.
+func (p RealityParams) ShortID() string { return first(p.ShortIDs) }
+
+// ServerName is the SNI share links carry: the first one.
+func (p RealityParams) ServerName() string { return first(p.ServerNames) }
+
+func first(list []string) string {
+	if len(list) == 0 {
+		return ""
+	}
+	return list[0]
 }
 
 type XHTTPSecurity string
@@ -121,13 +136,16 @@ const (
 	DisabledExpired DisabledReason = "expired"
 )
 
-// Client is one device or person. Secret is its UUID on VLESS lines and its password on
-// Hysteria2 and Naive lines.
+// Client is one device or person. Secret is its UUID on VLESS lines and its password on Naive
+// lines, and on Hysteria2 lines unless HY2Secret is set.
 type Client struct {
-	ID       int64
-	Name     string
-	Secret   string
-	SubToken string
+	ID     int64
+	Name   string
+	Secret string
+	// HY2Secret, when set, is the password on Hysteria2 lines instead of Secret: a visitor
+	// brought over from another panel may have had a separate one.
+	HY2Secret string
+	SubToken  string
 
 	Disabled DisabledReason
 	// QuotaBytes of 0 means unlimited; a nil ExpiresAt means never.
@@ -149,6 +167,14 @@ type Client struct {
 }
 
 func (c Client) Enabled() bool { return c.Disabled == NotDisabled }
+
+// HysteriaPassword is what the client signs in with on Hysteria2 lines.
+func (c Client) HysteriaPassword() string {
+	if c.HY2Secret != "" {
+		return c.HY2Secret
+	}
+	return c.Secret
+}
 
 // StatsTag is the per-user label Xray counts this client's traffic under, on every line. It is
 // also the client's user name on Naive lines.

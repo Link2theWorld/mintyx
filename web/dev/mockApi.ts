@@ -21,6 +21,29 @@ function withCycle(c: Json): Json {
   return { ...c, nextResetAt: next.toISOString() };
 }
 
+/** Like the panel: a given private key makes the public key, and the singular fields repeat the lists' first entries. */
+function withRealityLists(b: Json, prev?: Json): Json {
+  if (b.protocol !== "vless-reality") return b;
+  const { privateKey, ...r } = b.reality as Json;
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  const names = Array.isArray(r.serverNames) ? (r.serverNames as string[]) : [str(r.serverName)];
+  const ids = Array.isArray(r.shortIds) && r.shortIds.length > 0 ? (r.shortIds as string[]) : [str(r.shortId)];
+  let publicKey = str(r.publicKey);
+  if (typeof privateKey === "string" && privateKey !== "") publicKey = "pub" + privateKey.slice(0, 40);
+  else if (publicKey === "" || publicKey !== (prev?.reality as Json | undefined)?.publicKey) publicKey = "Qm" + Math.random().toString(36).slice(2, 12).padEnd(41, "x");
+  return { ...b, reality: { ...r, publicKey, serverNames: names, shortIds: ids, serverName: names[0] ?? "", shortId: ids[0] ?? "" } };
+}
+
+/** Like the panel: credentials go in, only whether there is an own Hysteria2 password comes out. */
+function withCredentials(b: Json, prev?: Json): Json {
+  const rest = { ...b };
+  const hy2Secret = rest.hy2Secret;
+  delete rest.secret;
+  delete rest.hy2Secret;
+  const has = typeof hy2Secret === "string" ? hy2Secret !== "" : Boolean(prev?.hasHy2Secret);
+  return { ...rest, hasHy2Secret: has };
+}
+
 const state = {
   needsSetup: process.env.MINTYX_MOCK_SETUP === "1",
   username: null as string | null,
@@ -28,7 +51,7 @@ const state = {
   lines: [
     {
       id: 1, name: "东京直连", protocol: "vless-reality", port: 443, enabled: true, host: "", createdAt: iso(-40 * DAY),
-      reality: { publicKey: "Zk3m9mVq0b2R0E1pT8yXl3hX6qJ4wq1cUu8b1C2d3E4", shortId: "6ba85179e30d4fc2", serverName: "www.stanford.edu", target: "www.stanford.edu:443" },
+      reality: { publicKey: "Zk3m9mVq0b2R0E1pT8yXl3hX6qJ4wq1cUu8b1C2d3E4", shortId: "6ba85179e30d4fc2", serverName: "www.stanford.edu", shortIds: ["6ba85179e30d4fc2", "0a1b"], serverNames: ["www.stanford.edu"], target: "www.stanford.edu:443" },
     },
     {
       id: 2, name: "CDN 备用", protocol: "vless-xhttp", port: 8080, enabled: true, host: "", createdAt: iso(-20 * DAY),
@@ -45,7 +68,7 @@ const state = {
     { id: 3, name: "小王", disabled: "quota", quotaBytes: 20 * GB, expiresAt: iso(60 * DAY), usedUp: 1 * GB, usedDown: 19.2 * GB, createdAt: iso(-25 * DAY) },
     { id: 4, name: "旧笔记本", disabled: "expired", quotaBytes: 0, expiresAt: iso(-5 * DAY), usedUp: 0.2 * GB, usedDown: 3 * GB, createdAt: iso(-90 * DAY) },
     { id: 5, name: "办公室电脑", disabled: "manual", quotaBytes: 100 * GB, expiresAt: iso(200 * DAY), usedUp: 0, usedDown: 12 * GB, createdAt: iso(-10 * DAY) },
-  ].map((c) => withCycle({ ...c, usedUp: Math.round(c.usedUp), usedDown: Math.round(c.usedDown), quotaResetDay: c.id === 2 ? 1 : 0, exitId: c.id === 2 ? 3 : null })),
+  ].map((c) => withCycle({ ...c, usedUp: Math.round(c.usedUp), usedDown: Math.round(c.usedDown), quotaResetDay: c.id === 2 ? 1 : 0, exitId: c.id === 2 ? 3 : null, hasHy2Secret: c.id === 1 })),
   exits: [
     { id: 1, name: "大阪中转", region: "jp", nextId: 2, createdAt: iso(-3 * DAY), summary: { protocol: "shadowsocks", host: "203.0.113.20", port: 8388, network: "", security: "none", serverName: "", flow: "", method: "2022-blake3-aes-128-gcm", auth: false, obfs: false, pinned: false, plaintext: false, udp: false } },
     { id: 2, name: "首尔落地", region: "kr", nextId: null, createdAt: iso(-3 * DAY), summary: { protocol: "vless", host: "198.51.100.8", port: 443, network: "raw", security: "reality", serverName: "www.samsung.com", flow: "xtls-rprx-vision", method: "", auth: false, obfs: false, pinned: false, plaintext: false, udp: false } },
@@ -144,7 +167,8 @@ function draft(protocol: string, site: string): Json {
   const base = { name: "", protocol, port, enabled: true, host: "" };
   if (protocol === "vless-xhttp") return { ...base, xhttp: { path: "/x" + Math.random().toString(16).slice(2, 8), domain: "", security: "tls", certFile: "", keyFile: "" } };
   if (protocol === "hysteria2") return { ...base, hysteria2: { domain: "", certFile: "", keyFile: "", obfsPassword: "" } };
-  return { ...base, reality: { publicKey: "", shortId: Math.random().toString(16).slice(2, 10), serverName: site, target: site + ":443" } };
+  const shortId = Math.random().toString(16).slice(2, 10);
+  return { ...base, reality: { publicKey: "", shortId, serverName: site, shortIds: [shortId], serverNames: [site], target: site + ":443" } };
 }
 
 function reachConfig(): Json {
@@ -210,7 +234,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     if (b.protocol === "vless-reality" && b.port !== 443) return fail(res, 400, "invalid", "REALITY lines listen on port 443", "port");
     if (portTaken(b)) return fail(res, 409, "conflict", "port already used", "port");
     // exitId is read-only (API.md): a new line leaves directly until PUT /api/routing says otherwise.
-    state.lines.push({ ...b, id: state.nextId++, exitId: null, createdAt: new Date().toISOString() });
+    state.lines.push({ ...withRealityLists(b), id: state.nextId++, exitId: null, createdAt: new Date().toISOString() });
     return send(res, 201, state.lines[state.lines.length - 1]);
   }
   const lineMatch = /^\/api\/lines\/(\d+)$/.exec(path);
@@ -222,14 +246,14 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     const b = await readBody(req);
     if (b.protocol === "vless-reality" && b.port !== 443 && b.port !== state.lines[i]?.port) return fail(res, 400, "invalid", "REALITY lines listen on port 443", "port");
     if (portTaken(b, id)) return fail(res, 409, "conflict", "port already used", "port");
-    state.lines[i] = { ...state.lines[i], ...b, exitId: state.lines[i]?.exitId ?? null };
+    state.lines[i] = { ...state.lines[i], ...withRealityLists(b, state.lines[i]), exitId: state.lines[i]?.exitId ?? null };
     return send(res, 200, state.lines[i]);
   }
 
   if (path === "/api/clients" && method === "GET") return send(res, 200, { clients: state.clients });
   if (path === "/api/clients" && method === "POST") {
     const b = await readBody(req);
-    state.clients.push(withCycle({ ...b, id: state.nextId++, disabled: "", usedUp: 0, usedDown: 0, createdAt: new Date().toISOString() }));
+    state.clients.push(withCycle({ ...withCredentials(b), id: state.nextId++, disabled: "", usedUp: 0, usedDown: 0, createdAt: new Date().toISOString() }));
     return send(res, 201, state.clients[state.clients.length - 1]);
   }
   const remoteMatch = /^\/api\/clients\/(\d+)\/remote-lines(?:\/(\d+))?$/.exec(path);
@@ -281,8 +305,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     if (op === "disable") { c.disabled = "manual"; return send(res, 204); }
     if (op === "enable") { c.disabled = ""; return send(res, 204); }
     if (op === "reset-traffic") { c.usedUp = 0; c.usedDown = 0; if (c.disabled === "quota") c.disabled = ""; return send(res, 204); }
-    if (op === "rotate") return send(res, 204);
-    Object.assign(c, withCycle({ ...c, ...(await readBody(req)) }));
+    if (op === "rotate") { c.hasHy2Secret = false; return send(res, 204); }
+    Object.assign(c, withCycle({ ...c, ...withCredentials(await readBody(req), c) }));
     return send(res, 200, c);
   }
 

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/Link2theWorld/mintyx/internal/model"
 )
@@ -13,11 +14,11 @@ import (
 // The params column holds one of these JSON shapes; explicit tags keep the stored
 // format stable if model field names change.
 type realityJSON struct {
-	PrivateKey string `json:"private_key"`
-	PublicKey  string `json:"public_key"`
-	ShortID    string `json:"short_id"`
-	ServerName string `json:"server_name"`
-	Target     string `json:"target"`
+	PrivateKey  string   `json:"private_key"`
+	PublicKey   string   `json:"public_key"`
+	ShortIDs    []string `json:"short_ids"`
+	ServerNames []string `json:"server_names"`
+	Target      string   `json:"target"`
 }
 
 type xhttpJSON struct {
@@ -57,7 +58,7 @@ func encodeParams(l *model.Line) (string, error) {
 	switch {
 	case l.Protocol == model.VLESSReality && l.Reality != nil:
 		r := l.Reality
-		v = realityJSON{r.PrivateKey, r.PublicKey, r.ShortID, r.ServerName, r.Target}
+		v = realityJSON{r.PrivateKey, r.PublicKey, slices.Clone(r.ShortIDs), slices.Clone(r.ServerNames), r.Target}
 	case l.Protocol == model.VLESSXHTTP && l.XHTTP != nil:
 		x := l.XHTTP
 		v = xhttpJSON{x.Path, x.Domain, string(x.Security), x.CertFile, x.KeyFile}
@@ -80,7 +81,7 @@ func decodeParams(l *model.Line, raw string) error {
 	case model.VLESSReality:
 		var r realityJSON
 		if err = json.Unmarshal([]byte(raw), &r); err == nil {
-			l.Reality = &model.RealityParams{PrivateKey: r.PrivateKey, PublicKey: r.PublicKey, ShortID: r.ShortID, ServerName: r.ServerName, Target: r.Target}
+			l.Reality = &model.RealityParams{PrivateKey: r.PrivateKey, PublicKey: r.PublicKey, ShortIDs: r.ShortIDs, ServerNames: r.ServerNames, Target: r.Target}
 		}
 	case model.VLESSXHTTP:
 		var x xhttpJSON

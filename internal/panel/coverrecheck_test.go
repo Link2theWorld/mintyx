@@ -2,6 +2,7 @@ package panel
 
 import (
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -25,9 +26,9 @@ func newRecheckFixture(t *testing.T) *recheckFixture {
 	f, picker, cc, c := newCoverFixture(t, "old.example", "new.example", "spare.example")
 	rf := &recheckFixture{fixture: f, picker: picker, cc: cc, runner: f.srv.NewCoverRunner(time.Minute), cookie: c}
 	rf.managed = model.Line{Name: "tokyo", Protocol: model.VLESSReality, Port: 443, Enabled: true, Reality: &model.RealityParams{
-		PrivateKey: "priv", PublicKey: "pub", ShortID: "abcd", ServerName: "old.example", Target: "old.example:443"}}
+		PrivateKey: "priv", PublicKey: "pub", ShortIDs: []string{"abcd"}, ServerNames: []string{"old.example"}, Target: "old.example:443"}}
 	rf.handSet = model.Line{Name: "self", Protocol: model.VLESSReality, Port: 8443, Enabled: true, Reality: &model.RealityParams{
-		PrivateKey: "priv2", PublicKey: "pub2", ShortID: "ef01", ServerName: "old.example", Target: "127.0.0.1:8001"}}
+		PrivateKey: "priv2", PublicKey: "pub2", ShortIDs: []string{"ef01"}, ServerNames: []string{"old.example"}, Target: "127.0.0.1:8001"}}
 	for _, l := range []*model.Line{&rf.managed, &rf.handSet} {
 		if err := f.st.CreateLine(t.Context(), l); err != nil {
 			t.Fatal(err)
@@ -85,15 +86,15 @@ func TestCoverRecheckSwitchesAFailingSiteAfterConfirmation(t *testing.T) {
 	f.picker.setBad("old.example", "homepage redirects (301 to https://elsewhere.example/)")
 	*f.clock = f.clock.Add(coverRecheckEvery)
 	f.tick()
-	if got := f.line(f.managed).Reality.ServerName; got != "old.example" || len(f.switches()) != 0 {
+	if got := f.line(f.managed).Reality.ServerName(); got != "old.example" || len(f.switches()) != 0 {
 		t.Fatalf("after one failed check the cover is %q; want it kept until the failure repeats", got)
 	}
 
 	*f.clock = f.clock.Add(coverRecheckEvery)
 	f.tick()
 	got := f.line(f.managed)
-	want := model.RealityParams{PrivateKey: "priv", PublicKey: "pub", ShortID: "abcd", ServerName: "new.example", Target: "new.example:443"}
-	if *got.Reality != want {
+	want := model.RealityParams{PrivateKey: "priv", PublicKey: "pub", ShortIDs: []string{"abcd"}, ServerNames: []string{"new.example"}, Target: "new.example:443"}
+	if !reflect.DeepEqual(*got.Reality, want) {
 		t.Fatalf("reality after the switch = %+v, want %+v: only the cover may change", *got.Reality, want)
 	}
 	if f.eng.syncCount() <= syncs {
@@ -104,7 +105,7 @@ func TestCoverRecheckSwitchesAFailingSiteAfterConfirmation(t *testing.T) {
 		!strings.Contains(sw[0].Detail, "redirects") || sw[0].RemoteIP != "" {
 		t.Fatalf("audit = %+v, want one line.cover-switch for tokyo naming both sites and why", sw)
 	}
-	if hand := f.line(f.handSet); *hand.Reality != *f.handSet.Reality {
+	if hand := f.line(f.handSet); !reflect.DeepEqual(*hand.Reality, *f.handSet.Reality) {
 		t.Fatalf("hand-set line = %+v, want it untouched", *hand.Reality)
 	}
 
@@ -136,7 +137,7 @@ func TestCoverRecheckForgivesASiteThatRecovers(t *testing.T) {
 		*f.clock = f.clock.Add(coverRecheckEvery)
 		f.tick()
 	}
-	if got := f.line(f.managed).Reality.ServerName; got != "old.example" || len(f.switches()) != 0 {
+	if got := f.line(f.managed).Reality.ServerName(); got != "old.example" || len(f.switches()) != 0 {
 		t.Fatalf("cover = %q after fail, pass, fail; want it kept", got)
 	}
 }
@@ -154,7 +155,7 @@ func TestCoverRecheckKeepsTheSiteWhenNothingElseQualifies(t *testing.T) {
 			t.Fatal("Tick reported nothing though the failing cover could not be replaced")
 		}
 	}
-	if got := f.line(f.managed).Reality.ServerName; got != "old.example" || len(f.switches()) != 0 {
+	if got := f.line(f.managed).Reality.ServerName(); got != "old.example" || len(f.switches()) != 0 {
 		t.Fatalf("cover = %q; want it kept: a server whose network is down must not move its lines", got)
 	}
 }
@@ -178,7 +179,7 @@ func TestCoverRecheckHearsMainlandProbesOnlyWhileReachIsOn(t *testing.T) {
 		*f.clock = f.clock.Add(coverRecheckEvery)
 		f.tick()
 	}
-	if got := f.line(f.managed).Reality.ServerName; got != "spare.example" {
+	if got := f.line(f.managed).Reality.ServerName(); got != "spare.example" {
 		t.Fatalf("cover = %q, want spare.example: the only site mainland probes accept", got)
 	}
 	if sw := f.switches(); len(sw) != 1 || !strings.Contains(sw[0].Detail, "mainland") {
@@ -194,13 +195,13 @@ func TestCoverRecheckLeavesALineTheAdminJustChanged(t *testing.T) {
 
 	// The admin points the line at a site of their own between two rechecks.
 	l := f.line(f.managed)
-	l.Reality.ServerName, l.Reality.Target = "mine.example", "mine.example:443"
+	l.Reality.ServerNames, l.Reality.Target = []string{"mine.example"}, "mine.example:443"
 	if err := f.st.UpdateLine(t.Context(), &l); err != nil {
 		t.Fatal(err)
 	}
 	*f.clock = f.clock.Add(coverRecheckEvery)
 	f.tick()
-	if got := f.line(f.managed).Reality.ServerName; got != "mine.example" || len(f.switches()) != 0 {
+	if got := f.line(f.managed).Reality.ServerName(); got != "mine.example" || len(f.switches()) != 0 {
 		t.Fatalf("cover = %q; want the admin's mine.example, with its failure count starting over", got)
 	}
 }

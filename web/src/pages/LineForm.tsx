@@ -1,4 +1,4 @@
-import { Alert, App, Button, Flex, Form, Input, InputNumber, Radio, Select, Switch, Typography } from "antd";
+import { Alert, App, Button, Checkbox, Flex, Form, Input, InputNumber, Radio, Select, Switch, Typography } from "antd";
 import { useEffect, useState } from "react";
 import { ApiError } from "../api/client";
 import { lineDraftSchema, protocols, regions, type LineDraft, type Protocol, type Region } from "../api/schemas";
@@ -16,7 +16,7 @@ const blockOf: Record<Protocol, Block> = {
 
 const commonFields = ["name", "port", "enabled", "host"] as const;
 const blockFields: Record<Block, readonly string[]> = {
-  reality: ["serverName", "target", "shortId", "publicKey"],
+  reality: ["serverNames", "target", "shortIds", "publicKey", "privateKey"],
   xhttp: ["domain", "path", "security", "certFile", "keyFile"],
   hysteria2: ["domain", "certFile", "keyFile", "obfsPassword"],
   naive: ["domain", "certFile", "keyFile", "cover"],
@@ -38,13 +38,17 @@ function isCommon(field: string): field is CommonField {
   return (commonFields as readonly string[]).includes(field);
 }
 
+/** The server may name a REALITY list by its singular field; the form has the list. */
+const realityAliases: Record<string, string> = { serverName: "serverNames", shortId: "shortIds" };
+
 /**
  * Maps a server error `field` onto a form path. API.md does not say whether
  * nested fields arrive as "reality.serverName" or "serverName", so both work.
  */
 export function formPathFor(field: string, protocol: Protocol): LineFieldPath | null {
   const block = blockOf[protocol];
-  const parts = field.split(".");
+  const parts = field.split(".").map((p, i, all) => (block === "reality" && i === all.length - 1 ? realityAliases[p] ?? p : p));
+  field = parts.join(".");
   if (parts.length === 1) {
     if (isCommon(field)) return field;
     return blockFields[block].includes(field) ? blockPath(block, field) : null;
@@ -54,20 +58,75 @@ export function formPathFor(field: string, protocol: Protocol): LineFieldPath | 
   return null;
 }
 
+interface RealityValues {
+  /** Server errors are put on fields by name (formPathFor). */
+  [field: string]: string | string[] | boolean | undefined;
+  serverNames?: string[];
+  shortIds?: string[];
+  /** Also take clients that send no short ID; only asked while there are short IDs. */
+  allowNoShortId?: boolean;
+  target?: string;
+  privateKey?: string;
+}
+
 interface FormValues {
   name?: string;
   port?: number | null;
   enabled?: boolean;
   host?: string;
-  reality?: Record<string, string | undefined>;
+  reality?: RealityValues;
   xhttp?: Record<string, string | undefined>;
   hysteria2?: Record<string, string | undefined>;
   naive?: Record<string, string | undefined>;
 }
 
-function startBlockOf(l: LineDraft): Record<string, string> {
+type Reality = Extract<LineDraft, { protocol: "vless-reality" }>["reality"];
+
+/** A REALITY line's lists, read from the singular fields when the server sent none. */
+export function realityLists(r: Reality): { serverNames: string[]; shortIds: string[] } {
+  return { serverNames: r.serverNames ?? (r.serverName ? [r.serverName] : []), shortIds: r.shortIds ?? [r.shortId] };
+}
+
+/** Trimmed, blanks and repeats dropped; short IDs are hex, compared lower-case. */
+export function cleanList(list: readonly string[], lower = false): string[] {
+  const out: string[] = [];
+  for (const raw of list) {
+    const v = lower ? raw.trim().toLowerCase() : raw.trim();
+    if (v !== "" && !out.includes(v)) out.push(v);
+  }
+  return out;
+}
+
+function realityValues(r: Reality): RealityValues {
+  const { serverNames, shortIds } = realityLists(r);
+  const ids = shortIds.filter((s) => s !== "");
+  return { serverNames, shortIds: ids, allowNoShortId: ids.length > 0 && shortIds.includes(""), target: r.target, privateKey: "" };
+}
+
+/**
+ * The REALITY block to send. The first server name and short ID are the ones share links carry; an
+ * empty short ID stays first when it was, so untouched links do not change.
+ */
+function buildReality(start: Reality, v: RealityValues): Reality {
+  const lists = realityLists(start);
+  const serverNames = cleanList(v.serverNames ?? lists.serverNames);
+  const ids = cleanList(v.shortIds ?? lists.shortIds, true);
+  const allowNone = v.allowNoShortId ?? lists.shortIds.includes("");
+  const shortIds = ids.length === 0 ? [""] : !allowNone ? ids : lists.shortIds[0] === "" ? ["", ...ids] : [...ids, ""];
+  const privateKey = v.privateKey?.trim() ?? "";
+  return {
+    publicKey: start.publicKey,
+    serverName: serverNames[0] ?? "",
+    shortId: shortIds[0] ?? "",
+    serverNames,
+    shortIds,
+    target: (v.target ?? start.target).trim(),
+    ...(privateKey ? { privateKey } : {}),
+  };
+}
+
+function startBlockOf(l: Exclude<LineDraft, { protocol: "vless-reality" }>): Record<string, string> {
   switch (l.protocol) {
-    case "vless-reality": return l.reality;
     case "vless-xhttp": return l.xhttp;
     case "hysteria2": return l.hysteria2;
     case "naive": return l.naive;
@@ -77,10 +136,15 @@ function startBlockOf(l: LineDraft): Record<string, string> {
 /** Merges edited values over the starting line so unrendered fields (e.g. publicKey) survive. */
 export function buildLine(initial: LineDraft, v: FormValues): LineDraft {
   const block = blockOf[initial.protocol];
-  const startBlock: Record<string, string> = startBlockOf(initial);
-  const edited = v[block] ?? {};
-  const merged: Record<string, string> = { ...startBlock };
-  for (const [k, val] of Object.entries(edited)) if (val !== undefined) merged[k] = val.trim();
+  let merged: Record<string, unknown>;
+  if (initial.protocol === "vless-reality") {
+    merged = buildReality(initial.reality, v.reality ?? {});
+  } else {
+    const edited = (block === "reality" ? undefined : v[block]) ?? {};
+    const m: Record<string, string> = { ...startBlockOf(initial) };
+    for (const [k, val] of Object.entries(edited)) if (val !== undefined) m[k] = val.trim();
+    merged = m;
+  }
   return lineDraftSchema.parse({
     protocol: initial.protocol,
     name: (v.name ?? initial.name).trim(),
@@ -127,7 +191,7 @@ export function LineForm({ mode, initial, onProtocolChange, region = "", onRegio
   // A draft for another region arrives as a new `initial`; only its cover site may overwrite the form.
   useEffect(() => {
     if (mode !== "create" || initial.protocol !== "vless-reality") return;
-    form.setFieldsValue({ reality: { serverName: initial.reality.serverName, target: initial.reality.target } });
+    form.setFieldsValue({ reality: { serverNames: realityLists(initial.reality).serverNames, target: initial.reality.target } });
   }, [form, mode, initial]);
 
   const finish = async (values: FormValues) => {
@@ -148,12 +212,14 @@ export function LineForm({ mode, initial, onProtocolChange, region = "", onRegio
   };
 
   const publicKey = initial.protocol === "vless-reality" ? initial.reality.publicKey : "";
+  const shortIds = Form.useWatch(["reality", "shortIds"], form) as string[] | undefined;
+  const initialValues: FormValues = initial.protocol === "vless-reality" ? { ...initial, reality: realityValues(initial.reality) } : initial;
 
   return (
     <Form<FormValues>
       form={form}
       layout="vertical"
-      initialValues={initial}
+      initialValues={initialValues}
       onFinish={(v) => void finish(v)}
       requiredMark={false}
       scrollToFirstError
@@ -213,14 +279,30 @@ export function LineForm({ mode, initial, onProtocolChange, region = "", onRegio
               />
             </Form.Item>
           )}
-          <Form.Item name={["reality", "serverName"]} label={t("lineForm.reality.serverName")} extra={<Help k="lineForm.reality.serverNameHelp" />} rules={required}>
-            <Input placeholder="www.example.com" />
+          <Form.Item
+            name={["reality", "serverNames"]}
+            label={t("lineForm.reality.serverName")}
+            extra={<Help k="lineForm.reality.serverNameHelp" />}
+            rules={[{ type: "array", min: 1, message: t("auth.required") }]}
+          >
+            <Select mode="tags" open={false} suffix={null} tokenSeparators={[",", " "]} placeholder="www.example.com" />
           </Form.Item>
           <Form.Item name={["reality", "target"]} label={t("lineForm.reality.target")} extra={<Help k="lineForm.reality.targetHelp" />} rules={required}>
             <Input placeholder="www.example.com:443" />
           </Form.Item>
-          <Form.Item name={["reality", "shortId"]} label={<Optional k="lineForm.reality.shortId" />} extra={<Help k="lineForm.reality.shortIdHelp" />}>
-            <Input />
+          <Form.Item
+            name={["reality", "shortIds"]}
+            label={<Optional k="lineForm.reality.shortId" />}
+            extra={<Help k="lineForm.reality.shortIdHelp" />}
+            rules={[{ validator: (_, v: string[] | undefined) => (v ?? []).every((id) => /^([0-9a-fA-F]{2}){0,8}$/.test(id.trim())) ? Promise.resolve() : Promise.reject(new Error(t("lineForm.reality.shortIdInvalid"))) }]}
+          >
+            <Select mode="tags" open={false} suffix={null} tokenSeparators={[",", " "]} />
+          </Form.Item>
+          <Form.Item name={["reality", "allowNoShortId"]} valuePropName="checked" hidden={(shortIds ?? []).length === 0} style={{ marginTop: -8 }}>
+            <Checkbox>{t("lineForm.reality.allowNoShortId")}</Checkbox>
+          </Form.Item>
+          <Form.Item name={["reality", "privateKey"]} label={<Optional k="lineForm.reality.privateKey" />} extra={<Help k={mode === "edit" ? "lineForm.reality.privateKeyHelpEdit" : "lineForm.reality.privateKeyHelp"} />}>
+            <Input.Password autoComplete="off" spellCheck={false} />
           </Form.Item>
           <Form.Item label={t("lineForm.reality.publicKey")}>
             <Typography.Text code={publicKey !== ""} type={publicKey ? undefined : "secondary"} copyable={publicKey ? { text: publicKey } : false} style={{ overflowWrap: "anywhere" }}>

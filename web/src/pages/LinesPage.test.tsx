@@ -17,6 +17,9 @@ function draftFor(region?: Region): LineDraft {
   };
 }
 
+/** The cover sites are tags in a select, not the text of an input. */
+const coverSites = () => screen.getByLabelText("Cover website").closest(".ant-select");
+
 async function openNewLine() {
   localStorage.setItem(LANG_KEY, "en");
   vi.spyOn(api, "lines").mockResolvedValue([]);
@@ -31,7 +34,7 @@ describe("new line server region", () => {
   it("re-requests the draft for the picked region, keeping what was typed", async () => {
     const lineDraft = await openNewLine();
     expect(lineDraft.mock.calls).toEqual([["vless-reality", undefined]]);
-    expect(screen.getByLabelText("Cover website")).toHaveValue("www.campus.example");
+    expect(coverSites()).toHaveTextContent("www.campus.example");
 
     const name = screen.getByLabelText("Name");
     await userEvent.clear(name);
@@ -39,7 +42,7 @@ describe("new line server region", () => {
     await userEvent.click(screen.getByRole("combobox", { name: "Server region" }));
     await userEvent.click(await screen.findByText("Japan"));
 
-    await waitFor(() => expect(screen.getByLabelText("Cover website")).toHaveValue("www.jp.example"));
+    await waitFor(() => expect(coverSites()).toHaveTextContent("www.jp.example"));
     expect(screen.getByLabelText("Forward target")).toHaveValue("www.jp.example:443");
     expect(lineDraft.mock.calls[1]).toEqual(["vless-reality", "jp"]);
     // A form remounted for the new draft would have reset the name to the draft's.
@@ -54,6 +57,6 @@ describe("new line server region", () => {
     localStorage.setItem(REGION_KEY, stored);
     const lineDraft = await openNewLine();
     expect(lineDraft.mock.calls).toEqual([["vless-reality", want]]);
-    expect(screen.getByLabelText("Cover website")).toHaveValue(siteFor(want as Region | undefined));
+    expect(coverSites()).toHaveTextContent(siteFor(want as Region | undefined));
   });
 });

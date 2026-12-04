@@ -1,4 +1,4 @@
-import { App, Button, DatePicker, Flex, Form, Input, InputNumber, Select, Space } from "antd";
+import { App, Button, Checkbox, Collapse, DatePicker, Flex, Form, Input, InputNumber, Select, Space } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useState } from "react";
 import { ApiError } from "../api/client";
@@ -14,11 +14,20 @@ interface Values {
   resetDay: number;
   /** 0: the line's exit decides. */
   exitId?: number;
+  /** Empty: a random one on create, the current one on edit. */
+  secret?: string;
+  /** Empty: none on create, the current one on edit. */
+  hy2Secret?: string;
+  /** Edit only: drop the visitor's own Hysteria2 password, so its secret is used again. */
+  removeHy2?: boolean;
 }
 
 const serverFieldToForm: Record<string, keyof Values> = {
   name: "name", quotaBytes: "quotaGb", expiresAt: "expires", quotaResetDay: "resetDay", exitId: "exitId",
+  secret: "secret", hy2Secret: "hy2Secret",
 };
+
+const uuidPattern = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
 const resetDays = Array.from({ length: 31 }, (_, i) => i + 1);
 
@@ -30,6 +39,9 @@ export function toClientInput(v: Values): ClientInput {
     expiresAt: v.expires ? v.expires.endOf("day").toISOString() : null,
     quotaResetDay: v.resetDay,
     exitId: v.exitId ? v.exitId : null,
+    // Left out, the server keeps what the visitor has (or makes a secret for a new one).
+    ...(v.secret?.trim() ? { secret: v.secret.trim().toLowerCase() } : {}),
+    ...(v.removeHy2 ? { hy2Secret: "" } : v.hy2Secret ? { hy2Secret: v.hy2Secret } : {}),
   };
 }
 
@@ -52,7 +64,12 @@ export function ClientForm({ client, exits = [], onSubmit, onCancel }: {
     expires: client?.expiresAt ? dayjs(client.expiresAt) : null,
     resetDay: client?.quotaResetDay ?? 0,
     exitId: client?.exitId ?? 0,
+    secret: "",
+    hy2Secret: "",
+    removeHy2: false,
   };
+  const hasHy2 = client?.hasHy2Secret === true;
+  const removeHy2 = Form.useWatch("removeHy2", form) === true;
 
   const finish = async (v: Values) => {
     setBusy(true);
@@ -117,6 +134,43 @@ export function ClientForm({ client, exits = [], onSubmit, onCancel }: {
           />
         </Form.Item>
       </Form.Item>
+      {/* Rendered while folded, so its empty fields still reach finish(). */}
+      <Collapse
+        ghost
+        size="small"
+        style={{ marginBottom: 16 }}
+        defaultActiveKey={hasHy2 ? ["credentials"] : []}
+        items={[{
+          key: "credentials",
+          forceRender: true,
+          label: t("clientForm.credentials"),
+          children: (
+            <>
+              <Form.Item
+                name="secret"
+                label={t("clientForm.secret")}
+                extra={t(client ? "clientForm.secretHelpEdit" : "clientForm.secretHelpNew")}
+                rules={[{ pattern: uuidPattern, message: t("clientForm.secretInvalid") }]}
+              >
+                <Input placeholder={client ? t("clientForm.keepCurrent") : t("clientForm.random")} autoComplete="off" spellCheck={false} />
+              </Form.Item>
+              <Form.Item
+                name="hy2Secret"
+                label={t("clientForm.hy2Secret")}
+                extra={t(hasHy2 ? "clientForm.hy2SecretHelpSet" : "clientForm.hy2SecretHelp")}
+                rules={[{ pattern: /^\S{0,128}$/, message: t("clientForm.hy2SecretInvalid") }]}
+              >
+                <Input.Password autoComplete="new-password" disabled={removeHy2} placeholder={hasHy2 ? t("clientForm.keepCurrent") : undefined} />
+              </Form.Item>
+              {hasHy2 && (
+                <Form.Item name="removeHy2" valuePropName="checked" style={{ marginTop: -8 }}>
+                  <Checkbox>{t("clientForm.hy2SecretRemove")}</Checkbox>
+                </Form.Item>
+              )}
+            </>
+          ),
+        }]}
+      />
       <Flex gap={8} justify="flex-end">
         <Button onClick={onCancel}>{t("common.cancel")}</Button>
         <Button type="primary" htmlType="submit" loading={busy}>{client ? t("common.save") : t("common.create")}</Button>
