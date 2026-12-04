@@ -144,16 +144,20 @@ func ExitOutbound(id int64, tag string, p model.ExitParams, dialer string, befor
 		if field, problem := f.Check(); field != "" {
 			return nil, bad("Freedom."+field, problem)
 		}
-		settings := obj{}
-		if f.DomainStrategy != "" {
-			settings["domainStrategy"] = f.DomainStrategy
-		}
-		out["protocol"], out["settings"] = "freedom", settings
+		out["protocol"], out["settings"] = "freedom", obj{}
 		if f.SendThrough != "" {
 			out["sendThrough"] = f.SendThrough
 		}
+		// Xray takes freedom's domain strategy in sockopt; settings.domainStrategy is deprecated.
+		sockopt := obj{}
 		if f.Interface != "" {
-			stream = obj{"sockopt": obj{"interface": f.Interface}}
+			sockopt["interface"] = f.Interface
+		}
+		if f.DomainStrategy != "" {
+			sockopt["domainStrategy"] = f.DomainStrategy
+		}
+		if len(sockopt) > 0 {
+			stream = obj{"sockopt": sockopt}
 		}
 	default:
 		return nil, bad("Protocol", fmt.Sprintf("unknown value %q", p.Protocol))

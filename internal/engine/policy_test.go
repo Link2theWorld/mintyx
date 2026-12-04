@@ -105,7 +105,7 @@ func TestIPv4Only(t *testing.T) {
 	t.Run("on", func(t *testing.T) {
 		cfg := buildWithPolicy(t, lines, exits, model.TrafficPolicy{IPv4Only: true})
 		assertEqual(t, "direct", outboundByTag(t, cfg, "direct"),
-			jsonObj{"tag": "direct", "protocol": "freedom", "settings": jsonObj{"domainStrategy": "ForceIPv4"}})
+			jsonObj{"tag": "direct", "protocol": "freedom", "streamSettings": jsonObj{"sockopt": jsonObj{"domainStrategy": "ForceIPv4"}}})
 		if first := at(t, cfg, "outbounds", 0, "tag"); first != "direct" {
 			t.Errorf("first outbound = %v; unmatched traffic goes to the first, which must stay direct", first)
 		}

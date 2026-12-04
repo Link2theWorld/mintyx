@@ -331,17 +331,30 @@ func dialerProxy(o xOutbound) string {
 // plainFreedom reports whether a freedom outbound only sends traffic straight out, as Mintyx's
 // direct does.
 func plainFreedom(o xOutbound) bool {
+	asIs := func(k string, v json.RawMessage) bool {
+		return k == "domainStrategy" && (string(v) == `"AsIs"` || string(v) == `""`)
+	}
 	var set map[string]json.RawMessage
 	_ = json.Unmarshal(orEmptyRaw(o.Settings), &set)
 	for k, v := range set {
-		if k == "domainStrategy" && (string(v) == `"AsIs"` || string(v) == `""`) {
-			continue
+		if !asIs(k, v) {
+			return false
 		}
-		return false
 	}
-	var st map[string]json.RawMessage
+	// The domain strategy may sit in sockopt instead, where newer Xray wants it.
+	var st struct {
+		Sockopt map[string]json.RawMessage `json:"sockopt"`
+	}
+	var rest map[string]json.RawMessage
 	_ = json.Unmarshal(orEmptyRaw(o.StreamSettings), &st)
-	return len(st) == 0 && o.SendThrough == "" && dialerProxy(o) == ""
+	_ = json.Unmarshal(orEmptyRaw(o.StreamSettings), &rest)
+	delete(rest, "sockopt")
+	for k, v := range st.Sockopt {
+		if !asIs(k, v) {
+			return false
+		}
+	}
+	return len(rest) == 0 && o.SendThrough == "" && dialerProxy(o) == ""
 }
 
 func orEmptyRaw(b json.RawMessage) []byte {
@@ -506,6 +519,9 @@ func freedomExit(o xOutbound, set map[string]json.RawMessage) (model.ExitParams,
 		switch k {
 		case "interface":
 			_ = json.Unmarshal(v, &f.Interface)
+		case "domainStrategy":
+			// Where Xray now wants it; it wins over the deprecated settings.domainStrategy.
+			_ = json.Unmarshal(v, &f.DomainStrategy)
 		case "dialerProxy", "tcpFastOpen", "tcpKeepAliveIdle", "tcpKeepAliveInterval", "tcpcongestion":
 			// The TCP options are read by sockopt.
 		default:

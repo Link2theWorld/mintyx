@@ -34,7 +34,7 @@ sudo systemctl stop x-ui && sudo systemctl restart mintyx
 | Hysteria2 入站 | Hysteria2 线路：端口、域名、证书文件、salamander 混淆密码 |
 | dokodemo-door（tunnel）入站 | 转发线路：端口、目标地址和端口、启用状态。原来同时转 TCP 和 UDP 的只转 TCP（会提示，需要 UDP 时自己再建一条）；目标是本机回环的不导入 |
 | 入站里的客户端 | 访客：UUID、Hysteria2 密码、流量上限、到期时间、已用流量、停用状态、订阅 ID |
-| 出站（VLESS、Trojan、Shadowsocks、SOCKS、Hysteria2、WireGuard、带参数的 freedom） | 出口；`dialerProxy` 变成出口链；`sockopt` 里的 `tcpFastOpen`、`tcpKeepAliveIdle`、`tcpKeepAliveInterval`、`tcpcongestion` 变成出口的 TCP 选项 |
+| 出站（VLESS、Trojan、Shadowsocks、SOCKS、Hysteria2、WireGuard、带参数的 freedom） | 出口；`dialerProxy` 变成出口链；`sockopt` 里的 `tcpFastOpen`、`tcpKeepAliveIdle`、`tcpKeepAliveInterval`、`tcpcongestion` 变成出口的 TCP 选项；freedom 的 `domainStrategy` 写在 `settings` 或 `sockopt` 里都认（两处都有时以 `sockopt` 为准） |
 | 路由规则 | 分流规则，顺序不变；第一个出站变成兜底 |
 
 同一个人的几个客户端合成一个访客：订阅 ID 相同、邮箱相同（`name@host` 和 `name-hy2@host` 算同一个），
