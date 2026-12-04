@@ -13,6 +13,7 @@ import (
 
 	"github.com/Link2theWorld/mintyx/internal/engine"
 	"github.com/Link2theWorld/mintyx/internal/model"
+	"github.com/Link2theWorld/mintyx/internal/naive"
 	"github.com/Link2theWorld/mintyx/internal/panel"
 	"github.com/Link2theWorld/mintyx/internal/quota"
 	"github.com/Link2theWorld/mintyx/internal/store"
@@ -58,9 +59,12 @@ func NewEngine(st *store.Store, proc Process, bin string, opt engine.Options, lo
 	return e
 }
 
-// Sync rebuilds the configs and restarts Xray, or Caddy, only when its bytes differ from what
-// is running. Both are checked before either is applied, so a change one of them refuses
-// leaves both running as they were. Xray goes first: Caddy hands Naive traffic to it.
+// Sync rebuilds the configs and restarts Xray, or Caddy, only when its config differs from
+// what is running (for Caddy, also when its certificate files changed on disk). Each is checked
+// before it is applied, and a config one of them refuses would crash-loop it, so that one keeps
+// running as it was. The other still takes its change: a visitor switched off must lose the
+// Xray lines even while, say, a Naive line's certificate is missing. Xray goes first: Caddy
+// hands Naive traffic to it.
 func (e *Engine) Sync(ctx context.Context) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -70,34 +74,29 @@ func (e *Engine) Sync(ctx context.Context) error {
 		return err
 	}
 	xrayChanged := !e.started || !bytes.Equal(b.xray, e.applied)
-	naiveChanged := e.naive != nil && e.naive.changed(b.naive)
-	// A config Xray or Caddy rejects would crash-loop it; keep the running one instead.
+	naiveChanged := e.naive != nil && e.naive.changed(b.naive, b.naiveCerts)
+	var xrayErr, naiveErr error
 	if xrayChanged {
-		if err := e.check(ctx, b.xray, b.exits); err != nil {
-			return err
+		if xrayErr = e.check(ctx, b.xray, b.exits); xrayErr != nil {
+			xrayChanged = false
 		}
 	}
-	var naiveErr error
 	if naiveChanged && b.naive != nil {
-		if err := e.naive.check(ctx, b.naive); err != nil {
-			if errors.Is(err, panel.ErrConfigRejected) {
-				return err
-			}
-			// Caddy could not be asked at all (missing binary): Xray's change still goes ahead.
-			naiveErr, naiveChanged = err, false
+		if naiveErr = e.naive.check(ctx, b.naive); naiveErr != nil {
+			naiveChanged = false
 		}
 	}
 	if xrayChanged {
 		if err := e.applyXray(ctx, b.xray); err != nil {
-			return err
+			xrayErr = err
 		}
 	}
 	if naiveChanged {
-		if err := e.naive.apply(b.naive); err != nil {
-			return err
+		if err := e.naive.apply(b.naive, b.naiveCerts); err != nil {
+			naiveErr = fmt.Errorf("caddy: %w", err)
 		}
 	}
-	return errors.Join(naiveErr, b.naiveErr)
+	return errors.Join(xrayErr, naiveErr, b.naiveErr)
 }
 
 // applyXray hands Xray config and starts it the first time. Callers hold e.mu.
@@ -147,6 +146,8 @@ type built struct {
 	// (naiveErr then says so).
 	naive    []byte
 	naiveErr error
+	// naiveCerts fingerprints the certificate files naive loads.
+	naiveCerts string
 }
 
 // build makes the configs from the store; callers hold e.mu.
@@ -172,6 +173,9 @@ func (e *Engine) build(ctx context.Context) (built, error) {
 		b.naive, b.naiveErr = nil, err
 	} else if err != nil {
 		return built{}, err
+	}
+	if b.naive != nil {
+		b.naiveCerts = naive.Certificates(lines)
 	}
 	return b, nil
 }

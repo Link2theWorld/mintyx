@@ -58,7 +58,9 @@ Naive 线路：
   IP 或账号，不能是线路自己的 `domain`；不合格 400 `invalid`，`field` 为 `naive.cover`。保存后统一写成
   `https://域名`。留空时这类连接得到空页面。
 - 面板给每条 Naive 线路在 127.0.0.1 上挑一个 20000–29999 的中转端口，供 Caddy 把流量交给 Xray。
-  这个端口不在接口里出现，但其他 TCP 线路不能用它（409 `conflict`，`field` 为 `port`）。
+  这个端口不在接口里出现，但任何 TCP 线路（包括这条线路自己）都不能用它作端口（409 `conflict`，`field` 为 `port`）。
+- 保存启用的 Naive 线路时，端口若正被服务器上别的程序监听，409 `conflict`，`field` 为 `port`；
+  这条线路之前已在用的端口除外（那是面板自己的 Caddy）。草稿建议的端口也会避开这类端口。
 - 服务器上没有 Caddy（`GET /api/engine` 的 `naive` 为 null 或 `binaryFound` 为 false）时，新建 Naive 线路、
   或把停用的 Naive 线路改为启用，返回 409 `conflict`，`field` 为 `protocol`。
 

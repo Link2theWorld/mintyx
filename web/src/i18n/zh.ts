@@ -81,7 +81,7 @@ export const zh = {
   "err.engine": "已保存，但 Xray 应用新配置失败：{message}",
   "err.internal": "面板内部出错",
   "err.badResponse": "面板返回的数据格式不对，前后端版本可能不一致",
-  "err.portTaken": "这个端口已被其他线路占用",
+  "err.portTaken": "这个端口已被占用，换一个试试",
   "err.nameTaken": "这个名字已经用过了",
   "err.secretTaken": "密钥与已有访客重复，请重试",
   "err.subTokenTaken": "订阅令牌与已有访客重复，请重试",

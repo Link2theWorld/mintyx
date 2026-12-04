@@ -64,10 +64,15 @@ type proxyHandler struct {
 // BuildConfig returns Caddy's JSON config for the enabled Naive lines and clients. Output is
 // deterministic: lines and clients are ordered by ID and objects are maps or structs.
 //
-// Every line is one Caddy server whose single route chains one forward_proxy handler per
+// Every line is one Caddy server whose first route chains one forward_proxy handler per
 // visitor. A handler that does not recognise the request's credentials passes it on, thanks
 // to probe_resistance, so a visitor reaches their own handler and anyone else falls through
 // to the cover site, or to Caddy's empty answer, and never learns there is a proxy.
+//
+// Only CONNECT reaches the proxies. For any other request forwardproxy writes its upstream's
+// credentials into Proxy-Authorization and sends the request on to the destination, which over
+// the SOCKS relay would hand the visitor's password to the website. NaiveProxy clients only
+// ever CONNECT; other requests get the cover site, whose proxy drops that header.
 func BuildConfig(lines []model.Line, clients []model.Client, opt Options) ([]byte, error) {
 	if opt.StorageDir == "" {
 		return nil, fmt.Errorf("naive: StorageDir is required")
@@ -107,7 +112,7 @@ func BuildConfig(lines []model.Line, clients []model.Client, opt Options) ([]byt
 			return nil, bad("KeyFile", "empty")
 		}
 		name := ServerName(l.ID)
-		handlers := make([]any, 0, len(active)+1)
+		proxies := make([]any, 0, len(active))
 		for _, c := range active {
 			if c.Secret == "" {
 				return nil, fmt.Errorf("client %d: Secret: empty", c.ID)
@@ -116,7 +121,7 @@ func BuildConfig(lines []model.Line, clients []model.Client, opt Options) ([]byt
 			cred := base64.StdEncoding.EncodeToString([]byte(user + ":" + c.Secret))
 			upstream := url.URL{Scheme: "socks5", User: url.UserPassword(user, c.Secret),
 				Host: net.JoinHostPort("127.0.0.1", strconv.Itoa(p.RelayPort))}
-			handlers = append(handlers, proxyHandler{
+			proxies = append(proxies, proxyHandler{
 				Handler:         "forward_proxy",
 				AuthCredentials: [][]byte{[]byte(cred)},
 				ProbeResistance: obj{},
@@ -125,14 +130,17 @@ func BuildConfig(lines []model.Line, clients []model.Client, opt Options) ([]byt
 				Upstream:        upstream.String(),
 			})
 		}
+		routes := []any{}
+		if len(proxies) > 0 {
+			routes = append(routes, obj{"match": []any{obj{"method": []string{"CONNECT"}}}, "handle": proxies})
+		}
 		if p.Cover != "" {
 			cover, err := coverHandler(p.Cover)
 			if err != nil {
 				return nil, bad("Cover", err.Error())
 			}
-			handlers = append(handlers, cover)
+			routes = append(routes, obj{"handle": []any{cover}})
 		}
-		route := obj{"handle": handlers}
 		servers[name] = obj{
 			"listen": []string{":" + strconv.Itoa(l.Port)},
 			// HTTP/3 would also take the port on UDP, where a Hysteria2 line may be listening.
@@ -140,7 +148,7 @@ func BuildConfig(lines []model.Line, clients []model.Client, opt Options) ([]byt
 			// The certificate is the admin's; Caddy must not ask a CA for one or open port 80.
 			"automatic_https":         obj{"disable": true},
 			"tls_connection_policies": []any{obj{"certificate_selection": obj{"any_tag": []string{name}}}},
-			"routes":                  []any{route},
+			"routes":                  routes,
 		}
 		certs = append(certs, obj{"certificate": p.CertFile, "key": p.KeyFile, "tags": []string{name}})
 	}
@@ -185,5 +193,29 @@ func CoverHost(cover string) (string, error) {
 	if s == "" || strings.ContainsAny(s, "/?#@:[] \t") || net.ParseIP(s) != nil {
 		return "", fmt.Errorf("%q must be https:// and a host name, with no port or path", cover)
 	}
-	return strings.ToLower(s), nil
+	host := strings.ToLower(strings.TrimSuffix(s, "."))
+	if !hostName(host) {
+		return "", fmt.Errorf("%q is not a valid host name", cover)
+	}
+	return host, nil
+}
+
+// hostName says whether s is a DNS name of at least two labels, each 1-63 letters, digits or
+// inner hyphens.
+func hostName(s string) bool {
+	labels := strings.Split(s, ".")
+	if len(s) > 253 || len(labels) < 2 {
+		return false
+	}
+	for _, l := range labels {
+		if l == "" || len(l) > 63 || l[0] == '-' || l[len(l)-1] == '-' {
+			return false
+		}
+		for _, r := range l {
+			if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-') {
+				return false
+			}
+		}
+	}
+	return true
 }

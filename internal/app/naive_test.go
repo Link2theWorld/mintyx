@@ -1,8 +1,11 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -101,26 +104,79 @@ func TestSyncRunsCaddyOnlyForNaiveLines(t *testing.T) {
 	}
 }
 
-// Caddy refusing the config is a refusal like Xray's, and nothing is applied to either.
+// Caddy refusing its config is a refusal like Xray's. Caddy keeps what it runs, but Xray still
+// takes its change: a visitor switched off must not keep the Xray lines because a Naive line's
+// certificate went missing.
 func TestSyncMarksCaddyRefusals(t *testing.T) {
-	e, xray, _ := newTestEngine(t)
+	e, xray, st := newTestEngine(t)
 	caddy := withNaive(t, e)
 	ctx := context.Background()
+	addNaiveLine(t, e, true)
 	if err := e.Sync(ctx); err != nil {
 		t.Fatal(err)
 	}
-	addNaiveLine(t, e, true)
 	e.naive.validate = func(context.Context, []byte) error {
 		return &naive.ConfigTestError{ExitErr: "exit status 1", Output: "loading certificates: open /c: no such file"}
 	}
+	addClient(t, st, "laptop")
 	if err := e.Sync(ctx); !errors.Is(err, panel.ErrConfigRejected) {
 		t.Fatalf("Sync = %v, want ErrConfigRejected", err)
 	}
-	if xray.applies != 1 || len(caddy.configs) != 0 {
-		t.Fatalf("a refused change was applied: xray %d applies, caddy %+v", xray.applies, caddy)
+	if xray.applies != 2 || len(caddy.configs) != 1 {
+		t.Fatalf("xray %d applies, caddy %+v; want Xray updated and Caddy left as it was", xray.applies, caddy)
 	}
 	if err := e.Check(ctx); !errors.Is(err, panel.ErrConfigRejected) {
 		t.Fatalf("Check = %v, want ErrConfigRejected", err)
+	}
+}
+
+// The other way round too: Caddy drops a visitor even while Xray refuses its config.
+func TestSyncAppliesCaddyWhenXrayRefuses(t *testing.T) {
+	e, xray, st := newTestEngine(t)
+	caddy := withNaive(t, e)
+	ctx := context.Background()
+	addNaiveLine(t, e, true)
+	if err := e.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	e.validate = func(context.Context, []byte) error {
+		return &engine.ConfigTestError{ExitErr: "exit status 23", Output: "failed to load certificate"}
+	}
+	addClient(t, st, "laptop")
+	if err := e.Sync(ctx); !errors.Is(err, panel.ErrConfigRejected) {
+		t.Fatalf("Sync = %v, want ErrConfigRejected", err)
+	}
+	if xray.applies != 1 || len(caddy.configs) != 2 {
+		t.Fatalf("xray %d applies, caddy %d configs; want Xray left alone and Caddy updated", xray.applies, len(caddy.configs))
+	}
+}
+
+// Caddy reads certificates only when it loads its config, so one renewed in place restarts it.
+func TestSyncReloadsCaddyForRenewedCertificates(t *testing.T) {
+	e, _, st := newTestEngine(t)
+	caddy := withNaive(t, e)
+	ctx := context.Background()
+	dir := t.TempDir()
+	cert, key := filepath.Join(dir, "fullchain.pem"), filepath.Join(dir, "privkey.pem")
+	os.WriteFile(cert, []byte("cert 1"), 0o644)
+	os.WriteFile(key, []byte("key 1"), 0o600)
+	l := model.Line{Name: "naive", Protocol: model.Naive, Port: 9443, Enabled: true,
+		Naive: &model.NaiveParams{Domain: "n.example.com", CertFile: cert, KeyFile: key, RelayPort: 20001}}
+	if err := st.CreateLine(ctx, &l); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Sync(ctx); err != nil || len(caddy.configs) != 1 {
+		t.Fatalf("unchanged files: %d configs (err %v), want 1", len(caddy.configs), err)
+	}
+	os.WriteFile(cert, []byte("cert 2"), 0o644)
+	if err := e.Sync(ctx); err != nil || len(caddy.configs) != 2 {
+		t.Fatalf("after renewal: %d configs (err %v), want Caddy given its config again", len(caddy.configs), err)
+	}
+	if !bytes.Equal(caddy.configs[0], caddy.configs[1]) {
+		t.Fatal("a renewal changed the config itself")
 	}
 }
 

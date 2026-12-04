@@ -47,7 +47,8 @@ type config struct {
 					} `json:"certificate_selection"`
 				} `json:"tls_connection_policies"`
 				Routes []struct {
-					Handle []map[string]any `json:"handle"`
+					Match  []map[string][]string `json:"match"`
+					Handle []map[string]any      `json:"handle"`
 				} `json:"routes"`
 			} `json:"servers"`
 		} `json:"http"`
@@ -109,6 +110,10 @@ func TestBuildConfigChainsOneProxyPerVisitor(t *testing.T) {
 	if len(srv.Routes) != 1 || len(srv.Routes[0].Handle) != 2 {
 		t.Fatalf("routes = %+v, want one route with a handler for each enabled visitor", srv.Routes)
 	}
+	// Any other method would send the relay's credentials on to the destination.
+	if m := srv.Routes[0].Match; len(m) != 1 || len(m[0]) != 1 || strings.Join(m[0]["method"], ",") != "CONNECT" {
+		t.Errorf("proxy route matches %v, want CONNECT only", m)
+	}
 	for i, want := range []model.Client{alice, bob} {
 		h := srv.Routes[0].Handle[i]
 		if h["handler"] != "forward_proxy" || h["hide_ip"] != true || h["hide_via"] != true {
@@ -135,11 +140,11 @@ func TestBuildConfigCoverSite(t *testing.T) {
 	l := line(5, 8443, 20005)
 	l.Naive.Cover = "https://www.example.org"
 	c := build(t, []model.Line{l}, []model.Client{alice})
-	handle := c.Apps.HTTP.Servers["line-5"].Routes[0].Handle
-	if len(handle) != 2 {
-		t.Fatalf("handlers = %v, want the visitor's, then the cover site", handle)
+	routes := c.Apps.HTTP.Servers["line-5"].Routes
+	if len(routes) != 2 || len(routes[0].Handle) != 1 || len(routes[1].Match) != 0 || len(routes[1].Handle) != 1 {
+		t.Fatalf("routes = %+v, want the visitor's CONNECT route, then the cover site for everything", routes)
 	}
-	got, _ := json.Marshal(handle[1])
+	got, _ := json.Marshal(routes[1].Handle[0])
 	want := `{"handler":"reverse_proxy","headers":{"request":{"set":{"Host":["www.example.org"]}}},"transport":{"protocol":"http","tls":{"server_name":"www.example.org"}},"upstreams":[{"dial":"www.example.org:443"}]}`
 	if string(got) != want {
 		t.Errorf("cover handler = %s\nwant %s", got, want)
@@ -148,8 +153,8 @@ func TestBuildConfigCoverSite(t *testing.T) {
 
 func TestBuildConfigWithoutVisitorsShowsOnlyTheCover(t *testing.T) {
 	c := build(t, []model.Line{line(5, 8443, 20005)}, []model.Client{gone})
-	if h := c.Apps.HTTP.Servers["line-5"].Routes[0].Handle; len(h) != 0 {
-		t.Fatalf("handlers = %v, want none", h)
+	if r := c.Apps.HTTP.Servers["line-5"].Routes; len(r) != 0 {
+		t.Fatalf("routes = %+v, want none", r)
 	}
 }
 
@@ -205,13 +210,15 @@ func TestCoverHost(t *testing.T) {
 		"https://www.example.org":   "www.example.org",
 		"https://WWW.Example.org/ ": "www.example.org",
 		"www.example.org":           "www.example.org",
+		"https://xn--fsq.example.":  "xn--fsq.example",
 	} {
 		if got, err := CoverHost(in); err != nil || got != want {
 			t.Errorf("CoverHost(%q) = %q, %v; want %q", in, got, err, want)
 		}
 	}
 	for _, in := range []string{"", "http://www.example.org", "https://www.example.org/x", "https://www.example.org:8443",
-		"https://203.0.113.7", "https://user@www.example.org", "ftp://www.example.org", "https://"} {
+		"https://203.0.113.7", "https://user@www.example.org", "ftp://www.example.org", "https://",
+		"https://example..com", "https://-example.com", "https://localhost", "https://exa_mple.com"} {
 		if got, err := CoverHost(in); err == nil {
 			t.Errorf("CoverHost(%q) = %q, want an error", in, got)
 		}

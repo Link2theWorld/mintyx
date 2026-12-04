@@ -66,6 +66,7 @@ func TestNaiveLineValidation(t *testing.T) {
 		{"cover with a path", with(func(_, p map[string]any) { p["cover"] = "https://www.example.org/blog" }), "naive.cover"},
 		{"cover with a port", with(func(_, p map[string]any) { p["cover"] = "https://www.example.org:8443" }), "naive.cover"},
 		{"cover is the line itself", with(func(_, p map[string]any) { p["cover"] = "https://N.example.com" }), "naive.cover"},
+		{"cover not a host name", with(func(_, p map[string]any) { p["cover"] = "https://example..com" }), "naive.cover"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			expectError(t, f.do("POST", "/api/lines", tc.body, withCookie(c)), http.StatusBadRequest, codeInvalid, tc.field)
@@ -121,6 +122,47 @@ func TestNaiveLineGetsAHiddenRelayPort(t *testing.T) {
 	if p := second.Naive.RelayPort; p == relay || p == relay+1 || p < relayPortMin || p > relayPortMax {
 		t.Fatalf("second relay port %d (first %d)", p, relay)
 	}
+}
+
+// A Naive line's relay port is never its own public port, whether picked or edited into.
+func TestNaiveRelayIsNotTheLinesOwnPort(t *testing.T) {
+	f := withCaddy(newFixture(t, nil))
+	c := f.setup()
+	// The only loopback port free is the one the line asks for, so there is no relay to pick.
+	f.srv.loopbackFree = func(port int) bool { return port == 24443 }
+	expectError(t, f.do("POST", "/api/lines", naiveLine("n", 24443), withCookie(c)), http.StatusConflict, codeConflict, "port")
+
+	f.srv.loopbackFree = func(int) bool { return true }
+	created := decodeBody[lineDTO](t, f.do("POST", "/api/lines", naiveLine("n", 8443), withCookie(c)))
+	stored, _ := f.st.GetLine(t.Context(), created.ID)
+	relay := stored.Naive.RelayPort
+	expectError(t, f.do("PUT", "/api/lines/"+itoa(created.ID), naiveLine("n", relay), withCookie(c)), http.StatusConflict, codeConflict, "port")
+	if after, _ := f.st.GetLine(t.Context(), created.ID); after.Port != 8443 {
+		t.Fatalf("port after the refused edit = %d, want 8443 kept", after.Port)
+	}
+}
+
+// Caddy could not take a port another program listens on, and every Naive line would go down.
+func TestNaiveLineAvoidsPortsOtherProgramsHold(t *testing.T) {
+	f := withCaddy(newFixture(t, nil))
+	c := f.setup()
+	taken := map[int]bool{8443: true}
+	f.srv.tcpFree = func(port int) bool { return !taken[port] }
+
+	w := f.do("POST", "/api/lines/draft", map[string]string{"protocol": "naive"}, withCookie(c))
+	if p := decodeBody[lineDTO](t, w).Port; p != 9443 {
+		t.Fatalf("Naive draft port with 8443 held elsewhere = %d, want 9443", p)
+	}
+	expectError(t, f.do("POST", "/api/lines", naiveLine("n", 8443), withCookie(c)), http.StatusConflict, codeConflict, "port")
+	off := naiveLine("off", 8443)
+	off["enabled"] = false
+	created := decodeBody[lineDTO](t, f.do("POST", "/api/lines", off, withCookie(c)))
+	expectError(t, f.do("PUT", "/api/lines/"+itoa(created.ID), naiveLine("off", 8443), withCookie(c)), http.StatusConflict, codeConflict, "port")
+
+	// A port the line already serves is held by our own Caddy: edits keep working.
+	created = decodeBody[lineDTO](t, f.do("POST", "/api/lines", naiveLine("on", 9443), withCookie(c)))
+	taken[9443] = true
+	expectStatus(t, f.do("PUT", "/api/lines/"+itoa(created.ID), naiveLine("renamed", 9443), withCookie(c)), http.StatusOK)
 }
 
 func TestNaiveDraftLeaves443ToReality(t *testing.T) {

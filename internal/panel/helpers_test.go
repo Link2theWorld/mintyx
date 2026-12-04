@@ -238,6 +238,8 @@ func newFixture(t *testing.T, mod func(*Config)) *fixture {
 		t.Fatal(err)
 	}
 	srv.bcryptCost = bcrypt.MinCost
+	// Which ports this machine has taken must not decide a test; tests that care set their own.
+	srv.tcpFree = func(int) bool { return true }
 	clock := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 	f := &fixture{t: t, srv: srv, st: st, eng: eng, ports: ports, clock: &clock, dbPath: dbPath}
 	srv.now = func() time.Time { return *f.clock }

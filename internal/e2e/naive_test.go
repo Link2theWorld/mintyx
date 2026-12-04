@@ -11,11 +11,13 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -262,6 +264,25 @@ func TestNaive(t *testing.T) {
 		}
 		if tr := queryTraffic(t, srv)[stranger.StatsTag()]; tr != (model.Traffic{}) {
 			t.Errorf("stranger traffic %+v", tr)
+		}
+	})
+
+	// forwardproxy sends any other method on with the relay's credentials in
+	// Proxy-Authorization, which would give the visitor's password to the website.
+	t.Run("only CONNECT is proxied, so no website gets the relay's password", func(t *testing.T) {
+		var reached atomic.Int32
+		site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			reached.Add(1)
+			t.Errorf("the website got a request, Proxy-Authorization %q", r.Header.Get("Proxy-Authorization"))
+		}))
+		defer site.Close()
+		user, pass, port := credentials(t, line, alice)
+		auth := base64.StdEncoding.EncodeToString([]byte(user + ":" + pass))
+		req := "GET " + site.URL + "/ HTTP/1.1\r\nHost: " + strings.TrimPrefix(site.URL, "http://") + "\r\n" +
+			"Proxy-Authorization: Basic " + auth + "\r\nConnection: close\r\n\r\n"
+		resp := rawRequest(t, port, cert.certPEM, req)
+		if resp.StatusCode != http.StatusOK || reached.Load() != 0 {
+			t.Fatalf("plain GET through the proxy: %s, website reached %d times; want Caddy's own empty page", resp.Status, reached.Load())
 		}
 	})
 

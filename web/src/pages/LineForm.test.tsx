@@ -131,8 +131,8 @@ describe("LineForm server errors", () => {
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     const port = screen.getByLabelText("Port");
     const item = port.closest(".ant-form-item");
-    await waitFor(() => expect(item).toHaveTextContent("Another line is already using this port"));
-    expect(screen.getByLabelText("Name").closest(".ant-form-item")).not.toHaveTextContent("Another line");
+    await waitFor(() => expect(item).toHaveTextContent("This port is already in use"));
+    expect(screen.getByLabelText("Name").closest(".ant-form-item")).not.toHaveTextContent("already in use");
   });
 
   it("submits the merged line, keeping fields the form does not render", async () => {

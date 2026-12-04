@@ -333,7 +333,11 @@ func (s *Server) suggestPort(ctx context.Context, p model.Protocol) (int, error)
 	used := usedPorts(lines)
 	network := p.Network()
 	free := func(port int) bool {
-		return !used[portKey{port, network}] && !(network == model.TCP && s.reserved[port])
+		if used[portKey{port, network}] || network == model.TCP && s.reserved[port] {
+			return false
+		}
+		// Caddy serves every Naive line, so one port held by another program stops them all.
+		return p != model.Naive || s.tcpFree(port)
 	}
 	preferred := []int{realityPort}
 	switch p {
@@ -375,16 +379,16 @@ func usedPorts(lines []model.Line) map[portKey]bool {
 // relayPortRange is where Naive relay ports are picked from.
 const relayPortMin, relayPortMax = 20000, 29999
 
-// pickRelayPort finds a loopback TCP port for a new Naive line's relay: not held by a line or
-// reserved, and nothing listening on it now.
-func (s *Server) pickRelayPort(ctx context.Context) (int, error) {
+// pickRelayPort finds a loopback TCP port for a new Naive line's relay: not the line's own
+// port, not held by a line or reserved, and nothing listening on it now.
+func (s *Server) pickRelayPort(ctx context.Context, own int) (int, error) {
 	lines, err := s.st.ListLines(ctx)
 	if err != nil {
 		return 0, err
 	}
 	used := usedPorts(lines)
 	free := func(port int) bool {
-		return !used[portKey{port, model.TCP}] && !s.reserved[port] && s.loopbackFree(port)
+		return port != own && !used[portKey{port, model.TCP}] && !s.reserved[port] && s.loopbackFree(port)
 	}
 	for range 200 {
 		if port := relayPortMin + rand.IntN(relayPortMax-relayPortMin+1); free(port) {
@@ -404,11 +408,24 @@ func loopbackPortFree(port int) bool {
 	return true
 }
 
-// checkRelayPorts refuses a TCP line on a port a Naive line relays through; the store only
-// knows about the lines' own ports.
+// tcpPortFree says whether nothing listens on port on any address right now.
+func tcpPortFree(port int) bool {
+	l, err := net.Listen("tcp", ":"+strconv.Itoa(port))
+	if err != nil {
+		return false
+	}
+	l.Close()
+	return true
+}
+
+// checkRelayPorts refuses a TCP line on a port a Naive line relays through, its own included;
+// the store only knows about the lines' own ports.
 func (s *Server) checkRelayPorts(ctx context.Context, l model.Line) error {
 	if l.Protocol.Network() != model.TCP {
 		return nil
+	}
+	if l.Naive != nil && l.Naive.RelayPort == l.Port {
+		return conflict("port", "port "+strconv.Itoa(l.Port)+" is used inside the panel by this line's relay")
 	}
 	lines, err := s.st.ListLines(ctx)
 	if err != nil {
@@ -418,6 +435,22 @@ func (s *Server) checkRelayPorts(ctx context.Context, l model.Line) error {
 		if other.ID != l.ID && other.Naive != nil && other.Naive.RelayPort == l.Port {
 			return conflict("port", "port "+strconv.Itoa(l.Port)+" is used inside the panel by the Naive line "+other.Name)
 		}
+	}
+	return nil
+}
+
+// checkNaivePort refuses an enabled Naive line on a TCP port another program on this server
+// listens on: Caddy could not start, and every Naive line would go down with it. prev is the
+// line before an update; a port it already served is Caddy's own.
+func (s *Server) checkNaivePort(l model.Line, prev *model.Line) error {
+	if l.Protocol != model.Naive || !l.Enabled {
+		return nil
+	}
+	if prev != nil && prev.Enabled && prev.Port == l.Port {
+		return nil
+	}
+	if !s.tcpFree(l.Port) {
+		return conflict("port", "port "+strconv.Itoa(l.Port)+"/tcp is in use by another program on this server")
 	}
 	return nil
 }
@@ -500,6 +533,9 @@ func (s *Server) createLine(w http.ResponseWriter, r *http.Request) {
 		err = s.checkRelayPorts(r.Context(), l)
 	}
 	if err == nil {
+		err = s.checkNaivePort(l, nil)
+	}
+	if err == nil {
 		err = s.st.CreateLine(r.Context(), &l)
 	}
 	if err != nil {
@@ -555,6 +591,9 @@ func (s *Server) updateLine(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil {
 		err = s.checkRelayPorts(r.Context(), l)
+	}
+	if err == nil {
+		err = s.checkNaivePort(l, &prev)
 	}
 	if err == nil {
 		l.ExitID = prev.ExitID // wiring belongs to PUT /api/routing
@@ -653,7 +692,7 @@ func (s *Server) prepareNaive(ctx context.Context, l *model.Line) error {
 	if !s.naiveAvailable(ctx) {
 		return conflict("protocol", noCaddyText)
 	}
-	port, err := s.pickRelayPort(ctx)
+	port, err := s.pickRelayPort(ctx, l.Port)
 	if err != nil {
 		return err
 	}

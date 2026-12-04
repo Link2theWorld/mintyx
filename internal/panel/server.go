@@ -194,6 +194,8 @@ type Server struct {
 
 	// loopbackFree says whether a port is free on 127.0.0.1, for a new Naive line's relay.
 	loopbackFree func(port int) bool
+	// tcpFree says whether nothing on this server listens on a TCP port, for a Naive line's own.
+	tcpFree func(port int) bool
 }
 
 func New(cfg Config) (*Server, error) {
@@ -260,6 +262,7 @@ func New(cfg Config) (*Server, error) {
 	}
 	s.latency.cache = map[int64]latencyEntry{}
 	s.loopbackFree = loopbackPortFree
+	s.tcpFree = tcpPortFree
 	for _, p := range cfg.ReservedPorts {
 		s.reserved[p] = true
 	}

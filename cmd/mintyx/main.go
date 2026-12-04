@@ -182,6 +182,20 @@ func run() error {
 	attackRunner := srv.NewAttackRunner(*tick)
 	attackRunner.Start(ctx)
 	defer attackRunner.Stop()
+	// Caddy reads the Naive lines' certificates only when it loads its config, unlike Xray,
+	// which rereads its own; a Sync notices one renewed in place and restarts Caddy with it.
+	go func() {
+		t := time.NewTicker(10 * time.Minute)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				_ = srv.Sync(ctx) // failures are logged and retried by the runner
+			}
+		}
+	}()
 
 	httpServer := &http.Server{
 		Addr:              *listen,

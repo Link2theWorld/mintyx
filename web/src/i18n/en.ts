@@ -82,7 +82,7 @@ export const en: Record<MessageKey, string> = {
   "err.engine": "Saved, but Xray failed to apply the new configuration: {message}",
   "err.internal": "The panel hit an internal error",
   "err.badResponse": "The panel sent data in an unexpected shape — the frontend and backend versions may not match",
-  "err.portTaken": "Another line is already using this port",
+  "err.portTaken": "This port is already in use; try another",
   "err.nameTaken": "That name is already taken",
   "err.secretTaken": "The generated key clashed with another visitor. Please try again.",
   "err.subTokenTaken": "The subscription token clashed with another visitor. Please try again.",
