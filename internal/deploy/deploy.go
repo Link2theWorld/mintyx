@@ -70,9 +70,12 @@ type Request struct {
 	Report func(step StepID, status StepStatus, detail string)
 	// PanelWait bounds how long the freshly started panel may take to answer; zero means 45s.
 	PanelWait time.Duration
-	// AdminPassword is the password an earlier, unfinished run set for AdminUser. With it a retry
+	// AdminPassword is the password an earlier run set for the admin account. With it a retry
 	// logs in and finishes the line and firewall steps instead of treating the panel as someone else's.
 	AdminPassword string
+	// AdminUser is the account a fresh panel gets, and the one AdminPassword signs in as;
+	// empty means AdminUser.
+	AdminUser string
 }
 
 // Result is filled in as far as the deploy got, also when Deploy returns an error:
@@ -264,29 +267,45 @@ func (d *deployRun) run(ctx context.Context) error {
 		return nil
 	}
 
+	admin := d.req.AdminUser
+	if admin == "" {
+		admin = AdminUser
+	}
 	if err := d.step(StepSetup, func() (string, error) {
-		detail := ""
 		if session.NeedsSetup {
 			password, err := newPassword()
 			if err != nil {
 				return "", err
 			}
-			creds := map[string]string{"username": AdminUser, "password": password}
+			creds := map[string]string{"username": admin, "password": password}
 			if err := p.do(ctx, http.MethodPost, "/api/setup", creds, nil); err != nil {
 				return "", err
 			}
-			d.res.AdminUser, d.res.AdminPassword = AdminUser, password
-		} else {
-			// An earlier run set the password and stopped later on; pick up where it left off.
-			d.res.AdminUser, d.res.AdminPassword = AdminUser, d.req.AdminPassword
-			creds := map[string]string{"username": AdminUser, "password": d.req.AdminPassword}
-			if err := p.do(ctx, http.MethodPost, "/api/login", creds, nil); err != nil {
-				return "", err
-			}
-			detail = "resumed"
+			d.res.AdminUser, d.res.AdminPassword = admin, password
+			settings := map[string]string{"publicHost": d.c.target.Host, "subscriptionBaseUrl": ""}
+			return "", p.do(ctx, http.MethodPut, "/api/settings", settings, nil)
 		}
-		settings := map[string]string{"publicHost": d.c.target.Host, "subscriptionBaseUrl": ""}
-		return detail, p.do(ctx, http.MethodPut, "/api/settings", settings, nil)
+		// An earlier run set the password and stopped later on, or finished and the link is
+		// wanted again; pick up where it left off.
+		d.res.AdminUser, d.res.AdminPassword = admin, d.req.AdminPassword
+		creds := map[string]string{"username": admin, "password": d.req.AdminPassword}
+		if err := p.do(ctx, http.MethodPost, "/api/login", creds, nil); err != nil {
+			return "", err
+		}
+		// The panel may have been in use for months: the addresses its owner chose stay, and the
+		// server's own address only fills a public host that was never set.
+		var current struct {
+			PublicHost          string `json:"publicHost"`
+			SubscriptionBaseURL string `json:"subscriptionBaseUrl"`
+		}
+		if err := p.do(ctx, http.MethodGet, "/api/settings", nil, &current); err != nil {
+			return "", err
+		}
+		if current.PublicHost != "" {
+			return "resumed", nil
+		}
+		settings := map[string]string{"publicHost": d.c.target.Host, "subscriptionBaseUrl": current.SubscriptionBaseURL}
+		return "resumed", p.do(ctx, http.MethodPut, "/api/settings", settings, nil)
 	}); err != nil {
 		return err
 	}
@@ -381,10 +400,6 @@ func (d *deployRun) createLine(ctx context.Context, p *panelClient) (string, err
 	}
 	d.res.LineName, d.res.Port = line.Name, line.Port
 
-	name := d.req.ClientName
-	if name == "" {
-		name = "Device 1"
-	}
 	var clients struct {
 		Clients []struct {
 			ID   int64  `json:"id"`
@@ -394,12 +409,20 @@ func (d *deployRun) createLine(ctx context.Context, p *panelClient) (string, err
 	if err := p.do(ctx, http.MethodGet, "/api/clients", nil, &clients); err != nil {
 		return "", err
 	}
+	// A named client is found by its name. With no name, the panel's first client stands for the
+	// one an earlier run made, so asking again for the link adds nobody.
+	name := d.req.ClientName
 	var clientID int64
 	for _, c := range clients.Clients {
-		if c.Name == name {
+		if (name == "" || c.Name == name) && (clientID == 0 || c.ID < clientID) {
 			clientID = c.ID
-			break
+			if name != "" {
+				break
+			}
 		}
+	}
+	if name == "" {
+		name = "Device 1"
 	}
 	if clientID == 0 {
 		var client struct {

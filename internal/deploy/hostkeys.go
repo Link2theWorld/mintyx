@@ -18,10 +18,47 @@ type KnownHost struct {
 	AddedAt     time.Time `json:"addedAt"`
 }
 
-// KnownHosts is the trust-on-first-use store, one JSON file keyed by "host:port".
+// KnownHosts is the trust-on-first-use store, one JSON file keyed by "host:port". Several
+// deployer processes may share the file, for example a script deploying servers in parallel.
 type KnownHosts struct {
 	path string
 	mu   sync.Mutex
+}
+
+const (
+	// A process holds the lock for the milliseconds a read or a rewrite takes; one older than
+	// lockStale was left by a process that died holding it.
+	lockWait  = 10 * time.Second
+	lockStale = 30 * time.Second
+	lockRetry = 20 * time.Millisecond
+)
+
+// lock keeps other processes out of the file from reading it to replacing it, so no process
+// writes back a copy that lacks another's new entry; k.mu does the same within this process.
+func (k *KnownHosts) lock() (unlock func(), err error) {
+	if err := os.MkdirAll(filepath.Dir(k.path), 0o700); err != nil {
+		return nil, err
+	}
+	name := k.path + ".lock"
+	deadline := time.Now().Add(lockWait)
+	for {
+		f, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if err == nil {
+			f.Close()
+			return func() { _ = os.Remove(name) }, nil
+		}
+		if !errors.Is(err, fs.ErrExist) {
+			return nil, err
+		}
+		if info, statErr := os.Stat(name); statErr == nil && time.Since(info.ModTime()) > lockStale {
+			_ = os.Remove(name)
+			continue
+		}
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("known hosts file %s is held by another process; if none is running, delete %s", k.path, name)
+		}
+		time.Sleep(lockRetry)
+	}
 }
 
 type knownHostsFile struct {
@@ -88,6 +125,12 @@ func (k *KnownHosts) save(f knownHostsFile) error {
 func (k *KnownHosts) Lookup(addr string) (KnownHost, bool, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	// Locked too: on Windows an open reader would make another process's rename fail.
+	unlock, err := k.lock()
+	if err != nil {
+		return KnownHost{}, false, err
+	}
+	defer unlock()
 	f, err := k.load()
 	if err != nil {
 		return KnownHost{}, false, err
@@ -99,6 +142,11 @@ func (k *KnownHosts) Lookup(addr string) (KnownHost, bool, error) {
 func (k *KnownHosts) Remember(addr string, h KnownHost) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	unlock, err := k.lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	f, err := k.load()
 	if err != nil {
 		return err
@@ -111,6 +159,11 @@ func (k *KnownHosts) Remember(addr string, h KnownHost) error {
 func (k *KnownHosts) Forget(addr string) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	unlock, err := k.lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	f, err := k.load()
 	if err != nil {
 		return err

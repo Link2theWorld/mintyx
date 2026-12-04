@@ -190,7 +190,10 @@ mintyx-deploy deploy -host 203.0.113.7 -region jp -json
 | `-known-hosts 文件` | 主机指纹存在哪个文件，默认和页面用同一个 |
 
 `deploy` 还有 `-region`（`jp`、`kr`、`hk`、`tw`、`sg`、`us`、`eu`、`other`，不确定就不填）、
-`-client-name`（第一个访客的名字，默认 `Device 1`）、`-panel-binary` 和 `-timeout`（默认 20 分钟）。
+`-client-name`（第一个访客的名字，默认 `Device 1`）、`-admin-user`（管理员账号名，默认 `admin`）、
+`-panel-binary` 和 `-timeout`（默认 20 分钟）。
+
+可以同时对几台服务器运行，它们共用同一个指纹文件也不会互相丢记录。
 
 ### 输出
 
@@ -234,8 +237,10 @@ mintyx-deploy deploy -host 203.0.113.7 -region jp -json
 管理员密码只在 `deploy` 的输出里出现这一次，部署器不保存，由调用的人或程序自己存好。
 部署在设好密码之后才失败的话（比如找不到伪装网站），输出里照样带着 `adminPassword`：
 把它放进 `MINTYX_ADMIN_PASSWORD` 再运行一次 `deploy`，就会接着做完。
-对已经部署好的服务器，带上 `MINTYX_ADMIN_PASSWORD` 运行 `deploy` 也能再拿到分享链接。
-密码丢了就运行 `reset-password`，再用新密码照上面的办法取链接。
+对已经部署好的服务器，带上 `MINTYX_ADMIN_PASSWORD` 运行 `deploy` 也能再拿到分享链接：
+不加 `-client-name` 时给的是面板里第一个访客的链接，不会新建访客；面板里改过的服务器地址和订阅地址也保持不变。
+管理员不叫 `admin` 的话，加上 `-admin-user`。
+密码丢了就运行 `reset-password`，它会打印管理员的名字和新密码，再用新密码照上面的办法取链接。
 
 ### 打开面板
 

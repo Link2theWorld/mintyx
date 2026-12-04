@@ -229,6 +229,51 @@ func TestDeployRetryFinishesWithTheEarlierPassword(t *testing.T) {
 	}
 }
 
+// Asking a finished panel for its link again must not undo what its owner set since, nor add
+// a visitor when no name is given.
+func TestResumeKeepsWhatThePanelOwnerSet(t *testing.T) {
+	v := deploytest.New(t)
+	c := dialVPS(t, v, testKnownHosts(t))
+	ctx := testContext(t)
+	first, err := c.Deploy(ctx, Request{PanelBinary: fakePayload, ClientName: "phone"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := c.panel()
+	defer p.close()
+	if err := p.do(ctx, http.MethodPost, "/api/login", map[string]string{"username": first.AdminUser, "password": first.AdminPassword}, nil); err != nil {
+		t.Fatal(err)
+	}
+	custom := map[string]string{"publicHost": "vpn.example.com", "subscriptionBaseUrl": "https://sub.example.com"}
+	if err := p.do(ctx, http.MethodPut, "/api/settings", custom, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := c.Deploy(ctx, Request{PanelBinary: fakePayload, AdminPassword: first.AdminPassword})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(res.Link, "@vpn.example.com:") {
+		t.Fatalf("link = %q, want it on the public host the owner set", res.Link)
+	}
+	var now map[string]any
+	if err := p.do(ctx, http.MethodGet, "/api/settings", nil, &now); err != nil {
+		t.Fatal(err)
+	}
+	if now["publicHost"] != custom["publicHost"] || now["subscriptionBaseUrl"] != custom["subscriptionBaseUrl"] {
+		t.Fatalf("settings after the rerun = %v, want %v kept", now, custom)
+	}
+	var clients struct {
+		Clients []struct{ Name string } `json:"clients"`
+	}
+	if err := p.do(ctx, http.MethodGet, "/api/clients", nil, &clients); err != nil {
+		t.Fatal(err)
+	}
+	if len(clients.Clients) != 1 || clients.Clients[0].Name != "phone" {
+		t.Fatalf("clients = %+v, want only phone", clients.Clients)
+	}
+}
+
 func TestDeployGivesUpWhenThePanelNeverAnswers(t *testing.T) {
 	v := deploytest.New(t)
 	// Nothing answers on any forwarded address, as if the service crashed on start.

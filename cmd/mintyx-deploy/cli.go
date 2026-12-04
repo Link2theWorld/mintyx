@@ -151,7 +151,7 @@ func usageError(field, format string, a ...any) *cliError {
 }
 
 // classify turns the deploy package's typed errors into codes, with a hint where the next step is clear.
-func classify(err error, t deploy.Target) *cliError {
+func classify(err error) *cliError {
 	var (
 		unreachable *deploy.UnreachableError
 		changed     *deploy.HostKeyChangedError
@@ -165,7 +165,7 @@ func classify(err error, t deploy.Target) *cliError {
 		e.Code, e.Hint = "auth", "check -user and the password or key"
 	case errors.As(err, &changed):
 		e.Code, e.Known, e.Presented = "host_key_changed", changed.Known, changed.Presented
-		e.Hint = fmt.Sprintf("if the server was reinstalled, run: mintyx-deploy forget-host -host %s -port %d, then try again; otherwise do not connect", t.Host, t.Port)
+		e.Hint = "if the server was reinstalled, run mintyx-deploy forget-host for it, then try again; otherwise do not connect"
 	case errors.As(err, &unreachable):
 		e.Code, e.Hint = "unreachable", "check -host and -port, and that the server is up"
 	case errors.As(err, &needsRoot):
@@ -323,19 +323,45 @@ func (l *loginFlags) register(fs *flag.FlagSet) {
 	fs.BoolVar(&l.passwordStdin, "password-stdin", false, "read the SSH password from the first line of stdin instead of $"+envSSHPassword)
 }
 
-// args repeats the login flags for the follow-up commands a person is pointed to.
-func (l *loginFlags) args(t deploy.Target) string {
-	s := "-host " + t.Host
+// addressArgs repeats -host, -port and -known-hosts for a follow-up command, so it acts on the
+// same server and the same host key file.
+func (l *loginFlags) addressArgs(t deploy.Target) string {
+	s := "-host " + shellArg(t.Host)
 	if t.Port != 22 {
 		s += " -port " + strconv.Itoa(t.Port)
 	}
-	if t.User != "root" {
-		s += " -user " + t.User
-	}
-	if l.key != "" {
-		s += " -key " + l.key
+	if l.knownHosts != "" {
+		s += " -known-hosts " + shellArg(l.knownHosts)
 	}
 	return s
+}
+
+// args repeats the login flags for the follow-up commands a person is pointed to.
+func (l *loginFlags) args(t deploy.Target) string {
+	s := l.addressArgs(t)
+	if t.User != "root" {
+		s += " -user " + shellArg(t.User)
+	}
+	if l.key != "" {
+		s += " -key " + shellArg(l.key)
+	}
+	return s
+}
+
+// shellArg quotes s for a suggested command line when it holds anything a shell would split
+// or expand. Single quotes work alike in POSIX shells and PowerShell.
+func shellArg(s string) string {
+	plain := s != ""
+	for _, r := range s {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("-_./:@+=,%~", r)) {
+			plain = false
+			break
+		}
+	}
+	if plain {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 func (l *loginFlags) address() (host string, port int, e *cliError) {
@@ -351,7 +377,7 @@ func (l *loginFlags) address() (host string, port int, e *cliError) {
 	return host, l.port, nil
 }
 
-func (l *loginFlags) target(env cliEnv) (deploy.Target, *cliError) {
+func (l *loginFlags) target(ctx context.Context, env cliEnv) (deploy.Target, *cliError) {
 	host, port, e := l.address()
 	if e != nil {
 		return deploy.Target{}, e
@@ -364,11 +390,11 @@ func (l *loginFlags) target(env cliEnv) (deploy.Target, *cliError) {
 		t.User = "root"
 	}
 	if l.passwordStdin {
-		line, err := bufio.NewReader(env.stdin).ReadString('\n')
-		if err != nil && !errors.Is(err, io.EOF) {
-			return deploy.Target{}, &cliError{Code: "error", Field: "password-stdin", Message: "read the password from stdin: " + err.Error()}
+		password, e := readLine(ctx, env.stdin)
+		if e != nil {
+			return deploy.Target{}, e
 		}
-		if t.Password = strings.TrimRight(line, "\r\n"); t.Password == "" {
+		if t.Password = password; t.Password == "" {
 			return deploy.Target{}, usageError("password-stdin", "-password-stdin was given, but stdin held no password")
 		}
 	}
@@ -383,6 +409,31 @@ func (l *loginFlags) target(env cliEnv) (deploy.Target, *cliError) {
 		return deploy.Target{}, usageError(envSSHPassword, "nothing to log in with: set $%s, pass -password-stdin, or pass -key", envSSHPassword)
 	}
 	return t, nil
+}
+
+// readLine reads the first line of stdin without its line ending. A stdin that stays open and
+// silent cannot outlast ctx: Ctrl+C or -timeout still ends the command.
+func readLine(ctx context.Context, stdin io.Reader) (string, *cliError) {
+	type read struct {
+		line string
+		err  error
+	}
+	got := make(chan read, 1)
+	go func() {
+		line, err := bufio.NewReader(stdin).ReadString('\n')
+		got <- read{line, err}
+	}()
+	select {
+	case <-ctx.Done():
+		e := classify(ctx.Err())
+		e.Field, e.Message = "password-stdin", "stopped while waiting for the password on stdin"
+		return "", e
+	case r := <-got:
+		if r.err != nil && !errors.Is(r.err, io.EOF) {
+			return "", &cliError{Code: "error", Field: "password-stdin", Message: "read the password from stdin: " + r.err.Error()}
+		}
+		return strings.TrimRight(r.line, "\r\n"), nil
+	}
 }
 
 func (l *loginFlags) store(env cliEnv) (*deploy.KnownHosts, *cliError) {
@@ -423,7 +474,7 @@ type serverOut struct {
 
 // login connects, checks the host key, and works out how to act as root.
 func (r *reporter) login(ctx context.Context, l *loginFlags) (*deploy.Client, *serverOut, *cliError) {
-	t, e := l.target(r.env)
+	t, e := l.target(ctx, r.env)
 	if e != nil {
 		return nil, nil, e
 	}
@@ -441,7 +492,11 @@ func (r *reporter) login(ctx context.Context, l *loginFlags) (*deploy.Client, *s
 		}
 	}
 	if err != nil {
-		return nil, nil, classify(err, t)
+		e := classify(err)
+		if e.Code == "host_key_changed" {
+			e.Hint = "if the server was reinstalled, run: mintyx-deploy forget-host " + l.addressArgs(t) + ", then try again; otherwise do not connect"
+		}
+		return nil, nil, e
 	}
 	srv := &serverOut{
 		Host: t.Host, Port: t.Port, User: t.User,
@@ -508,16 +563,16 @@ func cmdCheck(ctx context.Context, args []string, env cliEnv) int {
 	out.Server = srv
 	host, err := client.Inspect(ctx)
 	if err != nil {
-		out.Error = classify(err, client.Target())
+		out.Error = classify(err)
 		return r.emit(out, nil)
 	}
 	out.OS, out.Machine, out.Arch, out.Systemd = host.OS, host.Machine, host.Arch, &host.Systemd
 	out.SSHDPasswords = string(client.PasswordLogin(ctx))
 	switch err := host.Supported(); {
 	case err != nil:
-		out.Error = classify(err, client.Target())
+		out.Error = classify(err)
 	case !slices.Contains(pl.archs, host.Arch):
-		out.Error = classify(fmt.Errorf("%w (linux/%s)", deploy.ErrNoPayload, host.Arch), client.Target())
+		out.Error = classify(fmt.Errorf("%w (linux/%s)", deploy.ErrNoPayload, host.Arch))
 	default:
 		out.OK = true
 	}
@@ -565,9 +620,12 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 			"line and visitor. Prints the share link and the panel's admin password, which is shown only this\n"+
 			"once. Running it again is safe: a panel that is already set up is reported and left alone.\n"+
 			"If a run stops after the admin password was set, its output still carries the password: run\n"+
-			"deploy again with it in $"+envAdminPassword+" to finish, or to get the link of a finished deploy.")
+			"deploy again with it in $"+envAdminPassword+" to finish. Doing the same on a finished deploy\n"+
+			"prints the link again, for the panel's first visitor unless -client-name names another; the\n"+
+			"addresses set in the panel stay as they are.")
 	var l loginFlags
 	l.register(fs)
+	adminUser := fs.String("admin-user", deploy.AdminUser, "the panel admin a fresh server gets, and the one $"+envAdminPassword+" signs in as")
 	region := fs.String("region", "", "where the server is, to pick a nearby cover site: "+strings.Join(deploy.Regions, ", ")+"; empty if unsure")
 	clientName := fs.String("client-name", "", `the first visitor's name (default "Device 1")`)
 	panelBinary := fs.String("panel-binary", "", "upload this Linux build of the panel instead of the one inside this program")
@@ -592,13 +650,17 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 	if *timeout <= 0 {
 		return r.fail(usageError("timeout", "-timeout must be positive"))
 	}
+	admin := strings.TrimSpace(*adminUser)
+	if admin == "" {
+		return r.fail(usageError("admin-user", "-admin-user must not be empty"))
+	}
 	pl, err := env.payload(*panelBinary)
 	if err != nil {
 		return r.fail(usageError("panel-binary", "-panel-binary: %v", err))
 	}
 	if len(pl.archs) == 0 {
 		// Stop before logging in: there is nothing this build could upload.
-		return r.fail(classify(deploy.ErrNoPayload, deploy.Target{}))
+		return r.fail(classify(deploy.ErrNoPayload))
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, *timeout)
@@ -630,25 +692,32 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 	}
 	earlier := env.getenv(envAdminPassword)
 	res, err := client.Deploy(ctx, deploy.Request{
-		Region: reg, ClientName: name, PanelBinary: pl.binary, Report: report, AdminPassword: earlier,
+		Region: reg, ClientName: name, PanelBinary: pl.binary, Report: report, AdminPassword: earlier, AdminUser: admin,
 	})
 	if res != nil {
 		out.AlreadyDeployed, out.Arch, out.AdminUser, out.AdminPassword = res.AlreadyDeployed, res.Arch, res.AdminUser, res.AdminPassword
 		out.Link, out.LineName, out.Port, out.Firewall = res.Link, res.LineName, res.Port, res.Firewall
 	}
 	t := client.Target()
+	var refused *deploy.PanelError
 	switch {
 	case err == nil:
 		out.OK = true
+	case earlier != "" && errors.As(err, &refused) && refused.Status == 401:
+		out.Error = classify(err)
+		out.Error.Field = envAdminPassword
+		out.Error.Hint = fmt.Sprintf("the panel refused $%s for the admin %q; mintyx-deploy reset-password %s prints the admin's name and a new password, and -admin-user takes the name",
+			envAdminPassword, admin, l.args(t))
+		out.AdminUser, out.AdminPassword = "", ""
 	case out.AdminPassword != "":
-		out.Error = classify(err, t)
+		out.Error = classify(err)
 		out.Error.Hint = strings.TrimPrefix(out.Error.Hint+"; ", "; ") +
 			"the panel's admin password is already set and printed here as adminPassword: keep it, and run deploy again with it in $" + envAdminPassword + " to finish"
 	case earlier != "":
-		out.Error = classify(err, t)
+		out.Error = classify(err)
 		out.Error.Hint = strings.TrimPrefix(out.Error.Hint+"; ", "; ") + "run deploy again with the same $" + envAdminPassword + " to finish"
 	default:
-		out.Error = classify(err, t)
+		out.Error = classify(err)
 	}
 	return r.emit(out, func(w io.Writer) {
 		if out.AlreadyDeployed {
@@ -704,7 +773,7 @@ func cmdResetPassword(ctx context.Context, args []string, env cliEnv) int {
 	defer cancel()
 	user, password, err := client.ResetAdminPassword(resetCtx)
 	if err != nil {
-		out.Error = classify(err, client.Target())
+		out.Error = classify(err)
 		if out.Error.Code == "error" {
 			out.Error.Hint = "a panel older than this deployer may lack the reset; run deploy first, which updates the panel program and leaves the account alone"
 		}
@@ -744,7 +813,7 @@ func cmdTunnel(ctx context.Context, args []string, env cliEnv) int {
 	out.Server = srv
 	f, err := client.Forward(deploy.PanelAddr)
 	if err != nil {
-		out.Error = classify(err, client.Target())
+		out.Error = classify(err)
 		return r.emit(out, nil)
 	}
 	defer f.Close()

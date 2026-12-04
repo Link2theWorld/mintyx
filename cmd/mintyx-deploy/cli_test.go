@@ -195,15 +195,105 @@ func TestDeployPrintsOneObjectAndIsSafeToRepeat(t *testing.T) {
 		}
 	})
 
+	// As the docs say: only the password, not the visitor's name, and nobody new is added.
 	t.Run("with the admin password: the same link again", func(t *testing.T) {
 		vars := with(withPassword, envAdminPassword, first.AdminPassword)
-		r := h.run(vars, "", h.cmd("deploy", "-json", "-client-name", "phone")...)
+		r := h.run(vars, "", h.cmd("deploy", "-json")...)
 		again := decodeLine[deployOut](t, r)
 		if r.code != 0 || !again.OK || again.AlreadyDeployed || again.Link != first.Link {
 			t.Fatalf("exit %d, %+v; want the first link %q", r.code, again, first.Link)
 		}
 		noSecrets(t, r.stderr, first.AdminPassword)
+		r = h.run(vars, "", h.cmd("deploy", "-json", "-client-name", "phone")...)
+		if named := decodeLine[deployOut](t, r); named.Link != first.Link {
+			t.Fatalf("by name: %q, want %q", named.Link, first.Link)
+		}
 	})
+}
+
+func TestAnotherAdminName(t *testing.T) {
+	h := newHarness(t)
+	r := h.run(withPassword, "", h.cmd("deploy", "-json", "-admin-user", "operator")...)
+	first := decodeLine[deployOut](t, r)
+	if r.code != 0 || first.AdminUser != "operator" || first.AdminPassword == "" {
+		t.Fatalf("exit %d, %+v", r.code, first)
+	}
+	vars := with(withPassword, envAdminPassword, first.AdminPassword)
+
+	r = h.run(vars, "", h.cmd("deploy", "-json")...)
+	refused := decodeLine[deployOut](t, r)
+	if r.code != exitFailed || refused.Error == nil || refused.Error.Code != "panel" || refused.Error.Field != envAdminPassword ||
+		!strings.Contains(refused.Error.Hint, "-admin-user") || refused.AdminPassword != "" {
+		t.Fatalf("as admin: exit %d, %+v / %+v; want refused, with a hint and no password echoed", r.code, refused, refused.Error)
+	}
+
+	r = h.run(vars, "", h.cmd("deploy", "-json", "-admin-user", "operator")...)
+	if again := decodeLine[deployOut](t, r); r.code != 0 || again.Link != first.Link || again.AdminUser != "operator" {
+		t.Fatalf("as operator: exit %d, %+v", r.code, again)
+	}
+	r = h.run(withPassword, "", h.cmd("reset-password", "-json")...)
+	if reset := decodeLine[passwordOut](t, r); r.code != 0 || reset.AdminUser != "operator" {
+		t.Fatalf("reset-password: exit %d, %+v; want the admin's own name", r.code, reset)
+	}
+}
+
+// An agent that forgot to send the password must still be able to stop the command.
+func TestSilentStdinDoesNotOutliveTheCommand(t *testing.T) {
+	h := newHarness(t)
+	silent, keepOpen := io.Pipe()
+	defer keepOpen.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	var stdout, stderr bytes.Buffer
+	env := h.env(nil, "", &stdout, &stderr)
+	env.stdin = silent
+	done := make(chan int, 1)
+	go func() { done <- cmdCheck(ctx, h.login("-json", "-password-stdin"), env) }()
+	select {
+	case code := <-done:
+		e := expectFailure(t, ran{code: code, stdout: stdout.String()}, exitFailed, "timeout")
+		if e.Field != "password-stdin" {
+			t.Fatalf("field = %q", e.Field)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("still waiting for stdin after the command's time ran out")
+	}
+}
+
+// The way back from a changed host key must act on the host key file the login used.
+func TestForgetHostHintKeepsTheKnownHostsFile(t *testing.T) {
+	h := newHarness(t)
+	own := filepath.Join(t.TempDir(), "my servers", "fleet.json")
+	port := strconv.Itoa(h.vps.SSH.Port())
+	if r := h.run(withPassword, "", h.cmd("check", "-json", "-known-hosts", own)...); r.code != 0 {
+		t.Fatalf("first check: exit %d", r.code)
+	}
+	h.vps.SSH.RotateHostKey()
+	e := expectFailure(t, h.run(withPassword, "", h.cmd("check", "-json", "-known-hosts", own)...), exitFailed, "host_key_changed")
+	want := "forget-host -host 127.0.0.1 -port " + port + " -known-hosts '" + own + "'"
+	if !strings.Contains(e.Hint, want) {
+		t.Fatalf("hint = %q, want it to contain %q", e.Hint, want)
+	}
+	if r := h.run(nil, "", "forget-host", "-json", "-host", "127.0.0.1", "-port", port, "-known-hosts", own); r.code != 0 {
+		t.Fatalf("forget-host: exit %d", r.code)
+	}
+	if r := h.run(withPassword, "", h.cmd("check", "-json", "-known-hosts", own)...); r.code != 0 {
+		t.Fatalf("check after forgetting: exit %d, %q", r.code, r.stdout)
+	}
+}
+
+func TestShellArg(t *testing.T) {
+	for in, want := range map[string]string{
+		"192.0.2.1":            "192.0.2.1",
+		"~/.ssh/id_ed25519":    "~/.ssh/id_ed25519",
+		"/home/a b/fleet.json": "'/home/a b/fleet.json'",
+		"it's":                 `'it'\''s'`,
+		"":                     "''",
+	} {
+		if got := shellArg(in); got != want {
+			t.Errorf("shellArg(%q) = %s, want %s", in, got, want)
+		}
+	}
 }
 
 func TestDeployForPeople(t *testing.T) {
