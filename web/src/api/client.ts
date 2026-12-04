@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import {
+  apiTokensSchema,
   appsSchema,
   attackConfigSchema,
   attackReportSchema,
@@ -7,6 +8,7 @@ import {
   attackSummarySchema,
   auditResponseSchema,
   clientsResponseSchema,
+  createdTokenSchema,
   engineLogsSchema,
   engineSchema,
   exitLatencySchema,
@@ -21,6 +23,7 @@ import {
   hostSshSchema,
   lineDraftSchema,
   linesResponseSchema,
+  loginResultSchema,
   reachConfigSchema,
   reachStatusSchema,
   reachTestEmailSchema,
@@ -31,6 +34,8 @@ import {
   trafficPolicySchema,
   shareSchema,
   statusSchema,
+  totpSetupSchema,
+  totpStatusSchema,
   type AppAction,
   type AttackConfig,
   type ClientInput,
@@ -45,6 +50,7 @@ import {
   type ReachSmtpInput,
   type RemoteLineInput,
   type Settings,
+  type TokenScope,
   type TrafficPolicyInput,
 } from "./schemas";
 
@@ -117,7 +123,7 @@ export function setUnauthorizedHandler(handler: () => void): void {
 }
 
 // 401 from these means "wrong credentials", not "session expired".
-const noRedirectPaths = new Set(["/api/login", "/api/password"]);
+const noRedirectPaths = new Set(["/api/login", "/api/login/totp", "/api/password"]);
 
 type Method = "GET" | "POST" | "PUT" | "DELETE";
 
@@ -161,9 +167,18 @@ async function request(method: Method, path: string, schema: z.ZodType | null, b
 export const api = {
   session: () => request("GET", "/api/session", sessionSchema),
   setup: (username: string, password: string) => request("POST", "/api/setup", null, { username, password }),
-  login: (username: string, password: string) => request("POST", "/api/login", null, { username, password }),
+  /** Resolves to null once signed in, or to a challenge when a two-step code is still due. */
+  login: (username: string, password: string) => request("POST", "/api/login", loginResultSchema, { username, password }),
+  loginTotp: (challenge: string, code: string) => request("POST", "/api/login/totp", null, { challenge, code }),
   logout: () => request("POST", "/api/logout", null),
   changePassword: (current: string, next: string) => request("PUT", "/api/password", null, { current, new: next }),
+  totp: () => request("GET", "/api/totp", totpStatusSchema),
+  totpSetup: () => request("POST", "/api/totp/setup", totpSetupSchema),
+  totpEnable: (code: string) => request("POST", "/api/totp/enable", null, { code }),
+  totpDisable: (password: string, code: string) => request("POST", "/api/totp/disable", null, { password, code }),
+  tokens: () => request("GET", "/api/tokens", apiTokensSchema),
+  createToken: (name: string, scope: TokenScope) => request("POST", "/api/tokens", createdTokenSchema, { name, scope }),
+  deleteToken: (id: number) => request("DELETE", `/api/tokens/${id}`, null),
 
   lines: async () => (await request("GET", "/api/lines", linesResponseSchema)).lines,
   lineDraft: (protocol: Protocol, region?: Region) =>

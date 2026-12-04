@@ -47,6 +47,13 @@ function withCredentials(b: Json, prev?: Json): Json {
 const state = {
   needsSetup: process.env.MINTYX_MOCK_SETUP === "1",
   username: null as string | null,
+  // Two-step sign-in; the mock takes 123456 as the right code.
+  totp: process.env.MINTYX_MOCK_TOTP === "1",
+  totpPending: false,
+  challenge: null as string | null,
+  tokens: [
+    { id: 1, name: "监控脚本", scope: "read", createdAt: iso(-9 * DAY), lastUsedAt: iso(-4 * 60_000) as string | null },
+  ],
   nextId: 100,
   lines: [
     {
@@ -108,7 +115,7 @@ const state = {
   audit: Array.from({ length: 120 }, (_, i) => {
     const actions = ["login.ok", "client.update", "line.create", "client.rotate", "login.fail", "engine.restart", "reach.check", "backup.export"];
     const action = actions[i % actions.length] ?? "login.ok";
-    return { id: 120 - i, at: iso(-i * 3_600_000), action, target: action.startsWith("client") ? "妈妈的平板" : action.startsWith("line") ? "东京直连" : "", detail: "", remoteIp: "203.0.113." + String(i % 250) };
+    return { id: 120 - i, at: iso(-i * 3_600_000), action, target: action.startsWith("client") ? "妈妈的平板" : action.startsWith("line") ? "东京直连" : "", detail: "", remoteIp: "203.0.113." + String(i % 250), actor: action === "client.rotate" ? "token:部署脚本" : "" };
   }),
 };
 
@@ -218,7 +225,19 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (path === "/api/login" && method === "POST") {
     const b = await readBody(req);
     if (b.password !== "correct-horse") return fail(res, 401, "unauthorized", "bad credentials");
+    if (state.totp) {
+      state.challenge = `challenge-${String(Date.now())}`;
+      return send(res, 200, { totpRequired: true, challenge: state.challenge });
+    }
     state.username = String(b.username);
+    return send(res, 204);
+  }
+  if (path === "/api/login/totp" && method === "POST") {
+    const b = await readBody(req);
+    if (!state.challenge || b.challenge !== state.challenge) return fail(res, 401, "unauthorized", "the sign-in has expired; enter the password again", "challenge");
+    if (b.code !== "123456") return fail(res, 401, "unauthorized", "wrong code", "code");
+    state.challenge = null;
+    state.username = "admin";
     return send(res, 204);
   }
   if (!state.username) return fail(res, 401, "unauthorized", "login required");
@@ -226,6 +245,45 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (path === "/api/password") {
     const b = await readBody(req);
     return b.current === "correct-horse" ? send(res, 204) : fail(res, 401, "unauthorized", "wrong password");
+  }
+  if (path === "/api/totp" && method === "GET") return send(res, 200, { enabled: state.totp });
+  if (path === "/api/totp/setup" && method === "POST") {
+    if (state.totp) return fail(res, 409, "conflict", "two-step sign-in is already on");
+    state.totpPending = true;
+    const secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
+    return send(res, 200, { secret, uri: `otpauth://totp/Mintyx:admin@localhost?secret=${secret}&issuer=Mintyx&algorithm=SHA1&digits=6&period=30` });
+  }
+  if (path === "/api/totp/enable" && method === "POST") {
+    const b = await readBody(req);
+    if (!state.totpPending) return fail(res, 409, "conflict", "the key has expired; start again");
+    if (b.code !== "123456") return fail(res, 400, "invalid", "wrong code; check the phone's clock", "code");
+    state.totp = true;
+    state.totpPending = false;
+    return send(res, 204);
+  }
+  if (path === "/api/totp/disable" && method === "POST") {
+    const b = await readBody(req);
+    if (b.password !== "correct-horse") return fail(res, 400, "invalid", "password is wrong", "password");
+    if (b.code !== "123456") return fail(res, 400, "invalid", "wrong code", "code");
+    state.totp = false;
+    return send(res, 204);
+  }
+  if (path === "/api/tokens" && method === "GET") return send(res, 200, state.tokens);
+  if (path === "/api/tokens" && method === "POST") {
+    const b = await readBody(req);
+    const name = typeof b.name === "string" ? b.name.trim() : "";
+    if (!name) return fail(res, 400, "invalid", "name is required", "name");
+    if (state.tokens.some((x) => x.name === name)) return fail(res, 409, "conflict", "another token has this name", "name");
+    const tok = { id: state.nextId++, name, scope: String(b.scope), createdAt: new Date().toISOString(), lastUsedAt: null };
+    state.tokens.push(tok);
+    return send(res, 201, { ...tok, token: `mtx_mock${String(tok.id)}x0TQ3zq6V1c9Lh2Ka8RwYdJpF5nE7uGs4` });
+  }
+  const tokenPath = /^\/api\/tokens\/(\d+)$/.exec(path);
+  if (tokenPath && method === "DELETE") {
+    const i = state.tokens.findIndex((x) => x.id === Number(tokenPath[1]));
+    if (i < 0) return fail(res, 404, "not_found", "not found");
+    state.tokens.splice(i, 1);
+    return send(res, 204);
   }
 
   if (path === "/api/lines" && method === "GET") return send(res, 200, { lines: state.lines });

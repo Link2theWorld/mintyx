@@ -42,3 +42,28 @@ func ResetAdminPassword(ctx context.Context, st *store.Store) (user, password st
 	_ = st.AppendAudit(ctx, &model.AuditEntry{Action: "password.reset", Target: user})
 	return user, password, nil
 }
+
+// TOTPEnabled says whether the admin signs in with a two-step code as well as the password.
+func TOTPEnabled(ctx context.Context, st *store.Store) (bool, error) {
+	v, _, err := st.GetSetting(ctx, settingTOTPSecret)
+	return v != "", err
+}
+
+// DisableTOTP turns two-step sign-in off, for `mintyx reset-password -disable-totp` when the
+// phone with the authenticator app is gone. It reports whether it was on.
+func DisableTOTP(ctx context.Context, st *store.Store) (bool, error) {
+	on, err := TOTPEnabled(ctx, st)
+	if err != nil || !on {
+		return false, err
+	}
+	if err := disableTOTP(ctx, st); err != nil {
+		return false, err
+	}
+	user, _, _ := st.GetSetting(ctx, settingAdminUser)
+	_ = st.AppendAudit(ctx, &model.AuditEntry{Action: "totp.disable", Target: user, Detail: "reset-password"})
+	return true, nil
+}
+
+func disableTOTP(ctx context.Context, st *store.Store) error {
+	return st.SetSettings(ctx, map[string]string{settingTOTPSecret: "", settingTOTPStep: ""})
+}

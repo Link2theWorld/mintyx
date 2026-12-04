@@ -11,11 +11,14 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/crypto/bcrypt"
+
+	"github.com/Link2theWorld/mintyx/internal/model"
 )
 
 const (
@@ -39,6 +42,28 @@ type session struct {
 func credTag(hash []byte) [32]byte { return sha256.Sum256(hash) }
 
 type ctxKey struct{}
+
+// caller is who sent a request that passed auth: the admin's session, or a script's API token.
+type caller struct {
+	session [32]byte
+	token   *model.APIToken
+	// audited is set once the handler wrote an audit entry, so a token's write call that
+	// logged nothing of its own still gets one.
+	audited atomic.Bool
+}
+
+func callerOf(ctx context.Context) *caller {
+	c, _ := ctx.Value(ctxKey{}).(*caller)
+	return c
+}
+
+// actor is how the audit log names the caller: "" for the admin's session.
+func (c *caller) actor() string {
+	if c == nil || c.token == nil {
+		return ""
+	}
+	return "token:" + c.token.Name
+}
 
 func newToken() string {
 	var b [32]byte
@@ -97,8 +122,20 @@ func (s *Server) currentSession(r *http.Request) ([32]byte, bool, error) {
 	return k, true, nil
 }
 
-func (s *Server) authed(h http.HandlerFunc) http.HandlerFunc {
+// authed lets in the admin's session and API tokens; a read-only token only for reads.
+func (s *Server) authed(h http.HandlerFunc) http.HandlerFunc { return s.auth(h, true) }
+
+// sessionOnly lets in the admin's session alone: the password, two-step sign-in and the
+// tokens themselves are not for scripts.
+func (s *Server) sessionOnly(h http.HandlerFunc) http.HandlerFunc { return s.auth(h, false) }
+
+func (s *Server) auth(h http.HandlerFunc, tokens bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// A request that carries a token is judged by it alone, never by a cookie it also has.
+		if tok, ok := bearerToken(r); ok {
+			s.tokenCall(w, r, tok, tokens, h)
+			return
+		}
 		k, ok, err := s.currentSession(r)
 		if err != nil {
 			s.writeFail(w, err)
@@ -108,7 +145,7 @@ func (s *Server) authed(h http.HandlerFunc) http.HandlerFunc {
 			writeErr(w, http.StatusUnauthorized, codeUnauthorized, "login required", "")
 			return
 		}
-		h(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, k)))
+		h(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, &caller{session: k})))
 	}
 }
 
@@ -145,6 +182,13 @@ func (s *Server) getSession(w http.ResponseWriter, r *http.Request) {
 type credentials struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
+}
+
+// loginChallenge is a sign-in whose password was right and whose two-step code is still due.
+type loginChallenge struct {
+	expires time.Time
+	cred    [32]byte
+	tries   int
 }
 
 func validateName(field, v string) error {
@@ -250,9 +294,103 @@ func (s *Server) postLogin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnauthorized, codeUnauthorized, "wrong username or password", "")
 		return
 	}
+	secret, err := s.totpSecret(r.Context())
+	if err != nil {
+		s.writeFail(w, err)
+		return
+	}
+	if secret != "" {
+		// The limiter is left alone: a wrong code still counts against this address.
+		tok := s.newChallenge(hash)
+		writeJSON(w, http.StatusOK, map[string]any{"totpRequired": true, "challenge": tok})
+		return
+	}
 	s.limiter.reset(ip)
 	s.startSession(w, r, hash)
 	s.audit(r, "login.ok", user, "")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) newChallenge(hash []byte) string {
+	tok := newToken()
+	now := s.now()
+	s.authMu.Lock()
+	defer s.authMu.Unlock()
+	for k, c := range s.challenges {
+		if !now.Before(c.expires) {
+			delete(s.challenges, k)
+		}
+	}
+	s.challenges[tokenKey(tok)] = loginChallenge{expires: now.Add(challengeTTL), cred: credTag(hash)}
+	return tok
+}
+
+// postLoginTOTP is the second step of signing in: the code from the authenticator app.
+func (s *Server) postLoginTOTP(w http.ResponseWriter, r *http.Request) {
+	ip := s.remoteIP(r)
+	if wait := s.limiter.blocked(ip, s.now()); wait > 0 {
+		s.writeRateLimited(w, wait)
+		return
+	}
+	var in struct {
+		Challenge string `json:"challenge"`
+		Code      string `json:"code"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	user, hash, exists, err := s.admin(r.Context())
+	if err != nil {
+		s.writeFail(w, err)
+		return
+	}
+	secret, err := s.totpSecret(r.Context())
+	if err != nil {
+		s.writeFail(w, err)
+		return
+	}
+	k := tokenKey(in.Challenge)
+	now := s.now()
+	s.authMu.Lock()
+	ch, ok := s.challenges[k]
+	// The challenge ends with the password it was opened under, and when two-step sign-in was
+	// turned off meanwhile: the password alone is then the way in.
+	if ok && (!now.Before(ch.expires) || !exists || ch.cred != credTag(hash) || secret == "") {
+		delete(s.challenges, k)
+		ok = false
+	}
+	s.authMu.Unlock()
+	if !ok {
+		writeErr(w, http.StatusUnauthorized, codeUnauthorized, "the sign-in has expired; enter the password again", "challenge")
+		return
+	}
+	if !s.useTOTPCode(r.Context(), secret, in.Code) {
+		s.limiter.fail(ip, s.now())
+		s.authMu.Lock()
+		if ch, ok := s.challenges[k]; ok {
+			if ch.tries++; ch.tries >= challengeTries {
+				delete(s.challenges, k)
+			} else {
+				s.challenges[k] = ch
+			}
+		}
+		s.authMu.Unlock()
+		s.audit(r, "login.fail", user, "wrong two-step code")
+		writeErr(w, http.StatusUnauthorized, codeUnauthorized, "wrong code", "code")
+		return
+	}
+	s.authMu.Lock()
+	_, still := s.challenges[k]
+	delete(s.challenges, k)
+	s.authMu.Unlock()
+	if !still {
+		// Another request with the same challenge got there first.
+		writeErr(w, http.StatusUnauthorized, codeUnauthorized, "the sign-in has expired; enter the password again", "challenge")
+		return
+	}
+	s.limiter.reset(ip)
+	s.startSession(w, r, hash)
+	s.audit(r, "login.ok", user, "two-step")
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -309,19 +447,29 @@ func (s *Server) putPassword(w http.ResponseWriter, r *http.Request) {
 		s.writeFail(w, err)
 		return
 	}
-	keep, _ := r.Context().Value(ctxKey{}).([32]byte)
+	s.endOtherSessions(r, newHash)
+	s.audit(r, "password.change", user, "")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// endOtherSessions signs out every session but the request's own, which is re-tagged with
+// hash, the password hash now stored. Unfinished two-step sign-ins end too.
+func (s *Server) endOtherSessions(r *http.Request, hash []byte) {
+	var keep [32]byte
+	if c := callerOf(r.Context()); c != nil {
+		keep = c.session
+	}
 	s.authMu.Lock()
+	defer s.authMu.Unlock()
 	for k, se := range s.sessions {
 		if k != keep {
 			delete(s.sessions, k)
 			continue
 		}
-		se.cred = credTag(newHash)
+		se.cred = credTag(hash)
 		s.sessions[k] = se
 	}
-	s.authMu.Unlock()
-	s.audit(r, "password.change", user, "")
-	w.WriteHeader(http.StatusNoContent)
+	clear(s.challenges)
 }
 
 func truncateRunes(v string, n int) string {

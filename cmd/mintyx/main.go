@@ -22,6 +22,7 @@ import (
 
 	"github.com/Link2theWorld/mintyx/internal/app"
 	"github.com/Link2theWorld/mintyx/internal/attack"
+	"github.com/Link2theWorld/mintyx/internal/certfile"
 	"github.com/Link2theWorld/mintyx/internal/engine"
 	"github.com/Link2theWorld/mintyx/internal/naive"
 	"github.com/Link2theWorld/mintyx/internal/panel"
@@ -51,8 +52,9 @@ func main() {
 func resetPassword(args []string) error {
 	set := flag.NewFlagSet("reset-password", flag.ExitOnError)
 	dataDir := set.String("data", "data", "the panel's data directory (the deployer uses /var/lib/mintyx)")
+	noTOTP := set.Bool("disable-totp", false, "also turn two-step sign-in off, for when the phone with the authenticator app is lost")
 	set.Usage = func() {
-		fmt.Fprintln(set.Output(), "Usage: mintyx reset-password [-data DIR]")
+		fmt.Fprintln(set.Output(), "Usage: mintyx reset-password [-data DIR] [-disable-totp]")
 		fmt.Fprintln(set.Output(), "Gives the admin account a new random password and signs out every session that used the old one.")
 		set.PrintDefaults()
 	}
@@ -74,11 +76,21 @@ func resetPassword(args []string) error {
 		return err
 	}
 	defer st.Close()
-	user, password, err := panel.ResetAdminPassword(context.Background(), st)
+	ctx := context.Background()
+	user, password, err := panel.ResetAdminPassword(ctx, st)
 	if err != nil {
 		return err
 	}
 	fmt.Fprintln(os.Stderr, "The admin password was reset. Everyone signed in with the old one is signed out.")
+	if *noTOTP {
+		if was, err := panel.DisableTOTP(ctx, st); err != nil {
+			return fmt.Errorf("the password was reset, but two-step sign-in could not be turned off: %w", err)
+		} else if was {
+			fmt.Fprintln(os.Stderr, "Two-step sign-in is off; turn it on again under Settings once you are in.")
+		}
+	} else if on, err := panel.TOTPEnabled(ctx, st); err == nil && on {
+		fmt.Fprintln(os.Stderr, "Two-step sign-in is still on. Lost the phone? Run this again with -disable-totp.")
+	}
 	fmt.Printf("username: %s\npassword: %s\n", user, password)
 	return nil
 }
@@ -118,7 +130,8 @@ func run() error {
 		out := flag.CommandLine.Output()
 		fmt.Fprintln(out, "Usage:")
 		fmt.Fprintln(out, "  mintyx [flags]                       run the panel")
-		fmt.Fprintln(out, "  mintyx reset-password [-data DIR]    give the admin account a new password")
+		fmt.Fprintln(out, "  mintyx reset-password [-data DIR] [-disable-totp]")
+		fmt.Fprintln(out, "                                       give the admin account a new password")
 		fmt.Fprintln(out, "  mintyx import-3xui [-db FILE] [-data DIR] [-apply]")
 		fmt.Fprintln(out, "                                       move lines, visitors, exits and rules over from 3x-ui")
 		fmt.Fprintln(out, "\nFlags:")
@@ -133,8 +146,13 @@ func run() error {
 		geoDir     = flag.String("geo-dir", "", "directory holding the geoip.dat and geosite.dat Xray reads, passed to it as "+engine.AssetEnvVar+" (default: beside the Xray binary)")
 		trustProxy = flag.Bool("trust-proxy", false, "trust X-Forwarded-* headers from a reverse proxy in front of the panel; required when the proxy terminates TLS, or browser requests fail the same-origin check")
 		tick       = flag.Duration("tick", 30*time.Second, "how often traffic is collected and quotas are enforced")
+		tlsCert    = flag.String("tls-cert", "", "certificate file (PEM, full chain) for serving the panel over HTTPS itself; with -tls-key. A renewed file is picked up within a minute, or at once on SIGHUP")
+		tlsKey     = flag.String("tls-key", "", "private key file (PEM) for -tls-cert")
 	)
 	flag.Parse()
+	if (*tlsCert == "") != (*tlsKey == "") {
+		return errors.New("-tls-cert and -tls-key go together")
+	}
 
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
 
@@ -238,9 +256,45 @@ func run() error {
 		Handler:           srv,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
+	// SIGHUP would end the process, Xray with it, so it is always caught: with TLS it rereads
+	// the certificate, as a renewal hook can ask with `systemctl reload mintyx`.
+	hup := make(chan os.Signal, 1)
+	signal.Notify(hup, syscall.SIGHUP)
+	defer signal.Stop(hup)
+	var certs *certfile.Reloader
+	if *tlsCert != "" {
+		if certs, err = certfile.New(*tlsCert, *tlsKey); err != nil {
+			return fmt.Errorf("-tls-cert: %w", err)
+		}
+		httpServer.TLSConfig = certs.Config()
+	}
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-hup:
+				if certs == nil {
+					logger.Info("SIGHUP: the panel serves plain HTTP; there is no certificate to reload")
+					continue
+				}
+				if changed, err := certs.Reload(); err != nil {
+					logger.Error("SIGHUP: certificate not reloaded; the old one stays in use", "error", err)
+				} else {
+					logger.Info("SIGHUP: certificate reloaded", "changed", changed)
+				}
+			}
+		}
+	}()
 	serveErr := make(chan error, 1)
-	go func() { serveErr <- httpServer.ListenAndServe() }()
-	logger.Info("panel listening", "address", *listen, "frontendBuilt", web.Built())
+	go func() {
+		if certs != nil {
+			serveErr <- httpServer.ListenAndServeTLS("", "")
+			return
+		}
+		serveErr <- httpServer.ListenAndServe()
+	}()
+	logger.Info("panel listening", "address", *listen, "https", certs != nil, "frontendBuilt", web.Built())
 
 	select {
 	case err := <-serveErr:

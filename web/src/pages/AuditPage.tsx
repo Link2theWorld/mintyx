@@ -1,4 +1,4 @@
-import { Button, Card, Empty, Flex, Table, Typography, theme } from "antd";
+import { Button, Card, Empty, Flex, Table, Tag, Typography, theme } from "antd";
 import { useAudit } from "../api/queries";
 import type { AuditEntry } from "../api/schemas";
 import { PageHeader } from "../components/PageHeader";
@@ -14,7 +14,10 @@ export function AuditPage() {
   const { token } = theme.useToken();
   const audit = useAudit();
   const entries = audit.data?.pages.flat() ?? [];
-  const isFail = (e: AuditEntry) => e.action.endsWith(".fail");
+  const isFail = (e: AuditEntry) => e.action.endsWith(".fail") || e.action === "token.refused";
+  // Calls made with an API token name it; the admin's own are left unmarked.
+  const actor = (e: AuditEntry) =>
+    e.actor.startsWith("token:") ? <Tag color="blue" style={{ marginInlineStart: 8 }}>{t("audit.byToken", { name: e.actor.slice("token:".length) })}</Tag> : null;
 
   return (
     <>
@@ -28,7 +31,10 @@ export function AuditPage() {
               {entries.map((e) => (
                 <li key={e.id} style={{ borderBottom: `1px solid ${token.colorBorderSecondary}` }}>
                   <Flex justify="space-between" gap={8}>
-                    <Typography.Text strong type={isFail(e) ? "danger" : undefined}>{auditActionLabel(e.action, t)}</Typography.Text>
+                    <span>
+                      <Typography.Text strong type={isFail(e) ? "danger" : undefined}>{auditActionLabel(e.action, t)}</Typography.Text>
+                      {actor(e)}
+                    </span>
                     <Typography.Text type="secondary" style={{ fontSize: 12, whiteSpace: "nowrap" }}>{formatDateTime(e.at)}</Typography.Text>
                   </Flex>
                   {e.target && <div><Typography.Text>{e.target}</Typography.Text></div>}
@@ -48,7 +54,10 @@ export function AuditPage() {
                   title: t("audit.col.action"),
                   key: "action",
                   render: (_, e) => (
-                    <Typography.Text type={isFail(e) ? "danger" : undefined} title={e.action}>{auditActionLabel(e.action, t)}</Typography.Text>
+                    <>
+                      <Typography.Text type={isFail(e) ? "danger" : undefined} title={e.action}>{auditActionLabel(e.action, t)}</Typography.Text>
+                      {actor(e)}
+                    </>
                   ),
                 },
                 { title: t("audit.col.target"), dataIndex: "target" },

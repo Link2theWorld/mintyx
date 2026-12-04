@@ -26,6 +26,8 @@ export const keys = {
   attackList: (kind: string, country: string) => ["attacks", "list", kind, country] as const,
   attackReport: (ip: string) => ["attacks", "report", ip] as const,
   attackConfig: ["attacks", "config"] as const,
+  totp: ["totp"] as const,
+  tokens: ["tokens"] as const,
 };
 
 export const AUDIT_PAGE = 50;
@@ -54,6 +56,9 @@ export const useApps = () =>
   });
 export const useReachConfig = () => useQuery({ queryKey: keys.reachConfig, queryFn: api.reachConfig });
 export const useReachStatus = () => useQuery({ queryKey: keys.reachStatus, queryFn: api.reachStatus, refetchInterval: 30_000 });
+
+export const useTotp = () => useQuery({ queryKey: keys.totp, queryFn: api.totp });
+export const useTokens = () => useQuery({ queryKey: keys.tokens, queryFn: api.tokens });
 
 export const useAudit = () =>
   useInfiniteQuery({

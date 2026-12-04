@@ -120,7 +120,11 @@ func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 
 // audit records one entry; a failure is logged, never surfaced, because the change already happened.
 func (s *Server) audit(r *http.Request, action, target, detail string) {
-	s.appendAudit(r.Context(), model.AuditEntry{At: s.now(), Action: action, Target: target, Detail: detail, RemoteIP: s.remoteIP(r)})
+	c := callerOf(r.Context())
+	if c != nil {
+		c.audited.Store(true)
+	}
+	s.appendAudit(r.Context(), model.AuditEntry{At: s.now(), Action: action, Target: target, Detail: detail, RemoteIP: s.remoteIP(r), Actor: c.actor()})
 }
 
 // auditSystem records something the panel did on its own, such as a monthly reset; it has no source IP.
