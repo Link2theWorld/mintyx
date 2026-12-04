@@ -31,6 +31,19 @@ type Target struct {
 // Addr is the "host:port" form used on the wire and as the known-hosts key.
 func (t Target) Addr() string { return net.JoinHostPort(t.Host, strconv.Itoa(t.Port)) }
 
+// CleanHost trims what the user typed as the server's address and drops the brackets around an
+// IPv6 address. ok is false when what is left is not a host name or an IP address.
+func CleanHost(host string) (clean string, ok bool) {
+	host = strings.TrimSpace(host)
+	if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
+		host = host[1 : len(host)-1]
+	}
+	if host == "" || strings.ContainsAny(host, " /@\t") || (net.ParseIP(host) == nil && strings.Contains(host, ":")) {
+		return "", false
+	}
+	return host, true
+}
+
 type Options struct {
 	// KnownHosts is required: there is no mode that skips host key checking.
 	KnownHosts *KnownHosts
@@ -223,6 +236,9 @@ func Dial(ctx context.Context, t Target, opt Options) (*Client, error) {
 }
 
 func (c *Client) Close() error { return c.conn.Close() }
+
+// Wait blocks until the connection is closed, from either end.
+func (c *Client) Wait() error { return c.conn.Wait() }
 
 func (c *Client) Target() Target { return c.target }
 

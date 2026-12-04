@@ -70,9 +70,12 @@ type Request struct {
 	Report func(step StepID, status StepStatus, detail string)
 	// PanelWait bounds how long the freshly started panel may take to answer; zero means 45s.
 	PanelWait time.Duration
-	// AdminPassword is the password an earlier, unfinished run set for AdminUser. With it a retry
+	// AdminPassword is the password an earlier run set for the admin account. With it a retry
 	// logs in and finishes the line and firewall steps instead of treating the panel as someone else's.
 	AdminPassword string
+	// AdminUser is the account a fresh panel gets, and the one AdminPassword signs in as;
+	// empty means AdminUser.
+	AdminUser string
 }
 
 // Result is filled in as far as the deploy got, also when Deploy returns an error:
@@ -125,6 +128,40 @@ func goArch(uname string) (string, bool) {
 	return "", false
 }
 
+// Inspection is what a look at the server found, before anything on it was changed.
+type Inspection struct {
+	// OS and Machine are what `uname -s` and `uname -m` printed.
+	OS      string
+	Machine string
+	// Arch is Machine as a Go architecture, "" when the panel is not built for it.
+	Arch    string
+	Systemd bool
+}
+
+// Supported returns *UnsupportedError when the deployer cannot set this server up.
+func (in Inspection) Supported() error {
+	switch {
+	case in.OS != "Linux":
+		return &UnsupportedError{Reason: "it runs " + in.OS + ", not Linux"}
+	case in.Arch == "":
+		return &UnsupportedError{Reason: "its CPU is " + in.Machine + "; only x86_64 and arm64 are supported"}
+	case !in.Systemd:
+		return &UnsupportedError{Reason: "it does not use systemd"}
+	}
+	return nil
+}
+
+// Inspect reads the server's OS, CPU and init system. It changes nothing on the server.
+func (c *Client) Inspect(ctx context.Context) (Inspection, error) {
+	out, err := c.RunRoot(ctx, Script{Name: "inspect", Body: inspectBody})
+	if err != nil {
+		return Inspection{}, err
+	}
+	v := out.Values()
+	arch, _ := goArch(v["arch"])
+	return Inspection{OS: v["os"], Machine: v["arch"], Arch: arch, Systemd: v["systemd"] == "1"}, nil
+}
+
 // Deploy prepares the server and creates the first line. Every step is safe to repeat.
 func (c *Client) Deploy(ctx context.Context, req Request) (*Result, error) {
 	if req.Region != "" && !contains(Regions, req.Region) {
@@ -149,27 +186,19 @@ func contains(list []string, v string) bool {
 func (d *deployRun) run(ctx context.Context) error {
 	var binary []byte
 	if err := d.step(StepInspect, func() (string, error) {
-		out, err := d.c.RunRoot(ctx, Script{Name: "inspect", Body: inspectBody})
+		host, err := d.c.Inspect(ctx)
 		if err != nil {
 			return "", err
 		}
-		v := out.Values()
-		if v["os"] != "Linux" {
-			return "", &UnsupportedError{Reason: "it runs " + v["os"] + ", not Linux"}
-		}
-		arch, ok := goArch(v["arch"])
-		if !ok {
-			return "", &UnsupportedError{Reason: "its CPU is " + v["arch"] + "; only x86_64 and arm64 are supported"}
-		}
-		if v["systemd"] != "1" {
-			return "", &UnsupportedError{Reason: "it does not use systemd"}
-		}
-		d.res.Arch = arch
-		// Asked for here so a build without the payload stops before anything is changed.
-		if binary, err = d.req.PanelBinary(arch); err != nil {
+		if err := host.Supported(); err != nil {
 			return "", err
 		}
-		return "linux/" + arch, nil
+		d.res.Arch = host.Arch
+		// Asked for here so a build without the payload stops before anything is changed.
+		if binary, err = d.req.PanelBinary(host.Arch); err != nil {
+			return "", err
+		}
+		return "linux/" + host.Arch, nil
 	}); err != nil {
 		return err
 	}
@@ -238,29 +267,45 @@ func (d *deployRun) run(ctx context.Context) error {
 		return nil
 	}
 
+	admin := d.req.AdminUser
+	if admin == "" {
+		admin = AdminUser
+	}
 	if err := d.step(StepSetup, func() (string, error) {
-		detail := ""
 		if session.NeedsSetup {
 			password, err := newPassword()
 			if err != nil {
 				return "", err
 			}
-			creds := map[string]string{"username": AdminUser, "password": password}
+			creds := map[string]string{"username": admin, "password": password}
 			if err := p.do(ctx, http.MethodPost, "/api/setup", creds, nil); err != nil {
 				return "", err
 			}
-			d.res.AdminUser, d.res.AdminPassword = AdminUser, password
-		} else {
-			// An earlier run set the password and stopped later on; pick up where it left off.
-			d.res.AdminUser, d.res.AdminPassword = AdminUser, d.req.AdminPassword
-			creds := map[string]string{"username": AdminUser, "password": d.req.AdminPassword}
-			if err := p.do(ctx, http.MethodPost, "/api/login", creds, nil); err != nil {
-				return "", err
-			}
-			detail = "resumed"
+			d.res.AdminUser, d.res.AdminPassword = admin, password
+			settings := map[string]string{"publicHost": d.c.target.Host, "subscriptionBaseUrl": ""}
+			return "", p.do(ctx, http.MethodPut, "/api/settings", settings, nil)
 		}
-		settings := map[string]string{"publicHost": d.c.target.Host, "subscriptionBaseUrl": ""}
-		return detail, p.do(ctx, http.MethodPut, "/api/settings", settings, nil)
+		// An earlier run set the password and stopped later on, or finished and the link is
+		// wanted again; pick up where it left off.
+		d.res.AdminUser, d.res.AdminPassword = admin, d.req.AdminPassword
+		creds := map[string]string{"username": admin, "password": d.req.AdminPassword}
+		if err := p.do(ctx, http.MethodPost, "/api/login", creds, nil); err != nil {
+			return "", err
+		}
+		// The panel may have been in use for months: the addresses its owner chose stay, and the
+		// server's own address only fills a public host that was never set.
+		var current struct {
+			PublicHost          string `json:"publicHost"`
+			SubscriptionBaseURL string `json:"subscriptionBaseUrl"`
+		}
+		if err := p.do(ctx, http.MethodGet, "/api/settings", nil, &current); err != nil {
+			return "", err
+		}
+		if current.PublicHost != "" {
+			return "resumed", nil
+		}
+		settings := map[string]string{"publicHost": d.c.target.Host, "subscriptionBaseUrl": current.SubscriptionBaseURL}
+		return "resumed", p.do(ctx, http.MethodPut, "/api/settings", settings, nil)
 	}); err != nil {
 		return err
 	}
@@ -355,10 +400,6 @@ func (d *deployRun) createLine(ctx context.Context, p *panelClient) (string, err
 	}
 	d.res.LineName, d.res.Port = line.Name, line.Port
 
-	name := d.req.ClientName
-	if name == "" {
-		name = "Device 1"
-	}
 	var clients struct {
 		Clients []struct {
 			ID   int64  `json:"id"`
@@ -368,12 +409,20 @@ func (d *deployRun) createLine(ctx context.Context, p *panelClient) (string, err
 	if err := p.do(ctx, http.MethodGet, "/api/clients", nil, &clients); err != nil {
 		return "", err
 	}
+	// A named client is found by its name. With no name, the panel's first client stands for the
+	// one an earlier run made, so asking again for the link adds nobody.
+	name := d.req.ClientName
 	var clientID int64
 	for _, c := range clients.Clients {
-		if c.Name == name {
+		if (name == "" || c.Name == name) && (clientID == 0 || c.ID < clientID) {
 			clientID = c.ID
-			break
+			if name != "" {
+				break
+			}
 		}
+	}
+	if name == "" {
+		name = "Device 1"
 	}
 	if clientID == 0 {
 		var client struct {
