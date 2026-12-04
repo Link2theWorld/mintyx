@@ -376,11 +376,8 @@ type connectInput struct {
 
 // target validates the form. Host may be a name or an IP; brackets around IPv6 are dropped.
 func (in connectInput) target() (deploy.Target, *apiError) {
-	host := strings.TrimSpace(in.Host)
-	if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
-		host = host[1 : len(host)-1]
-	}
-	if host == "" || strings.ContainsAny(host, " /@\t") || (net.ParseIP(host) == nil && strings.Contains(host, ":")) {
+	host, ok := deploy.CleanHost(in.Host)
+	if !ok {
 		return deploy.Target{}, &apiError{Code: "invalid", Field: "host", Message: "enter the server's IP address or domain name"}
 	}
 	port := in.Port

@@ -153,6 +153,109 @@ mintyx-deploy -no-browser     # 只打印地址，自己复制到浏览器
 mintyx-deploy -panel-binary ./mintyx-linux-amd64   # 改用指定的面板程序
 ```
 
+不想开网页的话，同样的事也能用命令做，见下一节。
+
+## 命令行（给脚本和 AI agent 用）
+
+部署器的每一步都有对应的命令，适合写进脚本，或者交给 Claude Code 这类 AI agent 去部署。
+命令不打开浏览器，也不会停下来等人回答；密码只从环境变量或标准输入读，不写在命令行参数里，
+免得被同一台电脑上的其他用户从进程列表里看到。
+
+```sh
+export MINTYX_SSH_PASSWORD='服务商给的密码'
+mintyx-deploy check  -host 203.0.113.7 -json               # 只检查，不改动服务器
+mintyx-deploy deploy -host 203.0.113.7 -region jp -json
+```
+
+| 命令 | 做什么 |
+|---|---|
+| `check` | 登录，确认能以 root 身份操作，报告系统、CPU、是否用 systemd、sshd 是否接受密码登录。不改动服务器 |
+| `deploy` | 和页面上的“开始部署”一样。可以重复运行，已经初始化的面板只报告“已部署”，不动账号和线路 |
+| `reset-password` | 给面板管理员换一个新密码并打印出来 |
+| `tunnel` | 在本机 `127.0.0.1` 上开一个通到面板的端口，打印地址，一直运行到按 Ctrl+C 或收到退出信号 |
+| `forget-host` | 忘掉记住的主机指纹，服务器重装之后用 |
+| `version` | 版本号，以及能部署到哪几种 CPU |
+| `help` | 列出全部命令；`mintyx-deploy <命令> -h` 看某个命令的参数 |
+
+登录用的参数（除 `forget-host` 和 `version` 外每个命令都有）：
+
+| 参数或环境变量 | 含义 |
+|---|---|
+| `-host` | 服务器的 IP 或域名，必填 |
+| `-port` | SSH 端口，默认 22 |
+| `-user` | SSH 用户，默认 root。不是 root 的话要能 sudo，sudo 要密码时也用 SSH 密码 |
+| `MINTYX_SSH_PASSWORD` | SSH 密码 |
+| `-password-stdin` | 改从标准输入的第一行读 SSH 密码 |
+| `-key 文件` | 用私钥登录；私钥有口令的话放在 `MINTYX_SSH_PASSPHRASE` |
+| `-known-hosts 文件` | 主机指纹存在哪个文件，默认和页面用同一个 |
+
+`deploy` 还有 `-region`（`jp`、`kr`、`hk`、`tw`、`sg`、`us`、`eu`、`other`，不确定就不填）、
+`-client-name`（第一个访客的名字，默认 `Device 1`）、`-panel-binary` 和 `-timeout`（默认 20 分钟）。
+
+### 输出
+
+加上 `-json`，每个命令都只在标准输出打印一行 JSON。进度写到标准错误，里面不会出现任何密码。
+`ok` 表示是否成功；失败时 `error` 里有 `code` 和 `message`，多数还有一句 `hint`，说下一步该做什么。
+退出码：0 是成功，1 是执行失败，2 是命令行写错了。
+
+`deploy` 成功时的输出（实际在一行里，这里折开并省略了一部分）：
+
+```json
+{"ok":true,
+ "server":{"host":"203.0.113.7","port":22,"user":"root","fingerprint":"SHA256:…","firstSeen":true,"root":true},
+ "steps":[{"id":"inspect","status":"done","detail":"linux/amd64"}, …],
+ "alreadyDeployed":false,"arch":"amd64","adminUser":"admin","adminPassword":"…",
+ "link":"vless://…","lineName":"…","port":443,"firewall":"ufw"}
+```
+
+`code` 和页面用的一样：
+
+| code | 意思 |
+|---|---|
+| `usage` | 参数不对，`field` 指出是哪个参数或环境变量 |
+| `unreachable` | 连不上：地址或端口不对，或者服务器没开 |
+| `auth` | 用户名、密码或私钥不对 |
+| `host_key_changed` | 主机指纹变了，`known` 和 `presented` 是记住的和这次收到的。确认服务器重装过，再运行 `forget-host` |
+| `needs_root` | 这个用户不是 root，也不能 sudo |
+| `passphrase_required`、`passphrase_wrong`、`bad_key` | 私钥的问题 |
+| `unsupported` | 服务器不是使用 systemd 的 64 位 Linux |
+| `no_payload` | 这个部署器里没有服务器那种 CPU 的面板程序 |
+| `no_cover_site` | 服务器连不上任何可用的伪装网站 |
+| `panel_not_answering` | 面板服务启动了但没有响应，`message` 里附了服务日志的最后几行 |
+| `upload_corrupt` | 上传的文件在路上损坏了，重试即可 |
+| `panel` | 面板的接口返回了错误 |
+| `not_deployed` | 服务器上没装面板（`reset-password`） |
+| `timeout`、`canceled` | 超时，或者被 Ctrl+C 打断 |
+| `disconnected` | `tunnel` 的 SSH 连接断了 |
+| `error` | 其他错误 |
+
+### 管理员密码
+
+管理员密码只在 `deploy` 的输出里出现这一次，部署器不保存，由调用的人或程序自己存好。
+部署在设好密码之后才失败的话（比如找不到伪装网站），输出里照样带着 `adminPassword`：
+把它放进 `MINTYX_ADMIN_PASSWORD` 再运行一次 `deploy`，就会接着做完。
+对已经部署好的服务器，带上 `MINTYX_ADMIN_PASSWORD` 运行 `deploy` 也能再拿到分享链接。
+密码丢了就运行 `reset-password`，再用新密码照上面的办法取链接。
+
+### 打开面板
+
+```sh
+mintyx-deploy tunnel -host 203.0.113.7 -json
+```
+
+第一行输出里的 `url` 就是面板地址，只有本机能访问。命令会一直运行，结束它隧道就断开；
+SSH 连接断掉时，它再打印一行 `code` 为 `disconnected` 的 JSON，以 1 退出。
+
+### 交给 AI agent
+
+把部署器放进 agent 能运行的目录，告诉它密码在哪个环境变量里，比如：
+
+> 用 `mintyx-deploy` 把 Mintyx 部署到 203.0.113.7，SSH 密码在环境变量 MINTYX_SSH_PASSWORD 里。
+> 先运行 `mintyx-deploy check -host 203.0.113.7 -json`，没问题再运行 `deploy`。
+> 把输出里的 `link` 和 `adminPassword` 告诉我。
+
+agent 读 `mintyx-deploy help` 就能知道全部命令和参数。
+
 ## 构建
 
 需要 Go 和 Node 26。

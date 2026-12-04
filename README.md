@@ -60,7 +60,8 @@ Windows 上双击 exe；macOS 上双击解压 zip，再双击 `mintyx-deploy`。
 
 ## 文档
 
-- [部署器说明](docs/deployer.md)：部署器在服务器和你的电脑上改了什么、忘了密码怎么办、怎么卸载
+- [部署器说明](docs/deployer.md)：部署器在服务器和你的电脑上改了什么、忘了密码怎么办、怎么卸载，
+  以及[给脚本和 AI agent 用的命令行](docs/deployer.md#命令行给脚本和-ai-agent-用)
 - [SPEC.md](SPEC.md)：功能范围
 - [API.md](API.md)：面板的 HTTP 接口
 

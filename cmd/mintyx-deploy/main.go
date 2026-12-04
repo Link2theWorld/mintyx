@@ -1,5 +1,6 @@
 // Command mintyx-deploy runs on the user's own computer: it serves a local page that
-// installs Mintyx on a server over SSH and tunnels to the panel afterwards.
+// installs Mintyx on a server over SSH and tunnels to the panel afterwards. The same work is
+// available as commands (cli.go), for scripts and AI agents.
 package main
 
 import (
@@ -20,36 +21,54 @@ import (
 
 	"github.com/Link2theWorld/mintyx/internal/deploy"
 	"github.com/Link2theWorld/mintyx/internal/deploy/localui"
-	"github.com/Link2theWorld/mintyx/internal/deploy/payload"
 )
 
 // version is filled in by scripts/build-deployer.sh with the release tag.
 var version = "dev"
 
 func main() {
+	if len(os.Args) > 1 {
+		if cmd, ok := lookupCommand(os.Args[1]); ok {
+			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+			code := cmd(ctx, os.Args[2:], osEnv())
+			stop()
+			os.Exit(code)
+		}
+	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "mintyx-deploy:", err)
-		os.Exit(1)
+		var usage usageErr
+		if errors.As(err, &usage) {
+			os.Exit(exitUsage)
+		}
+		os.Exit(exitFailed)
 	}
 }
+
+// usageErr is a command line that run cannot make sense of.
+type usageErr struct{ error }
 
 func run() error {
 	var (
 		panelBinary = flag.String("panel-binary", "", "upload this Linux build of the panel instead of the one built into this program")
 		noBrowser   = flag.Bool("no-browser", false, "print the address but do not open a browser")
 	)
+	flag.Usage = func() {
+		fmt.Fprint(flag.CommandLine.Output(), helpText, "\nFlags of the page:\n")
+		flag.PrintDefaults()
+	}
 	flag.Parse()
+	if flag.NArg() > 0 {
+		return usageErr{fmt.Errorf("unexpected argument %q; run \"mintyx-deploy help\" for the commands", flag.Arg(0))}
+	}
 
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
 
-	binary, archs := payload.Embedded, payload.Available()
-	if *panelBinary != "" {
-		file, err := payload.Open(*panelBinary)
-		if err != nil {
-			return fmt.Errorf("-panel-binary: %w", err)
-		}
-		binary, archs = file.Binary, []string{file.Arch}
+	pl, err := loadPayload(*panelBinary)
+	if err != nil {
+		return fmt.Errorf("-panel-binary: %w", err)
 	}
+	binary, archs := pl.binary, pl.archs
 	if len(archs) == 0 {
 		fmt.Fprintln(os.Stderr, "mintyx-deploy: this build has no panel program inside, so it cannot deploy.\n"+
 			"  Build a release with scripts/build-deployer.sh, or pass -panel-binary <path to a Linux mintyx build>.")

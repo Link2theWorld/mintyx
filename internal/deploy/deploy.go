@@ -125,6 +125,40 @@ func goArch(uname string) (string, bool) {
 	return "", false
 }
 
+// Inspection is what a look at the server found, before anything on it was changed.
+type Inspection struct {
+	// OS and Machine are what `uname -s` and `uname -m` printed.
+	OS      string
+	Machine string
+	// Arch is Machine as a Go architecture, "" when the panel is not built for it.
+	Arch    string
+	Systemd bool
+}
+
+// Supported returns *UnsupportedError when the deployer cannot set this server up.
+func (in Inspection) Supported() error {
+	switch {
+	case in.OS != "Linux":
+		return &UnsupportedError{Reason: "it runs " + in.OS + ", not Linux"}
+	case in.Arch == "":
+		return &UnsupportedError{Reason: "its CPU is " + in.Machine + "; only x86_64 and arm64 are supported"}
+	case !in.Systemd:
+		return &UnsupportedError{Reason: "it does not use systemd"}
+	}
+	return nil
+}
+
+// Inspect reads the server's OS, CPU and init system. It changes nothing on the server.
+func (c *Client) Inspect(ctx context.Context) (Inspection, error) {
+	out, err := c.RunRoot(ctx, Script{Name: "inspect", Body: inspectBody})
+	if err != nil {
+		return Inspection{}, err
+	}
+	v := out.Values()
+	arch, _ := goArch(v["arch"])
+	return Inspection{OS: v["os"], Machine: v["arch"], Arch: arch, Systemd: v["systemd"] == "1"}, nil
+}
+
 // Deploy prepares the server and creates the first line. Every step is safe to repeat.
 func (c *Client) Deploy(ctx context.Context, req Request) (*Result, error) {
 	if req.Region != "" && !contains(Regions, req.Region) {
@@ -149,27 +183,19 @@ func contains(list []string, v string) bool {
 func (d *deployRun) run(ctx context.Context) error {
 	var binary []byte
 	if err := d.step(StepInspect, func() (string, error) {
-		out, err := d.c.RunRoot(ctx, Script{Name: "inspect", Body: inspectBody})
+		host, err := d.c.Inspect(ctx)
 		if err != nil {
 			return "", err
 		}
-		v := out.Values()
-		if v["os"] != "Linux" {
-			return "", &UnsupportedError{Reason: "it runs " + v["os"] + ", not Linux"}
-		}
-		arch, ok := goArch(v["arch"])
-		if !ok {
-			return "", &UnsupportedError{Reason: "its CPU is " + v["arch"] + "; only x86_64 and arm64 are supported"}
-		}
-		if v["systemd"] != "1" {
-			return "", &UnsupportedError{Reason: "it does not use systemd"}
-		}
-		d.res.Arch = arch
-		// Asked for here so a build without the payload stops before anything is changed.
-		if binary, err = d.req.PanelBinary(arch); err != nil {
+		if err := host.Supported(); err != nil {
 			return "", err
 		}
-		return "linux/" + arch, nil
+		d.res.Arch = host.Arch
+		// Asked for here so a build without the payload stops before anything is changed.
+		if binary, err = d.req.PanelBinary(host.Arch); err != nil {
+			return "", err
+		}
+		return "linux/" + host.Arch, nil
 	}); err != nil {
 		return err
 	}
