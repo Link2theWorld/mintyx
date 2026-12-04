@@ -11,10 +11,12 @@ import { useI18n } from "../i18n/I18nProvider";
 import { useLogout } from "../layout/Shell";
 import { PreferencesBlock } from "../layout/Preferences";
 import { errorText } from "../lib/errors";
+import { ApiTokensCard } from "./ApiTokensCard";
 import { AttackSettingsCard } from "./AttackSettingsCard";
 import { MIN_PASSWORD } from "./AuthPages";
 import { ReachSettingsCard } from "./ReachSettingsCard";
 import { TrafficSettingsCard } from "./TrafficSettingsCard";
+import { TwoStepCard } from "./TwoStepCard";
 
 const settingsFields = ["publicHost", "subscriptionBaseUrl", "timeZone", "serverRegion"] as const;
 
@@ -157,6 +159,8 @@ export function SettingsPage() {
         <ReachSettingsCard />
         <AttackSettingsCard />
         <PasswordCard />
+        <TwoStepCard />
+        <ApiTokensCard />
         <Card title={t("settings.appearance")}>
           <div style={{ maxWidth: 420 }}><PreferencesBlock /></div>
         </Card>

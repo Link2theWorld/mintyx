@@ -205,6 +205,27 @@ type AuditEntry struct {
 	Detail string
 	// RemoteIP is the address the admin's request came from.
 	RemoteIP string
+	// Actor is who made the change: "" for the admin signed in to the panel, "token:NAME" for a
+	// script using the API token NAME.
+	Actor string
+}
+
+// TokenScope is what an API token may do: read only, or read and write.
+type TokenScope string
+
+const (
+	TokenRead  TokenScope = "read"
+	TokenWrite TokenScope = "write"
+)
+
+// APIToken lets a script call the API without signing in. Only the SHA-256 of the token is kept.
+type APIToken struct {
+	ID         int64
+	Name       string
+	Hash       string // hex SHA-256 of the token
+	Scope      TokenScope
+	CreatedAt  time.Time
+	LastUsedAt *time.Time
 }
 
 // AttackSample is one log line kept as evidence of what a source did.

@@ -169,6 +169,12 @@ type Server struct {
 
 	authMu   sync.Mutex
 	sessions map[[32]byte]session
+	// challenges are sign-ins waiting for their two-step code; totpPending is a key shown
+	// for setup and not yet confirmed.
+	challenges  map[[32]byte]loginChallenge
+	totpPending totpSetup
+	// totpMu serialises checking a code with storing its step, so a code is accepted once.
+	totpMu sync.Mutex
 
 	limiter *loginLimiter
 
@@ -225,6 +231,7 @@ func New(cfg Config) (*Server, error) {
 		now:        func() time.Time { return time.Now().UTC() },
 		bcryptCost: bcrypt.DefaultCost,
 		sessions:   map[[32]byte]session{},
+		challenges: map[[32]byte]loginChallenge{},
 		limiter:    newLoginLimiter(),
 	}
 	if s.attacks = cfg.Attacks; s.attacks == nil {
@@ -295,8 +302,16 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/session", s.getSession)
 	m.HandleFunc("POST /api/setup", s.postSetup)
 	m.HandleFunc("POST /api/login", s.postLogin)
+	m.HandleFunc("POST /api/login/totp", s.postLoginTOTP)
 	m.HandleFunc("POST /api/logout", s.postLogout)
-	m.HandleFunc("PUT /api/password", s.authed(s.putPassword))
+	m.HandleFunc("PUT /api/password", s.sessionOnly(s.putPassword))
+	m.HandleFunc("GET /api/totp", s.sessionOnly(s.getTOTP))
+	m.HandleFunc("POST /api/totp/setup", s.sessionOnly(s.postTOTPSetup))
+	m.HandleFunc("POST /api/totp/enable", s.sessionOnly(s.postTOTPEnable))
+	m.HandleFunc("POST /api/totp/disable", s.sessionOnly(s.postTOTPDisable))
+	m.HandleFunc("GET /api/tokens", s.sessionOnly(s.listTokens))
+	m.HandleFunc("POST /api/tokens", s.sessionOnly(s.createToken))
+	m.HandleFunc("DELETE /api/tokens/{id}", s.sessionOnly(s.deleteToken))
 
 	m.HandleFunc("GET /api/lines", s.authed(s.listLines))
 	m.HandleFunc("POST /api/lines/draft", s.authed(s.draftLine))
@@ -384,7 +399,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.Set("Cache-Control", "no-store")
 		r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
 		if !safeMethod(r.Method) {
-			if r.Header.Get("X-Mintyx") != "1" {
+			// The header proves a page of the panel's own sent the request. A Bearer token
+			// proves more, and like the header no other site's page can attach one.
+			if _, token := bearerToken(r); !token && r.Header.Get("X-Mintyx") != "1" {
 				writeErr(w, http.StatusForbidden, codeForbidden, "missing X-Mintyx header", "")
 				return
 			}

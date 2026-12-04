@@ -99,6 +99,8 @@ type auditDTO struct {
 	Target   string    `json:"target"`
 	Detail   string    `json:"detail"`
 	RemoteIP string    `json:"remoteIp"`
+	// Actor is "" for the admin's session and "token:NAME" for a call with an API token.
+	Actor string `json:"actor"`
 }
 
 func (s *Server) listAudit(w http.ResponseWriter, r *http.Request) {
@@ -127,7 +129,7 @@ func (s *Server) listAudit(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]auditDTO, 0, len(entries))
 	for _, e := range entries {
-		out = append(out, auditDTO{ID: e.ID, At: e.At, Action: e.Action, Target: e.Target, Detail: e.Detail, RemoteIP: e.RemoteIP})
+		out = append(out, auditDTO{ID: e.ID, At: e.At, Action: e.Action, Target: e.Target, Detail: e.Detail, RemoteIP: e.RemoteIP, Actor: e.Actor})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"entries": out})
 }

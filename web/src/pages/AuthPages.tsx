@@ -49,20 +49,68 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Set once the password was right and the two-step code is still due.
+  const [challenge, setChallenge] = useState<string | null>(null);
+
+  const signedIn = async () => {
+    await qc.invalidateQueries({ queryKey: keys.session });
+    void navigate("/", { replace: true });
+  };
 
   const submit = async (v: Credentials) => {
     setBusy(true);
     setError(null);
     try {
-      await api.login(v.username, v.password);
-      await qc.invalidateQueries({ queryKey: keys.session });
-      void navigate("/", { replace: true });
+      const res = await api.login(v.username, v.password);
+      if (res) setChallenge(res.challenge);
+      else await signedIn();
     } catch (e) {
       setError(e instanceof ApiError && e.code === "unauthorized" ? t("auth.loginFailed") : errorText(e, t));
     } finally {
       setBusy(false);
     }
   };
+
+  const submitCode = async (v: { code: string }) => {
+    if (!challenge) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.loginTotp(challenge, v.code.replace(/\s/g, ""));
+      await signedIn();
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "unauthorized" && e.field === "challenge") {
+        // Too many wrong codes, or too slow: the password has to be entered again.
+        setChallenge(null);
+        setError(t("auth.totpExpired"));
+      } else {
+        setError(e instanceof ApiError && e.code === "unauthorized" ? t("auth.totpWrong") : errorText(e, t));
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (challenge) {
+    return (
+      <AuthCard title={t("auth.totpTitle")} hint={t("auth.totpHint")}>
+        <Form<{ code: string }> layout="vertical" onFinish={(v) => void submitCode(v)} requiredMark={false}>
+          <Form.Item
+            name="code"
+            label={t("auth.totpCode")}
+            rules={[{ required: true, message: t("auth.required") }, { pattern: /^\s*(\d\s*){6}$/, message: t("auth.totpSixDigits") }]}
+          >
+            <Input autoComplete="one-time-code" inputMode="numeric" autoFocus size="large" maxLength={7} />
+          </Form.Item>
+          {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 16 }} role="alert" />}
+          <Flex vertical gap={8}>
+            <Button type="primary" htmlType="submit" block size="large" loading={busy}>{t("auth.login")}</Button>
+            <Button type="link" onClick={() => { setChallenge(null); setError(null); }}>{t("auth.totpBack")}</Button>
+          </Flex>
+        </Form>
+      </AuthCard>
+    );
+  }
 
   return (
     <AuthCard title={t("auth.loginTitle")}>

@@ -125,3 +125,24 @@ describe("401 handling", () => {
     expect(onUnauthorized).not.toHaveBeenCalled();
   });
 });
+
+describe("login", () => {
+  it("resolves to null when the password alone signs in", async () => {
+    stubFetch(204, undefined);
+    await expect(api.login("a", "b")).resolves.toBeNull();
+  });
+
+  it("hands back the challenge when a two-step code is due", async () => {
+    stubFetch(200, { totpRequired: true, challenge: "c1" });
+    await expect(api.login("a", "b")).resolves.toEqual({ totpRequired: true, challenge: "c1" });
+  });
+
+  it("does not redirect when the two-step code is wrong", async () => {
+    const onUnauthorized = vi.fn();
+    setUnauthorizedHandler(onUnauthorized);
+    const calls = stubFetch(401, { error: { code: "unauthorized", message: "wrong code", field: "code" } });
+    await expect(api.loginTotp("c1", "123456")).rejects.toMatchObject({ code: "unauthorized", field: "code" });
+    expect(onUnauthorized).not.toHaveBeenCalled();
+    expect(JSON.parse(calls[0]?.init.body as string)).toEqual({ challenge: "c1", code: "123456" });
+  });
+});

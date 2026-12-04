@@ -184,6 +184,19 @@ CREATE TABLE client_lines (
 ) WITHOUT ROWID;
 CREATE INDEX client_lines_line ON client_lines (line_id);
 `,
+	// API tokens for scripts, kept as SHA-256 hashes, and who made each audited change: "" for
+	// the admin's browser session, otherwise the token.
+	`
+CREATE TABLE api_tokens (
+	id           INTEGER PRIMARY KEY AUTOINCREMENT,
+	name         TEXT NOT NULL,
+	hash         TEXT NOT NULL UNIQUE,
+	scope        TEXT NOT NULL CHECK (scope IN ('read', 'write')),
+	created_at   TEXT NOT NULL,
+	last_used_at TEXT
+);
+ALTER TABLE audit_log ADD COLUMN actor TEXT NOT NULL DEFAULT '';
+`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {

@@ -5,12 +5,18 @@
 
 ## 通用规则
 
-- 管理接口都在 `/api/` 下，除 `setup`、`login` 外都需要登录。
+- 管理接口都在 `/api/` 下，除 `setup`、`login`、`login/totp` 外都需要登录。
 - 登录态是一个 `HttpOnly`、`SameSite=Strict` 的 cookie；HTTPS 下带 `Secure`。
-- 所有会改动状态的请求（非 GET）必须带请求头 `X-Mintyx: 1`，且 `Origin` 存在时
+- 脚本可以不登录，改用 API 令牌：请求头 `Authorization: Bearer <令牌>`（见下文「API 令牌」）。
+  带了这个请求头就只看令牌，令牌无效时 401，不会退回去看 cookie。别的认证方式（比如反向代理
+  的 `Basic`）不算令牌，照旧看 cookie。
+- 所有会改动状态的请求（非 GET）必须带请求头 `X-Mintyx: 1`（带 Bearer 令牌的请求不用），且 `Origin` 存在时
   必须与 `Host` 同源（协议、主机、端口都一致），否则 403。面板放在终结 TLS 的反向
   代理后面时，必须加 `-trust-proxy` 启动，并让代理传 `X-Forwarded-Proto: https`；
   否则面板认为自己是 HTTP，浏览器发来的 `https://` Origin 会被判为跨源。
+  面板也可以自己提供 HTTPS：`-tls-cert`、`-tls-key` 给出证书（完整链）和私钥文件，这时不需要
+  `-trust-proxy`。证书文件续签后一分钟内自动换上，收到 SIGHUP（`systemctl reload mintyx`）时立即换；
+  新文件读不出来就继续用旧证书并记日志。换证书不重启面板，也不重启 Xray。
 - 错误响应：`{"error": {"code": "<机器可读>", "message": "<英文说明>", "field": "<可选>"}}`。
   code 取值：`unauthorized`(401) `forbidden`(403) `not_found`(404) `conflict`(409，
   `field` 为 `port`/`name`/`secret`/`subToken`，应用接口另有 `job`/`state`/`host`) `invalid`(400，`field` 为出错字段)
@@ -29,11 +35,44 @@
 |---|---|---|---|
 | GET | `/api/session` | | `{"needsSetup": bool, "username": string \| null}` |
 | POST | `/api/setup` | `{"username","password"}` | 204，同时登录。已有管理员时 409 |
-| POST | `/api/login` | `{"username","password"}` | 204。失败 401；同一 IP 连续失败过多 429 |
+| POST | `/api/login` | `{"username","password"}` | 204。失败 401；同一 IP 连续失败过多 429。开了两步验证时密码对了返回 200 `{"totpRequired": true, "challenge": "..."}`，还没有登录 |
+| POST | `/api/login/totp` | `{"challenge","code"}` | 204，登录。验证码错 401（`field` 为 `code`）；`challenge` 过期或用完 401（`field` 为 `challenge`，要重新输密码）；429 同上 |
 | POST | `/api/logout` | | 204 |
 | PUT | `/api/password` | `{"current","new"}` | 204，其余会话全部失效 |
 
 密码至少 10 个字符。
+
+### 两步验证（TOTP）
+
+| 方法 | 路径 | 请求 | 响应 |
+|---|---|---|---|
+| GET | `/api/totp` | | `{"enabled": bool}` |
+| POST | `/api/totp/setup` | | `{"secret": "BASE32", "uri": "otpauth://totp/..."}`，新密钥，10 分钟内有效。已开启时 409 |
+| POST | `/api/totp/enable` | `{"code"}` | 204，开启；其余会话全部失效。验证码错 400（`field` 为 `code`）；没有待确认的密钥或已过期 409 |
+| POST | `/api/totp/disable` | `{"password","code"}` | 204，关闭。密码错 400（`field` 为 `password`），验证码错 400（`field` 为 `code`），两者都按登录失败计入限流；已关闭 409 |
+
+- 验证码是 6 位、30 秒一换的标准 TOTP（SHA-1），兼容常见验证器 App；前后各容许一个时间段的时钟误差。
+  同一个验证码（以及更早的）只能用一次。
+- 登录分两步：`/api/login` 给出 `challenge`，5 分钟内有效，最多试 3 次验证码。验证码错误和密码错误
+  一起计入同一 IP 的失败次数（连续 5 次锁 15 分钟），密码对了也不清零，要两步都通过才清零。
+- 改密码、关闭两步验证或在服务器上重置密码后，没走完的两步登录作废。
+- 手机丢了：在服务器上运行 `mintyx reset-password -disable-totp`，重置密码的同时关闭两步验证。
+- 以上接口和 `PUT /api/password` 只接受登录会话，用 API 令牌调用一律 403。
+
+### API 令牌
+
+| 方法 | 路径 | 请求 | 响应 |
+|---|---|---|---|
+| GET | `/api/tokens` | | `[{"id","name","scope","createdAt","lastUsedAt"}]` |
+| POST | `/api/tokens` | `{"name","scope"}` | 201，同上并多一个 `"token": "mtx_..."`。令牌只在这里出现一次 |
+| DELETE | `/api/tokens/{id}` | | 204，撤销，之后用它的请求 401 |
+
+- `scope` 为 `read`（只读：只能发 GET）或 `write`（读写：和登录后一样）。只读令牌发改动请求返回 403。
+- 面板只存令牌的 SHA-256。名称不能重复（409，`field` 为 `name`），最多 50 个。
+- 令牌不能管理令牌、两步验证和密码（403）。
+- 用令牌发起的改动都记进审计日志，`actor` 为 `token:名称`；接口本身不记日志的改动记一条 `api.call`
+  （`target` 为 `方法 路径`，`detail` 为状态码）；被拒绝的调用记 `token.refused`。只读的调用不记日志，
+  只更新 `lastUsedAt`（最多每分钟写一次）。
 
 ## 线路
 
@@ -459,11 +498,13 @@ Globalping 对匿名调用按来源 IP 限制每小时 250 次测试，一次测
 
 ## 审计日志
 
-`GET /api/audit?limit=50&before=<id>` → `{"entries": [{"id","at","action","target","detail","remoteIp"}]}`，新的在前。
+`GET /api/audit?limit=50&before=<id>` → `{"entries": [{"id","at","action","target","detail","remoteIp","actor"}]}`，新的在前。
+`actor` 是谁做的：`""` 为登录面板的管理员，`token:名称` 为用这个 API 令牌的脚本。
 
 每个改动状态的管理请求、每次登录成功与失败都记一条。`action` 是稳定的英文标识
 （如 `line.create`、`client.rotate`、`login.fail`、`exit.create`、`routing.update`、`settings.traffic`、
-`rule.create`、`rule.update`、`rule.delete`、`rule.reorder`、`rule.fallback`），`target` 是对象名称，
+`rule.create`、`rule.update`、`rule.delete`、`rule.reorder`、`rule.fallback`、`totp.enable`、`totp.disable`、
+`token.create`、`token.revoke`、`token.refused`、`api.call`），`target` 是对象名称，
 面板自己做的改动来源 IP 为空，如 `line.cover-switch`（定期复查后自动更换 REALITY 伪装站，`detail` 形如 `旧站 → 新站: 原因`），
 
 前端负责把 `action` 翻译成界面语言。密码、密钥、令牌不得写入 `detail`。

@@ -44,7 +44,10 @@ Wants=network-online.target
 
 const unitExec = `ExecStart=` + PanelBinaryPath + ` -data ` + DataDir + ` -listen ` + PanelAddr + ` -xray ` + XrayDir + `/xray`
 
+// ExecReload sends SIGHUP to the panel alone, which rereads its TLS certificate; signalling the
+// whole unit would reach Xray too, which does not take SIGHUP.
 const unitTail = `
+ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=3
 LimitNOFILE=65536

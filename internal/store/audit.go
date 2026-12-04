@@ -16,8 +16,8 @@ func (s *Store) AppendAudit(ctx context.Context, e *model.AuditEntry) error {
 		e.At = e.At.UTC().Round(0)
 	}
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO audit_log (at, action, target, detail, remote_ip) VALUES (?, ?, ?, ?, ?)`,
-		formatTime(e.At), e.Action, e.Target, e.Detail, e.RemoteIP)
+		`INSERT INTO audit_log (at, action, target, detail, remote_ip, actor) VALUES (?, ?, ?, ?, ?, ?)`,
+		formatTime(e.At), e.Action, e.Target, e.Detail, e.RemoteIP, e.Actor)
 	if err != nil {
 		return err
 	}
@@ -35,7 +35,7 @@ func (s *Store) ListAudit(ctx context.Context, limit int, beforeID int64) ([]mod
 		beforeID = math.MaxInt64
 	}
 	rows, err := s.rdb.QueryContext(ctx,
-		`SELECT id, at, action, target, detail, remote_ip FROM audit_log WHERE id < ? ORDER BY id DESC LIMIT ?`,
+		`SELECT id, at, action, target, detail, remote_ip, actor FROM audit_log WHERE id < ? ORDER BY id DESC LIMIT ?`,
 		beforeID, limit)
 	if err != nil {
 		return nil, err
@@ -45,7 +45,7 @@ func (s *Store) ListAudit(ctx context.Context, limit int, beforeID int64) ([]mod
 	for rows.Next() {
 		var e model.AuditEntry
 		var at string
-		if err := rows.Scan(&e.ID, &at, &e.Action, &e.Target, &e.Detail, &e.RemoteIP); err != nil {
+		if err := rows.Scan(&e.ID, &at, &e.Action, &e.Target, &e.Detail, &e.RemoteIP, &e.Actor); err != nil {
 			return nil, err
 		}
 		if e.At, err = parseTime(at); err != nil {

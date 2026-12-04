@@ -170,8 +170,31 @@ export const auditEntrySchema = z.object({
   target: z.string(),
   detail: z.string(),
   remoteIp: z.string(),
+  /** "" for the admin's session, "token:NAME" for a call made with that API token. */
+  actor: z.string(),
 });
 export type AuditEntry = z.infer<typeof auditEntrySchema>;
+
+/** POST /api/login answers 204 (null here) or, with two-step sign-in on, asks for the code. */
+export const loginResultSchema = z.object({ totpRequired: z.literal(true), challenge: z.string() }).nullable();
+export const totpStatusSchema = z.object({ enabled: z.boolean() });
+export const totpSetupSchema = z.object({ secret: z.string(), uri: z.string() });
+export type TotpSetup = z.infer<typeof totpSetupSchema>;
+
+export const tokenScopes = ["read", "write"] as const;
+export type TokenScope = (typeof tokenScopes)[number];
+export const apiTokenSchema = z.object({
+  id: z.number().int(),
+  name: z.string(),
+  scope: z.enum(tokenScopes),
+  createdAt: z.string(),
+  lastUsedAt: z.string().nullable(),
+});
+export type ApiToken = z.infer<typeof apiTokenSchema>;
+export const apiTokensSchema = z.array(apiTokenSchema);
+/** The token itself comes back once, when it is made. */
+export const createdTokenSchema = apiTokenSchema.extend({ token: z.string() });
+export type CreatedToken = z.infer<typeof createdTokenSchema>;
 export const auditResponseSchema = z.object({ entries: z.array(auditEntrySchema) });
 
 export const settingsSchema = z.object({
