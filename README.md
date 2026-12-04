@@ -83,6 +83,11 @@ Naive 线路用的 Caddy 单独构建和发布，构建可复现，结果应与 
 build/caddy-naive/build.sh --check
 ```
 
+## 反馈与联系
+
+遇到问题或想要新功能，请在 [Issues](https://github.com/Link2theWorld/mintyx/issues) 提出；欢迎提 Pull Request。
+其他事情可以发邮件到 [i@fand.dev](mailto:i@fand.dev)。
+
 ## 许可证
 
 [GPLv3](LICENSE)。界面里的两款手写字体（Long Cang、Caveat）按 SIL Open Font License 1.1 随附，
