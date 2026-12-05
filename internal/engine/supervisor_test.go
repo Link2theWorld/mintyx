@@ -174,6 +174,24 @@ func TestSupervisorApplyWritesConfigAndRestarts(t *testing.T) {
 	}
 }
 
+func TestSupervisorStoreWritesWithoutRestart(t *testing.T) {
+	s, cfg := newFakeSupervisor(t, "serve", SupervisorOptions{})
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "first config", func() bool { return logsContain(s, "config: first") })
+	pid := s.Status().PID
+	if err := s.Store([]byte("second")); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(cfg); string(data) != "second" {
+		t.Fatalf("config on disk = %q, want %q", data, "second")
+	}
+	if st := s.Status(); !st.Running || st.PID != pid {
+		t.Fatalf("after Store status = %+v, want pid %d still running", st, pid)
+	}
+}
+
 func TestSupervisorApplyWhenStoppedOnlyWrites(t *testing.T) {
 	s, cfg := newFakeSupervisor(t, "serve", SupervisorOptions{})
 	if err := s.Apply([]byte("written")); err != nil {

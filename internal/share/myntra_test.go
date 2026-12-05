@@ -90,6 +90,25 @@ func TestRenderMyntraNaiveServer(t *testing.T) {
 	}
 }
 
+// A Naive line behind a REALITY line is reached on that line's port and addresses, so it pairs
+// with a Hysteria2 line only where the REALITY line listens.
+func TestRenderMyntraFrontedNaive(t *testing.T) {
+	front := realityLine()
+	front.Listen = "203.0.113.8"
+	front.Reality.TargetLineID = 9
+	front.Reality.ServerNames = []string{"n.example.com"}
+	hyOn7 := hy2Line("")
+	hyOn7.Listen, hyOn7.Host = "203.0.113.7", "203.0.113.7"
+	hyOn8 := hy2Line("")
+	hyOn8.ID, hyOn8.Name, hyOn8.Listen, hyOn8.Host = 5, "Hy 8", "203.0.113.8", "203.0.113.8"
+	n := naiveLine()
+	n.Port = 18443
+	got := myntraProxies(t, []model.Line{front, hyOn7, hyOn8, n}, testClient())["Naive"]
+	if got["server"] != "203.0.113.8" || got["port"] != 443 {
+		t.Fatalf("naive proxy = %v, want the REALITY line's address and port", got)
+	}
+}
+
 // Myntra makes a group called Myntra and puts its own UDP proxy in place of one called Myntra UDP,
 // so no line is given either name there; plain mihomo has no such names.
 func TestRenderMyntraRenamesLinesClashingWithItsNames(t *testing.T) {

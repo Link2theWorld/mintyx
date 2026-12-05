@@ -72,7 +72,11 @@ func plan(lines []model.Line, c model.Client, defaultHost string) ([]endpoint, [
 		if !l.Enabled || !c.OnLine(l.ID) || !l.Protocol.ForVisitors() {
 			continue
 		}
-		ep, err := resolve(l, c, defaultHost)
+		dialled, err := Fronted(lines, l)
+		var ep endpoint
+		if err == nil {
+			ep, err = resolve(dialled, c, defaultHost)
+		}
 		if err != nil {
 			om = append(om, Omission{LineID: l.ID, LineName: l.Name, Reason: err.Error()})
 			continue

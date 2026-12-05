@@ -173,7 +173,10 @@ func BuildConfig(lines []model.Line, clients []model.Client, exits []model.Exit,
 		hy2[c.HysteriaPassword()] = c.ID
 	}
 
-	enabled := enabledLines(lines)
+	enabled, err := resolveTargets(lines, enabledLines(lines))
+	if err != nil {
+		return nil, err
+	}
 	if err := checkPorts(enabled, opt.APIPort); err != nil {
 		return nil, err
 	}
@@ -509,6 +512,26 @@ func vlessSettings(clients []model.Client, flow string) obj {
 		list = append(list, u)
 	}
 	return obj{"clients": list, "decryption": "none"}
+}
+
+// resolveTargets points each REALITY line that fronts a Naive line at where that line listens
+// now. The lines are copies: the caller's are not changed.
+func resolveTargets(lines, enabled []model.Line) ([]model.Line, error) {
+	out := slices.Clone(enabled)
+	for i, l := range out {
+		if l.Protocol != model.VLESSReality || l.Reality == nil || l.Reality.TargetLineID == 0 {
+			continue
+		}
+		id := l.Reality.TargetLineID
+		k := slices.IndexFunc(enabled, func(t model.Line) bool { return t.ID == id })
+		if k < 0 || enabled[k].Protocol != model.Naive {
+			return nil, &LineError{LineID: l.ID, Field: "Reality.TargetLineID", Problem: fmt.Sprintf("line %d is not an enabled Naive line", id)}
+		}
+		p := *l.Reality
+		p.Target = model.NaiveTarget(lines, enabled[k])
+		out[i].Reality = &p
+	}
+	return out, nil
 }
 
 func realityStream(l model.Line) (obj, error) {

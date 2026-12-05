@@ -21,6 +21,9 @@ type Options struct {
 	// StorageDir is where Caddy keeps its state; it is set so Caddy writes nothing outside the
 	// panel's data directory.
 	StorageDir string
+	// AdminSocket, when set, is the unix socket Caddy's admin API listens on, for Reload. Empty
+	// turns the admin API off, and a changed config then needs a restart.
+	AdminSocket string
 }
 
 // LineError reports a line whose fields cannot form a Caddy server.
@@ -146,7 +149,8 @@ func BuildConfig(lines []model.Line, clients []model.Client, opt Options) ([]byt
 			routes = append(routes, obj{"handle": []any{coverHeaders(), cover}})
 		}
 		servers[name] = obj{
-			"listen": []string{net.JoinHostPort(l.Listen, strconv.Itoa(l.Port))},
+			// A line a REALITY line fronts takes only what REALITY hands it, on loopback.
+			"listen": []string{net.JoinHostPort(model.NaiveListen(lines, l), strconv.Itoa(l.Port))},
 			// HTTP/3 would also take the port on UDP, where a Hysteria2 line may be listening.
 			"protocols": []string{"h1", "h2"},
 			// The certificate is the admin's; Caddy must not ask a CA for one or open port 80.
@@ -157,10 +161,14 @@ func BuildConfig(lines []model.Line, clients []model.Client, opt Options) ([]byt
 		certs = append(certs, obj{"certificate": p.CertFile, "key": p.KeyFile, "tags": []string{name}})
 	}
 
+	// The admin API never goes on TCP: localhost:2019, its default, is where a Caddy installed
+	// from the Apps page listens, and any local program could reach it there.
+	admin := obj{"disabled": true, "config": obj{"persist": false}}
+	if opt.AdminSocket != "" {
+		admin = obj{"listen": "unix/" + opt.AdminSocket, "config": obj{"persist": false}}
+	}
 	cfg := obj{
-		// No admin endpoint: it would take localhost:2019, which a Caddy installed from the Apps
-		// page uses too, and the panel changes the config by restarting Caddy.
-		"admin":   obj{"disabled": true, "config": obj{"persist": false}},
+		"admin":   admin,
 		"storage": obj{"module": "file_system", "root": opt.StorageDir},
 		"apps": obj{
 			"http": obj{"servers": servers},

@@ -82,10 +82,10 @@
   "id": 1, "name": "东京直连", "protocol": "vless-reality", // | "vless-xhttp" | "hysteria2" | "naive" | "forward"
   "port": 443, "enabled": true, "host": "", "createdAt": "…",
   "listen": "",    // 只监听的本机地址；"" 表示所有地址（IPv4 和 IPv6）
-  "reality":   {"publicKey","shortIds","serverNames","shortId","serverName","target"}, // 不返回私钥
+  "reality":   {"publicKey","shortIds","serverNames","shortId","serverName","target","targetLineId"}, // 不返回私钥
   "xhttp":     {"path","domain","security","certFile","keyFile"},  // security: "tls" | "none"
   "hysteria2": {"domain","certFile","keyFile","obfsPassword"},
-  "naive":     {"domain","certFile","keyFile","cover"},            // cover: "" 或 "https://域名"
+  "naive":     {"domain","certFile","keyFile","cover","frontLineId"}, // cover: "" 或 "https://域名"
   "forward":   {"host","port","network","sources"},                // 转发目标；network: "tcp" | "udp"
   "exitId": null   // 只读：线路经过的第一个出口，null 表示从本机直接出网；改走向用 PUT /api/routing
 }
@@ -106,6 +106,14 @@ REALITY 线路：
 - `privateKey` 只写不读：填了就用这把私钥（`xray x25519` 打印的 base64，标准或 URL 安全写法都行），
   公钥由它算出，用于从别的面板原样搬线路；格式不对 400 `invalid`，`field` 为 `reality.privateKey`。
   不填时 `publicKey` 原样带回沿用现有密钥对，留空重新生成。
+- `targetLineId` 可选，是本机一条 Naive 线路的 id：REALITY 认不出的连接不再转给 `target`，而是交给这条
+  Naive 线路，两条线路共用 REALITY 的端口（通常 443）。这时 `target` 不用填，面板按 Naive 线路当前的
+  监听地址和端口填成 `127.0.0.1:<端口>`（Naive 线路自己设了 `listen` 时用那个地址），之后 Naive 线路改端口
+  或地址，Xray 的配置跟着改。省略或 0 时照旧用 `target`。不是本机的 Naive 线路、或这条 REALITY 线路启用而
+  Naive 线路停用时 400 `invalid`，`field` 为 `reality.targetLineId`；`serverNames` 必须包含 Naive 线路的
+  `domain`（不分大小写，探测者看到的是它的证书），否则 400 `invalid`，`field` 为 `reality.serverNames`。
+  只要有这样的 REALITY 线路启用，所有 REALITY 线路认不出的连接都不再记作探测（`line_probe`）：Naive 访客的
+  连接也在其中，而 Xray 的日志分不出连接来自哪条线路。
 
 Naive 线路：
 - `host` 必须为空（客户端按 `domain` 连接），否则 400 `invalid`，`field` 为 `host`。`domain`、`certFile`、
@@ -121,6 +129,20 @@ Naive 线路：
   这个端口不在接口里出现，但任何 TCP 线路（包括这条线路自己）都不能用它作端口（409 `conflict`，`field` 为 `port`）。
 - 服务器上没有 Caddy（`GET /api/engine` 的 `naive` 为 null 或 `binaryFound` 为 false）时，新建 Naive 线路、
   或把停用的 Naive 线路改为启用，返回 409 `conflict`，`field` 为 `protocol`。
+- 有 REALITY 线路的 `targetLineId` 指向它时（不论那条 REALITY 线路是否启用），这条 Naive 线路在 `listen`
+  为空时只监听 127.0.0.1，面板关掉它自己开的防火墙规则；不再被指向时恢复监听所有地址并重新放行。访客的
+  分享链接和订阅用 Naive 的 `domain` 加 REALITY 线路的端口（有几条时用启用的、id 最小的那条）；这些 REALITY
+  线路都停用时，这条 Naive 线路连不上，不进链接和订阅（分享接口的 `omitted` 里注明）。
+  - `frontLineId` 只读，只在线路列表里出现：指向它的 REALITY 线路的 id（规则同上），没有时省略；这时
+    `firewall` 也省略。
+  - 被指向的 Naive 线路不能删除（409 `conflict`，`field` 为 `line`），有启用的 REALITY 线路指向它时不能停用
+    （409 `conflict`，`field` 为 `enabled`），也不能把 `domain` 改成指向它的 REALITY 线路 `serverNames` 里
+    没有的名字（409 `conflict`，`field` 为 `naive.domain`）。先改 REALITY 线路。
+  - 删除或改掉最后一条指向它的 REALITY 线路时，`listen` 为空的 Naive 线路要回到所有地址上监听；这时若有
+    别的程序在 127.0.0.1 以外的地址上占着它的端口，Caddy 绑不上、所有 Naive 线路都会断，所以拒绝：
+    删除时 409 `conflict`，`field` 为 `line`；修改时 409 `conflict`，`field` 为 `reality.targetLineId`。
+    什么都不改，防火墙也不动。
+  - 只能用这条 Naive 线路、不能用 REALITY 线路的访客，分享链接同样走 REALITY 线路的端口。
 
 转发线路（`forward`）：
 - 把这个端口收到的流量原样转给 `forward.host:forward.port`（Xray 的 `tunnel` 入口，即 dokodemo-door），
