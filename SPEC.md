@@ -116,6 +116,10 @@
 - Naive 线路的分享链接是 `naive+https://用户名:密码@域名:端口#名称`（用户名是访客的统计标签，
   密码是访客的密钥）。mihomo 不支持 Naive，Clash Meta / mihomo 格式的订阅不含这类线路，
   分享页注明省略的原因。
+- 另有 Myntra 格式（`?format=myntra`）：在 mihomo 格式的基础上输出 `type: naive` 节点。Naive 节点的
+  `server` 和同一台服务器的 Hysteria2 节点写成一样，`sni` 带上自己的域名，Myntra 据此把 Naive 的 UDP
+  交给这条 Hysteria2。Naive 线路只监听一个地址时，只和监听同一地址的 Hysteria2 配对，免得 Naive 节点拨到
+  一个它不监听的地址。访客有启用的 Naive 线路时分享页才列出这个格式。
 - 合并其他服务器：访客可以带上别的服务器（各自装着面板）给这位访客的分享链接，
   支持 VLESS + REALITY、VLESS + XHTTP（TLS）、Hysteria2 三种，即 Mintyx 自己建的线路。
   订阅先列本机线路，再列这些线路。Clash Meta / mihomo 格式在合并了其他服务器、且总共不止一条线路时，

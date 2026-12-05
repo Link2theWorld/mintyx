@@ -543,6 +543,7 @@ export const en: Record<MessageKey, string> = {
   "share.subscriptionsHint": "Subscriptions are best: add one once in the app and it stays up to date when lines change.",
   "share.format.links": "Universal (most apps)",
   "share.format.mihomo": "Clash Meta / mihomo",
+  "share.format.myntra": "Myntra (with Naive)",
   "share.links": "Single-line links",
   "share.linksHint": "For importing just one line.",
   "share.noLinks": "No lines are available right now.",

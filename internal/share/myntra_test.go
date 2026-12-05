@@ -1,0 +1,111 @@
+package share
+
+import (
+	"testing"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/Link2theWorld/mintyx/internal/model"
+)
+
+func myntraProxies(t *testing.T, lines []model.Line, c model.Client) map[string]map[string]any {
+	t.Helper()
+	body, ctype, err := Render(FormatMyntra, lines, nil, c, "203.0.113.7")
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	if ctype != "text/yaml; charset=utf-8" {
+		t.Errorf("content type = %q", ctype)
+	}
+	var doc mihomoDocParsed
+	if err := yaml.Unmarshal(body, &doc); err != nil {
+		t.Fatalf("yaml: %v\n%s", err, body)
+	}
+	out := map[string]map[string]any{}
+	for _, p := range doc.Proxies {
+		out[p["name"].(string)] = p
+	}
+	return out
+}
+
+// Myntra's format is mihomo's with the Naive lines in it. The Naive proxy names the same server as
+// the Hysteria2 proxy, so Myntra pairs them and sends the Naive line's UDP through Hysteria2, and
+// gives its own domain as the SNI.
+func TestRenderMyntra(t *testing.T) {
+	lines := []model.Line{realityLine(), hy2Line(""), naiveLine()}
+	got := myntraProxies(t, lines, testClient())
+	if len(got) != 3 {
+		t.Fatalf("proxies = %v, want three", got)
+	}
+	n := got["Naive"]
+	want := map[string]any{"name": "Naive", "type": "naive", "server": "203.0.113.7", "port": 8443,
+		"username": "c7", "password": testUUID, "sni": "n.example.com"}
+	if len(n) != len(want) {
+		t.Errorf("naive proxy = %v, want %v", n, want)
+	}
+	for k, v := range want {
+		if n[k] != v {
+			t.Errorf("naive proxy %s = %#v, want %#v", k, n[k], v)
+		}
+	}
+	if hy := got["Hy"]; hy["server"] != "203.0.113.7" || hy["udp"] != true {
+		t.Errorf("hysteria2 proxy = %v", hy)
+	}
+	if om := Omitted(FormatMyntra, lines, "203.0.113.7"); len(om) != 0 {
+		t.Errorf("myntra omitted = %+v, want none", om)
+	}
+}
+
+func TestRenderMyntraNaiveServer(t *testing.T) {
+	ownHost := hy2Line("")
+	ownHost.Host = "hy.example.net"
+	elsewhere := hy2Line("")
+	c := testClient()
+	c.LineIDs = []int64{naiveLine().ID}
+	bound := func(l model.Line, listen string) model.Line { l.Listen = listen; return l }
+	hyOn7 := bound(hy2Line(""), "203.0.113.7")
+	hyOn7.Host = "203.0.113.7"
+	hyOn8 := bound(hy2Line(""), "203.0.113.8")
+	hyOn8.ID, hyOn8.Host = 5, "203.0.113.8"
+	for _, tc := range []struct {
+		name   string
+		lines  []model.Line
+		client model.Client
+		want   string
+	}{
+		// With no Hysteria2 line to pair with, the domain is what the certificate is for.
+		{"no hysteria2 line", []model.Line{naiveLine()}, testClient(), "n.example.com"},
+		{"hysteria2 with its own host", []model.Line{ownHost, naiveLine()}, testClient(), "hy.example.net"},
+		{"hysteria2 the visitor may not use", []model.Line{elsewhere, naiveLine()}, c, "n.example.com"},
+		// A Naive line bound to one address is not reached at another one's.
+		{"naive bound elsewhere", []model.Line{hyOn7, bound(naiveLine(), "203.0.113.8")}, testClient(), "n.example.com"},
+		{"naive bound with a hysteria2 line", []model.Line{hyOn7, hyOn8, bound(naiveLine(), "203.0.113.8")}, testClient(), "203.0.113.8"},
+		{"naive on every address", []model.Line{hyOn7, naiveLine()}, testClient(), "203.0.113.7"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := myntraProxies(t, tc.lines, tc.client)["Naive"]["server"]; got != tc.want {
+				t.Errorf("naive server = %v, want %s", got, tc.want)
+			}
+		})
+	}
+}
+
+// Myntra makes a group called Myntra and puts its own UDP proxy in place of one called Myntra UDP,
+// so no line is given either name there; plain mihomo has no such names.
+func TestRenderMyntraRenamesLinesClashingWithItsNames(t *testing.T) {
+	group, udp := naiveLine(), hy2Line("")
+	group.Name, udp.Name = "Myntra", "Myntra UDP"
+	lines := []model.Line{group, udp}
+	got := myntraProxies(t, lines, testClient())
+	if _, ok := got["Myntra (2)"]; !ok || got["Myntra UDP (2)"] == nil || got["Myntra"] != nil || got["Myntra UDP"] != nil {
+		t.Fatalf("myntra proxies = %v, want both renamed", got)
+	}
+	body, _, err := Render(FormatMihomo, lines, nil, testClient(), "203.0.113.7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc mihomoDocParsed
+	if err := yaml.Unmarshal(body, &doc); err != nil || len(doc.Proxies) != 1 || doc.Proxies[0]["name"] != "Myntra UDP" {
+		t.Fatalf("mihomo proxies = %v (%v), want the Hysteria2 line under its own name", doc.Proxies, err)
+	}
+}
