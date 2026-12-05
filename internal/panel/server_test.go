@@ -110,6 +110,9 @@ func TestSettingsValidation(t *testing.T) {
 		{map[string]string{"subscriptionBaseUrl": "ftp://x"}, "subscriptionBaseUrl"},
 		{map[string]string{"subscriptionBaseUrl": "https://:8443/m"}, "subscriptionBaseUrl"},
 		{map[string]string{"subscriptionBaseUrl": "https://x.example.com/?a=b"}, "subscriptionBaseUrl"},
+		{map[string]string{"subscriptionBaseUrl": "https://sub.example.com/m?"}, "subscriptionBaseUrl"},
+		{map[string]string{"subscriptionBaseUrl": "https://sub.example.com/m#"}, "subscriptionBaseUrl"},
+		{map[string]string{"subscriptionBaseUrl": "https://sub.example.com/m#fragment"}, "subscriptionBaseUrl"},
 	} {
 		expectError(t, f.do("PUT", "/api/settings", tc.body, withCookie(c)), http.StatusBadRequest, codeInvalid, tc.field)
 	}
@@ -117,6 +120,13 @@ func TestSettingsValidation(t *testing.T) {
 	got := decodeBody[settingsDTO](t, f.do("GET", "/api/settings", nil, withCookie(c)))
 	if got.PublicHost != "2001:db8::1" || got.SubscriptionBaseURL != "" {
 		t.Fatalf("settings = %+v", got)
+	}
+	for _, base := range []string{"https://sub.example.com/m", "https://sub.example.com/m%23"} {
+		w := f.do("PUT", "/api/settings", map[string]string{"subscriptionBaseUrl": base}, withCookie(c))
+		expectStatus(t, w, http.StatusOK)
+		if got := decodeBody[settingsDTO](t, w).SubscriptionBaseURL; got != base {
+			t.Errorf("subscription base = %q, want %q", got, base)
+		}
 	}
 }
 
