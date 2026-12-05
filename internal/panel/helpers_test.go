@@ -299,6 +299,10 @@ func newFixture(t *testing.T, mod func(*Config)) *fixture {
 			}
 			return nil, errors.New("no such host")
 		},
+		// Nor ask a real cover site for its headers.
+		CoverHeaders: func(context.Context, string) (http.Header, error) {
+			return nil, errors.New("no network in tests")
+		},
 		CoverSite: func(_ context.Context, region string) string {
 			if region == "" {
 				return "www.campus.example"

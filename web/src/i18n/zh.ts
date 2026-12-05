@@ -368,6 +368,8 @@ export const zh = {
   "lines.firewall.unknown": "面板没认出服务器的防火墙（没有开着的 ufw 或 firewalld，可能用的是自己写的 nftables 规则），所以没有替你放行端口。服务器有防火墙的话，请自己放行：{rules}。",
   "lines.firewall.closed": "服务器防火墙没有放行这些端口：{rules}。可能是放行失败了（见操作记录），或线路是以前建的。请自己放行，或者打开线路点一次保存，让面板去放行。",
   "lines.created": "线路已建好",
+  "lines.coverCdn": "伪装网站在 CDN 后面，已去掉 CDN 的响应头：别人访问这条线路时看不出是反代。",
+  "lines.coverCdnNamed": "伪装网站在 {cdn} 后面，已去掉 {cdn} 的响应头：别人访问这条线路时看不出是反代。",
   "lines.col.name": "名称",
   "lines.col.protocol": "类型",
   "lines.col.port": "端口",

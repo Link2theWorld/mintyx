@@ -67,7 +67,8 @@ type proxyHandler struct {
 // Every line is one Caddy server whose first route chains one forward_proxy handler per
 // visitor. A handler that does not recognise the request's credentials passes it on, thanks
 // to probe_resistance, so a visitor reaches their own handler and anyone else falls through
-// to the cover site, or to Caddy's empty answer, and never learns there is a proxy.
+// to the cover site, or to Caddy's empty answer, and never learns there is a proxy. The cover's
+// answers lose what a CDN in front of it adds (see CDNHeaders) and say they come from Caddy.
 //
 // Only CONNECT reaches the proxies. For any other request forwardproxy writes its upstream's
 // credentials into Proxy-Authorization and sends the request on to the destination, which over
@@ -142,7 +143,7 @@ func BuildConfig(lines []model.Line, clients []model.Client, opt Options) ([]byt
 			if err != nil {
 				return nil, bad("Cover", err.Error())
 			}
-			routes = append(routes, obj{"handle": []any{cover}})
+			routes = append(routes, obj{"handle": []any{coverHeaders(), cover}})
 		}
 		servers[name] = obj{
 			"listen": []string{net.JoinHostPort(l.Listen, strconv.Itoa(l.Port))},
@@ -170,7 +171,7 @@ func BuildConfig(lines []model.Line, clients []model.Client, opt Options) ([]byt
 }
 
 // coverHandler reverse-proxies to an https:// site, so a visitor who is not one of ours sees
-// that site under this line's domain.
+// that site under this line's domain. coverHeaders goes in front of it.
 func coverHandler(cover string) (obj, error) {
 	host, err := CoverHost(cover)
 	if err != nil {

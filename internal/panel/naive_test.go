@@ -1,7 +1,11 @@
 package panel
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -203,5 +207,75 @@ func TestNaiveShareAndSubscriptions(t *testing.T) {
 		if (s.Format == "mihomo") != omitted {
 			t.Errorf("%s subscription omits %+v", s.Format, s.Omitted)
 		}
+	}
+}
+
+// A save that gives a Naive line a cover site behind a CDN says so: Caddy takes the CDN's headers
+// off, and the admin should know why the site answers differently through the line.
+func TestNaiveCoverBehindCDNIsReported(t *testing.T) {
+	var asked []string
+	f := withCaddy(newFixture(t, func(c *Config) {
+		c.CoverHeaders = func(_ context.Context, host string) (http.Header, error) {
+			asked = append(asked, host)
+			switch host {
+			case "www.cf.example":
+				return http.Header{"Server": {"cloudflare"}, "Cf-Ray": {"8abc-NRT"}}, nil
+			case "www.cache.example":
+				return http.Header{"Via": {"1.1 varnish"}}, nil
+			case "www.down.example":
+				return nil, errors.New("connection refused")
+			}
+			return http.Header{"Server": {"nginx"}}, nil
+		}
+	}))
+	c := f.setup()
+	withCover := func(cover string) map[string]any {
+		m := naiveLine("n", 8443)
+		m["naive"].(map[string]any)["cover"] = cover
+		return m
+	}
+	coverCDN := func(w *httptest.ResponseRecorder) *string {
+		t.Helper()
+		var out struct {
+			CoverCDN *string `json:"coverCdn"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			t.Fatalf("%v: %s", err, w.Body)
+		}
+		return out.CoverCDN
+	}
+
+	w := f.do("POST", "/api/lines", withCover("https://www.cf.example"), withCookie(c))
+	expectStatus(t, w, http.StatusCreated)
+	if got := coverCDN(w); got == nil || *got != "Cloudflare" {
+		t.Fatalf("coverCdn = %v, want Cloudflare", got)
+	}
+	id := decodeBody[lineDTO](t, w).ID
+
+	// Saving the line again with the same cover asks nobody and says nothing.
+	asked = nil
+	w = f.do("PUT", "/api/lines/"+itoa(id), withCover("https://www.cf.example/"), withCookie(c))
+	expectStatus(t, w, http.StatusOK)
+	if got := coverCDN(w); got != nil || len(asked) != 0 {
+		t.Fatalf("same cover: coverCdn = %v, asked %q; want neither", got, asked)
+	}
+
+	for _, tc := range []struct {
+		cover string
+		want  *string
+	}{
+		{"https://www.cache.example", new(string)},
+		{"https://www.plain.example", nil},
+		{"https://www.down.example", nil},
+		{"", nil},
+	} {
+		w = f.do("PUT", "/api/lines/"+itoa(id), withCover(tc.cover), withCookie(c))
+		expectStatus(t, w, http.StatusOK)
+		if got := coverCDN(w); (got == nil) != (tc.want == nil) || got != nil && *got != *tc.want {
+			t.Errorf("cover %q: coverCdn = %v, want %v", tc.cover, got, tc.want)
+		}
+	}
+	if strings.Contains(strings.Join(asked, " "), "n.example.com") {
+		t.Errorf("asked the line's own domain: %q", asked)
 	}
 }
