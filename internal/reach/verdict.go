@@ -80,8 +80,7 @@ type Channel struct {
 type Evidence struct {
 	ICMP Channel
 	TCP  map[int]Channel
-	// Partial: the round skipped some of this host's ports to stay under its cap. Any one of
-	// them might still get through from China, so the address cannot be called blocked.
+	// Partial means a measurement was skipped or failed. An unmeasured port may still be open.
 	Partial bool
 }
 
@@ -139,7 +138,7 @@ func Judge(ev Evidence, port int) Verdict {
 		case No:
 			return IPBlocked
 		}
-		if ev.deadEverywhere() {
+		if !ev.Partial && ev.deadEverywhere() {
 			return Down
 		}
 		return Unknown
