@@ -480,6 +480,23 @@ func (s *Server) enableClient(w http.ResponseWriter, r *http.Request) {
 func (s *Server) resetClientTraffic(w http.ResponseWriter, r *http.Request) {
 	s.clientAction("client.reset-traffic", func(ctx context.Context, c model.Client) error {
 		ctx = context.WithoutCancel(ctx)
+		// Pending traffic belongs to an earlier collection; apply it before rolling over.
+		if err := s.storePendingTraffic(ctx); err != nil {
+			return err
+		}
+		loc, err := s.location(ctx)
+		if err != nil {
+			return err
+		}
+		clients, err := s.st.ListClients(ctx)
+		if err != nil {
+			return err
+		}
+		resets, err := quota.StartDueCycles(ctx, s.st, clients, s.now(), loc)
+		s.auditCycleResets(ctx, resets)
+		if err != nil {
+			return err
+		}
 		readCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		batch, err := s.eng.Traffic(readCtx)
 		cancel()

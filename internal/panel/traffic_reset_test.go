@@ -71,3 +71,31 @@ func TestResetTrafficKeepsUsageWhenCountersCannotBeRead(t *testing.T) {
 		t.Fatalf("after next tick: down=%d, err=%v; want 25 including the drained batch", got.UsedDown, err)
 	}
 }
+
+func TestResetTrafficPreservesOtherClientsNewCycleTraffic(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	client := f.createClient(c, "phone", 0)
+	w := f.do("POST", "/api/clients", map[string]any{"name": "monthly", "quotaBytes": 100, "quotaResetDay": 15}, withCookie(c))
+	expectStatus(t, w, http.StatusCreated)
+	other := decodeBody[clientDTO](t, w)
+	ctx := t.Context()
+	if err := f.st.AddTraffic(ctx, map[int64]model.Traffic{other.ID: {Down: 20}}); err != nil {
+		t.Fatal(err)
+	}
+	*f.clock = other.NextResetAt.Add(time.Minute)
+	c = sessionCookieOf(t, f.do("POST", "/api/login", map[string]string{"username": testUser, "password": testPassword}))
+	batch := map[string]model.Traffic{(model.Client{ID: other.ID}).StatsTag(): {Down: 5}}
+	f.eng.traffic = func(context.Context) (map[string]model.Traffic, error) {
+		traffic := batch
+		batch = nil
+		return traffic, nil
+	}
+	expectStatus(t, f.do("POST", "/api/clients/"+itoa(client.ID)+"/reset-traffic", nil, withCookie(c)), http.StatusNoContent)
+	if err := f.srv.NewRunner(time.Minute).Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.st.GetClient(ctx, other.ID); err != nil || got.UsedDown != 5 {
+		t.Fatalf("monthly client after rollover: down=%d, err=%v; want 5", got.UsedDown, err)
+	}
+}

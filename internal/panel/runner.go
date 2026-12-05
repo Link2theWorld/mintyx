@@ -34,6 +34,12 @@ func (s *Server) storePendingTraffic(ctx context.Context) error {
 	return nil
 }
 
+func (s *Server) auditCycleResets(ctx context.Context, clients []model.Client) {
+	for _, c := range clients {
+		s.auditSystem(ctx, "client.cycle-reset", c.Name, "")
+	}
+}
+
 // Tick runs one quota pass. It syncs when blocks changed or an earlier Sync failed.
 func (r *Runner) Tick(ctx context.Context) error {
 	s := r.s
@@ -51,9 +57,7 @@ func (r *Runner) Tick(ctx context.Context) error {
 	}
 	res, tickErr := quota.Tick(ctx, s.st, s.eng.Traffic, s.now(), loc)
 	s.unstoredTraffic = res.UnstoredTraffic
-	for _, c := range res.CycleResets {
-		s.auditSystem(ctx, "client.cycle-reset", c.Name, "")
-	}
+	s.auditCycleResets(ctx, res.CycleResets)
 	var syncErr error
 	if res.Changed || s.syncPending {
 		syncErr = s.syncLocked(ctx)
