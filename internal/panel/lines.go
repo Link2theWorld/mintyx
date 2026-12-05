@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Link2theWorld/mintyx/internal/hostport"
 	"github.com/Link2theWorld/mintyx/internal/model"
 	"github.com/Link2theWorld/mintyx/internal/naive"
 	"github.com/Link2theWorld/mintyx/internal/probe"
@@ -507,7 +508,7 @@ func (s *Server) suggestPort(ctx context.Context, p model.Protocol) (int, error)
 		if used[portKey{port, network}] || network == model.TCP && s.reserved[port] {
 			return false
 		}
-		return s.portFree(port, network)
+		return s.portFree("", port, network)
 	}
 	preferred := []int{realityPort}
 	switch p {
@@ -581,10 +582,13 @@ func loopbackPortFree(port int) bool {
 	return true
 }
 
-// hostPortFree says whether port can be bound on all addresses right now, as the line's
-// listener will bind it: nothing listens on it over TCP, or holds it over UDP.
-func hostPortFree(port int, network model.Network) bool {
-	addr := ":" + strconv.Itoa(port)
+// hostPortFree binds the same address and transport as the line. An unspecified address
+// uses the dual-stack wildcard where the host supports it.
+func hostPortFree(listen string, port int, network model.Network) bool {
+	if wildcardListen(listen) {
+		listen = ""
+	}
+	addr := net.JoinHostPort(listen, strconv.Itoa(port))
 	if network == model.UDP {
 		c, err := net.ListenPacket("udp", addr)
 		if err != nil {
@@ -599,6 +603,10 @@ func hostPortFree(port int, network model.Network) bool {
 	}
 	l.Close()
 	return true
+}
+
+func wildcardListen(listen string) bool {
+	return listen == "" || listen == "0.0.0.0" || listen == "::"
 }
 
 // checkRelayPorts refuses a TCP line on a port a Naive line relays through, its own included;
@@ -625,21 +633,35 @@ func (s *Server) checkRelayPorts(ctx context.Context, l model.Line) error {
 // checkHostPort refuses an enabled line on a port another program on this server holds. Xray
 // (or Caddy, for Naive lines) could not bind it and would exit, taking every other line it
 // serves down too; `xray run -test` does not bind ports, so nothing else would catch it. prev is
-// the line before an update; a port it already served is held by our own Xray or Caddy. REALITY
-// on 443 is left to claimRealityPort, which stops whatever holds 443/tcp.
-func (s *Server) checkHostPort(l model.Line, prev *model.Line) error {
+// the line before an update. REALITY on 443 is left to claimRealityPort.
+func (s *Server) checkHostPort(ctx context.Context, l model.Line, prev *model.Line) error {
 	if !l.Enabled || l.Protocol == model.VLESSReality && l.Port == realityPort {
 		return nil
 	}
-	// Only a forward line can change its transport in an update.
-	if prev != nil && prev.Enabled && prev.Port == l.Port && prev.Network() == l.Network() {
+	network := l.Network()
+	samePort := prev != nil && prev.Enabled && prev.Port == l.Port && prev.Network() == network
+	if samePort && prev.Listen == l.Listen {
 		return nil
 	}
-	network := l.Network()
-	if !s.portFree(l.Port, network) {
-		return conflict("port", "port "+strconv.Itoa(l.Port)+"/"+string(network)+" is in use by another program on this server")
+	if s.portFree(l.Listen, l.Port, network) {
+		return nil
 	}
-	return nil
+	// Switching to or from a wildcard overlaps our own old socket until the engine restarts.
+	if samePort && (wildcardListen(prev.Listen) || wildcardListen(l.Listen)) {
+		st := s.eng.Status(ctx)
+		pid := st.PID
+		if l.Protocol == model.Naive {
+			if st.Naive == nil {
+				pid = 0
+			} else {
+				pid = st.Naive.PID
+			}
+		}
+		if hostport.SoleBindOwnedBy(pid, l.Port, string(network)) {
+			return nil
+		}
+	}
+	return conflict("port", "port "+strconv.Itoa(l.Port)+"/"+string(network)+" is in use by another program on this server")
 }
 
 // checkListen reads a line's listen address: empty for every address, else one IP address of
@@ -761,7 +783,7 @@ func (s *Server) createLine(w http.ResponseWriter, r *http.Request) {
 		err = s.checkRelayPorts(r.Context(), l)
 	}
 	if err == nil {
-		err = s.checkHostPort(l, nil)
+		err = s.checkHostPort(r.Context(), l, nil)
 	}
 	if err == nil {
 		err = s.st.CreateLine(r.Context(), &l)
@@ -822,7 +844,7 @@ func (s *Server) updateLine(w http.ResponseWriter, r *http.Request) {
 		err = s.checkRelayPorts(r.Context(), l)
 	}
 	if err == nil {
-		err = s.checkHostPort(l, &prev)
+		err = s.checkHostPort(r.Context(), l, &prev)
 	}
 	if err == nil {
 		l.ExitID = prev.ExitID // wiring belongs to PUT /api/routing
