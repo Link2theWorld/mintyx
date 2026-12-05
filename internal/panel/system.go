@@ -227,7 +227,7 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
 func validSubBase(v string) bool {
 	u, err := url.Parse(v)
 	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" &&
-		u.User == nil && u.RawQuery == "" && u.Fragment == "" && !u.ForceQuery
+		u.User == nil && u.RawQuery == "" && !u.ForceQuery && !strings.Contains(v, "#")
 }
 
 func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
