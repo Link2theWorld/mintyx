@@ -91,6 +91,9 @@ type lineDTO struct {
 	// Firewall is whether the host firewall lets the port in (open, closed or unknown); only
 	// the line list fills it in.
 	Firewall string `json:"firewall,omitempty"`
+	// CoverCDN, in the answer to a save that gives a Naive line a new cover site, says the site
+	// is behind a CDN whose headers Caddy takes off: the CDN's name, or "" for one not named.
+	CoverCDN *string `json:"coverCdn,omitempty"`
 }
 
 func lineToDTO(l model.Line) lineDTO {
@@ -750,6 +753,7 @@ func (s *Server) createLine(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &d) {
 		return
 	}
+	cdn := s.coverCDN(r.Context(), d, "")
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	wasRefused := s.configRefused
@@ -794,7 +798,9 @@ func (s *Server) createLine(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, "line.create", l.Name, lineDetail(l))
 	s.openFirewall(r, l)
-	respondSynced(w, syncErr, http.StatusCreated, lineToDTO(l))
+	out := lineToDTO(l)
+	out.CoverCDN = cdn
+	respondSynced(w, syncErr, http.StatusCreated, out)
 }
 
 func (s *Server) updateLine(w http.ResponseWriter, r *http.Request) {
@@ -806,6 +812,11 @@ func (s *Server) updateLine(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &d) {
 		return
 	}
+	prevCover := ""
+	if prev, err := s.st.GetLine(r.Context(), id); err == nil && prev.Naive != nil {
+		prevCover = prev.Naive.Cover
+	}
+	cdn := s.coverCDN(r.Context(), d, prevCover)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	wasRefused := s.configRefused
@@ -865,7 +876,9 @@ func (s *Server) updateLine(w http.ResponseWriter, r *http.Request) {
 	}
 	// Also for a line kept on its port: saving one made before the panel opened ports opens its own.
 	s.openFirewall(r, l)
-	respondSynced(w, syncErr, http.StatusOK, lineToDTO(l))
+	out := lineToDTO(l)
+	out.CoverCDN = cdn
+	respondSynced(w, syncErr, http.StatusOK, out)
 }
 
 func (s *Server) deleteLine(w http.ResponseWriter, r *http.Request) {
@@ -936,6 +949,29 @@ func (s *Server) prepareNaive(ctx context.Context, l *model.Line) error {
 		return err
 	}
 	l.Naive.RelayPort = port
+	return nil
+}
+
+// coverCDN asks the cover site a save gives a Naive line, when it is not the one the line had,
+// whether it is behind a CDN, and returns what Caddy will strip as lineDTO.CoverCDN: nil when
+// the site is behind none, or could not be asked. Caddy strips CDN headers either way; this only
+// tells the admin. It waits on the network, so it runs before the save takes the lock.
+func (s *Server) coverCDN(ctx context.Context, d lineDTO, prevCover string) *string {
+	if d.Protocol != model.Naive || d.Naive == nil {
+		return nil
+	}
+	host, err := naive.CoverHost(d.Naive.Cover)
+	if err != nil || "https://"+host == prevCover {
+		return nil
+	}
+	h, err := s.coverHeaders(ctx, host)
+	if err != nil {
+		s.log.Info("panel: could not ask the cover site whether it is behind a CDN", "host", host, "err", err)
+		return nil
+	}
+	if name, ok := naive.DetectCDN(h); ok {
+		return &name
+	}
 	return nil
 }
 

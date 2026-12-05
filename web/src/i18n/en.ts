@@ -369,6 +369,8 @@ export const en: Record<MessageKey, string> = {
   "lines.firewall.unknown": "The panel found no firewall it knows (no ufw or firewalld running; there may be nftables rules of your own), so it opened no ports. If the server has a firewall, open these yourself: {rules}.",
   "lines.firewall.closed": "The server firewall does not let these ports in: {rules}. Opening one may have failed (see Activity), or the line is older than this panel. Open them yourself, or open the line and save it once for the panel to do it.",
   "lines.created": "Line created",
+  "lines.coverCdn": "The cover site is behind a CDN. Its CDN headers are taken off, so the line does not give away that it proxies the site.",
+  "lines.coverCdnNamed": "The cover site is behind {cdn}. The {cdn} headers are taken off, so the line does not give away that it proxies the site.",
   "lines.col.name": "Name",
   "lines.col.protocol": "Type",
   "lines.col.port": "Port",

@@ -113,6 +113,10 @@ Naive 线路：
 - `cover` 是没带正确账号的连接看到的网站，只接受 `https://` 加域名（也可只写域名），不能带路径、端口、
   IP 或账号，不能是线路自己的 `domain`；不合格 400 `invalid`，`field` 为 `naive.cover`。保存后统一写成
   `https://域名`。留空时这类连接得到空页面。
+- 反代伪装网站时，Caddy 去掉 CDN 加的响应头（所有 `Cf-*`、`Alt-Svc`、`Nel`、`Report-To`、`Via`、
+  `Cache-Status`、`X-Cache*`、`X-Served-By`、`X-Amz-Cf-*` 等），`Server` 统一为 `Caddy`。新建或改了 `cover` 时，面板请求
+  一次它的首页（只连公网地址）：发现在 CDN 后面，响应里多一个只读字段 `coverCdn`，为 CDN 的名称（如 `"Cloudflare"`），
+  认不出是哪家时为 `""`；不在 CDN 后面、连不上或没改 `cover` 时没有这个字段。
 - 面板给每条 Naive 线路在 127.0.0.1 上挑一个 20000–29999 的中转端口，供 Caddy 把流量交给 Xray。
   这个端口不在接口里出现，但任何 TCP 线路（包括这条线路自己）都不能用它作端口（409 `conflict`，`field` 为 `port`）。
 - 服务器上没有 Caddy（`GET /api/engine` 的 `naive` 为 null 或 `binaryFound` 为 false）时，新建 Naive 线路、

@@ -34,6 +34,9 @@
   登录。流量统计、限额、出口和路由因此与其他线路完全一样。
 - 只有 CONNECT 请求交给代理处理器（NaiveProxy 客户端只用 CONNECT）。插件转发其他请求时
   会把中转用的账号写进 `Proxy-Authorization` 发给目标网站，所以其他请求一律给伪装网站或空页面。
+- 伪装网站常放在 CDN 后面。反代时去掉 CDN 加的响应头（Cloudflare 的 `Cf-*`、`Alt-Svc`、`Nel`、
+  `Report-To` 等，以及 `Via`、`X-Cache` 这类缓存头），`Server` 改回 Caddy，免得探测者从一个不属于
+  CDN 的地址拿到 CDN 的响应头。保存伪装网站时面板请求一次它的首页，发现在 CDN 后面就提示一句。
 - Caddy 只在有启用的 Naive 线路时运行，配置随访客变化重新生成；应用前先用
   `caddy validate` 检查，它拒绝的配置按 Xray 拒绝配置的方式处理。Xray 和 Caddy 各自检查、
   各自应用：一方拒绝新配置时，另一方照常更新，停用的访客不会因此在另一边继续可用。
