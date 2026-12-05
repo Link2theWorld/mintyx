@@ -37,6 +37,7 @@ type endpoint struct {
 	// tls is true when the client must speak TLS (REALITY has its own field).
 	tls        bool
 	serverName string
+	alpn       []string
 	// fp is the TLS fingerprint of VLESS lines; flow is "" or the Vision flow.
 	fp        string
 	flow      string
@@ -183,6 +184,9 @@ func (ep endpoint) uri() string {
 		q.add("sni", ep.serverName)
 		q.add("fp", ep.fp)
 		q.add("type", xhttpNetwork)
+		if len(ep.alpn) != 0 {
+			q.add("alpn", strings.Join(ep.alpn, ","))
+		}
 		if ep.xhttpHost != "" {
 			q.add("host", ep.xhttpHost)
 		}

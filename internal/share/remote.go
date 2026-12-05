@@ -65,6 +65,7 @@ func remoteEndpoint(r model.RemoteLine) (endpoint, error) {
 			}
 			line.Protocol = model.VLESSXHTTP
 			ep.tls, ep.serverName, fp = true, t.ServerName, t.Fingerprint
+			ep.alpn = t.ALPN
 			if ep.serverName == "" {
 				ep.serverName = p.Transport.Host
 			}

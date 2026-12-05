@@ -3,6 +3,8 @@ package panel
 import (
 	"encoding/base64"
 	"net/http"
+	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -112,6 +114,72 @@ func TestRemoteLinesMergeIntoTheSubscription(t *testing.T) {
 	}
 	if want := "client.remote-line.delete client.remote-line.update client.remote-line.create client.remote-line.create"; strings.Join(actions, " ") != want {
 		t.Fatalf("audit actions = %v", actions)
+	}
+}
+
+func TestRemoteXHTTPSubscriptionsPreserveALPN(t *testing.T) {
+	f := newFixture(t, nil)
+	session := f.setup()
+	client := f.createClient(session, "phone", 0)
+	stored, err := f.st.GetClient(t.Context(), client.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := "/api/clients/" + itoa(client.ID) + "/remote-lines"
+	sub := "/sub/" + stored.SubToken
+	alpns := []string{"", "h2", "h2,http/1.1"}
+	for i, alpn := range alpns {
+		link := "vless://" + exitSecret + "@remote.example.com:" + itoa(int64(443+i)) +
+			"?security=tls&type=xhttp&path=%2Fx&sni=remote.example.com"
+		if alpn != "" {
+			link += "&alpn=" + url.QueryEscape(alpn)
+		}
+		expectStatus(t, f.do("POST", base, map[string]any{"name": "Remote " + itoa(int64(i)), "link": link}, withCookie(session)), http.StatusCreated)
+	}
+	w := f.do("GET", sub, nil)
+	expectStatus(t, w, http.StatusOK)
+	raw, err := base64.StdEncoding.DecodeString(w.Body.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	uris := strings.Split(string(raw), "\n")
+	if len(uris) != len(alpns) {
+		t.Fatalf("subscription contains %d links, want %d", len(uris), len(alpns))
+	}
+	for i, uri := range uris {
+		u, err := url.Parse(uri)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := u.Query().Get("alpn"); got != alpns[i] {
+			t.Errorf("URI %d ALPN = %q, want %q", i, got, alpns[i])
+		}
+	}
+	for _, format := range []string{"mihomo", "myntra"} {
+		t.Run(format, func(t *testing.T) {
+			w := f.do("GET", sub+"?format="+format, nil)
+			expectStatus(t, w, http.StatusOK)
+			var doc struct {
+				Proxies []struct {
+					ALPN []string `yaml:"alpn"`
+				} `yaml:"proxies"`
+			}
+			if err := yaml.Unmarshal(w.Body.Bytes(), &doc); err != nil {
+				t.Fatal(err)
+			}
+			if len(doc.Proxies) != len(alpns) {
+				t.Fatalf("subscription contains %d proxies, want %d", len(doc.Proxies), len(alpns))
+			}
+			for i, p := range doc.Proxies {
+				var want []string
+				if alpns[i] != "" {
+					want = strings.Split(alpns[i], ",")
+				}
+				if !slices.Equal(p.ALPN, want) {
+					t.Errorf("proxy %d ALPN = %v, want %v", i, p.ALPN, want)
+				}
+			}
+		})
 	}
 }
 
