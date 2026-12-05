@@ -87,12 +87,11 @@ func plan(lines []model.Line, c model.Client, defaultHost string) ([]endpoint, [
 // subscription; unusable lines are skipped (see Omitted), and so are remote lines CheckRemote
 // refuses.
 func Render(format Format, lines []model.Line, remotes []model.RemoteLine, c model.Client, defaultHost string) ([]byte, string, error) {
-	var eps []endpoint
+	var eps, local []endpoint
 	merged := false
-	pair := ""
 	if c.Enabled() {
 		eps, _ = plan(lines, c, defaultHost)
-		pair = udpPairHost(eps)
+		local = eps
 		for _, r := range remotes {
 			if ep, err := remoteEndpoint(r); err == nil {
 				eps, merged = append(eps, ep), true
@@ -114,8 +113,11 @@ func Render(format Format, lines []model.Line, remotes []model.RemoteLine, c mod
 		}
 		body := base64.StdEncoding.EncodeToString([]byte(strings.Join(uris, "\n")))
 		return []byte(body), "text/plain; charset=utf-8", nil
-	case FormatMihomo, FormatMyntra:
-		body, err := renderMihomo(eps, merged, pair)
+	case FormatMihomo:
+		body, err := renderMihomo(eps, merged, nil)
+		return body, "text/yaml; charset=utf-8", err
+	case FormatMyntra:
+		body, err := renderMihomo(eps, merged, local, myntraReserved...)
 		return body, "text/yaml; charset=utf-8", err
 	}
 	return nil, "", fmt.Errorf("unknown format %q", format)
@@ -196,12 +198,19 @@ type mihomoDoc struct {
 	Rules   []string      `yaml:"rules"`
 }
 
-// udpPairHost is the address this server's first Hysteria2 endpoint dials, "" when there is none.
-// Myntra pairs a Naive proxy with the Hysteria2 proxy that has the same server, and sends the
-// Naive proxy's UDP through it; a Naive proxy names this address as its server so they pair.
-func udpPairHost(eps []endpoint) string {
-	for _, ep := range eps {
-		if ep.line.Protocol == model.Hysteria2 {
+// myntraReserved are names Myntra gives things of its own when it loads a subscription: a group
+// called Myntra, and its built-in UDP proxy, which replaces a proxy of that name.
+var myntraReserved = []string{"Myntra", "Myntra UDP"}
+
+// udpPairHost is the address a Naive endpoint's UDP partner dials: the first Hysteria2 endpoint
+// of this server (among local) that is sure to reach the Naive line at that address too. Myntra
+// pairs a Naive proxy with the Hysteria2 proxy that has the same server and sends the Naive
+// proxy's UDP through it, so a Naive proxy names this address as its server. A Naive line that
+// listens on every address is reached at any of this server's; one bound to a single address,
+// only by a Hysteria2 line bound to the same one. "" when there is no such endpoint.
+func udpPairHost(n endpoint, local []endpoint) string {
+	for _, ep := range local {
+		if ep.line.Protocol == model.Hysteria2 && (n.line.Listen == "" || n.line.Listen == ep.line.Listen) {
 			return ep.host
 		}
 	}
@@ -211,10 +220,11 @@ func udpPairHost(eps []endpoint) string {
 // renderMihomo lists every endpoint in a select group. When the subscription merges lines from
 // other servers (balance) and has more than one endpoint, a load-balance group over all of them
 // comes first in the select group, so the client uses it unless the user picks a single line.
-// A Naive endpoint, which only the Myntra format keeps, dials pair when it is not "" and gives its
-// domain as the SNI.
-func renderMihomo(eps []endpoint, balance bool, pair string) ([]byte, error) {
-	names := uniqueNames(eps, selectGroupName, balanceGroupName, mihomoDirect, mihomoReject)
+// A Naive endpoint, which only the Myntra format keeps, dials the address of a Hysteria2 endpoint
+// among local it can pair with (see udpPairHost) and gives its domain as the SNI. Proxies are not
+// given the names in reserved.
+func renderMihomo(eps []endpoint, balance bool, local []endpoint, reserved ...string) ([]byte, error) {
+	names := uniqueNames(eps, append([]string{selectGroupName, balanceGroupName, mihomoDirect, mihomoReject}, reserved...)...)
 	doc := mihomoDoc{Proxies: []mihomoProxy{}, Rules: []string{"MATCH," + selectGroupName}}
 	udp := true
 	for i, ep := range eps {
@@ -235,7 +245,7 @@ func renderMihomo(eps []endpoint, balance bool, pair string) ([]byte, error) {
 			}
 		case model.Naive:
 			p.Type, p.Username, p.Password, p.SNI, p.UDP = "naive", ep.user, ep.secret, ep.serverName, nil
-			if pair != "" {
+			if pair := udpPairHost(ep, local); pair != "" {
 				p.Server = pair
 			}
 		}
