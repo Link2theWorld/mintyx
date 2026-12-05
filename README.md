@@ -1,8 +1,8 @@
 # Mintyx
 
-一个人用的 Xray 面板，带一键部署器：在自己的电脑上点几下，就能把面板装到海外服务器上，拿到第一条线路。
+VPS 上的苹果式体验，把运维变简单，专为普通人设计。带一键部署器：在自己的电脑上点几下，就能把面板装到海外服务器上，拿到第一条线路。
 
-A self-hosted Xray panel for one person, with a desktop deployer that installs it on your server over SSH.
+Server ops made simple, designed for everyday people. A self-hosted Xray panel, with a desktop deployer that installs it on your server over SSH.
 
 ## 教学视频
 
