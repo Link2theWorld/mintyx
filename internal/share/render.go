@@ -176,6 +176,7 @@ type mihomoProxy struct {
 	UDP               *bool              `yaml:"udp,omitempty"`
 	Network           string             `yaml:"network,omitempty"`
 	TLS               bool               `yaml:"tls,omitempty"`
+	ALPN              []string           `yaml:"alpn,omitempty"`
 	Flow              string             `yaml:"flow,omitempty"`
 	ServerName        string             `yaml:"servername,omitempty"`
 	SNI               string             `yaml:"sni,omitempty"`
@@ -240,6 +241,7 @@ func renderMihomo(eps []endpoint, balance bool, local []endpoint, reserved ...st
 			p.RealityOpts = &mihomoRealityOpts{PublicKey: ep.reality.PublicKey, ShortID: ep.reality.ShortID(), SupportX25519MLKEM768: true}
 		case model.VLESSXHTTP:
 			p.Type, p.UUID, p.Network, p.TLS = "vless", ep.secret, xhttpNetwork, true
+			p.ALPN = ep.alpn
 			p.ServerName, p.ClientFingerprint = ep.serverName, ep.fp
 			p.XHTTPOpts = &mihomoXHTTPOpts{Path: ep.xhttpPath, Host: ep.xhttpHost, Mode: ep.xhttpMode}
 		case model.Hysteria2:
