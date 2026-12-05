@@ -644,16 +644,19 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 	if _, _, e := l.address(); e != nil {
 		return r.fail(e)
 	}
-	reg := strings.ToLower(strings.TrimSpace(*region))
-	if reg == "unsure" {
-		reg = ""
-	}
-	if reg != "" && !slices.Contains(deploy.Regions, reg) {
-		return r.fail(usageError("region", "-region %q is not one of %s", *region, strings.Join(deploy.Regions, ", ")))
-	}
-	name := strings.TrimSpace(*clientName)
-	if utf8.RuneCountInString(name) > maxClientName {
-		return r.fail(usageError("client-name", "-client-name is longer than %d characters", maxClientName))
+	var reg, name string
+	if !*noLine {
+		reg = strings.ToLower(strings.TrimSpace(*region))
+		if reg == "unsure" {
+			reg = ""
+		}
+		if reg != "" && !slices.Contains(deploy.Regions, reg) {
+			return r.fail(usageError("region", "-region %q is not one of %s", *region, strings.Join(deploy.Regions, ", ")))
+		}
+		name = strings.TrimSpace(*clientName)
+		if utf8.RuneCountInString(name) > maxClientName {
+			return r.fail(usageError("client-name", "-client-name is longer than %d characters", maxClientName))
+		}
 	}
 	if *timeout <= 0 {
 		return r.fail(usageError("timeout", "-timeout must be positive"))

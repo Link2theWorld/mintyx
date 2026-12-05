@@ -358,6 +358,19 @@ func TestDeployWithoutALine(t *testing.T) {
 	})
 }
 
+func TestDeployOnlyValidatesRegionWhenCreatingLine(t *testing.T) {
+	c := dialVPS(t, deploytest.New(t), testKnownHosts(t))
+	req := Request{Region: "not-a-region", PanelBinary: fakePayload}
+	if _, err := c.Deploy(testContext(t), req); err == nil || !strings.Contains(err.Error(), "unknown region") {
+		t.Fatalf("deploy with an invalid region = %v, want unknown region", err)
+	}
+	req.SkipFirstLine = true
+	res, err := c.Deploy(testContext(t), req)
+	if err != nil || !res.LineSkipped {
+		t.Fatalf("deploy skipping first line = %v, want success", err)
+	}
+}
+
 // A deploy that stopped at the line (no cover site) leaves the panel empty, so its retry may
 // still choose to move 3x-ui in instead.
 func TestRetryWithoutALineAfterTheLineFailed(t *testing.T) {
