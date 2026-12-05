@@ -363,6 +363,56 @@ func TestImportedExitsAndRules(t *testing.T) {
 	}
 }
 
+func TestImportCountsUsageOncePerSourceEmail(t *testing.T) {
+	path := fixtureDB(t)
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	_, err = db.Exec(`INSERT INTO inbounds (remark, enable, listen, port, protocol, settings, stream_settings, tag)
+		SELECT 'Tokyo duplicate', enable, listen, 1443, protocol, settings, stream_settings, 'inbound-1443'
+		FROM inbounds WHERE id = 1;
+		INSERT INTO inbounds (remark, enable, listen, port, protocol, settings, stream_settings, tag)
+		SELECT 'Tokyo alias', enable, listen, 1444, protocol, replace(settings, 'alice@srv', 'Alice@srv'), stream_settings, 'inbound-1444'
+		FROM inbounds WHERE id = 1;
+		INSERT INTO client_traffics (inbound_id, email, up, down)
+		SELECT id, 'Alice@srv', 3, 20 FROM inbounds WHERE tag = 'inbound-1444'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := Load(t.Context(), path, Options{Keys: engineKeys{}, Now: testNow, Resolve: fakeResolve})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(filepath.Join(t.TempDir(), "mintyx.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	for i := range p.Clients {
+		if p.Clients[i].Secret == uuidA {
+			p.Clients[i].QuotaBytes = 3000
+		}
+	}
+	if err := Apply(t.Context(), st, p, testNow); err != nil {
+		t.Fatal(err)
+	}
+	clients, err := st.ListClients(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range clients {
+		if c.Secret == uuidA {
+			if c.UsedUp != 160 || c.UsedDown != 2590 || c.Disabled != model.NotDisabled {
+				t.Fatalf("imported usage up=%d down=%d disabled=%q; want 160, 2590, enabled", c.UsedUp, c.UsedDown, c.Disabled)
+			}
+			return
+		}
+	}
+	t.Fatal("alice was not imported")
+}
+
 func TestApplyWritesIntoAnEmptyPanelOnly(t *testing.T) {
 	p := loadFixture(t)
 	st, err := store.Open(filepath.Join(t.TempDir(), "mintyx.db"))

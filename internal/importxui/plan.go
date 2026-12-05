@@ -508,8 +508,10 @@ func (b *builder) find(c xClient, cred string, isHy bool) *person {
 }
 
 func (b *builder) addClient(p *person, c xClient) {
-	p.emails = append(p.emails, c.Email)
 	if c.Email != "" {
+		if !slices.Contains(p.emails, c.Email) {
+			p.emails = append(p.emails, c.Email)
+		}
 		if _, ok := b.byKey["email:"+mergeKey(c.Email)]; !ok {
 			b.byKey["email:"+mergeKey(c.Email)] = p
 		}
