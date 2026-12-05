@@ -402,6 +402,23 @@ func TestDeployWithoutALine(t *testing.T) {
 	})
 }
 
+func TestDeployNoLineIgnoresFirstLineOptions(t *testing.T) {
+	h := newHarness(t)
+	options := []string{"-region", "not-a-region", "-client-name", strings.Repeat("x", maxClientName+1)}
+	for i := 0; i < len(options); i += 2 {
+		flag := options[i]
+		err := expectFailure(t, h.run(withPassword, "", h.cmd("deploy", "-json", flag, options[i+1])...), 2, "usage")
+		if err.Field != strings.TrimPrefix(flag, "-") {
+			t.Fatalf("invalid %s returned field %q", flag, err.Field)
+		}
+	}
+	r := h.run(withPassword, "", h.cmd("deploy", append([]string{"-json", "-no-line"}, options...)...)...)
+	out := decodeLine[deployOut](t, r)
+	if r.code != 0 || !out.OK || !out.LineSkipped {
+		t.Fatalf("deploy -no-line: exit %d, want success with the line skipped (error %v)", r.code, out.Error)
+	}
+}
+
 func TestFailuresHaveCodes(t *testing.T) {
 	h := newHarness(t)
 	port := strconv.Itoa(h.vps.SSH.Port())

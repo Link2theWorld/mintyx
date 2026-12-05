@@ -180,7 +180,7 @@ func (c *Client) Inspect(ctx context.Context) (Inspection, error) {
 // Deploy prepares the server and creates the first line, unless req.SkipFirstLine. Every step is
 // safe to repeat.
 func (c *Client) Deploy(ctx context.Context, req Request) (*Result, error) {
-	if req.Region != "" && !contains(Regions, req.Region) {
+	if !req.SkipFirstLine && req.Region != "" && !contains(Regions, req.Region) {
 		return nil, fmt.Errorf("unknown region %q", req.Region)
 	}
 	if req.GeoDir != "" && !ValidGeoDir(req.GeoDir) {
