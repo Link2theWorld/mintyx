@@ -274,6 +274,60 @@ func TestResumeKeepsWhatThePanelOwnerSet(t *testing.T) {
 	}
 }
 
+func TestDeployRetryUsesAnEnabledRealityLine(t *testing.T) {
+	v := deploytest.New(t)
+	c := dialVPS(t, v, testKnownHosts(t))
+	ctx := testContext(t)
+	res, err := c.Deploy(ctx, Request{PanelBinary: fakePayload})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := c.panel()
+	defer p.close()
+	if err := p.do(ctx, http.MethodPost, "/api/login", map[string]string{"username": res.AdminUser, "password": res.AdminPassword}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var list struct{ Lines []map[string]any }
+	if err := p.do(ctx, http.MethodGet, "/api/lines", nil, &list); err != nil {
+		t.Fatal(err)
+	}
+	first := list.Lines[0]
+	disable := func(id any, line map[string]any) {
+		t.Helper()
+		line["enabled"] = false
+		if err := p.do(ctx, http.MethodPut, fmt.Sprintf("/api/lines/%v", id), line, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	disable(first["id"], first)
+	var draft map[string]any
+	if err := p.do(ctx, http.MethodPost, "/api/lines/draft", map[string]string{"protocol": "vless-reality"}, &draft); err != nil {
+		t.Fatal(err)
+	}
+	draft["port"], draft["name"] = 8443, "second"
+	var second map[string]any
+	if err := p.do(ctx, http.MethodPost, "/api/lines", draft, &second); err != nil {
+		t.Fatal(err)
+	}
+	retry := Request{PanelBinary: fakePayload, AdminPassword: res.AdminPassword}
+	got, err := c.Deploy(ctx, retry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link, err := url.Parse(got.Link)
+	if err != nil || link.Scheme != "vless" || link.Port() != "8443" || got.Port != 8443 || got.LineName != "second" {
+		t.Fatalf("rerun did not return the enabled REALITY line: port=%d name=%q", got.Port, got.LineName)
+	}
+	disable(second["id"], second)
+	got, err = c.Deploy(ctx, retry)
+	if err == nil || !strings.Contains(err.Error(), "all existing REALITY lines are disabled") || got.Port != 0 || got.Link != "" {
+		t.Fatalf("rerun with only disabled lines: port=%d, err=%v", got.Port, err)
+	}
+	if lines, clients := panelCounts(t, c, res.AdminUser, res.AdminPassword); lines != 2 || clients != 1 {
+		t.Fatalf("reruns left %d lines and %d visitors, want 2 lines and 1 visitor", lines, clients)
+	}
+}
+
 // panelCounts signs in to the panel and counts its lines and visitors.
 func panelCounts(t *testing.T, c *Client, user, password string) (lines, clients int) {
 	t.Helper()
