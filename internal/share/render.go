@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"fmt"
+	"net/netip"
 	"strconv"
 	"strings"
 
@@ -212,11 +213,21 @@ var myntraReserved = []string{"Myntra", "Myntra UDP"}
 // pairs a Naive proxy with the Hysteria2 proxy that has the same server and sends the Naive
 // proxy's UDP through it, so a Naive proxy names this address as its server. A Naive line that
 // listens on every address is reached at any of this server's; one bound to a single address,
-// only by a Hysteria2 line bound to the same one. "" when there is no such endpoint.
+// only by a Hysteria2 line bound to the same one or listening everywhere and advertising that
+// exact IP. "" when there is no such endpoint.
 func udpPairHost(n endpoint, local []endpoint) string {
+	bound, _ := netip.ParseAddr(n.line.Listen)
 	for _, ep := range local {
-		if ep.line.Protocol == model.Hysteria2 && (n.line.Listen == "" || n.line.Listen == ep.line.Listen) {
+		if ep.line.Protocol != model.Hysteria2 {
+			continue
+		}
+		if n.line.Listen == "" || n.line.Listen == ep.line.Listen {
 			return ep.host
+		}
+		if ep.line.Listen == "" && bound.IsValid() {
+			if host, err := netip.ParseAddr(ep.host); err == nil && host.Unmap() == bound.Unmap() {
+				return ep.host
+			}
 		}
 	}
 	return ""
