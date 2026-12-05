@@ -426,6 +426,7 @@ type panelLine struct {
 	Name     string `json:"name"`
 	Port     int    `json:"port"`
 	Protocol string `json:"protocol"`
+	Enabled  bool   `json:"enabled"`
 }
 
 // createLine is safe to repeat: a retry reuses the line and client an earlier run already made.
@@ -437,13 +438,21 @@ func (d *deployRun) createLine(ctx context.Context, p *panelClient) (string, err
 	if err := p.do(ctx, http.MethodGet, "/api/lines", nil, &lines); err != nil {
 		return "", err
 	}
+	hasReality := false
 	for _, l := range lines.Lines {
-		if l.Protocol == "vless-reality" {
+		if l.Protocol != "vless-reality" {
+			continue
+		}
+		hasReality = true
+		if l.Enabled {
 			line = l
 			break
 		}
 	}
 	if line.ID == 0 {
+		if hasReality {
+			return "", errors.New("all existing REALITY lines are disabled; enable one in the panel before retrying")
+		}
 		if err := d.draftAndCreateLine(ctx, p, &line); err != nil {
 			return "", err
 		}
