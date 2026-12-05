@@ -233,8 +233,9 @@ describe("ClientForm lines", () => {
     const onSubmit = vi.fn(() => Promise.resolve());
     renderWithProviders(<ClientForm client={{ ...kept, lineIds: [] }} lines={lines} onSubmit={onSubmit} onCancel={() => undefined} />);
     expect(screen.getByText(/The lines it had were all deleted/)).toBeInTheDocument();
+    await userEvent.clear(screen.getByLabelText("Name"));
+    await userEvent.type(screen.getByLabelText("Name"), "Renamed");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByText("Pick at least one line")).toBeInTheDocument();
-    expect(onSubmit).not.toHaveBeenCalled();
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ name: "Renamed", lineIds: [] })));
   });
 });
