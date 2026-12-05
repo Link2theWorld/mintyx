@@ -108,6 +108,7 @@ func TestSettingsValidation(t *testing.T) {
 	}{
 		{map[string]string{"publicHost": "https://vpn.example.com"}, "publicHost"},
 		{map[string]string{"subscriptionBaseUrl": "ftp://x"}, "subscriptionBaseUrl"},
+		{map[string]string{"subscriptionBaseUrl": "https://:8443/m"}, "subscriptionBaseUrl"},
 		{map[string]string{"subscriptionBaseUrl": "https://x.example.com/?a=b"}, "subscriptionBaseUrl"},
 	} {
 		expectError(t, f.do("PUT", "/api/settings", tc.body, withCookie(c)), http.StatusBadRequest, codeInvalid, tc.field)
