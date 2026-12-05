@@ -178,7 +178,7 @@ func TestNaiveDraftLeaves443ToReality(t *testing.T) {
 func TestNaiveShareAndSubscriptions(t *testing.T) {
 	f := withCaddy(newFixture(t, nil))
 	c := f.setup()
-	expectStatus(t, f.do("POST", "/api/lines", naiveLine("naive", 8443), withCookie(c)), http.StatusCreated)
+	line := decodeBody[lineDTO](t, f.do("POST", "/api/lines", naiveLine("naive", 8443), withCookie(c)))
 	cl := f.createClient(c, "phone", 0)
 	w := f.do("GET", "/api/clients/"+itoa(cl.ID)+"/share", nil, withCookie(c))
 	expectStatus(t, w, http.StatusOK)
@@ -198,10 +198,29 @@ func TestNaiveShareAndSubscriptions(t *testing.T) {
 	if len(got.Links) != 1 || got.Links[0].URI != want {
 		t.Fatalf("links = %+v, want %s", got.Links, want)
 	}
+	var formats []string
 	for _, s := range got.Subscriptions {
+		formats = append(formats, s.Format)
 		omitted := len(s.Omitted) == 1 && s.Omitted[0].LineName == "naive"
 		if (s.Format == "mihomo") != omitted {
 			t.Errorf("%s subscription omits %+v", s.Format, s.Omitted)
 		}
+	}
+	if strings.Join(formats, ",") != "links,mihomo,myntra" {
+		t.Errorf("formats = %q, want links, mihomo and myntra", formats)
+	}
+	w = f.do("GET", "/sub/"+stored.SubToken+"?format=myntra", nil)
+	expectStatus(t, w, http.StatusOK)
+	if body := w.Body.String(); !strings.Contains(body, "type: naive") || !strings.Contains(body, "sni: n.example.com") {
+		t.Errorf("myntra subscription:\n%s", body)
+	}
+
+	// Without a Naive line Myntra's format is the mihomo one, and is not offered.
+	off := naiveLine("naive", 8443)
+	off["enabled"] = false
+	expectStatus(t, f.do("PUT", "/api/lines/"+itoa(line.ID), off, withCookie(c)), http.StatusOK)
+	w = f.do("GET", "/api/clients/"+itoa(cl.ID)+"/share", nil, withCookie(c))
+	if strings.Contains(w.Body.String(), "myntra") {
+		t.Errorf("share without an enabled Naive line offers myntra: %s", w.Body)
 	}
 }

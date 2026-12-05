@@ -540,6 +540,7 @@ export const zh = {
   "share.subscriptionsHint": "推荐用订阅：在客户端里添加一次，以后线路变化会自动更新。",
   "share.format.links": "通用（多数客户端）",
   "share.format.mihomo": "Clash Meta / mihomo",
+  "share.format.myntra": "Myntra（含 Naive）",
   "share.links": "单条线路链接",
   "share.linksHint": "只想导入某一条线路时用。",
   "share.noLinks": "目前没有可用的线路。",

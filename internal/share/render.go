@@ -18,6 +18,9 @@ const (
 	// FormatLinks is a base64-encoded, newline-separated list of share URIs.
 	FormatLinks  Format = "links"
 	FormatMihomo Format = "mihomo"
+	// FormatMyntra is the mihomo format with Naive lines in it, as type: naive proxies, for
+	// Myntra, whose mihomo core has them. Stock mihomo refuses a config that has one.
+	FormatMyntra Format = "myntra"
 )
 
 const (
@@ -86,8 +89,10 @@ func plan(lines []model.Line, c model.Client, defaultHost string) ([]endpoint, [
 func Render(format Format, lines []model.Line, remotes []model.RemoteLine, c model.Client, defaultHost string) ([]byte, string, error) {
 	var eps []endpoint
 	merged := false
+	pair := ""
 	if c.Enabled() {
 		eps, _ = plan(lines, c, defaultHost)
+		pair = udpPairHost(eps)
 		for _, r := range remotes {
 			if ep, err := remoteEndpoint(r); err == nil {
 				eps, merged = append(eps, ep), true
@@ -109,8 +114,8 @@ func Render(format Format, lines []model.Line, remotes []model.RemoteLine, c mod
 		}
 		body := base64.StdEncoding.EncodeToString([]byte(strings.Join(uris, "\n")))
 		return []byte(body), "text/plain; charset=utf-8", nil
-	case FormatMihomo:
-		body, err := renderMihomo(eps, merged)
+	case FormatMihomo, FormatMyntra:
+		body, err := renderMihomo(eps, merged, pair)
 		return body, "text/yaml; charset=utf-8", err
 	}
 	return nil, "", fmt.Errorf("unknown format %q", format)
@@ -153,13 +158,16 @@ type mihomoXHTTPOpts struct {
 }
 
 type mihomoProxy struct {
-	Name              string             `yaml:"name"`
-	Type              string             `yaml:"type"`
-	Server            string             `yaml:"server"`
-	Port              int                `yaml:"port"`
-	UUID              string             `yaml:"uuid,omitempty"`
-	Password          string             `yaml:"password,omitempty"`
-	UDP               bool               `yaml:"udp"`
+	Name     string `yaml:"name"`
+	Type     string `yaml:"type"`
+	Server   string `yaml:"server"`
+	Port     int    `yaml:"port"`
+	UUID     string `yaml:"uuid,omitempty"`
+	Username string `yaml:"username,omitempty"`
+	Password string `yaml:"password,omitempty"`
+	// UDP is nil on a Naive proxy, which has no such option: Myntra carries its UDP over the
+	// Hysteria2 proxy on the same server.
+	UDP               *bool              `yaml:"udp,omitempty"`
 	Network           string             `yaml:"network,omitempty"`
 	TLS               bool               `yaml:"tls,omitempty"`
 	Flow              string             `yaml:"flow,omitempty"`
@@ -188,14 +196,29 @@ type mihomoDoc struct {
 	Rules   []string      `yaml:"rules"`
 }
 
+// udpPairHost is the address this server's first Hysteria2 endpoint dials, "" when there is none.
+// Myntra pairs a Naive proxy with the Hysteria2 proxy that has the same server, and sends the
+// Naive proxy's UDP through it; a Naive proxy names this address as its server so they pair.
+func udpPairHost(eps []endpoint) string {
+	for _, ep := range eps {
+		if ep.line.Protocol == model.Hysteria2 {
+			return ep.host
+		}
+	}
+	return ""
+}
+
 // renderMihomo lists every endpoint in a select group. When the subscription merges lines from
 // other servers (balance) and has more than one endpoint, a load-balance group over all of them
 // comes first in the select group, so the client uses it unless the user picks a single line.
-func renderMihomo(eps []endpoint, balance bool) ([]byte, error) {
+// A Naive endpoint, which only the Myntra format keeps, dials pair when it is not "" and gives its
+// domain as the SNI.
+func renderMihomo(eps []endpoint, balance bool, pair string) ([]byte, error) {
 	names := uniqueNames(eps, selectGroupName, balanceGroupName, mihomoDirect, mihomoReject)
 	doc := mihomoDoc{Proxies: []mihomoProxy{}, Rules: []string{"MATCH," + selectGroupName}}
+	udp := true
 	for i, ep := range eps {
-		p := mihomoProxy{Name: names[i], Server: ep.host, Port: ep.port, UDP: true}
+		p := mihomoProxy{Name: names[i], Server: ep.host, Port: ep.port, UDP: &udp}
 		switch ep.line.Protocol {
 		case model.VLESSReality:
 			p.Type, p.UUID, p.Network, p.TLS, p.Flow = "vless", ep.secret, realityTCPNet, true, ep.flow
@@ -209,6 +232,11 @@ func renderMihomo(eps []endpoint, balance bool) ([]byte, error) {
 			p.Type, p.Password, p.SNI = "hysteria2", ep.secret, ep.serverName
 			if ep.obfsPass != "" {
 				p.Obfs, p.ObfsPassword = salamander, ep.obfsPass
+			}
+		case model.Naive:
+			p.Type, p.Username, p.Password, p.SNI, p.UDP = "naive", ep.user, ep.secret, ep.serverName, nil
+			if pair != "" {
+				p.Server = pair
 			}
 		}
 		doc.Proxies = append(doc.Proxies, p)

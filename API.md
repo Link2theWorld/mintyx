@@ -221,7 +221,8 @@ Naive 线路：
     {"format": "links",  "url": "https://host/sub/<token>",
      "omitted": [{"lineId": 2, "lineName": "…", "reason": "…"}]},
     {"format": "mihomo", "url": "https://host/sub/<token>?format=mihomo",
-     "omitted": [{"lineId": 2, "lineName": "…", "reason": "…"}]}
+     "omitted": [{"lineId": 2, "lineName": "…", "reason": "…"}]},
+    {"format": "myntra", "url": "https://host/sub/<token>?format=myntra", "omitted": []}
   ],
   "links": [{"lineId": 1, "lineName": "东京直连", "uri": "vless://…"}]
 }
@@ -381,7 +382,7 @@ store 回到原样，返回 400 `invalid`（规则为 `field: rule`，顺序为 
 
 ## 订阅（公开，不需登录）
 
-`GET /sub/{token}`，可选 `?format=links|mihomo`，默认 `links`。
+`GET /sub/{token}`，可选 `?format=links|mihomo|myntra`，默认 `links`。
 响应带 `Subscription-Userinfo` 头。令牌不存在时 404，响应体为空。
 
 内容是本机已启用且可用的线路，后面接着这位访客合并的其他服务器线路（见上）。停用的访客得到一份空订阅。
@@ -399,6 +400,21 @@ store 回到原样，返回 400 `invalid`（规则为 `field: rule`，顺序为 
     proxies: [全部线路]
   ```
   并把 `Load Balance` 放在 `Proxy` 组的第一项，客户端默认就用它。
+- `myntra`：给 [Myntra](https://github.com/Link2theWorld/Myntra)（内核支持 `type: naive`）用，和 `mihomo` 相同，
+  只是 Naive 线路也列出来：
+
+  ```yaml
+  - name: 东京 Naive
+    type: naive
+    server: 203.0.113.7    # 和本机第一条 Hysteria2 线路的 server 相同；没有时为 Naive 的域名
+    port: 8443
+    username: c7           # 访客的统计标签
+    password: <访客密钥>
+    sni: n.example.com     # Naive 线路的域名
+  ```
+  Myntra 把同一个 `server`、名字里有相同词的 Hysteria2 节点配给 Naive 节点承载 UDP，所以 Naive 节点的
+  `server` 写成这位访客能用的本机第一条 Hysteria2 线路的地址（都是 IP 或都是域名），证书校验靠 `sni`。
+  Naive 节点没有 `udp` 字段。分享接口只在这位访客有启用的 Naive 线路时列出这个格式。
 
 ## 引擎与状态
 
