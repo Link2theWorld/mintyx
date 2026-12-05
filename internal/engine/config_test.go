@@ -643,3 +643,38 @@ func TestBuildConfigForwardErrors(t *testing.T) {
 		})
 	}
 }
+
+// A REALITY line may hand what it does not recognise to a Naive line of this server; the target
+// follows wherever that line listens.
+func TestRealityTargetLine(t *testing.T) {
+	front := realityLine(1, 443)
+	front.Reality.TargetLineID = 2
+	front.Reality.Target = "stale.example.com:443"
+	n := naiveLine(2, 18443, 20001)
+	cfg := buildJSON(t, []model.Line{front, n}, testClients)
+	if got := at(t, inboundByTag(t, cfg, InboundTag(1)), "streamSettings", "realitySettings", "target"); got != "127.0.0.1:18443" {
+		t.Fatalf("target = %v, want the Naive line on loopback", got)
+	}
+	if front.Reality.Target != "stale.example.com:443" {
+		t.Fatal("BuildConfig changed the caller's line")
+	}
+	n.Listen = "10.0.0.5"
+	cfg = buildJSON(t, []model.Line{front, n}, testClients)
+	if got := at(t, inboundByTag(t, cfg, InboundTag(1)), "streamSettings", "realitySettings", "target"); got != "10.0.0.5:18443" {
+		t.Fatalf("target = %v, want the Naive line's own address", got)
+	}
+
+	off := naiveLine(2, 18443, 20001)
+	off.Enabled = false
+	for name, lines := range map[string][]model.Line{
+		"missing":   {front},
+		"off":       {front, off},
+		"not naive": {front, xhttpLine(2, 8443, model.XHTTPPlain)},
+	} {
+		_, err := BuildConfig(lines, testClients, nil, Options{APIPort: 10085})
+		var le *LineError
+		if !errors.As(err, &le) || le.LineID != 1 || le.Field != "Reality.TargetLineID" {
+			t.Errorf("%s: err = %v, want a LineError on the REALITY line's target", name, err)
+		}
+	}
+}

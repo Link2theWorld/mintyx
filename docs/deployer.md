@@ -91,6 +91,9 @@ xattr -d com.apple.quarantine ~/Downloads/mintyx-deploy
 
 如果服务器上已经装过并初始化过 Mintyx，部署器只会报告“已部署”，不会去动已有的账号和线路。
 
+勾了“从 3x-ui 搬过来”（命令行是 `-no-line`）时，第 3 步建好管理员、填好服务器地址就结束：
+不建线路和访客，第 4 步也跳过，结果页上只有管理员密码和接下来要在服务器上运行的命令，见下面的“从 3x-ui 搬过来”。
+
 “改用密钥登录”的建议只在服务器仍接受密码登录时出现：连接时部署器以 root 运行 `sshd -T` 查看实际配置。
 查不出结果时，如果你是用密码连上来的，照样给出建议。
 
@@ -108,6 +111,25 @@ sudo mintyx reset-password -data /var/lib/mintyx
 
 它会打印用户名和新密码，并在操作记录里留下一条“在服务器上重置密码”。
 开了两步验证、手机又丢了的话，加上 `-disable-totp`，会同时关闭两步验证，登录后可以在设置页重新开启。
+
+## 从 3x-ui 搬过来
+
+服务器上正跑着 3x-ui、想把线路和访客原样搬到 Mintyx 的话，部署时不要让部署器建第一条线路：
+网页上在选地区那里勾上“从 3x-ui 搬过来”，命令行加 `-no-line`。部署器装好面板、建好管理员就结束，
+管理员密码照常显示，但不建线路和访客，也不动防火墙，3x-ui 照常运行。之后在服务器上先看会搬成什么样，这一步不写入：
+
+```sh
+sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx
+```
+
+没问题再写进面板、换成 Mintyx。导入失败时 `&&` 后面的不会运行，3x-ui 不会被停掉：
+
+```sh
+sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -apply && sudo systemctl stop x-ui && sudo systemctl restart mintyx
+```
+
+3x-ui 的分流规则用了自己的 geo 文件的话，部署时再加 `-geo-dir`（只有命令行有）。
+每一步的细节、能搬和搬不过来的东西见[从 3x-ui 搬过来](import-3xui.md)。
 
 ## 它在服务器上改了什么
 
@@ -199,6 +221,8 @@ mintyx-deploy deploy -host 203.0.113.7 -region jp -json
   Xray 从这里读 geo 文件（`XRAY_LOCATION_ASSET`），部署器从不写这个目录。服务单元每次部署都会重写，
   所以以后重新部署时也要带上它，否则会改回读 Xray 旁边的文件。
 - `-update-geo`：把 `/usr/local/lib/mintyx/` 里的 geo 文件换成官方包里的。
+- `-no-line`：建好管理员就结束，不建线路和访客，也不动防火墙，`-region` 和 `-client-name` 用不上。
+  给要从 3x-ui 搬过来的服务器用，见上面的“从 3x-ui 搬过来”。也可以写成 `--no-line`。
 
 可以同时对几台服务器运行，它们共用同一个指纹文件也不会互相丢记录。
 
@@ -217,6 +241,9 @@ mintyx-deploy deploy -host 203.0.113.7 -region jp -json
  "alreadyDeployed":false,"arch":"amd64","adminUser":"admin","adminPassword":"…",
  "link":"vless://…","lineName":"…","port":443,"firewall":"ufw"}
 ```
+
+加了 `-no-line` 时，`line` 和 `firewall` 两步的 `status` 是 `skipped`，没有 `link`、`lineName`、`port`、`firewall`，
+多一个 `"lineSkipped":true`；`ok` 照样是 `true`，退出码 0。
 
 `code` 和页面用的一样：
 
@@ -243,7 +270,7 @@ mintyx-deploy deploy -host 203.0.113.7 -region jp -json
 
 管理员密码只在 `deploy` 的输出里出现这一次，部署器不保存，由调用的人或程序自己存好。
 部署在设好密码之后才失败的话（比如找不到伪装网站），输出里照样带着 `adminPassword`：
-把它放进 `MINTYX_ADMIN_PASSWORD` 再运行一次 `deploy`，就会接着做完。
+把它放进 `MINTYX_ADMIN_PASSWORD` 再运行一次 `deploy`，就会接着做完（第一次加了 `-no-line` 的，这次也要加，否则会接着建线路）。
 对已经部署好的服务器，带上 `MINTYX_ADMIN_PASSWORD` 运行 `deploy` 也能再拿到分享链接：
 不加 `-client-name` 时给的是面板里第一个访客的链接，不会新建访客；面板里改过的服务器地址和订阅地址也保持不变。
 管理员不叫 `admin` 的话，加上 `-admin-user`。

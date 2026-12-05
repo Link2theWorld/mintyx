@@ -225,3 +225,109 @@ func TestRestartAndStopTakeCaddyAlong(t *testing.T) {
 		t.Fatalf("after Stop: %+v, want Caddy stopped", caddy)
 	}
 }
+
+// storingCaddy is a caddyProc that also takes a config without a restart, as the supervisor does.
+type storingCaddy struct {
+	caddyProc
+	stored [][]byte
+	down   bool
+}
+
+func (c *storingCaddy) Store(b []byte) error { c.stored = append(c.stored, b); return nil }
+func (c *storingCaddy) Status() engine.Status {
+	return engine.Status{Running: !c.down && c.starts > c.stops}
+}
+
+// A running Caddy takes a new config over its admin socket: a REALITY line whose target is a
+// Naive line would fail every handshake while Caddy restarts. It is restarted only when that
+// cannot work.
+func TestSyncReloadsCaddyInPlace(t *testing.T) {
+	e, _, st := newTestEngine(t)
+	caddy := &storingCaddy{}
+	var reloads [][]byte
+	var reloadErr error
+	stamp := "v1"
+	e.naive = &naiveRunner{proc: caddy, bin: "caddy-naive", stateDir: t.TempDir(), socket: "/run/caddy.sock",
+		validate: func(context.Context, []byte) error { return nil },
+		reload: func(_ context.Context, b []byte) error {
+			reloads = append(reloads, b)
+			return reloadErr
+		},
+		stamp: func() string { return stamp },
+	}
+	ctx := context.Background()
+	addNaiveLine(t, e, true)
+	if err := e.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if caddy.starts != 1 || len(caddy.configs) != 1 || len(reloads) != 0 {
+		t.Fatalf("first start: %+v, %d reloads", caddy.caddyProc, len(reloads))
+	}
+	if !strings.Contains(string(caddy.configs[0]), `"unix//run/caddy.sock"`) {
+		t.Fatalf("config has no admin socket:\n%s", caddy.configs[0])
+	}
+
+	addClient(t, st, "laptop")
+	if err := e.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(caddy.configs) != 1 || caddy.stops != 0 || len(reloads) != 1 || len(caddy.stored) != 1 ||
+		!bytes.Equal(reloads[0], caddy.stored[0]) {
+		t.Fatalf("new visitor: caddy %+v, %d stored, %d reloads; want one reload and no restart", caddy.caddyProc, len(caddy.stored), len(reloads))
+	}
+
+	// Caddy could not take it: restart.
+	reloadErr = errors.New("caddy admin: connection refused")
+	addClient(t, st, "desktop")
+	if err := e.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(reloads) != 2 || len(caddy.configs) != 2 {
+		t.Fatalf("failed reload: %d reloads, %d restarts; want a restart after the reload", len(reloads), len(caddy.configs))
+	}
+	reloadErr = nil
+
+	// A new binary is started, not reloaded into.
+	stamp = "v2"
+	addClient(t, st, "tablet")
+	if err := e.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(reloads) != 2 || len(caddy.configs) != 3 {
+		t.Fatalf("new binary: %d reloads, %d restarts; want a restart", len(reloads), len(caddy.configs))
+	}
+	addClient(t, st, "watch")
+	if err := e.Sync(ctx); err != nil || len(reloads) != 3 {
+		t.Fatalf("after the new binary started: %d reloads (err %v), want reloads again", len(reloads), err)
+	}
+
+	// Nor is a Caddy that is not running.
+	caddy.down = true
+	addClient(t, st, "tv")
+	if err := e.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(reloads) != 3 || len(caddy.configs) != 4 {
+		t.Fatalf("Caddy down: %d reloads, %d restarts; want a restart", len(reloads), len(caddy.configs))
+	}
+}
+
+// Caddy's admin socket is an absolute path in its state directory, and none at all when that path
+// is too long for a socket address: Caddy could not start, so changes restart it instead.
+func TestSetNaiveAdminSocket(t *testing.T) {
+	e, _, _ := newTestEngine(t)
+	e.SetNaive(&caddyProc{}, "caddy-naive", "@caddy")
+	if s := e.naive.socket; !filepath.IsAbs(s) || filepath.Base(s) != "admin.sock" || e.naive.reload == nil {
+		t.Fatalf("socket = %q, want an absolute path, not an abstract socket", s)
+	}
+	long := "/" + strings.Repeat("d", maxSocketPath)
+	e.SetNaive(&caddyProc{}, "caddy-naive", long)
+	if e.naive.socket != "" || e.naive.reload != nil {
+		t.Fatalf("socket = %q for a %d-byte directory, want none", e.naive.socket, len(long))
+	}
+	cfg, err := e.buildNaive([]model.Line{{ID: 1, Protocol: model.Naive, Port: 9443, Enabled: true,
+		Naive: &model.NaiveParams{Domain: "n.example.com", CertFile: "/c", KeyFile: "/k", RelayPort: 20001}}}, nil)
+	if err != nil || !strings.Contains(string(cfg), `"disabled": true`) {
+		t.Fatalf("config without a socket (%v):\n%s", err, cfg)
+	}
+}

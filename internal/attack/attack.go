@@ -88,6 +88,8 @@ type event struct {
 	kind    Kind
 	trusted bool
 	line    string
+	// reality marks a connection REALITY did not recognise.
+	reality bool
 }
 
 func parseSSH(msg string) (event, bool) {
@@ -119,8 +121,9 @@ func parseSSH(msg string) (event, bool) {
 func parseXray(line string) (event, bool) {
 	var addr, text string
 	kind := LineProbe
+	reality := false
 	if m := xrayReality.FindStringSubmatchIndex(line); m != nil {
-		addr, text = line[m[2]:m[3]], line[m[0]:]
+		addr, text, reality = line[m[2]:m[3]], line[m[0]:], true
 	} else if m := xrayRejected.FindStringSubmatch(line); m != nil {
 		addr, text = m[1], "rejected: "+m[2]
 		// The credential that was tried may be a former visitor's; it has no place in a report.
@@ -141,7 +144,7 @@ func parseXray(line string) (event, bool) {
 	if !ok {
 		return event{}, false
 	}
-	return event{ip: ip, kind: kind, line: text}, true
+	return event{ip: ip, kind: kind, line: text, reality: reality}, true
 }
 
 const (
@@ -167,6 +170,8 @@ type Collector struct {
 	conns   map[string]bool
 	connLog []string
 	next    int
+	// skipReality leaves out connections REALITY did not recognise; see SkipRealityProbes.
+	skipReality bool
 }
 
 func NewCollector() *Collector {
@@ -187,9 +192,21 @@ func (c *Collector) Xray(at time.Time, line string) {
 	}
 }
 
+// SkipRealityProbes stops, or starts again, counting the connections REALITY did not recognise
+// as probes. While a REALITY line hands those to a Naive line of this server, that line's own
+// visitors are among them, and Xray's log does not say which line a connection came to.
+func (c *Collector) SkipRealityProbes(skip bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.skipReality = skip
+}
+
 func (c *Collector) add(ev event, connPrefix string, at time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if ev.reality && c.skipReality {
+		return
+	}
 	ip := ev.ip.String()
 	if ev.trusted {
 		c.trusted[ip] = true

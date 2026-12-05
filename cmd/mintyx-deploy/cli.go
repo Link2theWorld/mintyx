@@ -46,7 +46,7 @@ const helpText = `Usage:
 
 Commands:
   check           log in and report whether Mintyx can be deployed to the server
-  deploy          install Mintyx and create the first line; safe to run again
+  deploy          install Mintyx and create the first line (not with -no-line); safe to run again
   reset-password  give the panel's admin account a new password
   tunnel          forward a local port to the panel until stopped
   forget-host     forget a server's remembered host key, after the server was reinstalled
@@ -611,6 +611,8 @@ type deployOut struct {
 	Port          int    `json:"port,omitempty"`
 	// Firewall is "ufw", "firewalld" or "none".
 	Firewall string `json:"firewall,omitempty"`
+	// LineSkipped means -no-line stopped the deploy after the admin: the panel has no line yet.
+	LineSkipped bool `json:"lineSkipped,omitempty"`
 }
 
 func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
@@ -622,7 +624,10 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 			"If a run stops after the admin password was set, its output still carries the password: run\n"+
 			"deploy again with it in $"+envAdminPassword+" to finish. Doing the same on a finished deploy\n"+
 			"prints the link again, for the panel's first visitor unless -client-name names another; the\n"+
-			"addresses set in the panel stay as they are.")
+			"addresses set in the panel stay as they are.\n"+
+			"With -no-line the deploy ends once the admin is created: no line, no visitor, no firewall\n"+
+			"change. That is for moving over from 3x-ui, whose data mintyx import-3xui then writes into the\n"+
+			"empty panel on the server; 3x-ui keeps running meanwhile. Give -no-line again when resuming.")
 	var l loginFlags
 	l.register(fs)
 	adminUser := fs.String("admin-user", deploy.AdminUser, "the panel admin a fresh server gets, and the one $"+envAdminPassword+" signs in as")
@@ -631,6 +636,7 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 	panelBinary := fs.String("panel-binary", "", "upload this Linux build of the panel instead of the one inside this program")
 	geoDir := fs.String("geo-dir", "", "an absolute directory on the server whose geoip.dat and geosite.dat Xray reads instead of those beside it; never written to")
 	updateGeo := fs.Bool("update-geo", false, "replace the geo files beside Xray with the release's; without it, files already there are kept")
+	noLine := fs.Bool("no-line", false, "stop after creating the admin: no line, no visitor, no firewall change, for moving over from 3x-ui with mintyx import-3xui; -region and -client-name go unused")
 	timeout := fs.Duration("timeout", 20*time.Minute, "give up after this long")
 	if exit, ok := r.parse(fs, args); !ok {
 		return exit
@@ -698,13 +704,18 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 	earlier := env.getenv(envAdminPassword)
 	res, err := client.Deploy(ctx, deploy.Request{
 		Region: reg, ClientName: name, PanelBinary: pl.binary, Report: report, AdminPassword: earlier, AdminUser: admin,
-		GeoDir: *geoDir, UpdateGeo: *updateGeo,
+		GeoDir: *geoDir, UpdateGeo: *updateGeo, SkipFirstLine: *noLine,
 	})
 	if res != nil {
 		out.AlreadyDeployed, out.Arch, out.AdminUser, out.AdminPassword = res.AlreadyDeployed, res.Arch, res.AdminUser, res.AdminPassword
 		out.Link, out.LineName, out.Port, out.Firewall = res.Link, res.LineName, res.Port, res.Firewall
+		out.LineSkipped = res.LineSkipped
 	}
 	t := client.Target()
+	rerun := "deploy"
+	if *noLine {
+		rerun = "deploy -no-line"
+	}
 	var refused *deploy.PanelError
 	switch {
 	case err == nil:
@@ -718,10 +729,10 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 	case out.AdminPassword != "":
 		out.Error = classify(err)
 		out.Error.Hint = strings.TrimPrefix(out.Error.Hint+"; ", "; ") +
-			"the panel's admin password is already set and printed here as adminPassword: keep it, and run deploy again with it in $" + envAdminPassword + " to finish"
+			"the panel's admin password is already set and printed here as adminPassword: keep it, and run " + rerun + " again with it in $" + envAdminPassword + " to finish"
 	case earlier != "":
 		out.Error = classify(err)
-		out.Error.Hint = strings.TrimPrefix(out.Error.Hint+"; ", "; ") + "run deploy again with the same $" + envAdminPassword + " to finish"
+		out.Error.Hint = strings.TrimPrefix(out.Error.Hint+"; ", "; ") + "run " + rerun + " again with the same $" + envAdminPassword + " to finish"
 	default:
 		out.Error = classify(err)
 	}
@@ -736,6 +747,9 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 			fmt.Fprintf(w, "Link      %s\n", out.Link)
 			fmt.Fprintf(w, "Line      %s, port %d\n", out.LineName, out.Port)
 		}
+		if out.LineSkipped {
+			fmt.Fprintln(w, "Line      none, as -no-line asked; the firewall was left as it was")
+		}
 		if out.Firewall != "" {
 			fmt.Fprintf(w, "Firewall  %s\n", out.Firewall)
 		}
@@ -745,6 +759,15 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 		}
 		if out.OK {
 			fmt.Fprintf(w, "Open the panel with: mintyx-deploy tunnel %s\n", l.args(t))
+		}
+		if out.LineSkipped {
+			// Two commands, not a script: the first is to be read before the second is run, and the
+			// second stops 3x-ui only once the import worked.
+			importCmd := "sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data " + deploy.DataDir
+			fmt.Fprintln(w, "Next, on the server, see what would move over from 3x-ui (this writes nothing):")
+			fmt.Fprintln(w, "  "+importCmd)
+			fmt.Fprintln(w, "If that looks right, write it into the panel and switch over (docs/import-3xui.md has the details):")
+			fmt.Fprintln(w, "  "+importCmd+" -apply && sudo systemctl stop x-ui && sudo systemctl restart mintyx")
 		}
 	})
 }

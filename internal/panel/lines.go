@@ -33,6 +33,9 @@ type realityDTO struct {
 	ShortID     string   `json:"shortId"`
 	ServerName  string   `json:"serverName"`
 	Target      string   `json:"target"`
+	// TargetLineID, when not 0, is a Naive line of this server that takes what REALITY does not
+	// recognise, in place of Target: the panel then fills Target in with where that line listens.
+	TargetLineID int64 `json:"targetLineId,omitempty"`
 }
 
 // maxRealityNames bounds each of a REALITY line's lists.
@@ -59,6 +62,9 @@ type naiveDTO struct {
 	CertFile string `json:"certFile"`
 	KeyFile  string `json:"keyFile"`
 	Cover    string `json:"cover"`
+	// FrontLineID is read-only: the REALITY line that hands this line connections, whose port
+	// visitors dial. Only the line list fills it in.
+	FrontLineID int64 `json:"frontLineId,omitempty"`
 }
 
 // forwardDTO is where a forward line sends what reaches it, and who may use it.
@@ -92,6 +98,9 @@ type lineDTO struct {
 	// Firewall is whether the host firewall lets the port in (open, closed or unknown); only
 	// the line list fills it in.
 	Firewall string `json:"firewall,omitempty"`
+	// CoverCDN, in the answer to a save that gives a Naive line a new cover site, says the site
+	// is behind a CDN whose headers Caddy takes off: the CDN's name, or "" for one not named.
+	CoverCDN *string `json:"coverCdn,omitempty"`
 }
 
 func lineToDTO(l model.Line) lineDTO {
@@ -106,7 +115,7 @@ func lineToDTO(l model.Line) lineDTO {
 	case l.Protocol == model.VLESSReality && l.Reality != nil:
 		r := l.Reality
 		d.Reality = &realityDTO{PublicKey: r.PublicKey, ShortIDs: nonNil(r.ShortIDs), ServerNames: nonNil(r.ServerNames),
-			ShortID: r.ShortID(), ServerName: r.ServerName(), Target: r.Target}
+			ShortID: r.ShortID(), ServerName: r.ServerName(), Target: r.Target, TargetLineID: r.TargetLineID}
 	case l.Protocol == model.VLESSXHTTP && l.XHTTP != nil:
 		x := l.XHTTP
 		d.XHTTP = &xhttpDTO{Path: x.Path, Domain: x.Domain, Security: string(x.Security), CertFile: x.CertFile, KeyFile: x.KeyFile}
@@ -399,7 +408,7 @@ func (s *Server) buildReality(l *model.Line, r *realityDTO, prev *model.Line) er
 	if r == nil {
 		return invalid("reality", "reality parameters are required")
 	}
-	p := model.RealityParams{PublicKey: strings.TrimSpace(r.PublicKey), Target: strings.TrimSpace(r.Target)}
+	p := model.RealityParams{PublicKey: strings.TrimSpace(r.PublicKey), Target: strings.TrimSpace(r.Target), TargetLineID: r.TargetLineID}
 	names, field := realityList(r.ServerNames, r.ServerName, "reality.serverNames", "reality.serverName", false)
 	names = slices.DeleteFunc(names, func(n string) bool { return n == "" })
 	if len(names) == 0 {
@@ -414,12 +423,21 @@ func (s *Server) buildReality(l *model.Line, r *realityDTO, prev *model.Line) er
 		}
 	}
 	p.ServerNames = names
-	host, port, err := net.SplitHostPort(p.Target)
-	n, perr := strconv.Atoi(port)
-	if err != nil || host == "" || perr != nil || !validPort(n) ||
-		(!validDialHost(host) && !validHostname(strings.TrimSuffix(host, "."))) {
-		return invalid("reality.target", "target must be host:port")
+	switch {
+	case p.TargetLineID < 0:
+		return invalid("reality.targetLineId", "target line must be a Naive line of this server")
+	case p.TargetLineID > 0:
+		// checkFront fills it in, from the lines stored.
+		p.Target = ""
+	default:
+		host, port, err := net.SplitHostPort(p.Target)
+		n, perr := strconv.Atoi(port)
+		if err != nil || host == "" || perr != nil || !validPort(n) ||
+			(!validDialHost(host) && !validHostname(strings.TrimSuffix(host, "."))) {
+			return invalid("reality.target", "target must be host:port")
+		}
 	}
+	var err error
 	ids, field := realityList(r.ShortIDs, r.ShortID, "reality.shortIds", "reality.shortId", true)
 	if len(ids) == 0 {
 		// An empty list is a client presenting no short ID, which Xray spells as one empty one.
@@ -468,6 +486,15 @@ func (s *Server) listLines(w http.ResponseWriter, r *http.Request) {
 	for _, l := range lines {
 		d := lineToDTO(l)
 		d.Firewall = lineFirewall(fw, l)
+		if f, ok := frontOf(lines, l.ID); ok && d.Naive != nil {
+			// Visitors come in through the REALITY line's port; this one listens on loopback.
+			d.Naive.FrontLineID, d.Firewall = f.ID, ""
+		}
+		if d.Reality != nil && d.Reality.TargetLineID != 0 {
+			if i := slices.IndexFunc(lines, func(t model.Line) bool { return t.ID == d.Reality.TargetLineID }); i >= 0 {
+				d.Reality.Target = model.NaiveTarget(lines, lines[i])
+			}
+		}
 		out = append(out, d)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"lines": out, "firewall": fw.Backend})
@@ -634,20 +661,31 @@ func (s *Server) checkRelayPorts(ctx context.Context, l model.Line) error {
 // (or Caddy, for Naive lines) could not bind it and would exit, taking every other line it
 // serves down too; `xray run -test` does not bind ports, so nothing else would catch it. prev is
 // the line before an update. REALITY on 443 is left to claimRealityPort.
-func (s *Server) checkHostPort(ctx context.Context, l model.Line, prev *model.Line) error {
+func (s *Server) checkHostPort(ctx context.Context, lines []model.Line, l model.Line, prev *model.Line) error {
 	if !l.Enabled || l.Protocol == model.VLESSReality && l.Port == realityPort {
 		return nil
 	}
 	network := l.Network()
-	samePort := prev != nil && prev.Enabled && prev.Port == l.Port && prev.Network() == network
-	if samePort && prev.Listen == l.Listen {
-		return nil
+	listen := l.Listen
+	if l.Protocol == model.Naive {
+		listen = model.NaiveListen(lines, l)
 	}
-	if s.portFree(l.Listen, l.Port, network) {
+	samePort := prev != nil && prev.Enabled && prev.Port == l.Port && prev.Network() == network
+	var prevListen string
+	if samePort {
+		prevListen = prev.Listen
+		if prev.Protocol == model.Naive {
+			prevListen = model.NaiveListen(lines, *prev)
+		}
+		if prevListen == listen {
+			return nil
+		}
+	}
+	if s.portFree(listen, l.Port, network) {
 		return nil
 	}
 	// Switching to or from a wildcard overlaps our own old socket until the engine restarts.
-	if samePort && (wildcardListen(prev.Listen) || wildcardListen(l.Listen)) {
+	if samePort && (wildcardListen(prevListen) || wildcardListen(listen)) {
 		st := s.eng.Status(ctx)
 		pid := st.PID
 		if l.Protocol == model.Naive {
@@ -772,10 +810,20 @@ func (s *Server) createLine(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &d) {
 		return
 	}
+	cdn := s.coverCDN(r.Context(), d, "")
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	wasRefused := s.configRefused
+	lines, err := s.st.ListLines(r.Context())
+	if err != nil {
+		s.writeFail(w, err)
+		return
+	}
+	before := fronted(lines)
 	l, err := s.buildLine(d, nil)
+	if err == nil {
+		err = checkFront(lines, &l)
+	}
 	if err == nil {
 		err = s.prepareNaive(r.Context(), &l)
 	}
@@ -783,7 +831,7 @@ func (s *Server) createLine(w http.ResponseWriter, r *http.Request) {
 		err = s.checkRelayPorts(r.Context(), l)
 	}
 	if err == nil {
-		err = s.checkHostPort(r.Context(), l, nil)
+		err = s.checkHostPort(r.Context(), lines, l, nil)
 	}
 	if err == nil {
 		err = s.st.CreateLine(r.Context(), &l)
@@ -816,7 +864,10 @@ func (s *Server) createLine(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, "line.create", l.Name, lineDetail(l))
 	s.openFirewall(r, l)
-	respondSynced(w, syncErr, http.StatusCreated, lineToDTO(l))
+	s.refront(r, before)
+	out := lineToDTO(l)
+	out.CoverCDN = cdn
+	respondSynced(w, syncErr, http.StatusCreated, out)
 }
 
 func (s *Server) updateLine(w http.ResponseWriter, r *http.Request) {
@@ -828,23 +879,42 @@ func (s *Server) updateLine(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &d) {
 		return
 	}
+	prevCover := ""
+	if prev, err := s.st.GetLine(r.Context(), id); err == nil && prev.Naive != nil {
+		prevCover = prev.Naive.Cover
+	}
+	cdn := s.coverCDN(r.Context(), d, prevCover)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	wasRefused := s.configRefused
 	prev, err := s.st.GetLine(r.Context(), id)
+	var lines []model.Line
+	if err == nil {
+		lines, err = s.st.ListLines(r.Context())
+	}
 	if err != nil {
 		s.writeFail(w, err)
 		return
 	}
+	before := fronted(lines)
 	l, err := s.buildLine(d, &prev)
 	if err == nil && l.Enabled && !prev.Enabled && l.Protocol == model.Naive && !s.naiveAvailable(r.Context()) {
 		err = conflict("protocol", noCaddyText)
 	}
 	if err == nil {
+		err = checkFront(lines, &l)
+	}
+	if err == nil {
+		err = checkFronted(lines, l)
+	}
+	if err == nil {
+		err = s.checkUnfronting(lines, withLine(lines, l), "reality.targetLineId")
+	}
+	if err == nil {
 		err = s.checkRelayPorts(r.Context(), l)
 	}
 	if err == nil {
-		err = s.checkHostPort(r.Context(), l, &prev)
+		err = s.checkHostPort(r.Context(), lines, l, &prev)
 	}
 	if err == nil {
 		l.ExitID = prev.ExitID // wiring belongs to PUT /api/routing
@@ -885,9 +955,15 @@ func (s *Server) updateLine(w http.ResponseWriter, r *http.Request) {
 	if prevRule := lineRule(prev); prevRule != lineRule(l) {
 		s.closeFirewall(r, l.Name, prev.Port, prev.Network())
 	}
-	// Also for a line kept on its port: saving one made before the panel opened ports opens its own.
-	s.openFirewall(r, l)
-	respondSynced(w, syncErr, http.StatusOK, lineToDTO(l))
+	// Also for a line kept on its port: saving one made before the panel opened ports opens its
+	// own. A Naive line a REALITY line fronts is reached through that line's port instead.
+	if !before[l.ID] {
+		s.openFirewall(r, l)
+	}
+	s.refront(r, before)
+	out := lineToDTO(l)
+	out.CoverCDN = cdn
+	respondSynced(w, syncErr, http.StatusOK, out)
 }
 
 func (s *Server) deleteLine(w http.ResponseWriter, r *http.Request) {
@@ -898,6 +974,16 @@ func (s *Server) deleteLine(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	prev, err := s.st.GetLine(r.Context(), id)
+	var lines []model.Line
+	if err == nil {
+		lines, err = s.st.ListLines(r.Context())
+	}
+	if err == nil {
+		err = checkUnfronted(lines, prev)
+	}
+	if err == nil {
+		err = s.checkUnfronting(lines, withoutLine(lines, prev.ID), "line")
+	}
 	if err == nil {
 		err = s.st.DeleteLine(r.Context(), id)
 	}
@@ -907,6 +993,7 @@ func (s *Server) deleteLine(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, "line.delete", prev.Name, "")
 	s.closeFirewall(r, prev.Name, prev.Port, prev.Network())
+	s.refront(r, fronted(lines))
 	s.applyAndRespond(w, r, http.StatusNoContent, nil)
 }
 
@@ -958,6 +1045,29 @@ func (s *Server) prepareNaive(ctx context.Context, l *model.Line) error {
 		return err
 	}
 	l.Naive.RelayPort = port
+	return nil
+}
+
+// coverCDN asks the cover site a save gives a Naive line, when it is not the one the line had,
+// whether it is behind a CDN, and returns what Caddy will strip as lineDTO.CoverCDN: nil when
+// the site is behind none, or could not be asked. Caddy strips CDN headers either way; this only
+// tells the admin. It waits on the network, so it runs before the save takes the lock.
+func (s *Server) coverCDN(ctx context.Context, d lineDTO, prevCover string) *string {
+	if d.Protocol != model.Naive || d.Naive == nil {
+		return nil
+	}
+	host, err := naive.CoverHost(d.Naive.Cover)
+	if err != nil || "https://"+host == prevCover {
+		return nil
+	}
+	h, err := s.coverHeaders(ctx, host)
+	if err != nil {
+		s.log.Info("panel: could not ask the cover site whether it is behind a CDN", "host", host, "err", err)
+		return nil
+	}
+	if name, ok := naive.DetectCDN(h); ok {
+		return &name
+	}
 	return nil
 }
 

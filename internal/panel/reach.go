@@ -151,7 +151,12 @@ func (s *Server) reachTargets(ctx context.Context) (targets []reach.Target, line
 		if !l.Enabled || !l.Protocol.ForVisitors() {
 			continue
 		}
-		host, port, err := share.DialAddress(l, publicHost)
+		// A Naive line a REALITY line fronts is probed on that line's port.
+		dialled, err := share.Fronted(all, l)
+		if errors.Is(err, share.ErrFrontOff) {
+			continue
+		}
+		host, port, err := share.DialAddress(dialled, publicHost)
 		if err != nil {
 			if publicHost == "" {
 				configured = false

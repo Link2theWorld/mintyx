@@ -341,6 +341,67 @@ func TestFailedDeployCarriesThePassword(t *testing.T) {
 	}
 }
 
+// Moving from 3x-ui: -no-line leaves an empty panel for mintyx import-3xui, succeeds, and keeps
+// the output's shape, minus the line.
+func TestDeployWithoutALine(t *testing.T) {
+	h := newHarness(t)
+	h.vps.Set(func(v *deploytest.VPS) { v.Firewall = "ufw" })
+	r := h.run(withPassword, "", h.cmd("deploy", "-json", "--no-line", "-region", "jp")...)
+	out := decodeLine[deployOut](t, r)
+	if r.code != 0 || !out.OK || out.Error != nil {
+		t.Fatalf("exit %d, %+v (stderr %q)", r.code, out.Error, r.stderr)
+	}
+	if !out.LineSkipped || out.AlreadyDeployed || out.Link != "" || out.LineName != "" || out.Port != 0 || out.Firewall != "" {
+		t.Fatalf("result = %+v, want the line skipped and nothing about a line or firewall", out)
+	}
+	if out.AdminUser != deploy.AdminUser || len(out.AdminPassword) != 24 {
+		t.Fatalf("admin = %q with a %d-character password", out.AdminUser, len(out.AdminPassword))
+	}
+	for _, s := range out.Steps {
+		want := "done"
+		if s.ID == deploy.StepLine || s.ID == deploy.StepFirewall {
+			want = "skipped"
+		}
+		if s.Status != want {
+			t.Fatalf("step %s is %q, want %s", s.ID, s.Status, want)
+		}
+	}
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(r.stdout), &top); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"link", "lineName", "port", "firewall"} {
+		if _, ok := top[key]; ok {
+			t.Fatalf("stdout carries %q: %s", key, r.stdout)
+		}
+	}
+	if string(top["lineSkipped"]) != "true" || slices.Contains(h.vps.RanNames(), "firewall") {
+		t.Fatalf("stdout %s, scripts run %v; want lineSkipped and no firewall script", r.stdout, h.vps.RanNames())
+	}
+	noSecrets(t, r.stderr, deploytest.Password, out.AdminPassword)
+
+	t.Run("resumed, for people", func(t *testing.T) {
+		r := h.run(with(withPassword, envAdminPassword, out.AdminPassword), "", h.cmd("deploy", "-no-line")...)
+		if r.code != 0 {
+			t.Fatalf("exit %d, stderr %q", r.code, r.stderr)
+		}
+		for _, want := range []string{"Line      none", "Admin     admin\nPassword  " + out.AdminPassword, "mintyx-deploy tunnel -host 127.0.0.1",
+			"  sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx\n",
+			"sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -apply && sudo systemctl stop x-ui && sudo systemctl restart mintyx",
+			"docs/import-3xui.md"} {
+			if !strings.Contains(r.stdout, want) {
+				t.Fatalf("stdout lacks %q:\n%s", want, r.stdout)
+			}
+		}
+		if strings.Contains(r.stdout, "Link") || strings.Contains(r.stdout, "Firewall") {
+			t.Fatalf("stdout talks of a link or firewall:\n%s", r.stdout)
+		}
+		if !strings.Contains(r.stderr, "line: skipped") || !strings.Contains(r.stderr, "firewall: skipped") || slices.Contains(h.vps.RanNames(), "firewall") {
+			t.Fatalf("stderr %q, scripts run %v; want the line and firewall skipped again", r.stderr, h.vps.RanNames())
+		}
+	})
+}
+
 func TestFailuresHaveCodes(t *testing.T) {
 	h := newHarness(t)
 	port := strconv.Itoa(h.vps.SSH.Port())

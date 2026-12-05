@@ -26,6 +26,7 @@ import (
 	"github.com/Link2theWorld/mintyx/internal/hostfw"
 	"github.com/Link2theWorld/mintyx/internal/hostport"
 	"github.com/Link2theWorld/mintyx/internal/model"
+	"github.com/Link2theWorld/mintyx/internal/naive"
 	"github.com/Link2theWorld/mintyx/internal/probe"
 	"github.com/Link2theWorld/mintyx/internal/rdap"
 	"github.com/Link2theWorld/mintyx/internal/reach"
@@ -124,6 +125,9 @@ type Config struct {
 	ExitRTT func(ctx context.Context, host string, port int) (time.Duration, error)
 	// ResolveHost looks up a WireGuard exit's endpoint when it is saved; nil uses the system resolver.
 	ResolveHost func(ctx context.Context, host string) ([]netip.Addr, error)
+	// CoverHeaders fetches a Naive cover site's homepage headers when the cover is saved, to tell
+	// whether it is behind a CDN; nil uses naive.FetchCoverHeaders.
+	CoverHeaders func(ctx context.Context, host string) (http.Header, error)
 	// Attacks is the collector Xray's output is fed to; nil records sshd's log only.
 	Attacks *attack.Collector
 	// Whois finds where an attack source is from; nil asks the address registries over RDAP.
@@ -211,11 +215,15 @@ type Server struct {
 	exitRTT     func(ctx context.Context, host string, port int) (time.Duration, error)
 	resolveHost func(ctx context.Context, host string) ([]netip.Addr, error)
 	latency     latencyState
+	// coverHeaders is Config.CoverHeaders.
+	coverHeaders func(ctx context.Context, host string) (http.Header, error)
 
 	// loopbackFree says whether a port is free on 127.0.0.1, for a new Naive line's relay.
 	loopbackFree func(port int) bool
 	// portFree says whether a line's listen address and port can be bound.
 	portFree func(listen string, port int, network model.Network) bool
+	// portFreeOffLoopback checks a Naive line leaving loopback; see checkUnfronting.
+	portFreeOffLoopback func(port int) bool
 	// localAddr says whether this server has an address, for a line that listens on one.
 	localAddr func(netip.Addr) bool
 }
@@ -292,9 +300,13 @@ func New(cfg Config) (*Server, error) {
 			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 		}
 	}
+	if s.coverHeaders = cfg.CoverHeaders; s.coverHeaders == nil {
+		s.coverHeaders = naive.FetchCoverHeaders
+	}
 	s.latency.cache = map[int64]latencyEntry{}
 	s.loopbackFree = loopbackPortFree
 	s.portFree = hostPortFree
+	s.portFreeOffLoopback = hostPortFreeOffLoopback
 	s.localAddr = hostHasAddr
 	for _, p := range cfg.ReservedPorts {
 		s.reserved[p] = true

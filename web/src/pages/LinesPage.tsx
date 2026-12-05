@@ -12,7 +12,7 @@ import { useI18n } from "../i18n/I18nProvider";
 import { errorText, isEngineError } from "../lib/errors";
 import { readPref, writePref } from "../lib/storage";
 import { useIsMobile } from "../lib/useIsMobile";
-import { LineForm } from "./LineForm";
+import { LineForm, type NaiveTarget } from "./LineForm";
 import { hostPort } from "./graph/exitForm";
 
 type Editing = { mode: "create"; protocol: Protocol } | { mode: "edit"; line: Line } | null;
@@ -29,8 +29,9 @@ function savedRegion(): Region | "" {
   return saved.success ? saved.data : "";
 }
 
-function CreateLine({ protocol, onProtocolChange, onSubmit, onCancel }: {
+function CreateLine({ protocol, naiveLines, onProtocolChange, onSubmit, onCancel }: {
   protocol: Protocol;
+  naiveLines: NaiveTarget[];
   onProtocolChange: (p: Protocol) => void;
   onSubmit: (l: LineDraft) => Promise<void>;
   onCancel: () => void;
@@ -60,6 +61,7 @@ function CreateLine({ protocol, onProtocolChange, onSubmit, onCancel }: {
       key={protocol}
       mode="create"
       initial={draft.data}
+      naiveLines={naiveLines}
       onProtocolChange={onProtocolChange}
       region={region}
       onRegionChange={changeRegion}
@@ -72,7 +74,20 @@ function CreateLine({ protocol, onProtocolChange, onSubmit, onCancel }: {
 
 /** The port, with the address in front when the line listens on one only. */
 function boundTo(l: Line): string {
-  return l.listen ? hostPort(l.listen, l.port) : String(l.port);
+  // A Naive line a REALITY line fronts listens on loopback unless it was given an address.
+  const listen = l.listen || (l.protocol === "naive" && l.naive.frontLineId ? "127.0.0.1" : "");
+  return listen ? hostPort(listen, l.port) : String(l.port);
+}
+
+/** The REALITY line a Naive line is reached through, for its tag in the list. */
+function FrontTag({ l, lines }: { l: Line; lines: Line[] }) {
+  const { t } = useI18n();
+  if (l.protocol !== "naive" || !l.naive.frontLineId) return null;
+  const front = lines.find((x) => x.id === l.naive.frontLineId);
+  if (!front) return null;
+  return front.enabled
+    ? <Tag color="processing" style={{ marginTop: 4, whiteSpace: "normal" }}>{t("lines.naive.front", { name: front.name, port: front.port })}</Tag>
+    : <Tag color="warning" style={{ marginTop: 4, whiteSpace: "normal" }}>{t("lines.naive.frontOff", { name: front.name })}</Tag>;
 }
 
 /** "8443/udp": the port as a firewall rule names it. */
@@ -118,9 +133,11 @@ export function LinesPage() {
     const current = editing;
     if (!current) return;
     try {
-      if (current.mode === "create") await api.createLine(line);
-      else await api.updateLine(current.line.id, line);
+      const saved = current.mode === "create" ? await api.createLine(line) : await api.updateLine(current.line.id, line);
       void message.success(current.mode === "create" ? t("lines.created") : t("common.saved"));
+      if (saved.coverCdn !== undefined) {
+        void message.info(saved.coverCdn ? t("lines.coverCdnNamed", { cdn: saved.coverCdn }) : t("lines.coverCdn"), 8);
+      }
     } catch (e) {
       if (!isEngineError(e)) throw e;
       void message.warning(errorText(e, t), 8);
@@ -157,6 +174,7 @@ export function LinesPage() {
 
   const statusTag = (l: Line) => (l.enabled ? <Tag color="success">{t("common.enabled")}</Tag> : <Tag>{t("common.disabled")}</Tag>);
   const data = lines.data ?? [];
+  const naiveLines: NaiveTarget[] = data.flatMap((l) => (l.protocol === "naive" ? [{ id: l.id, name: l.name, domain: l.naive.domain }] : []));
   const firewallTag = (l: Line) =>
     needsFirewall(l) ? <Tag color="warning" style={{ marginTop: 4 }}>{t("lines.firewall.openIt", { rule: portRule(l) })}</Tag> : null;
   const unopened = data.filter(needsFirewall);
@@ -204,6 +222,7 @@ export function LinesPage() {
                     <Typography.Text type="secondary">{t(`protocol.${l.protocol}`)} · {t("lines.col.port")} {boundTo(l)}</Typography.Text>
                   </div>
                   {l.protocol === "forward" && <ForwardTarget l={l} />}
+                  <FrontTag l={l} lines={data} />
                   {firewallTag(l)}
                 </div>
                 {statusTag(l)}
@@ -226,9 +245,10 @@ export function LinesPage() {
                   {l.protocol === "forward" && <ForwardTarget l={l} />}
                 </>
               ) },
-              { title: t("lines.col.port"), dataIndex: "port", width: 120, render: (_, l) => (
+              { title: t("lines.col.port"), dataIndex: "port", width: 160, render: (_, l) => (
                 <>
                   <span style={{ overflowWrap: "anywhere" }}>{boundTo(l)}</span>
+                  <div><FrontTag l={l} lines={data} /></div>
                   {firewallTag(l) && <div>{firewallTag(l)}</div>}
                 </>
               ) },
@@ -249,13 +269,21 @@ export function LinesPage() {
         {editing?.mode === "create" && (
           <CreateLine
             protocol={editing.protocol}
+            naiveLines={naiveLines}
             onProtocolChange={(p) => setEditing({ mode: "create", protocol: p })}
             onSubmit={save}
             onCancel={() => setEditing(null)}
           />
         )}
         {editing?.mode === "edit" && (
-          <LineForm key={editing.line.id} mode="edit" initial={toDraft(editing.line)} onSubmit={save} onCancel={() => setEditing(null)} />
+          <LineForm
+            key={editing.line.id}
+            mode="edit"
+            initial={toDraft(editing.line)}
+            naiveLines={naiveLines}
+            onSubmit={save}
+            onCancel={() => setEditing(null)}
+          />
         )}
       </Drawer>
     </>

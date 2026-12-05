@@ -110,3 +110,18 @@ func TestUDPWildcardPortProbeChecksBothAddressFamilies(t *testing.T) {
 		})
 	}
 }
+
+func TestFrontedNaiveChecksItsEffectiveListenAddress(t *testing.T) {
+	f := withCaddy(newFixture(t, nil))
+	c := f.setup()
+	created := decodeBody[lineDTO](t, f.do("POST", "/api/lines", naiveLine("naive", 18443), withCookie(c)))
+	expectStatus(t, f.do("POST", "/api/lines", frontLine("front", created.ID, "n.example.com"), withCookie(c)), http.StatusCreated)
+	f.srv.portFree = func(listen string, port int, network model.Network) bool {
+		return listen == "127.0.0.1" && port == 18444 && network == model.TCP
+	}
+	path := "/api/lines/" + itoa(created.ID)
+	moved := naiveLine("naive", 18444)
+	expectStatus(t, f.do("PUT", path, moved, withCookie(c)), http.StatusOK)
+	moved["listen"] = "192.0.2.10"
+	expectError(t, f.do("PUT", path, moved, withCookie(c)), http.StatusConflict, codeConflict, "port")
+}

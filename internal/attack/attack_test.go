@@ -134,6 +134,23 @@ func TestXrayLines(t *testing.T) {
 	}
 }
 
+// While a REALITY line hands what it does not recognise to a Naive line, a Naive visitor looks
+// like a probe in Xray's log; other lines' records are still kept.
+func TestSkipRealityProbes(t *testing.T) {
+	c := NewCollector()
+	c.SkipRealityProbes(true)
+	c.Xray(t0, "2026/11/21 22:25:25.568501 [Info] transport/internet/tcp: REALITY: processed invalid connection from 203.0.113.5:64998: failed to read client hello")
+	c.Xray(t0, "2026/11/21 22:25:17.451132 from 203.0.113.6:64860 rejected  proxy/vless/encoding: invalid request user id: 2222")
+	if got := drainByKind(c); len(got) != 1 || got["203.0.113.6 line_bad_auth"].Count != 1 {
+		t.Fatalf("got %+v, want only the bad user id", got)
+	}
+	c.SkipRealityProbes(false)
+	c.Xray(t0, "2026/11/21 22:25:25.568501 [Info] transport/internet/tcp: REALITY: processed invalid connection from 203.0.113.5:64999: failed to read client hello")
+	if got := drainByKind(c); got["203.0.113.5 line_probe"].Count != 1 {
+		t.Fatalf("got %+v, want the probe counted again", got)
+	}
+}
+
 func TestSamplesAreBounded(t *testing.T) {
 	c := NewCollector()
 	for i := range 10 {
