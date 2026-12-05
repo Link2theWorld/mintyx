@@ -272,12 +272,13 @@ func ProcListeners(root string) func(ctx context.Context, port int) ([]Process, 
 	}
 }
 
-// SoleBindOwnedBy reports whether the port has exactly one live bind, owned by pid.
+// SoleBindOwnedBy reports whether the port has one listener and no foreign sockets.
 func SoleBindOwnedBy(pid, port int, network string) bool {
 	if pid <= 0 || network != "tcp" && network != "udp" {
 		return false
 	}
-	var inodes []string
+	sockets := make(map[string]struct{})
+	listeners := 0
 	for _, name := range []string{network, network + "6"} {
 		data, err := os.ReadFile(filepath.Join("/proc/net", name))
 		if errors.Is(err, os.ErrNotExist) {
@@ -286,9 +287,18 @@ func SoleBindOwnedBy(pid, port int, network string) bool {
 		if err != nil {
 			return false
 		}
-		inodes = append(inodes, boundInodes(string(data), port, network == "tcp")...)
+		table := string(data)
+		inodes := boundInodes(table, port, false)
+		for _, inode := range inodes {
+			sockets["socket:["+inode+"]"] = struct{}{}
+		}
+		if network == "tcp" {
+			listeners += len(boundInodes(table, port, true))
+		} else {
+			listeners += len(inodes)
+		}
 	}
-	if len(inodes) != 1 {
+	if listeners != 1 {
 		return false
 	}
 	dir := filepath.Join("/proc", strconv.Itoa(pid), "fd")
@@ -296,16 +306,18 @@ func SoleBindOwnedBy(pid, port int, network string) bool {
 	if err != nil {
 		return false
 	}
-	socket := "socket:[" + inodes[0] + "]"
 	for _, fd := range fds {
-		if target, err := os.Readlink(filepath.Join(dir, fd.Name())); err == nil && target == socket {
+		if target, err := os.Readlink(filepath.Join(dir, fd.Name())); err == nil {
+			delete(sockets, target)
+		}
+		if len(sockets) == 0 {
 			return true
 		}
 	}
 	return false
 }
 
-// boundInodes reads sockets on port, restricting TCP checks to the LISTEN state.
+// boundInodes reads live sockets on port, optionally restricting to TCP listeners.
 func boundInodes(table string, port int, listeningOnly bool) []string {
 	const listen = "0A"
 	var out []string
