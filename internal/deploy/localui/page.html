@@ -167,6 +167,7 @@ button { font: inherit; cursor: pointer; }
 .note span { display: block; }
 .note .mono { color: inherit; opacity: .9; white-space: pre-wrap; font-size: 12px; display: block; margin-top: 6px; }
 .note .btn { margin-top: 10px; }
+.note .btn + span { margin-top: 12px; }
 
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0 0 10px; font-size: 14px; }
 .kv dt { color: var(--ink-muted); }
@@ -316,9 +317,13 @@ footer .prefs { display: flex; align-items: center; gap: 8px; flex-basis: 100%; 
       </div>
 
       <!-- "Moving from 3x-ui": where the line would be, what to run next -->
-      <div class="note ok" id="migrateNote" hidden><strong data-i18n="migrateTitle"></strong><span data-i18n="migrateBody"></span>
-        <span class="mono" id="migrateCmd"></span>
-        <button class="btn small" type="button" id="copyCommands" data-i18n="copyCommands"></button></div>
+      <div class="note ok" id="migrateNote" hidden><strong data-i18n="migrateTitle"></strong>
+        <span data-i18n="migratePreview"></span>
+        <span class="mono" id="previewCmd"></span>
+        <button class="btn small" type="button" id="copyPreview" data-i18n="copyLine"></button>
+        <span data-i18n="migrateApply"></span>
+        <span class="mono" id="applyCmd"></span>
+        <button class="btn small" type="button" id="copyApply" data-i18n="copyLine"></button></div>
 
       <div class="card" id="shareCard" hidden>
         <h2 data-i18n="shareTitle"></h2>
@@ -403,12 +408,10 @@ const APPS = {
 };
 const OS_NAMES = { ios: "iPhone / iPad", android: "Android", windows: "Windows", macos: "macOS", linux: "Linux" };
 
-/* What to run on the server after a "Moving from 3x-ui" deploy: look, write, switch over. */
-const MIGRATE_COMMANDS = [
-  "sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx",
-  "sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -apply",
-  "sudo systemctl stop x-ui && sudo systemctl restart mintyx",
-].join("\n");
+/* What to run on the server after a "Moving from 3x-ui" deploy. The preview is copied on its own,
+   so it is read before anything is written; the switch-over stops 3x-ui only once the import worked. */
+const PREVIEW_COMMAND = "sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx";
+const APPLY_COMMAND = PREVIEW_COMMAND + " -apply && sudo systemctl stop x-ui && sudo systemctl restart mintyx";
 
 const TEXT = {
   zh: {
@@ -439,8 +442,9 @@ const TEXT = {
     d_none: "没有启用的防火墙，无需改动", d_ufw: "已在 ufw 放行", d_firewalld: "已在 firewalld 放行",
     alreadyTitle: "这台服务器已经装过 Mintyx。", alreadyBody: "没有改动任何账号和线路。用你当初保存的密码打开面板即可继续管理；忘了密码可以在下面重置。",
     migrateTitle: "面板装好了，还没有线路。",
-    migrateBody: "接下来在服务器上依次运行下面三行：第一行只列出会搬过来什么，不写入；没问题再用第二行写进面板；最后停掉 3x-ui、重启 Mintyx。详细说明见 Mintyx 文档 docs/import-3xui.md。",
-    copyCommands: "复制命令",
+    migratePreview: "先在服务器上运行这一行，看看会搬过来什么，它不写入：",
+    migrateApply: "没问题再运行下面这一行：写进面板，写好了才会停掉 3x-ui、重启 Mintyx；写不进去就什么都不动。说明见 Mintyx 的 docs/import-3xui.md。",
+    copyLine: "复制这一行",
     panelPasswordTitle: "面板管理员密码（请现在保存）",
     panelPasswordHint: "这是面板的登录密码，部署器不会保存它。点“我已保存”后它会从这里消失，之后无法再次查看。",
     panelUser: "用户名", copy: "复制", copied: "已复制", passwordSaved: "我已保存",
@@ -513,8 +517,9 @@ const TEXT = {
     d_none: "no active firewall, nothing to change", d_ufw: "allowed in ufw", d_firewalld: "allowed in firewalld",
     alreadyTitle: "Mintyx is already installed on this server.", alreadyBody: "No account or line was touched. Open the panel with the password you saved back then; if you lost it, reset it below.",
     migrateTitle: "The panel is installed, without a line yet.",
-    migrateBody: "Next, run the three lines below on the server: the first only lists what would move over and writes nothing; if that looks right, the second writes it into the panel; the last stops 3x-ui and restarts Mintyx. The details are in Mintyx's docs/import-3xui.md.",
-    copyCommands: "Copy commands",
+    migratePreview: "First, run this line on the server to see what would move over; it writes nothing:",
+    migrateApply: "If that looks right, run the line below: it writes into the panel and only then stops 3x-ui and restarts Mintyx; if the import fails, nothing else happens. The details are in Mintyx's docs/import-3xui.md.",
+    copyLine: "Copy this line",
     panelPasswordTitle: "Panel admin password (save it now)",
     panelPasswordHint: "This is the panel's login. The deployer does not keep it: once you click “I saved it” it disappears from here for good.",
     panelUser: "User name", copy: "Copy", copied: "Copied", passwordSaved: "I saved it",
@@ -772,7 +777,8 @@ function renderResult(job) {
   /* Its "use the password you saved" no longer applies once a reset put a new one on the page. */
   $("alreadyNote").hidden = !(res && res.alreadyDeployed) || hasPassword;
   $("migrateNote").hidden = !(res && res.lineSkipped);
-  $("migrateCmd").textContent = MIGRATE_COMMANDS;
+  $("previewCmd").textContent = PREVIEW_COMMAND;
+  $("applyCmd").textContent = APPLY_COMMAND;
   $("resetCard").hidden = hasPassword;
   $("passwordCard").hidden = !hasPassword;
   // Disconnecting would throw the only copy of the password away; the server refuses it too.
@@ -937,7 +943,8 @@ function wire() {
   });
   $("copyPassword").addEventListener("click", (ev) => copyText($("adminPassword").textContent, ev.currentTarget));
   $("copyLink").addEventListener("click", (ev) => copyText($("link").textContent, ev.currentTarget));
-  $("copyCommands").addEventListener("click", (ev) => copyText(MIGRATE_COMMANDS, ev.currentTarget));
+  $("copyPreview").addEventListener("click", (ev) => copyText(PREVIEW_COMMAND, ev.currentTarget));
+  $("copyApply").addEventListener("click", (ev) => copyText(APPLY_COMMAND, ev.currentTarget));
   $("passwordSaved").addEventListener("click", async () => { await api("POST", "/api/password-saved"); await refresh(); });
   $("openPanel").addEventListener("click", async () => {
     const btn = $("openPanel");

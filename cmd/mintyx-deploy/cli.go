@@ -761,11 +761,13 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 			fmt.Fprintf(w, "Open the panel with: mintyx-deploy tunnel %s\n", l.args(t))
 		}
 		if out.LineSkipped {
-			fmt.Fprintln(w, "Next, on the server: see what moves over from 3x-ui, write it with -apply, then switch over")
-			fmt.Fprintln(w, "(docs/import-3xui.md has the details):")
-			fmt.Fprintln(w, "  sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data "+deploy.DataDir)
-			fmt.Fprintln(w, "  sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data "+deploy.DataDir+" -apply")
-			fmt.Fprintln(w, "  sudo systemctl stop x-ui && sudo systemctl restart mintyx")
+			// Two commands, not a script: the first is to be read before the second is run, and the
+			// second stops 3x-ui only once the import worked.
+			importCmd := "sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data " + deploy.DataDir
+			fmt.Fprintln(w, "Next, on the server, see what would move over from 3x-ui (this writes nothing):")
+			fmt.Fprintln(w, "  "+importCmd)
+			fmt.Fprintln(w, "If that looks right, write it into the panel and switch over (docs/import-3xui.md has the details):")
+			fmt.Fprintln(w, "  "+importCmd+" -apply && sudo systemctl stop x-ui && sudo systemctl restart mintyx")
 		}
 	})
 }

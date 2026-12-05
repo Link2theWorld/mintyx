@@ -116,12 +116,16 @@ sudo mintyx reset-password -data /var/lib/mintyx
 
 服务器上正跑着 3x-ui、想把线路和访客原样搬到 Mintyx 的话，部署时不要让部署器建第一条线路：
 网页上在选地区那里勾上“从 3x-ui 搬过来”，命令行加 `-no-line`。部署器装好面板、建好管理员就结束，
-管理员密码照常显示，但不建线路和访客，也不动防火墙，3x-ui 照常运行。之后在服务器上：
+管理员密码照常显示，但不建线路和访客，也不动防火墙，3x-ui 照常运行。之后在服务器上先看会搬成什么样，这一步不写入：
 
 ```sh
-sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx          # 只看会搬成什么样，不写入
-sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -apply   # 写进面板
-sudo systemctl stop x-ui && sudo systemctl restart mintyx                    # 换成 Mintyx
+sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx
+```
+
+没问题再写进面板、换成 Mintyx。导入失败时 `&&` 后面的不会运行，3x-ui 不会被停掉：
+
+```sh
+sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -apply && sudo systemctl stop x-ui && sudo systemctl restart mintyx
 ```
 
 3x-ui 的分流规则用了自己的 geo 文件的话，部署时再加 `-geo-dir`（只有命令行有）。

@@ -386,7 +386,9 @@ func TestDeployWithoutALine(t *testing.T) {
 			t.Fatalf("exit %d, stderr %q", r.code, r.stderr)
 		}
 		for _, want := range []string{"Line      none", "Admin     admin\nPassword  " + out.AdminPassword, "mintyx-deploy tunnel -host 127.0.0.1",
-			"sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -apply", "docs/import-3xui.md"} {
+			"  sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx\n",
+			"sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -apply && sudo systemctl stop x-ui && sudo systemctl restart mintyx",
+			"docs/import-3xui.md"} {
 			if !strings.Contains(r.stdout, want) {
 				t.Fatalf("stdout lacks %q:\n%s", want, r.stdout)
 			}

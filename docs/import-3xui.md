@@ -39,11 +39,10 @@ sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -xray /usr/l
 
 ### 3. 写进面板，换下 3x-ui
 
-确认没问题后加 `-apply` 写进面板，再停掉 3x-ui、重启 Mintyx：
+确认没问题后加 `-apply` 写进面板，再停掉 3x-ui、重启 Mintyx。三步用 `&&` 连起来，导入失败时 3x-ui 不会被停掉：
 
 ```sh
-sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -apply
-sudo systemctl stop x-ui && sudo systemctl restart mintyx
+sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -apply && sudo systemctl stop x-ui && sudo systemctl restart mintyx
 ```
 
 - 只能导入到空面板：已经有线路、访客、出口或规则时拒绝，什么都不写。
