@@ -154,9 +154,7 @@ func (in *clientInput) validate() error {
 			return invalid("hy2Secret", "must not contain spaces or control characters")
 		}
 	}
-	var err error
-	in.LineIDs, err = ruleIDs("lineIds", "line", in.LineIDs)
-	return err
+	return nil
 }
 
 // isUUID reports whether s is a UUID in its lower-case 8-4-4-4-12 form.
@@ -278,6 +276,11 @@ func (s *Server) createClient(w http.ResponseWriter, r *http.Request) {
 		s.writeFail(w, err)
 		return
 	}
+	ids, err := ruleIDs("lineIds", "line", in.LineIDs)
+	if err != nil {
+		s.writeFail(w, err)
+		return
+	}
 	loc, err := s.location(r.Context())
 	if err != nil {
 		s.writeFail(w, err)
@@ -288,7 +291,7 @@ func (s *Server) createClient(w http.ResponseWriter, r *http.Request) {
 	wasRefused := s.configRefused
 	ctx := context.WithoutCancel(r.Context())
 	c := model.Client{Name: in.Name, Secret: s.keys.NewUUID(), SubToken: newToken(), QuotaBytes: in.QuotaBytes, ExpiresAt: in.ExpiresAt,
-		ExitID: derefID(in.ExitID), LineIDs: in.LineIDs}
+		ExitID: derefID(in.ExitID), LineIDs: ids}
 	in.setCredentials(&c)
 	if err := s.checkCredentials(ctx, c); err != nil {
 		s.writeFail(w, err)
@@ -355,7 +358,11 @@ func (s *Server) updateClient(w http.ResponseWriter, r *http.Request) {
 	}
 	c := prev
 	c.Name, c.QuotaBytes, c.ExpiresAt, c.ExitID = in.Name, in.QuotaBytes, in.ExpiresAt, derefID(in.ExitID)
-	c.LineIDs = in.LineIDs
+	c.LineIDs, err = ruleScopeIDs("lineIds", "line", in.LineIDs, prev.LineIDs)
+	if err != nil {
+		s.writeFail(w, err)
+		return
+	}
 	in.setCredentials(&c)
 	if c.Secret != prev.Secret || c.HY2Secret != prev.HY2Secret {
 		if err := s.checkCredentials(ctx, c); err != nil {

@@ -14,6 +14,37 @@ import (
 
 func itoa(id int64) string { return strconv.FormatInt(id, 10) }
 
+func TestUpdateClientPreservesScopeAfterDeletingItsLastLine(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	line := f.createLineAt(c, "entry", 443)
+	expectError(t, f.do("POST", "/api/clients", map[string]any{"name": "empty", "lineIds": []int64{}}, withCookie(c)), http.StatusBadRequest, codeInvalid, "lineIds")
+	w := f.do("POST", "/api/clients", map[string]any{"name": "phone", "lineIds": []int64{line.ID}}, withCookie(c))
+	expectStatus(t, w, http.StatusCreated)
+	client := decodeBody[clientDTO](t, w)
+	path := "/api/clients/" + itoa(client.ID)
+	expectError(t, f.do("PUT", path, map[string]any{"name": "phone", "lineIds": []int64{}}, withCookie(c)), http.StatusBadRequest, codeInvalid, "lineIds")
+
+	expectStatus(t, f.do("DELETE", "/api/lines/"+itoa(line.ID), nil, withCookie(c)), http.StatusNoContent)
+	other := f.createLineAt(c, "other", 8443)
+	w = f.do("GET", "/api/clients", nil, withCookie(c))
+	expectStatus(t, w, http.StatusOK)
+	list := decodeBody[struct{ Clients []clientDTO }](t, w)
+	scope := list.Clients[0].LineIDs
+	if scope == nil || len(scope) != 0 {
+		t.Fatalf("lineIds = %#v, want []", scope)
+	}
+	w = f.do("PUT", path, map[string]any{"name": "tablet", "lineIds": scope}, withCookie(c))
+	expectStatus(t, w, http.StatusOK)
+	if got := decodeBody[clientDTO](t, w); got.Name != "tablet" || got.LineIDs == nil || len(got.LineIDs) != 0 {
+		t.Fatalf("updated client = %+v, want renamed with an empty line scope", got)
+	}
+	stored, err := f.st.GetClient(t.Context(), client.ID)
+	if err != nil || stored.LineIDs == nil || stored.OnLine(other.ID) {
+		t.Fatalf("stored client should not allow the new line: lineIds=%#v, err=%v", stored.LineIDs, err)
+	}
+}
+
 func TestCreateClientSyncsOnceAndHidesSecrets(t *testing.T) {
 	f := newFixture(t, nil)
 	c := f.setup()
