@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/Link2theWorld/mintyx/internal/model"
 )
 
 // testPubKey is RFC 7748 §6.1 Alice's public key in base64url.
@@ -339,6 +341,58 @@ func TestExitLatencyIncludesDirectRoutesToAnInnerExit(t *testing.T) {
 					t.Fatal("latency refresh did not finish")
 				}
 				time.Sleep(10 * time.Millisecond)
+			}
+		})
+	}
+}
+
+func TestMeasurableRequiresAnActiveVisitorPath(t *testing.T) {
+	exits := []model.Exit{{ID: 1, NextID: 2}, {ID: 2}}
+	lines := []model.Line{
+		{ID: 1, Protocol: model.VLESSReality, Enabled: true},
+		{ID: 2, Protocol: model.VLESSReality},
+		{ID: 3, Protocol: model.Forward, Enabled: true},
+	}
+	clients := []model.Client{
+		{ID: 1},
+		{ID: 2, Disabled: model.DisabledManual},
+		{ID: 3, ExitID: 2, LineIDs: []int64{2}},
+	}
+	for _, tc := range []struct {
+		name                                   string
+		lineIDs, clientIDs                     []int64
+		withoutVisitorLine, override, fallback bool
+		want                                   string
+	}{
+		{name: "enabled client and line", lineIDs: []int64{1}, clientIDs: []int64{1}},
+		{name: "disabled rule client", clientIDs: []int64{2}, want: "inner"},
+		{name: "disabled rule line", lineIDs: []int64{2}, want: "inner"},
+		{name: "forward rule line", lineIDs: []int64{3}, want: "inner"},
+		{name: "rule client cannot use scoped line", lineIDs: []int64{1}, clientIDs: []int64{3}, want: "inner"},
+		{name: "override cannot use remaining line", override: true, want: "inner"},
+		{name: "override with all visitor lines disabled", withoutVisitorLine: true, override: true, want: "inner"},
+		{name: "fallback with all visitor lines disabled", withoutVisitorLine: true, fallback: true, want: "inner"},
+		{name: "rule with all visitor lines disabled", withoutVisitorLine: true, want: "inner"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ll := append([]model.Line(nil), lines...)
+			if tc.withoutVisitorLine {
+				ll[0].Enabled = false
+			}
+			cc := append([]model.Client(nil), clients...)
+			if !tc.override {
+				cc[2].ExitID = 0
+			}
+			var rules []model.Rule
+			if !tc.override && !tc.fallback {
+				rules = []model.Rule{{Enabled: true, Action: model.RuleExit, ExitID: 2, Network: "tcp", LineIDs: tc.lineIDs, ClientIDs: tc.clientIDs}}
+			}
+			var fallback int64
+			if tc.fallback {
+				fallback = 2
+			}
+			if got := measurable(ll, cc, exits, rules, fallback)[2]; got != tc.want {
+				t.Errorf("exit B: unmeasured=%q, want %q", got, tc.want)
 			}
 		})
 	}

@@ -964,13 +964,23 @@ type exitLatencyDTO struct {
 func measurable(lines []model.Line, clients []model.Client, exits []model.Exit, rules []model.Rule, fallback int64) map[int64]string {
 	why := map[int64]string{}
 	first := map[int64]bool{}
+	var activeLines []int64
 	for _, l := range lines {
-		if l.Enabled && l.Protocol.ForVisitors() && l.ExitID != 0 {
+		if !l.Enabled || !l.Protocol.ForVisitors() {
+			continue
+		}
+		activeLines = append(activeLines, l.ID)
+		if l.ExitID != 0 {
 			first[l.ExitID] = true
 		}
 	}
+	activeClients := map[int64]model.Client{}
 	for _, c := range clients {
-		if c.Enabled() && c.ExitID != 0 {
+		if !c.Enabled() {
+			continue
+		}
+		activeClients[c.ID] = c
+		if c.ExitID != 0 && slices.ContainsFunc(activeLines, c.OnLine) {
 			first[c.ExitID] = true
 		}
 	}
@@ -978,12 +988,19 @@ func measurable(lines []model.Line, clients []model.Client, exits []model.Exit, 
 		if !r.Enabled || r.Action != model.RuleExit || r.ExitID == 0 {
 			continue
 		}
-		if (r.ClientIDs != nil && len(r.ClientIDs) == 0) || (r.LineIDs != nil && len(r.LineIDs) == 0) {
-			continue
+		if slices.ContainsFunc(activeLines, func(lineID int64) bool {
+			if r.LineIDs != nil && !slices.Contains(r.LineIDs, lineID) {
+				return false
+			}
+			return r.ClientIDs == nil || slices.ContainsFunc(r.ClientIDs, func(id int64) bool {
+				c, ok := activeClients[id]
+				return ok && c.OnLine(lineID)
+			})
+		}) {
+			first[r.ExitID] = true
 		}
-		first[r.ExitID] = true
 	}
-	if fallback != 0 {
+	if fallback != 0 && len(activeLines) != 0 {
 		first[fallback] = true
 	}
 	inner := map[int64]bool{}
