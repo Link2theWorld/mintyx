@@ -117,7 +117,11 @@ func (s *Server) shareClient(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		// An unusable line is reported through the omitted lists instead.
-		if uri, err := share.Link(l, c, host); err == nil {
+		dialled, err := share.Fronted(lines, l)
+		if err != nil {
+			continue
+		}
+		if uri, err := share.Link(dialled, c, host); err == nil {
 			links = append(links, linkDTO{LineID: l.ID, LineName: l.Name, URI: uri})
 		}
 	}

@@ -126,6 +126,15 @@ func (s *Supervisor) Apply(config []byte) error {
 	return <-reply
 }
 
+// Store atomically replaces the config file and leaves the process running: for one that is
+// handed its new config another way, as Caddy is over its admin socket. The next start or
+// restart, a crash's included, reads the file.
+func (s *Supervisor) Store(config []byte) error {
+	s.ctl.Lock()
+	defer s.ctl.Unlock()
+	return writeFileAtomic(s.configPath, config)
+}
+
 // Status returns a snapshot of the process state.
 func (s *Supervisor) Status() Status {
 	s.mu.Lock()

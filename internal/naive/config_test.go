@@ -24,7 +24,8 @@ var (
 
 type config struct {
 	Admin struct {
-		Disabled bool `json:"disabled"`
+		Disabled bool   `json:"disabled"`
+		Listen   string `json:"listen"`
 		Config   struct {
 			Persist bool `json:"persist"`
 		} `json:"config"`

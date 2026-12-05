@@ -227,6 +227,49 @@ describe("LineForm REALITY lists and key", () => {
   });
 });
 
+describe("LineForm REALITY in front of a Naive line", () => {
+  const naiveLines = [{ id: 7, name: "Naive 8443", domain: "n.example.com" }];
+  const kindName = "Pass unrecognised connections to";
+  const kind = () => screen.queryByRole("combobox", { name: kindName });
+
+  it("offers this server's Naive lines and sends the line in place of an address", async () => {
+    localStorage.setItem(LANG_KEY, "en");
+    const onSubmit = vi.fn(() => Promise.resolve());
+    renderWithProviders(<LineForm mode="create" initial={realityDraft} naiveLines={naiveLines} onSubmit={onSubmit} onCancel={() => undefined} />);
+    expect(has("Forward target")).toBe(true);
+    await userEvent.click(screen.getByRole("combobox", { name: kindName }));
+    await userEvent.click(await screen.findByText("Naive line “Naive 8443” on this server (n.example.com)"));
+    expect(has("Forward target")).toBe(false);
+    expect(screen.getByText(/The two lines share this port/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    // The drafted cover site would not match the Naive line's certificate.
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({
+      reality: {
+        publicKey: "", serverName: "n.example.com", shortId: "ab12", target: "",
+        serverNames: ["n.example.com"], shortIds: ["ab12"], targetLineId: 7,
+      },
+    })));
+  });
+
+  it("keeps the other server names of a line being edited, the Naive domain first", async () => {
+    localStorage.setItem(LANG_KEY, "en");
+    const onSubmit = vi.fn<(line: LineDraft) => Promise<void>>(() => Promise.resolve());
+    renderWithProviders(<LineForm mode="edit" initial={realityDraft} naiveLines={naiveLines} onSubmit={onSubmit} onCancel={() => undefined} />);
+    await userEvent.click(screen.getByRole("combobox", { name: kindName }));
+    await userEvent.click(await screen.findByText("Naive line “Naive 8443” on this server (n.example.com)"));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    const sent = onSubmit.mock.calls[0]?.[0];
+    const reality = sent?.protocol === "vless-reality" ? sent.reality : undefined;
+    expect([reality?.serverNames, reality?.targetLineId, reality?.target]).toEqual([["n.example.com", "www.example.com"], 7, ""]);
+  });
+
+  it("asks nothing when the server has no Naive line", () => {
+    renderForm(realityDraft);
+    expect(kind()).toBeNull();
+  });
+});
+
 describe("LineForm advanced: REALITY port and listen address", () => {
   it("keeps REALITY on 443 unless changed under Advanced, and warns when it is", async () => {
     const onSubmit = renderForm(drafts["vless-reality"]);
@@ -271,6 +314,7 @@ describe("formPathFor", () => {
     ["serverName", "vless-reality", ["reality", "serverNames"]],
     ["reality.shortIds", "vless-reality", ["reality", "shortIds"]],
     ["reality.privateKey", "vless-reality", ["reality", "privateKey"]],
+    ["reality.targetLineId", "vless-reality", ["reality", "targetLineId"]],
     ["obfsPassword", "vless-reality", null],
     ["xhttp.path", "hysteria2", null],
     ["naive.cover", "naive", ["naive", "cover"]],

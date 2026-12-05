@@ -32,6 +32,9 @@ type realityDTO struct {
 	ShortID     string   `json:"shortId"`
 	ServerName  string   `json:"serverName"`
 	Target      string   `json:"target"`
+	// TargetLineID, when not 0, is a Naive line of this server that takes what REALITY does not
+	// recognise, in place of Target: the panel then fills Target in with where that line listens.
+	TargetLineID int64 `json:"targetLineId,omitempty"`
 }
 
 // maxRealityNames bounds each of a REALITY line's lists.
@@ -58,6 +61,9 @@ type naiveDTO struct {
 	CertFile string `json:"certFile"`
 	KeyFile  string `json:"keyFile"`
 	Cover    string `json:"cover"`
+	// FrontLineID is read-only: the REALITY line that hands this line connections, whose port
+	// visitors dial. Only the line list fills it in.
+	FrontLineID int64 `json:"frontLineId,omitempty"`
 }
 
 // forwardDTO is where a forward line sends what reaches it, and who may use it.
@@ -105,7 +111,7 @@ func lineToDTO(l model.Line) lineDTO {
 	case l.Protocol == model.VLESSReality && l.Reality != nil:
 		r := l.Reality
 		d.Reality = &realityDTO{PublicKey: r.PublicKey, ShortIDs: nonNil(r.ShortIDs), ServerNames: nonNil(r.ServerNames),
-			ShortID: r.ShortID(), ServerName: r.ServerName(), Target: r.Target}
+			ShortID: r.ShortID(), ServerName: r.ServerName(), Target: r.Target, TargetLineID: r.TargetLineID}
 	case l.Protocol == model.VLESSXHTTP && l.XHTTP != nil:
 		x := l.XHTTP
 		d.XHTTP = &xhttpDTO{Path: x.Path, Domain: x.Domain, Security: string(x.Security), CertFile: x.CertFile, KeyFile: x.KeyFile}
@@ -398,7 +404,7 @@ func (s *Server) buildReality(l *model.Line, r *realityDTO, prev *model.Line) er
 	if r == nil {
 		return invalid("reality", "reality parameters are required")
 	}
-	p := model.RealityParams{PublicKey: strings.TrimSpace(r.PublicKey), Target: strings.TrimSpace(r.Target)}
+	p := model.RealityParams{PublicKey: strings.TrimSpace(r.PublicKey), Target: strings.TrimSpace(r.Target), TargetLineID: r.TargetLineID}
 	names, field := realityList(r.ServerNames, r.ServerName, "reality.serverNames", "reality.serverName", false)
 	names = slices.DeleteFunc(names, func(n string) bool { return n == "" })
 	if len(names) == 0 {
@@ -413,12 +419,21 @@ func (s *Server) buildReality(l *model.Line, r *realityDTO, prev *model.Line) er
 		}
 	}
 	p.ServerNames = names
-	host, port, err := net.SplitHostPort(p.Target)
-	n, perr := strconv.Atoi(port)
-	if err != nil || host == "" || perr != nil || !validPort(n) ||
-		(!validDialHost(host) && !validHostname(strings.TrimSuffix(host, "."))) {
-		return invalid("reality.target", "target must be host:port")
+	switch {
+	case p.TargetLineID < 0:
+		return invalid("reality.targetLineId", "target line must be a Naive line of this server")
+	case p.TargetLineID > 0:
+		// checkFront fills it in, from the lines stored.
+		p.Target = ""
+	default:
+		host, port, err := net.SplitHostPort(p.Target)
+		n, perr := strconv.Atoi(port)
+		if err != nil || host == "" || perr != nil || !validPort(n) ||
+			(!validDialHost(host) && !validHostname(strings.TrimSuffix(host, "."))) {
+			return invalid("reality.target", "target must be host:port")
+		}
 	}
+	var err error
 	ids, field := realityList(r.ShortIDs, r.ShortID, "reality.shortIds", "reality.shortId", true)
 	if len(ids) == 0 {
 		// An empty list is a client presenting no short ID, which Xray spells as one empty one.
@@ -467,6 +482,15 @@ func (s *Server) listLines(w http.ResponseWriter, r *http.Request) {
 	for _, l := range lines {
 		d := lineToDTO(l)
 		d.Firewall = lineFirewall(fw, l)
+		if f, ok := frontOf(lines, l.ID); ok && d.Naive != nil {
+			// Visitors come in through the REALITY line's port; this one listens on loopback.
+			d.Naive.FrontLineID, d.Firewall = f.ID, ""
+		}
+		if d.Reality != nil && d.Reality.TargetLineID != 0 {
+			if i := slices.IndexFunc(lines, func(t model.Line) bool { return t.ID == d.Reality.TargetLineID }); i >= 0 {
+				d.Reality.Target = model.NaiveTarget(lines, lines[i])
+			}
+		}
 		out = append(out, d)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"lines": out, "firewall": fw.Backend})
@@ -753,7 +777,16 @@ func (s *Server) createLine(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	wasRefused := s.configRefused
+	lines, err := s.st.ListLines(r.Context())
+	if err != nil {
+		s.writeFail(w, err)
+		return
+	}
+	before := fronted(lines)
 	l, err := s.buildLine(d, nil)
+	if err == nil {
+		err = checkFront(lines, &l)
+	}
 	if err == nil {
 		err = s.prepareNaive(r.Context(), &l)
 	}
@@ -794,6 +827,7 @@ func (s *Server) createLine(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, "line.create", l.Name, lineDetail(l))
 	s.openFirewall(r, l)
+	s.refront(r, before)
 	respondSynced(w, syncErr, http.StatusCreated, lineToDTO(l))
 }
 
@@ -810,13 +844,24 @@ func (s *Server) updateLine(w http.ResponseWriter, r *http.Request) {
 	defer s.mu.Unlock()
 	wasRefused := s.configRefused
 	prev, err := s.st.GetLine(r.Context(), id)
+	var lines []model.Line
+	if err == nil {
+		lines, err = s.st.ListLines(r.Context())
+	}
 	if err != nil {
 		s.writeFail(w, err)
 		return
 	}
+	before := fronted(lines)
 	l, err := s.buildLine(d, &prev)
 	if err == nil && l.Enabled && !prev.Enabled && l.Protocol == model.Naive && !s.naiveAvailable(r.Context()) {
 		err = conflict("protocol", noCaddyText)
+	}
+	if err == nil {
+		err = checkFront(lines, &l)
+	}
+	if err == nil {
+		err = checkFronted(lines, l)
 	}
 	if err == nil {
 		err = s.checkRelayPorts(r.Context(), l)
@@ -863,8 +908,12 @@ func (s *Server) updateLine(w http.ResponseWriter, r *http.Request) {
 	if prevRule := lineRule(prev); prevRule != lineRule(l) {
 		s.closeFirewall(r, l.Name, prev.Port, prev.Network())
 	}
-	// Also for a line kept on its port: saving one made before the panel opened ports opens its own.
-	s.openFirewall(r, l)
+	// Also for a line kept on its port: saving one made before the panel opened ports opens its
+	// own. A Naive line a REALITY line fronts is reached through that line's port instead.
+	if !before[l.ID] {
+		s.openFirewall(r, l)
+	}
+	s.refront(r, before)
 	respondSynced(w, syncErr, http.StatusOK, lineToDTO(l))
 }
 
@@ -876,6 +925,13 @@ func (s *Server) deleteLine(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	prev, err := s.st.GetLine(r.Context(), id)
+	var lines []model.Line
+	if err == nil {
+		lines, err = s.st.ListLines(r.Context())
+	}
+	if err == nil {
+		err = checkUnfronted(lines, prev)
+	}
 	if err == nil {
 		err = s.st.DeleteLine(r.Context(), id)
 	}
@@ -885,6 +941,7 @@ func (s *Server) deleteLine(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, "line.delete", prev.Name, "")
 	s.closeFirewall(r, prev.Name, prev.Port, prev.Network())
+	s.refront(r, fronted(lines))
 	s.applyAndRespond(w, r, http.StatusNoContent, nil)
 }
 

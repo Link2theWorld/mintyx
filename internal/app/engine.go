@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Link2theWorld/mintyx/internal/attack"
 	"github.com/Link2theWorld/mintyx/internal/engine"
 	"github.com/Link2theWorld/mintyx/internal/model"
 	"github.com/Link2theWorld/mintyx/internal/naive"
@@ -53,6 +54,9 @@ type Engine struct {
 	trafficDebt map[string]model.Traffic
 	// naive runs Caddy for Naive lines; nil until SetNaive.
 	naive *naiveRunner
+	// Attacks, when set, is told whether a REALITY line hands connections to a Naive line, whose
+	// visitors it must then not take for probes.
+	Attacks *attack.Collector
 }
 
 func NewEngine(st *store.Store, proc Process, bin string, opt engine.Options, logger *slog.Logger) *Engine {
@@ -78,6 +82,9 @@ func (e *Engine) Sync(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if e.Attacks != nil {
+		e.Attacks.SkipRealityProbes(b.frontsNaive)
+	}
 	xrayChanged := !e.started || !bytes.Equal(b.xray, e.applied)
 	naiveChanged := e.naive != nil && e.naive.changed(b.naive, b.naiveCerts)
 	var xrayErr, naiveErr error
@@ -97,7 +104,7 @@ func (e *Engine) Sync(ctx context.Context) error {
 		}
 	}
 	if naiveChanged {
-		if err := e.naive.apply(b.naive, b.naiveCerts); err != nil {
+		if err := e.naive.apply(ctx, b.naive, b.naiveCerts); err != nil {
 			naiveErr = fmt.Errorf("caddy: %w", err)
 		}
 	}
@@ -153,6 +160,8 @@ type built struct {
 	naiveErr error
 	// naiveCerts fingerprints the certificate files naive loads.
 	naiveCerts string
+	// frontsNaive is whether an enabled REALITY line's target is a Naive line.
+	frontsNaive bool
 }
 
 // build makes the configs from the store; callers hold e.mu.
@@ -190,6 +199,11 @@ func (e *Engine) build(ctx context.Context) (built, error) {
 		opt.Handshake = conn.Handshake
 	}
 	b := built{exits: exits}
+	for _, l := range lines {
+		if l.Enabled && l.Protocol == model.VLESSReality && l.Reality != nil && l.Reality.TargetLineID != 0 {
+			b.frontsNaive = true
+		}
+	}
 	if b.xray, err = engine.BuildConfig(lines, clients, exits, opt); err != nil {
 		return built{}, err
 	}
@@ -237,6 +251,7 @@ func (e *Engine) Restart(ctx context.Context) error {
 			n.started = false
 			return fmt.Errorf("caddy: %w", err)
 		}
+		n.running = n.currentStamp()
 	}
 	return nil
 }

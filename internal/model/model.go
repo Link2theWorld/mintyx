@@ -94,6 +94,11 @@ type RealityParams struct {
 	ShortIDs    []string
 	ServerNames []string
 	Target      string
+	// TargetLineID, when not 0, is a Naive line of this server that Target stands for: the
+	// config points the target at wherever that line listens now (see NaiveTarget), so the
+	// Naive line shares this line's port. Its visitors dial this line's port, and REALITY hands
+	// them to Caddy as it would any connection it does not recognise.
+	TargetLineID int64
 }
 
 // ShortID is the short ID share links carry: the first one.

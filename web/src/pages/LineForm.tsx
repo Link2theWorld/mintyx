@@ -17,7 +17,7 @@ const blockOf: Record<Protocol, Block> = {
 
 const commonFields = ["name", "port", "enabled", "host", "listen"] as const;
 const blockFields: Record<Block, readonly string[]> = {
-  reality: ["serverNames", "target", "shortIds", "publicKey", "privateKey"],
+  reality: ["serverNames", "target", "targetLineId", "shortIds", "publicKey", "privateKey"],
   xhttp: ["domain", "path", "security", "certFile", "keyFile"],
   hysteria2: ["domain", "certFile", "keyFile", "obfsPassword"],
   naive: ["domain", "certFile", "keyFile", "cover"],
@@ -63,12 +63,14 @@ export function formPathFor(field: string, protocol: Protocol): LineFieldPath | 
 
 interface RealityValues {
   /** Server errors are put on fields by name (formPathFor). */
-  [field: string]: string | string[] | boolean | undefined;
+  [field: string]: string | string[] | number | boolean | undefined;
   serverNames?: string[];
   shortIds?: string[];
   /** Also take clients that send no short ID; only asked while there are short IDs. */
   allowNoShortId?: boolean;
   target?: string;
+  /** 0 for target as typed, else the Naive line that takes what REALITY does not recognise. */
+  targetLineId?: number;
   privateKey?: string;
 }
 
@@ -115,7 +117,10 @@ export function cleanList(list: readonly string[], lower = false): string[] {
 function realityValues(r: Reality): RealityValues {
   const { serverNames, shortIds } = realityLists(r);
   const ids = shortIds.filter((s) => s !== "");
-  return { serverNames, shortIds: ids, allowNoShortId: ids.length > 0 && shortIds.includes(""), target: r.target, privateKey: "" };
+  return {
+    serverNames, shortIds: ids, allowNoShortId: ids.length > 0 && shortIds.includes(""), target: r.target,
+    targetLineId: r.targetLineId ?? 0, privateKey: "",
+  };
 }
 
 /**
@@ -129,13 +134,16 @@ function buildReality(start: Reality, v: RealityValues): Reality {
   const allowNone = v.allowNoShortId ?? lists.shortIds.includes("");
   const shortIds = ids.length === 0 ? [""] : !allowNone ? ids : lists.shortIds[0] === "" ? ["", ...ids] : [...ids, ""];
   const privateKey = v.privateKey?.trim() ?? "";
+  const targetLineId = v.targetLineId ?? start.targetLineId ?? 0;
   return {
     publicKey: start.publicKey,
     serverName: serverNames[0] ?? "",
     shortId: shortIds[0] ?? "",
     serverNames,
     shortIds,
-    target: (v.target ?? start.target).trim(),
+    // The server works the target out from the Naive line.
+    target: targetLineId ? "" : (v.target ?? start.target).trim(),
+    ...(targetLineId ? { targetLineId } : {}),
     ...(privateKey ? { privateKey } : {}),
   };
 }
@@ -195,9 +203,18 @@ function Help({ k }: { k: MessageKey }) {
   return <span className="field-help">{t(k)}</span>;
 }
 
+/** A Naive line of this server, which a REALITY line may hand what it does not recognise to. */
+export interface NaiveTarget {
+  id: number;
+  name: string;
+  domain: string;
+}
+
 export interface LineFormProps {
   mode: "create" | "edit";
   initial: LineDraft;
+  /** This server's Naive lines, offered as a REALITY line's target. */
+  naiveLines?: NaiveTarget[];
   /** Create mode only: the user picked another protocol, so the parent fetches a new draft. */
   onProtocolChange?: (p: Protocol) => void;
   /** Create mode only: where the server is, "" for not sure. A change makes the parent fetch a draft for it. */
@@ -209,7 +226,7 @@ export interface LineFormProps {
   onCancel: () => void;
 }
 
-export function LineForm({ mode, initial, onProtocolChange, region = "", onRegionChange, naiveMissing = false, onSubmit, onCancel }: LineFormProps) {
+export function LineForm({ mode, initial, naiveLines = [], onProtocolChange, region = "", onRegionChange, naiveMissing = false, onSubmit, onCancel }: LineFormProps) {
   const { t } = useI18n();
   const { message } = App.useApp();
   const [form] = Form.useForm<FormValues>();
@@ -243,6 +260,18 @@ export function LineForm({ mode, initial, onProtocolChange, region = "", onRegio
 
   const publicKey = initial.protocol === "vless-reality" ? initial.reality.publicKey : "";
   const shortIds = Form.useWatch(["reality", "shortIds"], form) as string[] | undefined;
+  const targetLineId = Form.useWatch(["reality", "targetLineId"], form) as number | undefined;
+  const startTargetLine = initial.protocol === "vless-reality" ? initial.reality.targetLineId ?? 0 : 0;
+  const targetNaive = naiveLines.find((n) => n.id === targetLineId);
+  // Probes are shown the Naive line's certificate, so its domain leads the server names. A new line's
+  // drafted cover site would not match that certificate and is dropped.
+  const pickTarget = (id: number) => {
+    const n = naiveLines.find((x) => x.id === id);
+    if (!n) return;
+    const names = (form.getFieldValue(["reality", "serverNames"]) as string[] | undefined) ?? [];
+    const others = mode === "create" ? [] : names.filter((s) => s.toLowerCase() !== n.domain.toLowerCase());
+    form.setFieldValue(["reality", "serverNames"], [n.domain, ...others]);
+  };
   const port = Form.useWatch("port", form);
   const reality = protocol === "vless-reality";
   // REALITY's port sits under Advanced: 443 is what it should use. Open when it does not, or when
@@ -327,9 +356,26 @@ export function LineForm({ mode, initial, onProtocolChange, region = "", onRegio
           >
             <Select mode="tags" open={false} suffix={null} tokenSeparators={[",", " "]} placeholder="www.example.com" />
           </Form.Item>
-          <Form.Item name={["reality", "target"]} label={t("lineForm.reality.target")} extra={<Help k="lineForm.reality.targetHelp" />} rules={required}>
-            <Input placeholder="www.example.com:443" />
-          </Form.Item>
+          {(naiveLines.length > 0 || startTargetLine !== 0) && (
+            <Form.Item
+              name={["reality", "targetLineId"]}
+              label={t("lineForm.reality.targetKind")}
+              extra={targetNaive ? <Help k="lineForm.reality.targetNaiveHelp" /> : undefined}
+            >
+              <Select<number>
+                onChange={pickTarget}
+                options={[
+                  { value: 0, label: t("lineForm.reality.targetSite") },
+                  ...naiveLines.map((n) => ({ value: n.id, label: t("lineForm.reality.targetNaive", { name: n.name, domain: n.domain }) })),
+                ]}
+              />
+            </Form.Item>
+          )}
+          {!targetLineId && (
+            <Form.Item name={["reality", "target"]} label={t("lineForm.reality.target")} extra={<Help k="lineForm.reality.targetHelp" />} rules={required}>
+              <Input placeholder="www.example.com:443" />
+            </Form.Item>
+          )}
           <Form.Item
             name={["reality", "shortIds"]}
             label={<Optional k="lineForm.reality.shortId" />}

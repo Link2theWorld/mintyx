@@ -40,7 +40,8 @@ type coverRecheckState struct {
 // lines up. A line that forwards elsewhere, such as to a web server of its own, or that answers
 // to several names, was set up by hand and is left alone.
 func managedCover(l model.Line) (string, bool) {
-	if l.Protocol != model.VLESSReality || !l.Enabled || l.Reality == nil || len(l.Reality.ServerNames) != 1 || l.Reality.ServerName() == "" {
+	if l.Protocol != model.VLESSReality || !l.Enabled || l.Reality == nil || l.Reality.TargetLineID != 0 ||
+		len(l.Reality.ServerNames) != 1 || l.Reality.ServerName() == "" {
 		return "", false
 	}
 	name := l.Reality.ServerName()
