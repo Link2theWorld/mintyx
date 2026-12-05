@@ -21,7 +21,10 @@ func TestResetTrafficDiscardsUndrainedBytesForThisClientOnly(t *testing.T) {
 	}
 	tag := (model.Client{ID: client.ID}).StatsTag()
 	batch := map[string]model.Traffic{tag: {Down: 110}, (model.Client{ID: other.ID}).StatsTag(): {Up: 25}}
-	f.eng.traffic = func(context.Context) (map[string]model.Traffic, error) {
+	f.eng.traffic = func(ctx context.Context) (map[string]model.Traffic, error) {
+		if _, ok := ctx.Deadline(); ok {
+			t.Error("manual reset should not impose a deadline on the destructive stats query")
+		}
 		traffic := batch
 		batch = nil
 		return traffic, nil

@@ -497,9 +497,8 @@ func (s *Server) resetClientTraffic(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		readCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		batch, err := s.eng.Traffic(readCtx)
-		cancel()
+		// The Xray CLI bounds its RPC. Do not kill it while it is returning already-drained counters.
+		batch, err := s.eng.Traffic(ctx)
 		// The read drains every visitor, including any batch retained by a failed engine write.
 		// Keep those bytes even if the query or the database write fails.
 		for id, traffic := range quota.ByClientID(batch) {
