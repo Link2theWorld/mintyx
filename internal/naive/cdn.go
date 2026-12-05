@@ -2,8 +2,12 @@ package naive
 
 import (
 	"context"
+	"fmt"
+	"net"
 	"net/http"
+	"net/netip"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -19,9 +23,9 @@ var CDNHeaders = []string{
 	"Alt-Svc",
 	// The proxies on the way, reverse_proxy's own "1.1 Caddy" among them.
 	"Via",
-	// Caches: Fastly, Varnish, CloudFront, Akamai, Azure Front Door, Vercel, Netlify, bunny.net,
-	// Sucuri.
-	"X-Cache*", "X-Served-By", "X-Timer", "X-Varnish", "Fastly-*", "X-Fastly-*", "X-Amz-Cf-*",
+	// Caches: RFC 9211's Cache-Status, which names the cache (Netlify's, among others), then
+	// Fastly, Varnish, CloudFront, Akamai, Azure Front Door, Vercel, Netlify, bunny.net, Sucuri.
+	"Cache-Status", "X-Cache*", "X-Served-By", "X-Timer", "X-Varnish", "Fastly-*", "X-Fastly-*", "X-Amz-Cf-*",
 	"Akamai-*", "X-Akamai-*", "X-Azure-Ref", "X-Msedge-Ref", "X-Vercel-*", "X-Nf-*", "Cdn-*", "X-Sucuri-*",
 }
 
@@ -68,13 +72,13 @@ func DetectCDN(h http.Header) (name string, ok bool) {
 		return "Azure Front Door", true
 	case has("x-vercel-") || server == "vercel":
 		return "Vercel", true
-	case has("x-nf-") || server == "netlify":
+	case has("x-nf-") || server == "netlify" || strings.Contains(strings.ToLower(h.Get("Cache-Status")), "netlify"):
 		return "Netlify", true
 	case h.Get("Cdn-Pullzone") != "" || h.Get("Cdn-Uid") != "" || strings.HasPrefix(server, "bunnycdn"):
 		return "bunny.net", true
 	case has("x-sucuri-"):
 		return "Sucuri", true
-	case via != "" || has("x-cache") || h.Get("X-Served-By") != "":
+	case via != "" || has("x-cache") || h.Get("X-Served-By") != "" || h.Get("Cache-Status") != "":
 		return "", true
 	}
 	return "", false
@@ -93,7 +97,8 @@ func FetchCoverHeaders(ctx context.Context, host string) (http.Header, error) {
 		return nil, err
 	}
 	// No proxy from the environment: Caddy reaches the cover site directly, and so does this.
-	tr := &http.Transport{ForceAttemptHTTP2: true}
+	dialer := &net.Dialer{Control: publicOnly}
+	tr := &http.Transport{ForceAttemptHTTP2: true, DialContext: dialer.DialContext}
 	defer tr.CloseIdleConnections()
 	client := &http.Client{
 		Transport:     tr,
@@ -105,4 +110,22 @@ func FetchCoverHeaders(ctx context.Context, host string) (http.Header, error) {
 	}
 	resp.Body.Close()
 	return resp.Header, nil
+}
+
+// cgnat is the shared address space (RFC 6598), not reachable from the internet either.
+var cgnat = netip.MustParsePrefix("100.64.0.0/10")
+
+// publicOnly is a dialer's Control that refuses every address but a public one. A cover site is a
+// public website, and the panel asks it before the line is checked, so the request must not reach
+// the server's own services or the network it is on, whatever the name resolves to.
+func publicOnly(_, address string, _ syscall.RawConn) error {
+	ap, err := netip.ParseAddrPort(address)
+	if err != nil {
+		return err
+	}
+	a := ap.Addr().Unmap()
+	if !a.IsGlobalUnicast() || a.IsPrivate() || cgnat.Contains(a) {
+		return fmt.Errorf("naive: %s is not a public address", a)
+	}
+	return nil
 }

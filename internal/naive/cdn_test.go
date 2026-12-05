@@ -30,6 +30,8 @@ func TestDetectCDN(t *testing.T) {
 		{"azure", header("X-Azure-Ref", "0abc"), "Azure Front Door", true},
 		{"vercel", header("X-Vercel-Id", "hnd1::abc"), "Vercel", true},
 		{"netlify", header("X-Nf-Request-Id", "01J"), "Netlify", true},
+		{"netlify by cache-status", header("Cache-Status", `"Netlify Edge"; hit`), "Netlify", true},
+		{"another cache by cache-status", header("Cache-Status", "ExampleCache; hit"), "", true},
 		{"bunny", header("Server", "BunnyCDN-JP1-123", "CDN-PullZone", "1"), "bunny.net", true},
 		{"some cache", header("Via", "1.1 varnish"), "", true},
 		{"nginx cache", header("X-Cache-Status", "HIT"), "", true},
@@ -59,9 +61,28 @@ func TestCDNHeadersCoverWhatDetectCDNSees(t *testing.T) {
 	for _, name := range []string{"Cf-Ray", "Cf-Cache-Status", "X-Amz-Cf-Pop", "X-Amz-Cf-Id", "Fastly-Debug-Digest",
 		"X-Served-By", "X-Cache", "X-Cache-Hits", "X-Cache-Status", "Akamai-Grn", "X-Akamai-Transformed", "X-Azure-Ref",
 		"X-Msedge-Ref", "X-Vercel-Id", "X-Vercel-Cache", "X-Nf-Request-Id", "Cdn-Pullzone", "Cdn-Uid", "X-Sucuri-Id",
-		"Via", "Alt-Svc", "Nel", "Report-To"} {
+		"Via", "Alt-Svc", "Nel", "Report-To", "Cache-Status"} {
 		if !deleted(name) {
 			t.Errorf("%s is not among CDNHeaders", name)
 		}
+	}
+}
+
+// The panel asks the cover site before the line is checked, so the question must not reach the
+// server itself or its network, whatever the name resolves to.
+func TestFetchCoverHeadersOnlyReachesPublicAddresses(t *testing.T) {
+	for _, addr := range []string{"127.0.0.1:443", "[::1]:443", "10.1.2.3:443", "192.168.1.1:443", "172.16.0.1:443",
+		"169.254.169.254:443", "100.64.0.1:443", "[fd00::1]:443", "[fe80::1]:443", "0.0.0.0:443", "[::ffff:127.0.0.1]:443"} {
+		if err := publicOnly("tcp", addr, nil); err == nil {
+			t.Errorf("publicOnly(%s) allowed it", addr)
+		}
+	}
+	for _, addr := range []string{"93.184.215.14:443", "[2606:2800:21f:cb07:6820:80da:af6b:8b2c]:443"} {
+		if err := publicOnly("tcp", addr, nil); err != nil {
+			t.Errorf("publicOnly(%s) = %v, want it allowed", addr, err)
+		}
+	}
+	if _, err := FetchCoverHeaders(t.Context(), "localhost"); err == nil || !strings.Contains(err.Error(), "not a public address") {
+		t.Errorf("FetchCoverHeaders(localhost) = %v, want it refused", err)
 	}
 }
