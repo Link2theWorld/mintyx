@@ -130,7 +130,7 @@ export function RuleForm({ rule, clients, lines, exits, onSubmit, onCancel }: {
         </Radio.Group>
       </Form.Item>
       {clientScope === "some" && (
-        <Form.Item name="clientIds" rules={[{ required: true, type: "array", min: 1, message: t("rules.form.pickVisitor") }]}>
+        <Form.Item name="clientIds" rules={rule?.clientIds?.length === 0 ? [] : [{ required: true, type: "array", min: 1, message: t("rules.form.pickVisitor") }]}>
           <Select
             mode="multiple"
             aria-label={t("rules.form.visitors")}
@@ -147,7 +147,7 @@ export function RuleForm({ rule, clients, lines, exits, onSubmit, onCancel }: {
         </Radio.Group>
       </Form.Item>
       {lineScope === "some" && (
-        <Form.Item name="lineIds" rules={[{ required: true, type: "array", min: 1, message: t("rules.form.pickLine") }]}>
+        <Form.Item name="lineIds" rules={rule?.lineIds?.length === 0 ? [] : [{ required: true, type: "array", min: 1, message: t("rules.form.pickLine") }]}>
           <Select
             mode="multiple"
             aria-label={t("rules.form.lines")}

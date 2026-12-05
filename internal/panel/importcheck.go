@@ -28,5 +28,5 @@ func CheckRule(r model.Rule) (model.Rule, error) {
 		id := r.ExitID
 		in.ExitID = &id
 	}
-	return in.rule()
+	return in.rule(model.Rule{})
 }

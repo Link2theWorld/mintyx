@@ -93,6 +93,31 @@ func TestRuleCreateNormalizesAndLists(t *testing.T) {
 	}
 }
 
+func TestUpdateRulePreservesEmptyClientScope(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	phone := f.createClient(c, "phone", 0)
+	r := f.createRule(c, map[string]any{"name": "phone only", "action": "block", "clientIds": []int64{phone.ID}})
+	path := "/api/rules/" + itoa(r.ID)
+	empty := map[string]any{"action": "block", "clientIds": []int64{}}
+	expectError(t, f.do("POST", "/api/rules", empty, withCookie(c)), http.StatusBadRequest, codeInvalid, "clientIds")
+	expectError(t, f.do("PUT", path, empty, withCookie(c)), http.StatusBadRequest, codeInvalid, "clientIds")
+	expectStatus(t, f.do("DELETE", "/api/clients/"+itoa(phone.ID), nil, withCookie(c)), http.StatusNoContent)
+	current := decodeBody[rulesDTO](t, f.do("GET", "/api/rules", nil, withCookie(c))).Rules[0]
+	if current.ClientIDs == nil || len(current.ClientIDs) != 0 {
+		t.Fatalf("orphaned scope = %#v, want []", current.ClientIDs)
+	}
+	for _, enabled := range []bool{false, true} {
+		body := map[string]any{"name": "renamed", "action": current.Action, "clientIds": current.ClientIDs, "enabled": enabled}
+		w := f.do("PUT", path, body, withCookie(c))
+		expectStatus(t, w, http.StatusOK)
+		got := decodeBody[ruleDTO](t, w)
+		if got.ClientIDs == nil || len(got.ClientIDs) != 0 || got.Enabled != enabled || got.Name != "renamed" {
+			t.Fatalf("updated rule = %+v, want empty non-null client scope and enabled=%t", got, enabled)
+		}
+	}
+}
+
 func TestRuleValidation(t *testing.T) {
 	f := newFixture(t, nil)
 	c := f.setup()
