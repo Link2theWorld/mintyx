@@ -5,14 +5,39 @@ UUID、Hysteria2 密码、REALITY 密钥和短 ID、订阅 ID 都原样搬过来
 
 ## 怎么用
 
-在装了 Mintyx、还没有线路和访客的服务器上（3x-ui 可以先开着）：
+在跑着 3x-ui 的那台服务器上搬，3x-ui 一直开着，到最后一步才停。
+
+### 1. 装上 Mintyx，先不建线路
+
+在自己的电脑上用[部署器](deployer.md)装 Mintyx，加上 `-no-line`：
 
 ```sh
-sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -xray /usr/local/bin/xray
+export MINTYX_SSH_PASSWORD='服务器的 SSH 密码'
+mintyx-deploy deploy -host 203.0.113.7 -no-line
+```
+
+用部署器网页的话，在选地区那里勾上“从 3x-ui 搬过来”。部署器照常装好面板和 Xray、建好管理员，输出里有管理员密码，
+但不建线路和访客，也不动防火墙。`-no-line` 不能省：导入只接受空面板；而且平常部署建的第一条线路要用 443，
+面板会把占着 443 的服务停掉并禁止开机启动，这时占着它的多半就是 3x-ui。
+
+3x-ui 的分流规则用到了官方 geo 文件里没有的东西（换过 `geoip.dat`、`geosite.dat`，或者有 `ext:` 开头的条件）的话，
+再加上 `-geo-dir 目录`，让 Mintyx 的 Xray 从这个目录读 geo 文件。最好先把这些文件复制到一个自己的目录
+（比如 `/usr/local/share/xray`），以后删掉 3x-ui 时不会跟着没了。`-geo-dir` 只有命令行有，网页上没有。
+
+### 2. 先看会搬成什么样
+
+在服务器上：
+
+```sh
+sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -xray /usr/local/lib/mintyx/xray
 ```
 
 这一步只读不写：它打印会建哪些线路、访客、出口和规则，以及哪些东西搬不过来、或者搬过来以后和原来不一样。
-`-xray` 可以省略；给了就先用这个 Xray 检查一遍生成的配置（证书文件是否存在也会检查）。
+`-xray` 可以省略；给了就先用这个 Xray 检查一遍生成的配置（证书文件是否存在也会检查），`/usr/local/lib/mintyx/xray`
+是部署器装的那个。第 1 步加了 `-geo-dir` 的话，命令改成 `sudo XRAY_LOCATION_ASSET=那个目录 mintyx import-3xui …`，
+检查才会用那里的 geo 文件。
+
+### 3. 写进面板，换下 3x-ui
 
 确认没问题后加 `-apply` 写进面板，再停掉 3x-ui、重启 Mintyx：
 

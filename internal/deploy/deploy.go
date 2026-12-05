@@ -84,6 +84,11 @@ type Request struct {
 	// UpdateGeo replaces the geo files beside Xray with the release's. Without it, files
 	// already there are kept, also when Xray is upgraded.
 	UpdateGeo bool
+	// SkipFirstLine ends the deploy once the admin is set up: no line, no visitor, no firewall
+	// change, and Region and ClientName go unused. It is for a server 3x-ui still runs on, whose
+	// data mintyx import-3xui is to move in: the import only fills an empty panel, and the panel
+	// would free 443 for the first line by stopping whatever holds it, likely 3x-ui's Xray.
+	SkipFirstLine bool
 }
 
 // Result is filled in as far as the deploy got, also when Deploy returns an error:
@@ -98,6 +103,8 @@ type Result struct {
 	Port            int
 	// Firewall is "ufw", "firewalld" or "none".
 	Firewall string
+	// LineSkipped means the run stopped after the admin, as Request.SkipFirstLine asked.
+	LineSkipped bool
 }
 
 type deployRun struct {
@@ -170,7 +177,8 @@ func (c *Client) Inspect(ctx context.Context) (Inspection, error) {
 	return Inspection{OS: v["os"], Machine: v["arch"], Arch: arch, Systemd: v["systemd"] == "1"}, nil
 }
 
-// Deploy prepares the server and creates the first line. Every step is safe to repeat.
+// Deploy prepares the server and creates the first line, unless req.SkipFirstLine. Every step is
+// safe to repeat.
 func (c *Client) Deploy(ctx context.Context, req Request) (*Result, error) {
 	if req.Region != "" && !contains(Regions, req.Region) {
 		return nil, fmt.Errorf("unknown region %q", req.Region)
@@ -342,6 +350,14 @@ func (d *deployRun) run(ctx context.Context) error {
 		return "resumed", p.do(ctx, http.MethodPut, "/api/settings", settings, nil)
 	}); err != nil {
 		return err
+	}
+
+	if d.req.SkipFirstLine {
+		d.res.LineSkipped = true
+		for _, id := range []StepID{StepLine, StepFirewall} {
+			d.report(id, StatusSkipped, "")
+		}
+		return nil
 	}
 
 	if err := d.step(StepLine, func() (string, error) { return d.createLine(ctx, p) }); err != nil {

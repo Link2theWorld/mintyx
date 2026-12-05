@@ -149,6 +149,13 @@ button { font: inherit; cursor: pointer; }
 .chip input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 .chip span { display: block; padding: 5px 15px; border: 1.5px dashed var(--line); border-radius: var(--r-pill); font-size: 14px; color: var(--ink-muted); }
 .chip input:checked + span { background: var(--blossom-soft); border: 1.5px solid var(--blossom); color: var(--blossom-deep); font-weight: 600; }
+.chip input:disabled { cursor: default; }
+.chip input:disabled + span { opacity: .45; }
+/* "Moving from 3x-ui" is a switch, not one more region: it sits below a dashed rule and gets a tick. */
+.migrate { border-top: 1.5px dashed var(--hairline); padding-top: 14px; margin-bottom: 14px; }
+.migrate .chip { display: inline-block; margin-bottom: 8px; }
+.migrate p { margin: 0; }
+.migrate .chip input:checked + span::before { content: "✓ "; }
 
 /* Notices are notes stuck on the page: warnings on pink note paper, errors in a red pen. */
 .note { border-radius: var(--r-paper); padding: 12px 16px; font-size: 14px; margin-bottom: 14px; background: var(--paper); color: var(--ink); box-shadow: var(--shadow-paper); overflow-wrap: anywhere; }
@@ -284,6 +291,10 @@ footer .prefs { display: flex; align-items: center; gap: 8px; flex-basis: 100%; 
         <h2 data-i18n="regionTitle"></h2>
         <p class="muted" data-i18n="regionHint"></p>
         <div class="chips" id="regions" role="radiogroup"></div>
+        <div class="migrate">
+          <label class="chip"><input type="checkbox" id="fromXui"><span data-i18n="fromXui"></span></label>
+          <p class="muted" data-i18n="fromXuiHint"></p>
+        </div>
         <div class="note err" id="deployError" hidden role="alert"></div>
         <button class="btn primary wide" id="deployBtn" type="button" data-i18n="deploy"></button>
         <p class="muted" data-i18n="deployNote"></p>
@@ -303,6 +314,11 @@ footer .prefs { display: flex; align-items: center; gap: 8px; flex-basis: 100%; 
           <button class="btn small" type="button" id="copyPassword" data-i18n="copy"></button></div>
         <button class="btn" type="button" id="passwordSaved" data-i18n="passwordSaved"></button>
       </div>
+
+      <!-- "Moving from 3x-ui": where the line would be, what to run next -->
+      <div class="note ok" id="migrateNote" hidden><strong data-i18n="migrateTitle"></strong><span data-i18n="migrateBody"></span>
+        <span class="mono" id="migrateCmd"></span>
+        <button class="btn small" type="button" id="copyCommands" data-i18n="copyCommands"></button></div>
 
       <div class="card" id="shareCard" hidden>
         <h2 data-i18n="shareTitle"></h2>
@@ -387,6 +403,13 @@ const APPS = {
 };
 const OS_NAMES = { ios: "iPhone / iPad", android: "Android", windows: "Windows", macos: "macOS", linux: "Linux" };
 
+/* What to run on the server after a "Moving from 3x-ui" deploy: look, write, switch over. */
+const MIGRATE_COMMANDS = [
+  "sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx",
+  "sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -apply",
+  "sudo systemctl stop x-ui && sudo systemctl restart mintyx",
+].join("\n");
+
 const TEXT = {
   zh: {
     brandSub: "部署器", langName: "English",
@@ -406,6 +429,8 @@ const TEXT = {
     regionTitle: "服务器在哪个地区？", regionHint: "用来给线路挑一个合适的伪装站点。不确定就选“不确定”。",
     region_jp: "日本", region_kr: "韩国", region_hk: "香港", region_tw: "台湾", region_sg: "新加坡",
     region_us: "美国", region_eu: "欧洲", region_other: "其他", region_unsure: "不确定",
+    fromXui: "从 3x-ui 搬过来",
+    fromXuiHint: "服务器上正在跑 3x-ui，要用 mintyx import-3xui 把线路和访客搬过来时选这个：只装好面板、建好管理员，不建线路和访客，也不动防火墙，3x-ui 照常运行。这时不用选地区。",
     deploy: "开始部署", deploying: "正在部署…", retry: "重试",
     deployNote: "会在服务器上安装 Mintyx 面板和 Xray，并注册为开机自启的服务。面板只监听服务器本机，不对外开放。",
     s_inspect: "检查系统", s_panel: "上传面板程序", s_xray: "安装 Xray 和 Caddy", s_service: "启动面板服务",
@@ -413,6 +438,9 @@ const TEXT = {
     d_unchanged: "已是最新", d_uploaded: "已上传", d_started: "已启动", d_restarted: "已重启",
     d_none: "没有启用的防火墙，无需改动", d_ufw: "已在 ufw 放行", d_firewalld: "已在 firewalld 放行",
     alreadyTitle: "这台服务器已经装过 Mintyx。", alreadyBody: "没有改动任何账号和线路。用你当初保存的密码打开面板即可继续管理；忘了密码可以在下面重置。",
+    migrateTitle: "面板装好了，还没有线路。",
+    migrateBody: "接下来在服务器上依次运行下面三行：第一行只列出会搬过来什么，不写入；没问题再用第二行写进面板；最后停掉 3x-ui、重启 Mintyx。详细说明见 Mintyx 文档 docs/import-3xui.md。",
+    copyCommands: "复制命令",
     panelPasswordTitle: "面板管理员密码（请现在保存）",
     panelPasswordHint: "这是面板的登录密码，部署器不会保存它。点“我已保存”后它会从这里消失，之后无法再次查看。",
     panelUser: "用户名", copy: "复制", copied: "已复制", passwordSaved: "我已保存",
@@ -475,6 +503,8 @@ const TEXT = {
     regionTitle: "Where is the server?", regionHint: "Used to pick a suitable cover site for the line. Choose “Not sure” if you do not know.",
     region_jp: "Japan", region_kr: "Korea", region_hk: "Hong Kong", region_tw: "Taiwan", region_sg: "Singapore",
     region_us: "United States", region_eu: "Europe", region_other: "Other", region_unsure: "Not sure",
+    fromXui: "Moving from 3x-ui",
+    fromXuiHint: "Choose this when the server runs 3x-ui and you will move its lines and visitors over with mintyx import-3xui: only the panel and its admin are set up, with no line, no visitor and no firewall change, and 3x-ui keeps running. The region is then not needed.",
     deploy: "Deploy", deploying: "Deploying…", retry: "Try again",
     deployNote: "This installs the Mintyx panel and Xray on the server as a service that starts at boot. The panel listens on the server's own loopback only.",
     s_inspect: "Check the system", s_panel: "Upload the panel", s_xray: "Install Xray and Caddy", s_service: "Start the panel service",
@@ -482,6 +512,9 @@ const TEXT = {
     d_unchanged: "already up to date", d_uploaded: "uploaded", d_started: "started", d_restarted: "restarted",
     d_none: "no active firewall, nothing to change", d_ufw: "allowed in ufw", d_firewalld: "allowed in firewalld",
     alreadyTitle: "Mintyx is already installed on this server.", alreadyBody: "No account or line was touched. Open the panel with the password you saved back then; if you lost it, reset it below.",
+    migrateTitle: "The panel is installed, without a line yet.",
+    migrateBody: "Next, run the three lines below on the server: the first only lists what would move over and writes nothing; if that looks right, the second writes it into the panel; the last stops 3x-ui and restarts Mintyx. The details are in Mintyx's docs/import-3xui.md.",
+    copyCommands: "Copy commands",
     panelPasswordTitle: "Panel admin password (save it now)",
     panelPasswordHint: "This is the panel's login. The deployer does not keep it: once you click “I saved it” it disappears from here for good.",
     panelUser: "User name", copy: "Copy", copied: "Copied", passwordSaved: "I saved it",
@@ -543,6 +576,8 @@ let token = "";
 let state = null;
 let authMode = "password";
 let region = "unsure";
+/* "Moving from 3x-ui": deploy without a line; the region then goes unused. */
+let fromXui = false;
 let osTab = detectOS();
 let pollTimer = 0;
 let lastConnectError = null;
@@ -702,6 +737,7 @@ function renderRegions() {
   for (const code of codes) {
     const input = el("input", { type: "radio", name: "region", value: code, onchange: () => { region = code; } });
     input.checked = code === region;
+    input.disabled = fromXui;
     box.append(el("label", { class: "chip" }, input, el("span", { text: t("region_" + code) })));
   }
 }
@@ -735,6 +771,8 @@ function renderResult(job) {
   const hasPassword = !!(res && res.adminPassword);
   /* Its "use the password you saved" no longer applies once a reset put a new one on the page. */
   $("alreadyNote").hidden = !(res && res.alreadyDeployed) || hasPassword;
+  $("migrateNote").hidden = !(res && res.lineSkipped);
+  $("migrateCmd").textContent = MIGRATE_COMMANDS;
   $("resetCard").hidden = hasPassword;
   $("passwordCard").hidden = !hasPassword;
   // Disconnecting would throw the only copy of the password away; the server refuses it too.
@@ -889,15 +927,17 @@ function wire() {
     ev.target.value = "";
   });
   $("connectForm").addEventListener("submit", (ev) => { ev.preventDefault(); connect(connectInput()); });
+  $("fromXui").addEventListener("change", (ev) => { fromXui = ev.target.checked; renderRegions(); });
   $("disconnectBtn").addEventListener("click", async () => { await api("POST", "/api/disconnect"); await refresh(); });
   $("deployBtn").addEventListener("click", async () => {
     $("deployBtn").disabled = true;
-    const res = await api("POST", "/api/deploy", { region, clientName: lang === "zh" ? "我的设备" : "My device" });
+    const res = await api("POST", "/api/deploy", { region, clientName: lang === "zh" ? "我的设备" : "My device", skipFirstLine: fromXui });
     if (!res.ok) { showError($("deployError"), res.error, true); $("deployBtn").disabled = false; if (res.error.code === "not_connected") await refresh(); return; }
     await refresh();
   });
   $("copyPassword").addEventListener("click", (ev) => copyText($("adminPassword").textContent, ev.currentTarget));
   $("copyLink").addEventListener("click", (ev) => copyText($("link").textContent, ev.currentTarget));
+  $("copyCommands").addEventListener("click", (ev) => copyText(MIGRATE_COMMANDS, ev.currentTarget));
   $("passwordSaved").addEventListener("click", async () => { await api("POST", "/api/password-saved"); await refresh(); });
   $("openPanel").addEventListener("click", async () => {
     const btn = $("openPanel");
