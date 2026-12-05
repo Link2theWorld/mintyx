@@ -170,8 +170,15 @@ func ruleIDs(field, what string, ids []int64) ([]int64, error) {
 	return slices.Compact(out), nil
 }
 
+func ruleScopeIDs(field, what string, ids, previous []int64) ([]int64, error) {
+	if ids != nil && len(ids) == 0 && previous != nil && len(previous) == 0 {
+		return ids, nil
+	}
+	return ruleIDs(field, what, ids)
+}
+
 // rule checks everything about the input that needs no store, and returns the rule to save.
-func (in *ruleInput) rule() (model.Rule, error) {
+func (in *ruleInput) rule(previous model.Rule) (model.Rule, error) {
 	r := model.Rule{Name: strings.TrimSpace(in.Name), Enabled: true, Action: in.Action}
 	if r.Name != "" {
 		if err := validateName("name", r.Name); err != nil {
@@ -182,10 +189,10 @@ func (in *ruleInput) rule() (model.Rule, error) {
 		r.Enabled = *in.Enabled
 	}
 	var err error
-	if r.ClientIDs, err = ruleIDs("clientIds", "visitor", in.ClientIDs); err != nil {
+	if r.ClientIDs, err = ruleScopeIDs("clientIds", "visitor", in.ClientIDs, previous.ClientIDs); err != nil {
 		return r, err
 	}
-	if r.LineIDs, err = ruleIDs("lineIds", "line", in.LineIDs); err != nil {
+	if r.LineIDs, err = ruleScopeIDs("lineIds", "line", in.LineIDs, previous.LineIDs); err != nil {
 		return r, err
 	}
 	if r.Domains, err = ruleList("domains", in.Domains, normalizeDomain); err != nil {
@@ -392,7 +399,7 @@ func (s *Server) createRule(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &in) {
 		return
 	}
-	rule, err := in.rule()
+	rule, err := in.rule(model.Rule{})
 	if err != nil {
 		s.writeFail(w, err)
 		return
@@ -433,16 +440,16 @@ func (s *Server) updateRule(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &in) {
 		return
 	}
-	rule, err := in.rule()
-	if err != nil {
-		s.writeFail(w, err)
-		return
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	wasRefused := s.configRefused
 	ctx := context.WithoutCancel(r.Context())
 	prev, err := s.st.GetRule(ctx, id)
+	if err != nil {
+		s.writeFail(w, err)
+		return
+	}
+	rule, err := in.rule(prev)
 	if err != nil {
 		s.writeFail(w, err)
 		return

@@ -132,6 +132,14 @@ describe("RuleForm", () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
+  it("edits a rule without widening its empty scopes", async () => {
+    const onSubmit = vi.fn(() => Promise.resolve());
+    renderForm(onSubmit, rule({ clientIds: [], lineIds: [] }));
+    await userEvent.type(screen.getByLabelText("Name"), "Renamed");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ name: "Renamed", clientIds: [], lineIds: [] })));
+  });
+
   it("sends a rule through the chosen exit", async () => {
     const onSubmit = vi.fn(() => Promise.resolve());
     renderForm(onSubmit);
