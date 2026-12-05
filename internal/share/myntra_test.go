@@ -67,6 +67,8 @@ func TestRenderMyntraNaiveServer(t *testing.T) {
 	hyOn7.Host = "203.0.113.7"
 	hyOn8 := bound(hy2Line(""), "203.0.113.8")
 	hyOn8.ID, hyOn8.Host = 5, "203.0.113.8"
+	hyWildcard4, hyWildcard6 := hy2Line(""), hy2Line("")
+	hyWildcard4.Host, hyWildcard6.Host = "203.0.113.7", "[2001:0db8:0:0::7]"
 	for _, tc := range []struct {
 		name   string
 		lines  []model.Line
@@ -80,6 +82,10 @@ func TestRenderMyntraNaiveServer(t *testing.T) {
 		// A Naive line bound to one address is not reached at another one's.
 		{"naive bound elsewhere", []model.Line{hyOn7, bound(naiveLine(), "203.0.113.8")}, testClient(), "n.example.com"},
 		{"naive bound with a hysteria2 line", []model.Line{hyOn7, hyOn8, bound(naiveLine(), "203.0.113.8")}, testClient(), "203.0.113.8"},
+		{"naive bound to the advertised IPv4 of wildcard hysteria2", []model.Line{hyWildcard4, bound(naiveLine(), "203.0.113.7")}, testClient(), "203.0.113.7"},
+		{"naive bound to the advertised IPv6 of wildcard hysteria2", []model.Line{hyWildcard6, bound(naiveLine(), "2001:db8::7")}, testClient(), "2001:0db8:0:0::7"},
+		{"naive bound to a different IPv4 from wildcard hysteria2", []model.Line{hyWildcard4, bound(naiveLine(), "203.0.113.8")}, testClient(), "n.example.com"},
+		{"naive bound to IPv6 with wildcard hysteria2 advertising IPv4", []model.Line{hyWildcard4, bound(naiveLine(), "2001:db8::7")}, testClient(), "n.example.com"},
 		{"naive on every address", []model.Line{hyOn7, naiveLine()}, testClient(), "203.0.113.7"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
