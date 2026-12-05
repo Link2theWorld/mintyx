@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/Link2theWorld/mintyx/internal/model"
+	"github.com/Link2theWorld/mintyx/internal/naive"
 	"github.com/Link2theWorld/mintyx/internal/share"
 	"github.com/Link2theWorld/mintyx/internal/store"
 )
@@ -18,7 +19,7 @@ const (
 	settingSubBaseURL = "subscriptionBaseUrl"
 )
 
-var subFormats = []share.Format{share.FormatLinks, share.FormatMihomo}
+var subFormats = []share.Format{share.FormatLinks, share.FormatMihomo, share.FormatMyntra}
 
 // dialHost is the panel-wide host clients connect to: the publicHost setting, else the host the admin browsed to.
 func (s *Server) dialHost(ctx context.Context, r *http.Request) (string, error) {
@@ -105,6 +106,11 @@ func (s *Server) shareClient(w http.ResponseWriter, r *http.Request) {
 	subURL := base + "/sub/" + url.PathEscape(c.SubToken)
 	subs := make([]subscriptionDTO, 0, len(subFormats))
 	for _, f := range subFormats {
+		// Myntra's format differs from mihomo's only in carrying Naive lines; without one it is
+		// not worth offering.
+		if f == share.FormatMyntra && !naive.Needed(lines) {
+			continue
+		}
 		u := subURL
 		if f != share.FormatLinks {
 			u += "?format=" + string(f)

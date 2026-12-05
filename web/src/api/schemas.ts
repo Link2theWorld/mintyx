@@ -127,6 +127,13 @@ export function visitorLines(lines: Line[]): Line[] {
 
 export const linesResponseSchema = z.object({ lines: z.array(lineSchema) });
 
+/**
+ * What a line save answers with, as far as the page reads it. coverCdn is there when the save gave a
+ * Naive line a new cover site that is behind a CDN: its name, or "" for one not named.
+ */
+export const lineSavedSchema = z.object({ coverCdn: z.string().optional() });
+export type LineSaved = z.infer<typeof lineSavedSchema>;
+
 export const disabledReasons = ["", "manual", "quota", "expired"] as const;
 export const clientSchema = z.object({
   id: z.number().int(),

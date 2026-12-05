@@ -18,6 +18,9 @@ const (
 	// FormatLinks is a base64-encoded, newline-separated list of share URIs.
 	FormatLinks  Format = "links"
 	FormatMihomo Format = "mihomo"
+	// FormatMyntra is the mihomo format with Naive lines in it, as type: naive proxies, for
+	// Myntra, whose mihomo core has them. Stock mihomo refuses a config that has one.
+	FormatMyntra Format = "myntra"
 )
 
 const (
@@ -88,10 +91,11 @@ func plan(lines []model.Line, c model.Client, defaultHost string) ([]endpoint, [
 // subscription; unusable lines are skipped (see Omitted), and so are remote lines CheckRemote
 // refuses.
 func Render(format Format, lines []model.Line, remotes []model.RemoteLine, c model.Client, defaultHost string) ([]byte, string, error) {
-	var eps []endpoint
+	var eps, local []endpoint
 	merged := false
 	if c.Enabled() {
 		eps, _ = plan(lines, c, defaultHost)
+		local = eps
 		for _, r := range remotes {
 			if ep, err := remoteEndpoint(r); err == nil {
 				eps, merged = append(eps, ep), true
@@ -114,7 +118,10 @@ func Render(format Format, lines []model.Line, remotes []model.RemoteLine, c mod
 		body := base64.StdEncoding.EncodeToString([]byte(strings.Join(uris, "\n")))
 		return []byte(body), "text/plain; charset=utf-8", nil
 	case FormatMihomo:
-		body, err := renderMihomo(eps, merged)
+		body, err := renderMihomo(eps, merged, nil)
+		return body, "text/yaml; charset=utf-8", err
+	case FormatMyntra:
+		body, err := renderMihomo(eps, merged, local, myntraReserved...)
 		return body, "text/yaml; charset=utf-8", err
 	}
 	return nil, "", fmt.Errorf("unknown format %q", format)
@@ -157,13 +164,16 @@ type mihomoXHTTPOpts struct {
 }
 
 type mihomoProxy struct {
-	Name              string             `yaml:"name"`
-	Type              string             `yaml:"type"`
-	Server            string             `yaml:"server"`
-	Port              int                `yaml:"port"`
-	UUID              string             `yaml:"uuid,omitempty"`
-	Password          string             `yaml:"password,omitempty"`
-	UDP               bool               `yaml:"udp"`
+	Name     string `yaml:"name"`
+	Type     string `yaml:"type"`
+	Server   string `yaml:"server"`
+	Port     int    `yaml:"port"`
+	UUID     string `yaml:"uuid,omitempty"`
+	Username string `yaml:"username,omitempty"`
+	Password string `yaml:"password,omitempty"`
+	// UDP is nil on a Naive proxy, which has no such option: Myntra carries its UDP over the
+	// Hysteria2 proxy on the same server.
+	UDP               *bool              `yaml:"udp,omitempty"`
 	Network           string             `yaml:"network,omitempty"`
 	TLS               bool               `yaml:"tls,omitempty"`
 	Flow              string             `yaml:"flow,omitempty"`
@@ -192,14 +202,37 @@ type mihomoDoc struct {
 	Rules   []string      `yaml:"rules"`
 }
 
+// myntraReserved are names Myntra gives things of its own when it loads a subscription: a group
+// called Myntra, and its built-in UDP proxy, which replaces a proxy of that name.
+var myntraReserved = []string{"Myntra", "Myntra UDP"}
+
+// udpPairHost is the address a Naive endpoint's UDP partner dials: the first Hysteria2 endpoint
+// of this server (among local) that is sure to reach the Naive line at that address too. Myntra
+// pairs a Naive proxy with the Hysteria2 proxy that has the same server and sends the Naive
+// proxy's UDP through it, so a Naive proxy names this address as its server. A Naive line that
+// listens on every address is reached at any of this server's; one bound to a single address,
+// only by a Hysteria2 line bound to the same one. "" when there is no such endpoint.
+func udpPairHost(n endpoint, local []endpoint) string {
+	for _, ep := range local {
+		if ep.line.Protocol == model.Hysteria2 && (n.line.Listen == "" || n.line.Listen == ep.line.Listen) {
+			return ep.host
+		}
+	}
+	return ""
+}
+
 // renderMihomo lists every endpoint in a select group. When the subscription merges lines from
 // other servers (balance) and has more than one endpoint, a load-balance group over all of them
 // comes first in the select group, so the client uses it unless the user picks a single line.
-func renderMihomo(eps []endpoint, balance bool) ([]byte, error) {
-	names := uniqueNames(eps, selectGroupName, balanceGroupName, mihomoDirect, mihomoReject)
+// A Naive endpoint, which only the Myntra format keeps, dials the address of a Hysteria2 endpoint
+// among local it can pair with (see udpPairHost) and gives its domain as the SNI. Proxies are not
+// given the names in reserved.
+func renderMihomo(eps []endpoint, balance bool, local []endpoint, reserved ...string) ([]byte, error) {
+	names := uniqueNames(eps, append([]string{selectGroupName, balanceGroupName, mihomoDirect, mihomoReject}, reserved...)...)
 	doc := mihomoDoc{Proxies: []mihomoProxy{}, Rules: []string{"MATCH," + selectGroupName}}
+	udp := true
 	for i, ep := range eps {
-		p := mihomoProxy{Name: names[i], Server: ep.host, Port: ep.port, UDP: true}
+		p := mihomoProxy{Name: names[i], Server: ep.host, Port: ep.port, UDP: &udp}
 		switch ep.line.Protocol {
 		case model.VLESSReality:
 			p.Type, p.UUID, p.Network, p.TLS, p.Flow = "vless", ep.secret, realityTCPNet, true, ep.flow
@@ -213,6 +246,11 @@ func renderMihomo(eps []endpoint, balance bool) ([]byte, error) {
 			p.Type, p.Password, p.SNI = "hysteria2", ep.secret, ep.serverName
 			if ep.obfsPass != "" {
 				p.Obfs, p.ObfsPassword = salamander, ep.obfsPass
+			}
+		case model.Naive:
+			p.Type, p.Username, p.Password, p.SNI, p.UDP = "naive", ep.user, ep.secret, ep.serverName, nil
+			if pair := udpPairHost(ep, local); pair != "" {
+				p.Server = pair
 			}
 		}
 		doc.Proxies = append(doc.Proxies, p)

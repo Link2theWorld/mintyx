@@ -288,6 +288,8 @@ type resultDTO struct {
 	LineName      string `json:"lineName"`
 	Port          int    `json:"port"`
 	Firewall      string `json:"firewall"`
+	// LineSkipped means the page's "Moving from 3x-ui" left the panel without a line.
+	LineSkipped bool `json:"lineSkipped"`
 }
 
 type jobState struct {
@@ -519,6 +521,8 @@ func (s *Server) postDeploy(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Region     string `json:"region"`
 		ClientName string `json:"clientName"`
+		// SkipFirstLine is the page's "Moving from 3x-ui": stop after the admin, for mintyx import-3xui.
+		SkipFirstLine bool `json:"skipFirstLine"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -570,13 +574,13 @@ func (s *Server) postDeploy(w http.ResponseWriter, r *http.Request) {
 		defer cancel()
 		res, err := client.Deploy(ctx, deploy.Request{
 			Region: in.Region, ClientName: in.ClientName, PanelBinary: s.cfg.PanelBinary, Report: report,
-			AdminPassword: earlier,
+			AdminPassword: earlier, SkipFirstLine: in.SkipFirstLine,
 		})
 		var dto *resultDTO
 		if res != nil {
 			dto = &resultDTO{
 				AlreadyDeployed: res.AlreadyDeployed, Arch: res.Arch, AdminUser: res.AdminUser, AdminPassword: res.AdminPassword,
-				Link: res.Link, LineName: res.LineName, Port: res.Port, Firewall: res.Firewall,
+				Link: res.Link, LineName: res.LineName, Port: res.Port, Firewall: res.Firewall, LineSkipped: res.LineSkipped,
 			}
 			if res.Link != "" {
 				dto.QRSVG, _ = qrSVG(res.Link)

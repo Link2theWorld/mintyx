@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -161,13 +162,38 @@ func TestBuildConfigCoverSite(t *testing.T) {
 	l.Naive.Cover = "https://www.example.org"
 	c := build(t, []model.Line{l}, []model.Client{alice})
 	routes := c.Apps.HTTP.Servers["line-5"].Routes
-	if len(routes) != 2 || len(routes[0].Handle) != 1 || len(routes[1].Match) != 0 || len(routes[1].Handle) != 1 {
+	if len(routes) != 2 || len(routes[0].Handle) != 1 || len(routes[1].Match) != 0 || len(routes[1].Handle) != 2 {
 		t.Fatalf("routes = %+v, want the visitor's CONNECT route, then the cover site for everything", routes)
 	}
-	got, _ := json.Marshal(routes[1].Handle[0])
+	got, _ := json.Marshal(routes[1].Handle[1])
 	want := `{"handler":"reverse_proxy","headers":{"request":{"set":{"Host":["www.example.org"]}}},"transport":{"protocol":"http","tls":{"server_name":"www.example.org"}},"upstreams":[{"dial":"www.example.org:443"}]}`
 	if string(got) != want {
 		t.Errorf("cover handler = %s\nwant %s", got, want)
+	}
+
+	// In front of it, deferred so it sees the cover's headers and reverse_proxy's own Via.
+	var headers struct {
+		Handler  string `json:"handler"`
+		Response struct {
+			Deferred bool                `json:"deferred"`
+			Set      map[string][]string `json:"set"`
+			Delete   []string            `json:"delete"`
+		} `json:"response"`
+	}
+	raw, _ := json.Marshal(routes[1].Handle[0])
+	if err := json.Unmarshal(raw, &headers); err != nil {
+		t.Fatal(err)
+	}
+	if headers.Handler != "headers" || !headers.Response.Deferred {
+		t.Fatalf("handler in front of the cover = %s, want a deferred headers handler", raw)
+	}
+	if s := headers.Response.Set["Server"]; len(s) != 1 || s[0] != "Caddy" {
+		t.Errorf("Server set to %q, want Caddy, what Caddy answers with when there is no cover", s)
+	}
+	for _, name := range []string{"Cf-*", "Alt-Svc", "Nel", "Report-To", "Via", "X-Cache*", "X-Served-By", "X-Amz-Cf-*"} {
+		if !slices.Contains(headers.Response.Delete, name) {
+			t.Errorf("headers deleted = %q, want %s among them", headers.Response.Delete, name)
+		}
 	}
 }
 

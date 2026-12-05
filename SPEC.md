@@ -34,6 +34,9 @@
   登录。流量统计、限额、出口和路由因此与其他线路完全一样。
 - 只有 CONNECT 请求交给代理处理器（NaiveProxy 客户端只用 CONNECT）。插件转发其他请求时
   会把中转用的账号写进 `Proxy-Authorization` 发给目标网站，所以其他请求一律给伪装网站或空页面。
+- 伪装网站常放在 CDN 后面。反代时去掉 CDN 加的响应头（Cloudflare 的 `Cf-*`、`Alt-Svc`、`Nel`、
+  `Report-To` 等，以及 `Via`、`X-Cache` 这类缓存头），`Server` 改回 Caddy，免得探测者从一个不属于
+  CDN 的地址拿到 CDN 的响应头。保存伪装网站时面板请求一次它的首页，发现在 CDN 后面就提示一句。
 - Caddy 只在有启用的 Naive 线路时运行，配置随访客变化重新生成；应用前先用
   `caddy validate` 检查，它拒绝的配置按 Xray 拒绝配置的方式处理。Xray 和 Caddy 各自检查、
   各自应用：一方拒绝新配置时，另一方照常更新，停用的访客不会因此在另一边继续可用。
@@ -132,6 +135,10 @@
 - Naive 线路的分享链接是 `naive+https://用户名:密码@域名:端口#名称`（用户名是访客的统计标签，
   密码是访客的密钥）。mihomo 不支持 Naive，Clash Meta / mihomo 格式的订阅不含这类线路，
   分享页注明省略的原因。
+- 另有 Myntra 格式（`?format=myntra`）：在 mihomo 格式的基础上输出 `type: naive` 节点。Naive 节点的
+  `server` 和同一台服务器的 Hysteria2 节点写成一样，`sni` 带上自己的域名，Myntra 据此把 Naive 的 UDP
+  交给这条 Hysteria2。Naive 线路只监听一个地址时，只和监听同一地址的 Hysteria2 配对，免得 Naive 节点拨到
+  一个它不监听的地址。访客有启用的 Naive 线路时分享页才列出这个格式。
 - 合并其他服务器：访客可以带上别的服务器（各自装着面板）给这位访客的分享链接，
   支持 VLESS + REALITY、VLESS + XHTTP（TLS）、Hysteria2 三种，即 Mintyx 自己建的线路。
   订阅先列本机线路，再列这些线路。Clash Meta / mihomo 格式在合并了其他服务器、且总共不止一条线路时，

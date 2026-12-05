@@ -1,7 +1,11 @@
 package panel
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -178,7 +182,7 @@ func TestNaiveDraftLeaves443ToReality(t *testing.T) {
 func TestNaiveShareAndSubscriptions(t *testing.T) {
 	f := withCaddy(newFixture(t, nil))
 	c := f.setup()
-	expectStatus(t, f.do("POST", "/api/lines", naiveLine("naive", 8443), withCookie(c)), http.StatusCreated)
+	line := decodeBody[lineDTO](t, f.do("POST", "/api/lines", naiveLine("naive", 8443), withCookie(c)))
 	cl := f.createClient(c, "phone", 0)
 	w := f.do("GET", "/api/clients/"+itoa(cl.ID)+"/share", nil, withCookie(c))
 	expectStatus(t, w, http.StatusOK)
@@ -198,10 +202,99 @@ func TestNaiveShareAndSubscriptions(t *testing.T) {
 	if len(got.Links) != 1 || got.Links[0].URI != want {
 		t.Fatalf("links = %+v, want %s", got.Links, want)
 	}
+	var formats []string
 	for _, s := range got.Subscriptions {
+		formats = append(formats, s.Format)
 		omitted := len(s.Omitted) == 1 && s.Omitted[0].LineName == "naive"
 		if (s.Format == "mihomo") != omitted {
 			t.Errorf("%s subscription omits %+v", s.Format, s.Omitted)
 		}
+	}
+	if strings.Join(formats, ",") != "links,mihomo,myntra" {
+		t.Errorf("formats = %q, want links, mihomo and myntra", formats)
+	}
+	w = f.do("GET", "/sub/"+stored.SubToken+"?format=myntra", nil)
+	expectStatus(t, w, http.StatusOK)
+	if body := w.Body.String(); !strings.Contains(body, "type: naive") || !strings.Contains(body, "sni: n.example.com") {
+		t.Errorf("myntra subscription:\n%s", body)
+	}
+
+	// Without a Naive line Myntra's format is the mihomo one, and is not offered.
+	off := naiveLine("naive", 8443)
+	off["enabled"] = false
+	expectStatus(t, f.do("PUT", "/api/lines/"+itoa(line.ID), off, withCookie(c)), http.StatusOK)
+	w = f.do("GET", "/api/clients/"+itoa(cl.ID)+"/share", nil, withCookie(c))
+	if strings.Contains(w.Body.String(), "myntra") {
+		t.Errorf("share without an enabled Naive line offers myntra: %s", w.Body)
+	}
+}
+
+// A save that gives a Naive line a cover site behind a CDN says so: Caddy takes the CDN's headers
+// off, and the admin should know why the site answers differently through the line.
+func TestNaiveCoverBehindCDNIsReported(t *testing.T) {
+	var asked []string
+	f := withCaddy(newFixture(t, func(c *Config) {
+		c.CoverHeaders = func(_ context.Context, host string) (http.Header, error) {
+			asked = append(asked, host)
+			switch host {
+			case "www.cf.example":
+				return http.Header{"Server": {"cloudflare"}, "Cf-Ray": {"8abc-NRT"}}, nil
+			case "www.cache.example":
+				return http.Header{"Via": {"1.1 varnish"}}, nil
+			case "www.down.example":
+				return nil, errors.New("connection refused")
+			}
+			return http.Header{"Server": {"nginx"}}, nil
+		}
+	}))
+	c := f.setup()
+	withCover := func(cover string) map[string]any {
+		m := naiveLine("n", 8443)
+		m["naive"].(map[string]any)["cover"] = cover
+		return m
+	}
+	coverCDN := func(w *httptest.ResponseRecorder) *string {
+		t.Helper()
+		var out struct {
+			CoverCDN *string `json:"coverCdn"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			t.Fatalf("%v: %s", err, w.Body)
+		}
+		return out.CoverCDN
+	}
+
+	w := f.do("POST", "/api/lines", withCover("https://www.cf.example"), withCookie(c))
+	expectStatus(t, w, http.StatusCreated)
+	if got := coverCDN(w); got == nil || *got != "Cloudflare" {
+		t.Fatalf("coverCdn = %v, want Cloudflare", got)
+	}
+	id := decodeBody[lineDTO](t, w).ID
+
+	// Saving the line again with the same cover asks nobody and says nothing.
+	asked = nil
+	w = f.do("PUT", "/api/lines/"+itoa(id), withCover("https://www.cf.example/"), withCookie(c))
+	expectStatus(t, w, http.StatusOK)
+	if got := coverCDN(w); got != nil || len(asked) != 0 {
+		t.Fatalf("same cover: coverCdn = %v, asked %q; want neither", got, asked)
+	}
+
+	for _, tc := range []struct {
+		cover string
+		want  *string
+	}{
+		{"https://www.cache.example", new(string)},
+		{"https://www.plain.example", nil},
+		{"https://www.down.example", nil},
+		{"", nil},
+	} {
+		w = f.do("PUT", "/api/lines/"+itoa(id), withCover(tc.cover), withCookie(c))
+		expectStatus(t, w, http.StatusOK)
+		if got := coverCDN(w); (got == nil) != (tc.want == nil) || got != nil && *got != *tc.want {
+			t.Errorf("cover %q: coverCdn = %v, want %v", tc.cover, got, tc.want)
+		}
+	}
+	if strings.Contains(strings.Join(asked, " "), "n.example.com") {
+		t.Errorf("asked the line's own domain: %q", asked)
 	}
 }

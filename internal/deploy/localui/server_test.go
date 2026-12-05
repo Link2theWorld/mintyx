@@ -410,6 +410,73 @@ func TestRetryKeepsTheUnsavedPassword(t *testing.T) {
 	}
 }
 
+// expectNoLine checks a finished "Moving from 3x-ui" deploy: done up to the admin, the line and
+// firewall skipped, the password in the result, and nothing about a line.
+func expectNoLine(t *testing.T, job *jobState, v *deploytest.VPS) {
+	t.Helper()
+	if job.Error != nil || job.Result == nil {
+		t.Fatalf("job error %+v, result %+v", job.Error, job.Result)
+	}
+	for _, s := range job.Steps {
+		want := deploy.StatusDone
+		if s.ID == deploy.StepLine || s.ID == deploy.StepFirewall {
+			want = deploy.StatusSkipped
+		}
+		if s.Status != want {
+			t.Fatalf("step %s is %q, want %q; steps %+v", s.ID, s.Status, want, job.Steps)
+		}
+	}
+	res := job.Result
+	if !res.LineSkipped || res.AlreadyDeployed || res.Link != "" || res.QRSVG != "" || res.Port != 0 || res.Firewall != "" {
+		t.Fatalf("result = %+v, want the line skipped and nothing about a line", res)
+	}
+	if res.AdminUser != deploy.AdminUser || len(res.AdminPassword) != 24 {
+		t.Fatalf("admin = %q / %d-character password", res.AdminUser, len(res.AdminPassword))
+	}
+	if slices.Contains(v.RanNames(), "firewall") || len(v.OpenedPorts()) != 0 {
+		t.Fatalf("scripts run %v, opened ports %v; want the firewall left alone", v.RanNames(), v.OpenedPorts())
+	}
+}
+
+// The page's "Moving from 3x-ui" reaches the deploy, also on a retry that finishes with an
+// unsaved password.
+func TestMovingFromXUISkipsTheLine(t *testing.T) {
+	f := newFixture(t)
+	v := deploytest.New(t)
+	v.Firewall = "ufw"
+	if resp := f.do("POST", "/api/connect", connectBody(v)); resp.StatusCode != 200 {
+		t.Fatalf("connect = %d", resp.StatusCode)
+	}
+	if resp := f.do("POST", "/api/deploy", map[string]any{"region": "jp", "clientName": "我的设备", "skipFirstLine": true}); resp.StatusCode != 202 {
+		t.Fatalf("deploy = %d", resp.StatusCode)
+	}
+	job := f.waitForDeploy()
+	expectNoLine(t, job, v)
+	if got := f.panelLogin(deploy.AdminUser, job.Result.AdminPassword); got != http.StatusNoContent {
+		t.Fatalf("login with the shown password = %d, want 204", got)
+	}
+
+	t.Run("a retry after the line failed", func(t *testing.T) {
+		f := newFixture(t)
+		v := deploytest.New(t)
+		v.CoverSite = ""
+		if resp := f.do("POST", "/api/connect", connectBody(v)); resp.StatusCode != 200 {
+			t.Fatalf("connect = %d", resp.StatusCode)
+		}
+		f.do("POST", "/api/deploy", map[string]any{"region": "unsure"})
+		first := f.waitForDeploy()
+		if first.Error == nil || first.Result == nil || first.Result.AdminPassword == "" {
+			t.Fatalf("first run = %+v / %+v, want an error with the password", first.Error, first.Result)
+		}
+		f.do("POST", "/api/deploy", map[string]any{"region": "unsure", "skipFirstLine": true})
+		retry := f.waitForDeploy()
+		expectNoLine(t, retry, v)
+		if retry.Result.AdminPassword != first.Result.AdminPassword {
+			t.Fatal("the retry did not carry on with the first run's password")
+		}
+	})
+}
+
 // panelLogin signs in to the panel through the deployer's tunnel and reports the status.
 func (f *fixture) panelLogin(user, password string) int {
 	f.t.Helper()

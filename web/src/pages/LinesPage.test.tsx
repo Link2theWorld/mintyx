@@ -142,3 +142,20 @@ describe("forward lines", () => {
     expect(screen.getByText("Open 13389/udp yourself")).toBeInTheDocument();
   });
 });
+
+describe("a Naive cover site behind a CDN", () => {
+  it("is reported after the save", async () => {
+    localStorage.setItem(LANG_KEY, "en");
+    const naive: Line = {
+      id: 4, name: "naive", protocol: "naive", port: 8443, enabled: true, host: "", createdAt: "2026-01-01T00:00:00Z",
+      exitId: null, firewall: "open", naive: { domain: "n.example.com", certFile: "/c", keyFile: "/k", cover: "https://www.cf.example" },
+    };
+    vi.spyOn(api, "lines").mockResolvedValue([naive]);
+    const update = vi.spyOn(api, "updateLine").mockResolvedValue({ coverCdn: "Cloudflare" });
+    renderWithProviders(<LinesPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Edit naive" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Save" }));
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    expect(await screen.findByText(/The cover site is behind Cloudflare/)).toBeInTheDocument();
+  });
+});

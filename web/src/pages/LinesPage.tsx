@@ -133,9 +133,11 @@ export function LinesPage() {
     const current = editing;
     if (!current) return;
     try {
-      if (current.mode === "create") await api.createLine(line);
-      else await api.updateLine(current.line.id, line);
+      const saved = current.mode === "create" ? await api.createLine(line) : await api.updateLine(current.line.id, line);
       void message.success(current.mode === "create" ? t("lines.created") : t("common.saved"));
+      if (saved.coverCdn !== undefined) {
+        void message.info(saved.coverCdn ? t("lines.coverCdnNamed", { cdn: saved.coverCdn }) : t("lines.coverCdn"), 8);
+      }
     } catch (e) {
       if (!isEngineError(e)) throw e;
       void message.warning(errorText(e, t), 8);
