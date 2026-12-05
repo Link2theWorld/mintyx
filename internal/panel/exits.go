@@ -961,13 +961,47 @@ type exitLatencyDTO struct {
 // measurable tells which exits a TCP check from this server says something true about.
 // An exit used only behind another exit is never dialled from here, so dialling it directly
 // would measure a path the traffic does not take, and opens the very link the chain avoids.
-func measurable(lines []model.Line, exits []model.Exit) map[int64]string {
+func measurable(lines []model.Line, clients []model.Client, exits []model.Exit, rules []model.Rule, fallback int64) map[int64]string {
 	why := map[int64]string{}
 	first := map[int64]bool{}
+	var activeLines []int64
 	for _, l := range lines {
+		if !l.Enabled || !l.Protocol.ForVisitors() {
+			continue
+		}
+		activeLines = append(activeLines, l.ID)
 		if l.ExitID != 0 {
 			first[l.ExitID] = true
 		}
+	}
+	activeClients := map[int64]model.Client{}
+	for _, c := range clients {
+		if !c.Enabled() {
+			continue
+		}
+		activeClients[c.ID] = c
+		if c.ExitID != 0 && slices.ContainsFunc(activeLines, c.OnLine) {
+			first[c.ExitID] = true
+		}
+	}
+	for _, r := range rules {
+		if !r.Enabled || r.Action != model.RuleExit || r.ExitID == 0 {
+			continue
+		}
+		if slices.ContainsFunc(activeLines, func(lineID int64) bool {
+			if r.LineIDs != nil && !slices.Contains(r.LineIDs, lineID) {
+				return false
+			}
+			return r.ClientIDs == nil || slices.ContainsFunc(r.ClientIDs, func(id int64) bool {
+				c, ok := activeClients[id]
+				return ok && c.OnLine(lineID)
+			})
+		}) {
+			first[r.ExitID] = true
+		}
+	}
+	if fallback != 0 && len(activeLines) != 0 {
+		first[fallback] = true
 	}
 	inner := map[int64]bool{}
 	for _, e := range exits {
@@ -990,17 +1024,33 @@ func measurable(lines []model.Line, exits []model.Exit) map[int64]string {
 
 func (s *Server) exitLatency(w http.ResponseWriter, r *http.Request) {
 	force := r.Method == http.MethodPost
-	lines, err := s.st.ListLines(r.Context())
+	ctx := r.Context()
+	lines, err := s.st.ListLines(ctx)
 	if err != nil {
 		s.writeFail(w, err)
 		return
 	}
-	exits, err := s.st.ListExits(r.Context())
+	clients, err := s.st.ListClients(ctx)
 	if err != nil {
 		s.writeFail(w, err)
 		return
 	}
-	skip := measurable(lines, exits)
+	exits, err := s.st.ListExits(ctx)
+	if err != nil {
+		s.writeFail(w, err)
+		return
+	}
+	rules, err := s.st.ListRules(ctx)
+	if err != nil {
+		s.writeFail(w, err)
+		return
+	}
+	fallback, err := s.st.FallbackExit(ctx)
+	if err != nil {
+		s.writeFail(w, err)
+		return
+	}
+	skip := measurable(lines, clients, exits, rules, fallback)
 	now := s.now()
 
 	st := &s.latency
