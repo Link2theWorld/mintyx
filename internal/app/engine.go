@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Link2theWorld/mintyx/internal/attack"
 	"github.com/Link2theWorld/mintyx/internal/engine"
@@ -44,14 +45,14 @@ type Engine struct {
 
 	validate func(ctx context.Context, config []byte) error
 	query    func(ctx context.Context) (map[string]model.Traffic, error)
+	now      func() time.Time
 
 	mu      sync.Mutex
 	applied []byte
 	started bool
 	version string
-	// trafficDebt is traffic drained from Xray whose store write failed. The next quota
-	// read hands it to the runner, which then owns retrying it.
-	trafficDebt map[string]model.Traffic
+	// trafficDebt holds restart batches until they can be assigned to their quota cycles.
+	trafficDebt []trafficBatch
 	// naive runs Caddy for Naive lines; nil until SetNaive.
 	naive *naiveRunner
 	// Attacks, when set, is told whether a REALITY line hands connections to a Naive line, whose
@@ -60,7 +61,7 @@ type Engine struct {
 }
 
 func NewEngine(st *store.Store, proc Process, bin string, opt engine.Options, logger *slog.Logger) *Engine {
-	e := &Engine{Store: st, Proc: proc, Bin: bin, Options: opt, Logger: logger}
+	e := &Engine{Store: st, Proc: proc, Bin: bin, Options: opt, Logger: logger, now: time.Now}
 	e.validate = func(ctx context.Context, config []byte) error { return engine.Validate(ctx, bin, e.Env, config) }
 	e.query = func(ctx context.Context) (map[string]model.Traffic, error) {
 		return engine.QueryTraffic(ctx, bin, opt.APIAddr())
@@ -266,21 +267,75 @@ func (e *Engine) Stop() {
 		e.saveTraffic(context.Background())
 		e.Proc.Stop()
 		e.started = false
+	} else if err := e.flushTraffic(context.Background()); err != nil && e.Logger != nil {
+		e.Logger.Warn("pending traffic was not saved before shutdown", "error", err)
 	}
 }
 
 // saveTraffic stores Xray's counters, which are lost when the process exits. Callers hold e.mu.
 func (e *Engine) saveTraffic(ctx context.Context) {
-	traffic, err := e.query(ctx)
-	if err == nil {
-		if err = e.Store.AddTraffic(ctx, quota.ByClientID(traffic)); err != nil {
-			// The counters are already drained, so keep the batch in memory for the next quota read.
-			e.trafficDebt = mergeTraffic(e.trafficDebt, traffic)
-		}
+	at := e.now()
+	traffic, queryErr := e.query(ctx)
+	if len(traffic) != 0 {
+		e.trafficDebt = append(e.trafficDebt, trafficBatch{at, traffic})
 	}
-	if err != nil && e.Logger != nil {
+	if err := errors.Join(queryErr, e.flushTraffic(ctx)); err != nil && e.Logger != nil {
 		e.Logger.Warn("traffic since the last tick was not saved before the restart", "error", err)
 	}
+}
+
+type trafficBatch struct {
+	at      time.Time
+	traffic map[string]model.Traffic
+}
+
+// flushTraffic assigns older batches before advancing the cycle for a newer batch.
+func (e *Engine) flushTraffic(ctx context.Context) error {
+	if len(e.trafficDebt) == 0 {
+		return nil
+	}
+	loc, err := panel.QuotaLocation(ctx, e.Store)
+	if err != nil {
+		return err
+	}
+	for len(e.trafficDebt) != 0 {
+		batch := e.trafficDebt[0]
+		clients, err := e.Store.ListClients(ctx)
+		if err != nil {
+			return err
+		}
+		resets, err := quota.StartDueCycles(ctx, e.Store, clients, batch.at, loc)
+		for _, c := range resets {
+			entry := model.AuditEntry{At: e.now(), Action: "client.cycle-reset", Target: c.Name}
+			if auditErr := e.Store.AppendAudit(context.WithoutCancel(ctx), &entry); auditErr != nil && e.Logger != nil {
+				e.Logger.Error("append cycle reset audit", "error", auditErr)
+			}
+		}
+		if err != nil {
+			return err
+		}
+		if err := e.Store.AddTraffic(ctx, quota.ByClientID(batch.inCurrentCycles(clients))); err != nil {
+			return err
+		}
+		e.trafficDebt[0] = trafficBatch{}
+		e.trafficDebt = e.trafficDebt[1:]
+	}
+	return nil
+}
+
+func (b trafficBatch) inCurrentCycles(clients []model.Client) map[string]model.Traffic {
+	out := make(map[string]model.Traffic, len(b.traffic))
+	for _, c := range clients {
+		// If another accounting pass already advanced the cycle, do not bill old bytes again.
+		if c.QuotaResetDay != 0 && c.CycleStart != nil && b.at.Before(*c.CycleStart) {
+			continue
+		}
+		tag := c.StatsTag()
+		if traffic, ok := b.traffic[tag]; ok {
+			out[tag] = traffic
+		}
+	}
+	return out
 }
 
 func mergeTraffic(dst, src map[string]model.Traffic) map[string]model.Traffic {
@@ -304,8 +359,17 @@ func mergeTraffic(dst, src map[string]model.Traffic) map[string]model.Traffic {
 func (e *Engine) Traffic(ctx context.Context) (map[string]model.Traffic, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	out := e.trafficDebt
-	e.trafficDebt = nil
+	var out map[string]model.Traffic
+	if len(e.trafficDebt) != 0 {
+		clients, err := e.Store.ListClients(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, batch := range e.trafficDebt {
+			out = mergeTraffic(out, batch.inCurrentCycles(clients))
+		}
+		e.trafficDebt = nil
+	}
 	if !e.started || !e.Proc.Status().Running {
 		return out, nil
 	}
