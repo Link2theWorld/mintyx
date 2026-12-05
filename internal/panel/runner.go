@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Link2theWorld/mintyx/internal/model"
 	"github.com/Link2theWorld/mintyx/internal/quota"
 )
 
