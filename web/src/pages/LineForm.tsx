@@ -117,8 +117,10 @@ export function cleanList(list: readonly string[], lower = false): string[] {
 function realityValues(r: Reality): RealityValues {
   const { serverNames, shortIds } = realityLists(r);
   const ids = shortIds.filter((s) => s !== "");
+  // With a Naive line as the target, r.target is that line's loopback address, worked out by the
+  // server; it is no site to fall back on, so going back to a site asks for one.
   return {
-    serverNames, shortIds: ids, allowNoShortId: ids.length > 0 && shortIds.includes(""), target: r.target,
+    serverNames, shortIds: ids, allowNoShortId: ids.length > 0 && shortIds.includes(""), target: r.targetLineId ? "" : r.target,
     targetLineId: r.targetLineId ?? 0, privateKey: "",
   };
 }
@@ -142,7 +144,7 @@ function buildReality(start: Reality, v: RealityValues): Reality {
     serverNames,
     shortIds,
     // The server works the target out from the Naive line.
-    target: targetLineId ? "" : (v.target ?? start.target).trim(),
+    target: targetLineId ? "" : (v.target ?? (start.targetLineId ? "" : start.target)).trim(),
     ...(targetLineId ? { targetLineId } : {}),
     ...(privateKey ? { privateKey } : {}),
   };
@@ -236,9 +238,14 @@ export function LineForm({ mode, initial, naiveLines = [], onProtocolChange, reg
   const required = [{ required: true, whitespace: true, message: t("auth.required") }];
 
   // A draft for another region arrives as a new `initial`; only its cover site may overwrite the form.
+  // With a Naive line picked as the target the server names are its domain's, so they stay.
   useEffect(() => {
     if (mode !== "create" || initial.protocol !== "vless-reality") return;
-    form.setFieldsValue({ reality: { serverNames: realityLists(initial.reality).serverNames, target: initial.reality.target } });
+    const naivePicked = !!form.getFieldValue(["reality", "targetLineId"]);
+    form.setFieldsValue({
+      reality: naivePicked ? { target: initial.reality.target }
+        : { serverNames: realityLists(initial.reality).serverNames, target: initial.reality.target },
+    });
   }, [form, mode, initial]);
 
   const finish = async (values: FormValues) => {
@@ -335,7 +342,8 @@ export function LineForm({ mode, initial, naiveLines = [], onProtocolChange, reg
 
       {protocol === "vless-reality" && (
         <>
-          {mode === "create" && onRegionChange && (
+          {/* The region only picks a cover site, which a Naive line as the target replaces. */}
+          {mode === "create" && onRegionChange && !targetLineId && (
             <Form.Item label={t("lines.region")} htmlFor="line-region" extra={<Help k="lines.regionHelp" />}>
               <Select<Region | "">
                 id="line-region"

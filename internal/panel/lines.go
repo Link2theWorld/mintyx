@@ -864,6 +864,9 @@ func (s *Server) updateLine(w http.ResponseWriter, r *http.Request) {
 		err = checkFronted(lines, l)
 	}
 	if err == nil {
+		err = s.checkUnfronting(lines, withLine(lines, l), "reality.targetLineId")
+	}
+	if err == nil {
 		err = s.checkRelayPorts(r.Context(), l)
 	}
 	if err == nil {
@@ -931,6 +934,9 @@ func (s *Server) deleteLine(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil {
 		err = checkUnfronted(lines, prev)
+	}
+	if err == nil {
+		err = s.checkUnfronting(lines, withoutLine(lines, prev.ID), "line")
 	}
 	if err == nil {
 		err = s.st.DeleteLine(r.Context(), id)

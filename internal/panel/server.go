@@ -216,6 +216,8 @@ type Server struct {
 	loopbackFree func(port int) bool
 	// portFree says whether no program on this server holds a port, for a line's own.
 	portFree func(port int, network model.Network) bool
+	// portFreeOffLoopback is portFree for a Naive line leaving loopback; see checkUnfronting.
+	portFreeOffLoopback func(port int) bool
 	// localAddr says whether this server has an address, for a line that listens on one.
 	localAddr func(netip.Addr) bool
 }
@@ -295,6 +297,7 @@ func New(cfg Config) (*Server, error) {
 	s.latency.cache = map[int64]latencyEntry{}
 	s.loopbackFree = loopbackPortFree
 	s.portFree = hostPortFree
+	s.portFreeOffLoopback = hostPortFreeOffLoopback
 	s.localAddr = hostHasAddr
 	for _, p := range cfg.ReservedPorts {
 		s.reserved[p] = true

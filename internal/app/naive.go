@@ -53,14 +53,33 @@ type configStorer interface {
 func (e *Engine) SetNaive(proc Process, bin, stateDir string) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	socket := filepath.Join(stateDir, "admin.sock")
-	e.naive = &naiveRunner{proc: proc, bin: bin, stateDir: stateDir, socket: socket, logger: e.Logger,
+	n := &naiveRunner{proc: proc, bin: bin, stateDir: stateDir, socket: adminSocket(stateDir), logger: e.Logger,
 		validate: func(ctx context.Context, config []byte) error {
 			return naive.Validate(ctx, bin, stateDir, config)
 		},
-		reload: func(ctx context.Context, config []byte) error { return naive.Reload(ctx, socket, config) },
-		stamp:  func() string { return binaryStamp(bin) },
+		stamp: func() string { return binaryStamp(bin) },
 	}
+	if socket := n.socket; socket != "" {
+		n.reload = func(ctx context.Context, config []byte) error { return naive.Reload(ctx, socket, config) }
+	} else if e.Logger != nil {
+		e.Logger.Warn("the data directory's path is too long for Caddy's admin socket: Naive changes restart Caddy",
+			"dir", stateDir)
+	}
+	e.naive = n
+}
+
+// maxSocketPath is the longest unix socket path Linux takes: sun_path holds 108 bytes, a NUL last.
+const maxSocketPath = 107
+
+// adminSocket is the admin socket Caddy listens on in stateDir, or "" when the path does not fit
+// a socket address. The path is absolute: a relative one starting with @ would be an abstract
+// socket, which no directory's mode keeps other users away from.
+func adminSocket(stateDir string) string {
+	socket, err := filepath.Abs(filepath.Join(stateDir, "admin.sock"))
+	if err != nil || len(socket) > maxSocketPath {
+		return ""
+	}
+	return socket
 }
 
 // binaryStamp is the size and modification time of the binary bin runs, or "" if there is none.

@@ -2,8 +2,10 @@ package panel
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/Link2theWorld/mintyx/internal/model"
@@ -32,8 +34,7 @@ func checkFront(lines []model.Line, l *model.Line) error {
 	if !hasName(l.Reality.ServerNames, n.Naive.Domain) {
 		return invalid("reality.serverNames", "server names must include "+n.Naive.Domain+", the Naive line's domain: probes are shown its certificate, which is for that name")
 	}
-	others := slices.DeleteFunc(slices.Clone(lines), func(o model.Line) bool { return o.ID == l.ID })
-	l.Reality.Target = model.NaiveTarget(append(others, *l), n)
+	l.Reality.Target = model.NaiveTarget(withLine(lines, *l), n)
 	return nil
 }
 
@@ -60,6 +61,56 @@ func checkUnfronted(lines []model.Line, l model.Line) error {
 		return conflict("line", "the REALITY line "+fronts[0].Name+" hands connections to this line; point its target elsewhere first")
 	}
 	return nil
+}
+
+// checkUnfronting refuses a change that leaves a Naive line without a REALITY line in front of it
+// while another program holds its port on an address other than loopback. The line would listen
+// on every address again, Caddy could not bind the port and would take every Naive line down.
+// after is the lines as the change leaves them; field is what the change touches.
+func (s *Server) checkUnfronting(lines, after []model.Line, field string) error {
+	was, now := fronted(lines), fronted(after)
+	for _, l := range after {
+		if l.Protocol != model.Naive || !l.Enabled || l.Listen != "" || !was[l.ID] || now[l.ID] {
+			continue
+		}
+		if !s.portFreeOffLoopback(l.Port) {
+			return conflict(field, "the Naive line "+l.Name+" would listen on every address again, and another program on this server holds port "+
+				strconv.Itoa(l.Port)+"/tcp on one of them; stop it or move the Naive line first")
+		}
+	}
+	return nil
+}
+
+// hostPortFreeOffLoopback says whether no program holds a TCP port on this server's addresses
+// other than 127.0.0.1, where Caddy holds a fronted Naive line's port. Binding every address at
+// once would fail on Caddy's own listener alone.
+func hostPortFreeOffLoopback(port int) bool {
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return false
+	}
+	for _, a := range addrs {
+		ipn, ok := a.(*net.IPNet)
+		// A link-local address cannot be bound without its zone; Caddy's listener does not name one.
+		if !ok || ipn.IP.Equal(net.IPv4(127, 0, 0, 1)) || ipn.IP.IsLinkLocalUnicast() {
+			continue
+		}
+		l, err := net.Listen("tcp", net.JoinHostPort(ipn.IP.String(), strconv.Itoa(port)))
+		if err != nil {
+			return false
+		}
+		l.Close()
+	}
+	return true
+}
+
+// withoutLine is lines with the one of this ID taken out; withLine puts l in place of its stored self.
+func withoutLine(lines []model.Line, id int64) []model.Line {
+	return slices.DeleteFunc(slices.Clone(lines), func(o model.Line) bool { return o.ID == id })
+}
+
+func withLine(lines []model.Line, l model.Line) []model.Line {
+	return append(withoutLine(lines, l.ID), l)
 }
 
 func hasName(names []string, name string) bool {

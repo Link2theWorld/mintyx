@@ -82,10 +82,14 @@ func (s *Server) shareClient(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Only the lines this visitor may use: the others are neither linked nor reported missing.
+	// How a line is reached still depends on all of them: a visitor may use a Naive line through
+	// a REALITY line in front of it without being on that REALITY line.
 	var lines []model.Line
+	mine := map[int64]bool{}
 	for _, l := range all {
 		if c.OnLine(l.ID) && l.Protocol.ForVisitors() {
 			lines = append(lines, l)
+			mine[l.ID] = true
 		}
 	}
 	host, err := s.dialHost(ctx, r)
@@ -106,8 +110,10 @@ func (s *Server) shareClient(w http.ResponseWriter, r *http.Request) {
 			u += "?format=" + string(f)
 		}
 		om := []omissionDTO{}
-		for _, o := range share.Omitted(f, lines, host) {
-			om = append(om, omissionDTO{LineID: o.LineID, LineName: o.LineName, Reason: o.Reason})
+		for _, o := range share.Omitted(f, all, host) {
+			if mine[o.LineID] {
+				om = append(om, omissionDTO{LineID: o.LineID, LineName: o.LineName, Reason: o.Reason})
+			}
 		}
 		subs = append(subs, subscriptionDTO{Format: f, URL: u, Omitted: om})
 	}
@@ -117,7 +123,7 @@ func (s *Server) shareClient(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		// An unusable line is reported through the omitted lists instead.
-		dialled, err := share.Fronted(lines, l)
+		dialled, err := share.Fronted(all, l)
 		if err != nil {
 			continue
 		}

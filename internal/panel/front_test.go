@@ -82,6 +82,18 @@ func TestRealityInFrontOfNaive(t *testing.T) {
 	if !strings.Contains(share.Body.String(), "@n.example.com:443#naive") {
 		t.Fatalf("share = %s, want the Naive link on port 443", share.Body)
 	}
+	// A visitor kept to the Naive line reaches it through the REALITY line all the same.
+	w = f.do("POST", "/api/clients", map[string]any{"name": "naive only", "lineIds": []int64{naive.ID}}, withCookie(c))
+	expectStatus(t, w, http.StatusCreated)
+	only := decodeBody[clientDTO](t, w)
+	onlyShare := func() string {
+		w := f.do("GET", "/api/clients/"+itoa(only.ID)+"/share", nil, withCookie(c))
+		expectStatus(t, w, http.StatusOK)
+		return w.Body.String()
+	}
+	if got := onlyShare(); !strings.Contains(got, "@n.example.com:443#naive") || strings.Contains(got, "vless://") {
+		t.Fatalf("share for the Naive-only visitor = %s, want only the Naive link on port 443", got)
+	}
 
 	// Moving the Naive line moves the REALITY target with it.
 	moved := naiveLine("naive", 18444)
@@ -115,6 +127,9 @@ func TestRealityInFrontOfNaive(t *testing.T) {
 	if strings.Contains(share.Body.String(), "naive+https://") || !strings.Contains(share.Body.String(), "switched off") {
 		t.Fatalf("share with the REALITY line off = %s", share.Body)
 	}
+	if got := onlyShare(); strings.Contains(got, "naive+https://") || !strings.Contains(got, "switched off") || strings.Contains(got, `"lineName":"front"`) {
+		t.Fatalf("share for the Naive-only visitor with the REALITY line off = %s", got)
+	}
 	// Now the Naive line may be switched off, but not deleted while the REALITY line points at it.
 	expectStatus(t, f.do("PUT", "/api/lines/"+itoa(naive.ID), off, withCookie(c)), http.StatusOK)
 	expectError(t, f.do("DELETE", "/api/lines/"+itoa(naive.ID), nil, withCookie(c)), http.StatusConflict, codeConflict, "line")
@@ -123,11 +138,18 @@ func TestRealityInFrontOfNaive(t *testing.T) {
 	frontOn["reality"].(map[string]any)["publicKey"] = front.Reality.PublicKey
 	expectError(t, f.do("PUT", "/api/lines/"+itoa(front.ID), frontOn, withCookie(c)), http.StatusBadRequest, codeInvalid, "reality.targetLineId")
 
-	// Pointing the REALITY line elsewhere frees the Naive line, which gets its own port back.
+	// Pointing the REALITY line elsewhere frees the Naive line, which gets its own port back,
+	// unless another program holds that port beside loopback: Caddy could not bind it.
 	expectStatus(t, f.do("PUT", "/api/lines/"+itoa(naive.ID), moved, withCookie(c)), http.StatusOK)
 	f.fw.set(hostfw.UFW, hostfw.Rule{Port: 443, Proto: "tcp"}, hostfw.Rule{Port: 2053, Proto: "tcp"})
 	site := realityLine("front", 443)
 	site["reality"].(map[string]any)["publicKey"] = front.Reality.PublicKey
+	f.srv.portFreeOffLoopback = func(port int) bool { return port != 18444 }
+	expectError(t, f.do("PUT", "/api/lines/"+itoa(front.ID), site, withCookie(c)), http.StatusConflict, codeConflict, "reality.targetLineId")
+	if got := f.fw.took(); len(got) != 0 {
+		t.Fatalf("firewall calls = %q after a refused change", got)
+	}
+	f.srv.portFreeOffLoopback = func(int) bool { return true }
 	expectStatus(t, f.do("PUT", "/api/lines/"+itoa(front.ID), site, withCookie(c)), http.StatusOK)
 	if got := f.fw.took(); !slices.Equal(got, []string{"open ufw 18444/tcp"}) {
 		t.Fatalf("firewall calls = %q, want the Naive line's port opened again", got)
@@ -146,6 +168,9 @@ func TestDeletingTheFrontFreesTheNaiveLine(t *testing.T) {
 	naive := decodeBody[lineDTO](t, f.do("POST", "/api/lines", naiveLine("naive", 18443), withCookie(c)))
 	front := decodeBody[lineDTO](t, f.do("POST", "/api/lines", frontLine("front", naive.ID, "n.example.com"), withCookie(c)))
 	f.fw.set(hostfw.Firewalld, hostfw.Rule{Port: 443, Proto: "tcp"})
+	f.srv.portFreeOffLoopback = func(port int) bool { return port != 18443 }
+	expectError(t, f.do("DELETE", "/api/lines/"+itoa(front.ID), nil, withCookie(c)), http.StatusConflict, codeConflict, "line")
+	f.srv.portFreeOffLoopback = func(int) bool { return true }
 	expectStatus(t, f.do("DELETE", "/api/lines/"+itoa(front.ID), nil, withCookie(c)), http.StatusNoContent)
 	if got := f.fw.took(); !slices.Equal(got, []string{"open firewalld 18443/tcp"}) {
 		t.Fatalf("firewall calls = %q", got)

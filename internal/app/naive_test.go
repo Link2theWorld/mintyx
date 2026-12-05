@@ -311,3 +311,23 @@ func TestSyncReloadsCaddyInPlace(t *testing.T) {
 		t.Fatalf("Caddy down: %d reloads, %d restarts; want a restart", len(reloads), len(caddy.configs))
 	}
 }
+
+// Caddy's admin socket is an absolute path in its state directory, and none at all when that path
+// is too long for a socket address: Caddy could not start, so changes restart it instead.
+func TestSetNaiveAdminSocket(t *testing.T) {
+	e, _, _ := newTestEngine(t)
+	e.SetNaive(&caddyProc{}, "caddy-naive", "@caddy")
+	if s := e.naive.socket; !filepath.IsAbs(s) || filepath.Base(s) != "admin.sock" || e.naive.reload == nil {
+		t.Fatalf("socket = %q, want an absolute path, not an abstract socket", s)
+	}
+	long := "/" + strings.Repeat("d", maxSocketPath)
+	e.SetNaive(&caddyProc{}, "caddy-naive", long)
+	if e.naive.socket != "" || e.naive.reload != nil {
+		t.Fatalf("socket = %q for a %d-byte directory, want none", e.naive.socket, len(long))
+	}
+	cfg, err := e.buildNaive([]model.Line{{ID: 1, Protocol: model.Naive, Port: 9443, Enabled: true,
+		Naive: &model.NaiveParams{Domain: "n.example.com", CertFile: "/c", KeyFile: "/k", RelayPort: 20001}}}, nil)
+	if err != nil || !strings.Contains(string(cfg), `"disabled": true`) {
+		t.Fatalf("config without a socket (%v):\n%s", err, cfg)
+	}
+}
