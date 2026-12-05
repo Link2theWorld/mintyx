@@ -225,7 +225,7 @@ func run() error {
 	if err := srv.Sync(ctx); err != nil {
 		logger.Error("Xray did not start; the panel is running without it and will retry", "error", err)
 	}
-	runner := srv.NewRunner(eng.Traffic, *tick)
+	runner := srv.NewRunner(*tick)
 	runner.Start(ctx)
 	defer runner.Stop()
 	reachRunner := srv.NewReachRunner(time.Minute)

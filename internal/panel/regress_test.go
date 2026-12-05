@@ -1,11 +1,9 @@
 package panel
 
 import (
-	"context"
 	"errors"
 	"time"
 
-	"github.com/Link2theWorld/mintyx/internal/model"
 	"net/http"
 	"testing"
 
@@ -46,7 +44,7 @@ func TestFailedStartupSyncIsRetried(t *testing.T) {
 		t.Fatal("Sync returned nil for a failing engine")
 	}
 	f.eng.failSync(nil)
-	r := f.srv.NewRunner(func(context.Context) (map[string]model.Traffic, error) { return nil, nil }, time.Hour)
+	r := f.srv.NewRunner(time.Hour)
 	if err := r.Tick(t.Context()); err != nil {
 		t.Fatal(err)
 	}

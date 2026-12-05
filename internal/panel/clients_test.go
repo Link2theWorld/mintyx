@@ -150,7 +150,7 @@ func overQuota(f *fixture, id int64) {
 	if err := f.st.AddTraffic(f.t.Context(), map[int64]model.Traffic{id: {Up: 60, Down: 60}}); err != nil {
 		f.t.Fatal(err)
 	}
-	if err := f.srv.NewRunner(noTraffic, time.Minute).Tick(f.t.Context()); err != nil {
+	if err := f.srv.NewRunner(time.Minute).Tick(f.t.Context()); err != nil {
 		f.t.Fatal(err)
 	}
 	if got, _ := f.st.GetClient(f.t.Context(), id); got.Disabled != model.DisabledQuota {
@@ -209,7 +209,7 @@ func TestMonthlyQuotaResetsOnceAndLiftsTheBlock(t *testing.T) {
 	overQuota(f, created.ID)
 
 	*f.clock = wantNext.Add(time.Minute)
-	runner := f.srv.NewRunner(noTraffic, time.Minute)
+	runner := f.srv.NewRunner(time.Minute)
 	for range 2 {
 		if err := runner.Tick(t.Context()); err != nil {
 			t.Fatal(err)
@@ -274,7 +274,7 @@ func TestTimeZoneSetting(t *testing.T) {
 	w = f.do("PUT", "/api/settings", map[string]any{"publicHost": "", "subscriptionBaseUrl": "", "timeZone": "UTC"}, withCookie(c))
 	expectStatus(t, w, http.StatusOK)
 	// The cycle moves onto UTC midnight instead of looking stale and being reset again.
-	if err := f.srv.NewRunner(noTraffic, time.Minute).Tick(t.Context()); err != nil {
+	if err := f.srv.NewRunner(time.Minute).Tick(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := f.st.GetClient(t.Context(), id)
@@ -304,7 +304,7 @@ func TestMonthlyResetWaitsForAReadableTimeZone(t *testing.T) {
 		t.Fatal(err)
 	}
 	*f.clock = time.Date(2026, 6, 3, 0, 0, 0, 0, time.UTC) // past 2 June in any zone
-	if err := f.srv.NewRunner(noTraffic, time.Minute).Tick(t.Context()); err == nil {
+	if err := f.srv.NewRunner(time.Minute).Tick(t.Context()); err == nil {
 		t.Fatal("a tick with an unreadable time zone reported no error")
 	}
 	if got, _ := f.st.GetClient(t.Context(), id); got.UsedDown != 7 {
@@ -313,7 +313,7 @@ func TestMonthlyResetWaitsForAReadableTimeZone(t *testing.T) {
 	if err := f.st.SetSetting(t.Context(), settingTimeZone, "Asia/Seoul"); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.srv.NewRunner(noTraffic, time.Minute).Tick(t.Context()); err != nil {
+	if err := f.srv.NewRunner(time.Minute).Tick(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := f.st.GetClient(t.Context(), id); got.UsedDown != 0 {

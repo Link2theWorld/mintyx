@@ -33,6 +33,7 @@ type fakeEngine struct {
 	syncErr  error
 	restarts int
 	pid      int
+	traffic  func(context.Context) (map[string]model.Traffic, error)
 
 	// With refuse set (see refuseWhen), Sync and Check judge what the store holds, like Xray
 	// judging the config built from it, and Sync skips judging the state it last applied, as
@@ -111,6 +112,13 @@ func (e *fakeEngine) withCaddy(n *NaiveStatus) {
 }
 
 func (e *fakeEngine) Logs() []string { return nil }
+
+func (e *fakeEngine) Traffic(ctx context.Context) (map[string]model.Traffic, error) {
+	if e.traffic == nil {
+		return nil, nil
+	}
+	return e.traffic(ctx)
+}
 
 func (e *fakeEngine) syncCount() int {
 	e.mu.Lock()

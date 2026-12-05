@@ -479,11 +479,48 @@ func (s *Server) enableClient(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) resetClientTraffic(w http.ResponseWriter, r *http.Request) {
 	s.clientAction("client.reset-traffic", func(ctx context.Context, c model.Client) error {
+		ctx = context.WithoutCancel(ctx)
+		// Pending traffic belongs to an earlier collection; apply it before rolling over.
+		if err := s.storePendingTraffic(ctx); err != nil {
+			return err
+		}
+		loc, err := s.location(ctx)
+		if err != nil {
+			return err
+		}
+		clients, err := s.st.ListClients(ctx)
+		if err != nil {
+			return err
+		}
+		resets, err := quota.StartDueCycles(ctx, s.st, clients, s.now(), loc)
+		s.auditCycleResets(ctx, resets)
+		if err != nil {
+			return err
+		}
+		// The Xray CLI bounds its RPC. Do not kill it while it is returning already-drained counters.
+		batch, err := s.eng.Traffic(ctx)
+		// The read drains every visitor, including any batch retained by a failed engine write.
+		// Keep those bytes even if the query or the database write fails.
+		for id, traffic := range quota.ByClientID(batch) {
+			if s.unstoredTraffic == nil {
+				s.unstoredTraffic = make(map[int64]model.Traffic)
+			}
+			prev := s.unstoredTraffic[id]
+			prev.Up += traffic.Up
+			prev.Down += traffic.Down
+			s.unstoredTraffic[id] = prev
+		}
+		if err != nil {
+			return fmt.Errorf("%w: %w", errTrafficRead, err)
+		}
 		if err := s.st.ResetTraffic(ctx, c.ID); err != nil {
 			return err
 		}
 		delete(s.unstoredTraffic, c.ID)
-		_, err := s.reconcile(ctx, c.ID)
+		if err := s.storePendingTraffic(ctx); err != nil {
+			s.log.Warn("panel: storing drained traffic after reset; will retry", "err", err)
+		}
+		_, err = s.reconcile(ctx, c.ID)
 		return err
 	})(w, r)
 }

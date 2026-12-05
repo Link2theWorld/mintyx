@@ -79,24 +79,11 @@ func Tick(ctx context.Context, st Store, source TrafficSource, now time.Time, lo
 	if err != nil {
 		return res, err
 	}
-	for _, c := range clients {
-		if c.QuotaResetDay == 0 || loc == nil {
-			continue
-		}
-		start := CycleStart(c.QuotaResetDay, now, loc)
-		if c.CycleStart == nil || c.CycleStart.Before(start) {
-			// No cycle recorded yet means nothing to end: anchor it without zeroing.
-			zero := c.CycleStart != nil
-			started, err := st.StartCycle(ctx, c.ID, start, zero)
-			if err != nil {
-				return res, err
-			}
-			if started && zero {
-				res.CycleResets = append(res.CycleResets, c)
-				refresh = true
-			}
-		}
+	res.CycleResets, err = StartDueCycles(ctx, st, clients, now, loc)
+	if err != nil {
+		return res, err
 	}
+	refresh = len(res.CycleResets) != 0
 
 	traffic, sourceErr := source(ctx)
 	if add := ByClientID(traffic); len(add) > 0 {
@@ -123,6 +110,29 @@ func Tick(ctx context.Context, st Store, source TrafficSource, now time.Time, lo
 		res.Changed = true
 	}
 	return res, sourceErr
+}
+
+// StartDueCycles advances monthly cycles before collecting new traffic.
+func StartDueCycles(ctx context.Context, st Store, clients []model.Client, now time.Time, loc *time.Location) ([]model.Client, error) {
+	var resets []model.Client
+	for _, c := range clients {
+		if c.QuotaResetDay == 0 || loc == nil {
+			continue
+		}
+		start := CycleStart(c.QuotaResetDay, now, loc)
+		if c.CycleStart == nil || c.CycleStart.Before(start) {
+			// No cycle recorded yet means nothing to end: anchor it without zeroing.
+			zero := c.CycleStart != nil
+			started, err := st.StartCycle(ctx, c.ID, start, zero)
+			if err != nil {
+				return resets, err
+			}
+			if started && zero {
+				resets = append(resets, c)
+			}
+		}
+	}
+	return resets, nil
 }
 
 // ByClientID turns stats-tag keyed traffic into client-ID keyed traffic, dropping tags that are not clients.
