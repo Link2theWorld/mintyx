@@ -3,8 +3,11 @@ package hostport
 import (
 	"context"
 	"errors"
+	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,6 +27,80 @@ type fakeHost struct {
 	stubborn bool
 	calls    []string
 	signals  []string
+}
+
+func TestSoleBindOwnedByWithEstablishedConnections(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("requires Linux procfs")
+	}
+	listen := func(ip string, port int) *net.TCPListener {
+		t.Helper()
+		l, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.ParseIP(ip), Port: port})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { l.Close() })
+		return l
+	}
+	old := listen("127.0.0.1", 0)
+	port := old.Addr().(*net.TCPAddr).Port
+	local, err := net.DialTCP("tcp4", nil, old.Addr().(*net.TCPAddr))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer local.Close()
+	accepted, err := old.AcceptTCP()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer accepted.Close()
+	if !SoleBindOwnedBy(os.Getpid(), port, "tcp") {
+		t.Fatal("an accepted connection owned by the listener must not prevent rebinding")
+	}
+
+	remote := listen("127.0.0.1", 0)
+	foreign, err := net.DialTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 2), Port: port}, remote.Addr().(*net.TCPAddr))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer foreign.Close()
+	peer, err := remote.AcceptTCP()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer peer.Close()
+	fd, err := foreign.File()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fd.Close()
+	proc := exec.Command("sh", "-c", "read line")
+	proc.ExtraFiles = []*os.File{fd}
+	input, err := proc.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer input.Close()
+	if err := proc.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		input.Close()
+		_ = proc.Wait()
+	}()
+	fd.Close()
+	foreign.Close()
+	if SoleBindOwnedBy(os.Getpid(), port, "tcp") {
+		t.Fatal("an established connection owned by another process must prevent the ownership exemption")
+	}
+	accepted.Close()
+	old.Close()
+	if wildcard, err := net.Listen("tcp", ":"+strconv.Itoa(port)); err == nil {
+		wildcard.Close()
+		t.Fatal("wildcard bind unexpectedly succeeded with the foreign socket still connected")
+	} else if !errors.Is(err, syscall.EADDRINUSE) {
+		t.Fatalf("wildcard bind = %v, want EADDRINUSE", err)
+	}
 }
 
 func (h *fakeHost) listeners(context.Context, int) ([]Process, error) {
