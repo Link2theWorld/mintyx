@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Link2theWorld/mintyx/internal/quota"
+	"github.com/Link2theWorld/mintyx/internal/store"
 )
 
 func (s *Server) getEngine(w http.ResponseWriter, r *http.Request) {
@@ -41,7 +42,11 @@ func (s *Server) getEngine(w http.ResponseWriter, r *http.Request) {
 func (s *Server) restartEngine(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	err := s.eng.Restart(context.WithoutCancel(r.Context()))
+	ctx := context.WithoutCancel(r.Context())
+	err := s.storePendingTraffic(ctx)
+	if err == nil {
+		err = s.eng.Restart(ctx)
+	}
 	detail := ""
 	if err != nil {
 		detail = "failed"
@@ -191,7 +196,12 @@ func loadZone(name string) (*time.Location, error) {
 
 // location is the zone monthly quota days are read in.
 func (s *Server) location(ctx context.Context) (*time.Location, error) {
-	name, found, err := s.st.GetSetting(ctx, settingTimeZone)
+	return QuotaLocation(ctx, s.st)
+}
+
+// QuotaLocation reads the time zone shared by scheduled and pre-restart accounting.
+func QuotaLocation(ctx context.Context, st *store.Store) (*time.Location, error) {
+	name, found, err := st.GetSetting(ctx, settingTimeZone)
 	if err != nil {
 		return time.UTC, err
 	}

@@ -51,12 +51,14 @@ func (r *Runner) Tick(ctx context.Context) error {
 		return err
 	}
 	loc, locErr := s.location(ctx)
+	source := s.eng.Traffic
 	if locErr != nil {
 		// Reading monthly days in a fallback zone could reset usage a second time; wait for
-		// a tick that can read the configured one.
+		// a tick that can read the configured one before draining counters.
 		loc = nil
+		source = func(context.Context) (map[string]model.Traffic, error) { return nil, nil }
 	}
-	res, tickErr := quota.Tick(ctx, s.st, s.eng.Traffic, s.now(), loc)
+	res, tickErr := quota.Tick(ctx, s.st, source, s.now(), loc)
 	s.unstoredTraffic = res.UnstoredTraffic
 	s.auditCycleResets(ctx, res.CycleResets)
 	var syncErr error

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Link2theWorld/mintyx/internal/engine"
 	"github.com/Link2theWorld/mintyx/internal/model"
@@ -71,6 +72,7 @@ func newTestEngine(t *testing.T) (*Engine, *fakeProc, *store.Store) {
 		Options:  engine.Options{APIPort: 10085},
 		validate: func(context.Context, []byte) error { return nil },
 		query:    func(context.Context) (map[string]model.Traffic, error) { return nil, nil },
+		now:      time.Now,
 	}
 	return e, proc, st
 }
@@ -220,6 +222,82 @@ func TestRestartSavesTrafficAndStartsAgain(t *testing.T) {
 	c, _ := st.GetClient(ctx, 1)
 	if c.UsedUp != 9 || proc.stops != 1 || proc.starts != 2 {
 		t.Fatalf("usedUp=%d stops=%d starts=%d, want 9, 1, 2", c.UsedUp, proc.stops, proc.starts)
+	}
+}
+
+func TestRestartTrafficStartsDueCycleBeforeSavingCounters(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		restart bool
+		badZone bool
+		stop    bool
+	}{
+		{name: "scheduled tick only"},
+		{name: "restart before tick", restart: true},
+		{name: "restart with unreadable zone", restart: true, badZone: true},
+		{name: "shutdown before tick", stop: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			e, _, st := newTestEngine(t)
+			ctx := t.Context()
+			loc := time.FixedZone("UTC+9", 9*60*60)
+			start := time.Date(2026, 5, 15, 0, 0, 0, 0, loc).UTC()
+			next := start.In(loc).AddDate(0, 1, 0).Add(time.Minute)
+			e.now = func() time.Time { return next }
+			c, err := st.GetClient(ctx, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.QuotaResetDay, c.CycleStart = 15, &start
+			if err := st.UpdateClient(ctx, &c); err != nil {
+				t.Fatal(err)
+			}
+			if err := st.AddTraffic(ctx, map[int64]model.Traffic{c.ID: {Down: 20}}); err != nil {
+				t.Fatal(err)
+			}
+			if err := e.Sync(ctx); err != nil {
+				t.Fatal(err)
+			}
+			batch := map[string]model.Traffic{c.StatsTag(): {Down: 5}}
+			e.query = func(context.Context) (map[string]model.Traffic, error) {
+				out := batch
+				batch = nil
+				return out, nil
+			}
+			if test.badZone {
+				if err := st.SetSetting(ctx, "timeZone", "Mars/Olympus"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if test.restart {
+				if err := e.Restart(ctx); err != nil {
+					t.Fatal(err)
+				}
+				got, err := st.GetClient(ctx, c.ID)
+				want := int64(5)
+				if test.badZone {
+					want = 20
+				}
+				if err != nil || got.UsedDown != want {
+					t.Fatalf("usage after restart = %d, err=%v; want %d", got.UsedDown, err, want)
+				}
+			}
+			if test.stop {
+				e.Stop()
+			}
+			if test.badZone {
+				if err := st.SetSetting(ctx, "timeZone", "Asia/Seoul"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := quota.Tick(ctx, st, e.Traffic, next, loc); err != nil {
+				t.Fatal(err)
+			}
+			got, err := st.GetClient(ctx, c.ID)
+			if err != nil || got.UsedDown != 5 || !got.CycleStart.Equal(next.Add(-time.Minute)) {
+				t.Fatalf("new cycle usage = %d, started %v, err=%v; want 5 from %v", got.UsedDown, got.CycleStart, err, next.Add(-time.Minute))
+			}
+		})
 	}
 }
 

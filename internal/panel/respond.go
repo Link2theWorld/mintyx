@@ -152,6 +152,10 @@ func (s *Server) Sync(ctx context.Context) error {
 
 // syncLocked applies the store to the engine; callers hold s.mu. A failure is retried on the next tick.
 func (s *Server) syncLocked(ctx context.Context) error {
+	if err := s.storePendingTraffic(ctx); err != nil {
+		s.syncPending = true
+		return err
+	}
 	err := s.eng.Sync(ctx)
 	s.syncPending = err != nil
 	s.configRefused = errors.Is(err, ErrConfigRejected)
