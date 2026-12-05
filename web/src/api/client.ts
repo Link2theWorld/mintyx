@@ -22,6 +22,7 @@ import {
   errorEnvelopeSchema,
   hostSshSchema,
   lineDraftSchema,
+  lineSavedSchema,
   linesResponseSchema,
   loginResultSchema,
   reachConfigSchema,
@@ -185,8 +186,8 @@ export const api = {
   lines: async () => (await request("GET", "/api/lines", linesResponseSchema)).lines,
   lineDraft: (protocol: Protocol, region?: Region) =>
     request("POST", "/api/lines/draft", lineDraftSchema, region ? { protocol, region } : { protocol }),
-  createLine: (line: LineDraft) => request("POST", "/api/lines", null, line),
-  updateLine: (id: number, line: LineDraft) => request("PUT", `/api/lines/${id}`, null, line),
+  createLine: (line: LineDraft) => request("POST", "/api/lines", lineSavedSchema, line),
+  updateLine: (id: number, line: LineDraft) => request("PUT", `/api/lines/${id}`, lineSavedSchema, line),
   deleteLine: (id: number) => request("DELETE", `/api/lines/${id}`, null),
 
   clients: async () => (await request("GET", "/api/clients", clientsResponseSchema)).clients,

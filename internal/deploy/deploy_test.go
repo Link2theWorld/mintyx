@@ -274,6 +274,113 @@ func TestResumeKeepsWhatThePanelOwnerSet(t *testing.T) {
 	}
 }
 
+// panelCounts signs in to the panel and counts its lines and visitors.
+func panelCounts(t *testing.T, c *Client, user, password string) (lines, clients int) {
+	t.Helper()
+	ctx := testContext(t)
+	p := c.panel()
+	defer p.close()
+	if err := p.do(ctx, http.MethodPost, "/api/login", map[string]string{"username": user, "password": password}, nil); err != nil {
+		t.Fatalf("login with the returned password: %v", err)
+	}
+	var l struct {
+		Lines []panelLine `json:"lines"`
+	}
+	if err := p.do(ctx, http.MethodGet, "/api/lines", nil, &l); err != nil {
+		t.Fatal(err)
+	}
+	var cl struct {
+		Clients []struct{ ID int64 } `json:"clients"`
+	}
+	if err := p.do(ctx, http.MethodGet, "/api/clients", nil, &cl); err != nil {
+		t.Fatal(err)
+	}
+	return len(l.Lines), len(cl.Clients)
+}
+
+// Moving from 3x-ui: mintyx import-3xui only fills an empty panel, and 3x-ui still holds its
+// ports, so the deploy stops at the admin and leaves lines, visitors and the firewall alone.
+func TestDeployWithoutALine(t *testing.T) {
+	v := deploytest.New(t)
+	v.Firewall = "ufw"
+	c := dialVPS(t, v, testKnownHosts(t))
+	var log stepLog
+	res, err := c.Deploy(testContext(t), Request{Region: "jp", ClientName: "phone", PanelBinary: fakePayload, Report: log.report, SkipFirstLine: true})
+	if err != nil {
+		t.Fatalf("Deploy: %v", err)
+	}
+	wantEvents := []string{
+		"inspect:running", "inspect:done", "panel:running", "panel:done", "xray:running", "xray:done",
+		"service:running", "service:done", "setup:running", "setup:done", "line:skipped", "firewall:skipped",
+	}
+	if !slices.Equal(log.events, wantEvents) {
+		t.Fatalf("progress = %v\nwant %v", log.events, wantEvents)
+	}
+	if !res.LineSkipped || res.AlreadyDeployed || res.Link != "" || res.LineName != "" || res.Port != 0 || res.Firewall != "" {
+		t.Fatalf("result = %+v, want the line skipped and no line or firewall in it", res)
+	}
+	if res.AdminUser != AdminUser || len(res.AdminPassword) != 24 {
+		t.Fatalf("admin = %q with a %d-character password, want %q and 24", res.AdminUser, len(res.AdminPassword), AdminUser)
+	}
+	if slices.Contains(v.RanNames(), "firewall") || len(v.OpenedPorts()) != 0 {
+		t.Fatalf("scripts run = %v, opened ports %v; want the firewall left alone", v.RanNames(), v.OpenedPorts())
+	}
+	if lines, clients := panelCounts(t, c, res.AdminUser, res.AdminPassword); lines != 0 || clients != 0 {
+		t.Fatalf("the panel has %d lines and %d visitors, want none", lines, clients)
+	}
+
+	t.Run("a resumed run skips the line too", func(t *testing.T) {
+		var log stepLog
+		again, err := c.Deploy(testContext(t), Request{PanelBinary: fakePayload, Report: log.report, AdminPassword: res.AdminPassword, SkipFirstLine: true})
+		if err != nil {
+			t.Fatalf("Deploy: %v", err)
+		}
+		wantTail := []string{"setup:running", "setup:done", "line:skipped", "firewall:skipped"}
+		if n := len(log.events); n < 4 || !slices.Equal(log.events[n-4:], wantTail) {
+			t.Fatalf("progress = %v, want it to end with %v", log.events, wantTail)
+		}
+		if !again.LineSkipped || again.AlreadyDeployed || again.AdminPassword != res.AdminPassword || again.Link != "" {
+			t.Fatalf("result = %+v, want the line skipped and the same password", again)
+		}
+		if slices.Contains(v.RanNames(), "firewall") {
+			t.Fatalf("scripts run = %v, want no firewall", v.RanNames())
+		}
+		if lines, clients := panelCounts(t, c, res.AdminUser, res.AdminPassword); lines != 0 || clients != 0 {
+			t.Fatalf("the panel has %d lines and %d visitors, want none", lines, clients)
+		}
+	})
+
+	t.Run("without the password it is someone else's panel, as before", func(t *testing.T) {
+		again, err := c.Deploy(testContext(t), Request{PanelBinary: fakePayload, SkipFirstLine: true})
+		if err != nil || !again.AlreadyDeployed || again.LineSkipped || again.AdminPassword != "" {
+			t.Fatalf("result = %+v, %v; want only AlreadyDeployed", again, err)
+		}
+	})
+}
+
+// A deploy that stopped at the line (no cover site) leaves the panel empty, so its retry may
+// still choose to move 3x-ui in instead.
+func TestRetryWithoutALineAfterTheLineFailed(t *testing.T) {
+	v := deploytest.New(t)
+	v.CoverSite = ""
+	c := dialVPS(t, v, testKnownHosts(t))
+	first, err := c.Deploy(testContext(t), Request{PanelBinary: fakePayload})
+	if !errors.Is(err, ErrNoCoverSite) || first == nil || first.AdminPassword == "" {
+		t.Fatalf("first run: %+v, %v; want ErrNoCoverSite with a password", first, err)
+	}
+	var log stepLog
+	res, err := c.Deploy(testContext(t), Request{PanelBinary: fakePayload, AdminPassword: first.AdminPassword, SkipFirstLine: true, Report: log.report})
+	if err != nil || !res.LineSkipped || res.AdminPassword != first.AdminPassword {
+		t.Fatalf("retry = %+v, %v; want the line skipped with the first password", res, err)
+	}
+	if !slices.Contains(log.events, "line:skipped") || slices.Contains(v.RanNames(), "firewall") {
+		t.Fatalf("progress %v, scripts run %v; want the line skipped and no firewall", log.events, v.RanNames())
+	}
+	if lines, clients := panelCounts(t, c, res.AdminUser, res.AdminPassword); lines != 0 || clients != 0 {
+		t.Fatalf("the panel has %d lines and %d visitors, want none", lines, clients)
+	}
+}
+
 func TestDeployGivesUpWhenThePanelNeverAnswers(t *testing.T) {
 	v := deploytest.New(t)
 	// Nothing answers on any forwarded address, as if the service crashed on start.

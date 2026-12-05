@@ -32,6 +32,7 @@ type fakeEngine struct {
 	checks   int
 	syncErr  error
 	restarts int
+	pid      int
 	traffic  func(context.Context) (map[string]model.Traffic, error)
 
 	// With refuse set (see refuseWhen), Sync and Check judge what the store holds, like Xray
@@ -96,7 +97,11 @@ func (e *fakeEngine) Restart(context.Context) error {
 func (e *fakeEngine) Status(context.Context) EngineStatus {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return EngineStatus{Running: true, PID: 42, Version: "25.1.1", BinaryFound: true, Naive: e.naive}
+	pid := e.pid
+	if pid == 0 {
+		pid = 42
+	}
+	return EngineStatus{Running: true, PID: pid, Version: "25.1.1", BinaryFound: true, Naive: e.naive}
 }
 
 // withCaddy makes the engine report a Caddy for Naive lines; nil reports none.
@@ -307,6 +312,10 @@ func newFixture(t *testing.T, mod func(*Config)) *fixture {
 			}
 			return nil, errors.New("no such host")
 		},
+		// Nor ask a real cover site for its headers.
+		CoverHeaders: func(context.Context, string) (http.Header, error) {
+			return nil, errors.New("no network in tests")
+		},
 		CoverSite: func(_ context.Context, region string) string {
 			if region == "" {
 				return "www.campus.example"
@@ -322,7 +331,8 @@ func newFixture(t *testing.T, mod func(*Config)) *fixture {
 	}
 	srv.bcryptCost = bcrypt.MinCost
 	// Which ports this machine has taken must not decide a test; tests that care set their own.
-	srv.portFree = func(int, model.Network) bool { return true }
+	srv.portFree = func(string, int, model.Network) bool { return true }
+	srv.portFreeOffLoopback = func(int) bool { return true }
 	srv.localAddr = func(a netip.Addr) bool {
 		return a == netip.MustParseAddr("192.0.2.10") || a == netip.MustParseAddr("2001:db8::10")
 	}

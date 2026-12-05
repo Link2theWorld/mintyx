@@ -36,12 +36,19 @@ func caddyBin(t *testing.T) string {
 	return bin
 }
 
+// caddyRun is a Caddy startCaddy started: its admin socket and the config it runs.
+type caddyRun struct {
+	socket string
+	config []byte
+}
+
 // startCaddy runs the product's Caddy config for lines and clients under the product's supervisor.
-func startCaddy(t *testing.T, lines []model.Line, cl []model.Client) {
+func startCaddy(t *testing.T, lines []model.Line, cl []model.Client) caddyRun {
 	t.Helper()
 	bin := caddyBin(t)
 	dir := t.TempDir()
-	cfg, err := naive.BuildConfig(lines, cl, naive.Options{StorageDir: filepath.Join(dir, "storage")})
+	socket := filepath.Join(dir, "admin.sock")
+	cfg, err := naive.BuildConfig(lines, cl, naive.Options{StorageDir: filepath.Join(dir, "storage"), AdminSocket: socket})
 	if err != nil {
 		t.Fatalf("naive.BuildConfig: %v", err)
 	}
@@ -67,8 +74,11 @@ func startCaddy(t *testing.T, lines []model.Line, cl []model.Client) {
 		}
 	})
 	for _, l := range lines {
-		waitTCP(t, net.JoinHostPort(dialHost, strconv.Itoa(l.Port)), "caddy", func() string { return strings.Join(sup.Logs(), "\n") })
+		if l.Protocol == model.Naive {
+			waitTCP(t, net.JoinHostPort(dialHost, strconv.Itoa(l.Port)), "caddy", func() string { return strings.Join(sup.Logs(), "\n") })
+		}
 	}
+	return caddyRun{socket: socket, config: cfg}
 }
 
 func naiveLine(t *testing.T, cert certFiles, cover string) model.Line {

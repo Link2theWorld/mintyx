@@ -190,6 +190,7 @@ func run() error {
 		engine.SupervisorOptions{OnLine: app.XrayTap(attacks, time.Now), Env: xrayEnv})
 	eng := app.NewEngine(st, sup, *xrayBin, opt, logger)
 	eng.Env = xrayEnv
+	eng.Attacks = attacks
 	caddyDir := filepath.Join(*dataDir, "caddy")
 	if err := os.MkdirAll(caddyDir, 0o700); err != nil {
 		return err

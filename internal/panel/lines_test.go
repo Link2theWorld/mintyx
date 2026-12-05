@@ -138,7 +138,7 @@ func TestRealityLinesOnTwoPorts(t *testing.T) {
 	if calls := f.ports.callsMade(); len(calls) != 1 || calls[0].port != 443 {
 		t.Fatalf("FreeTCP calls = %+v, want only the one for 443", calls)
 	}
-	f.srv.portFree = func(port int, _ model.Network) bool { return port != 2053 }
+	f.srv.portFree = func(_ string, port int, _ model.Network) bool { return port != 2053 }
 	expectError(t, f.do("POST", "/api/lines", realityLine("busy", 2053), withCookie(c)), http.StatusConflict, codeConflict, "port")
 	expectError(t, f.do("POST", "/api/lines", realityLine("again", 443), withCookie(c)), http.StatusConflict, codeConflict, "port")
 
@@ -399,7 +399,7 @@ func TestLinesAvoidPortsOtherProgramsHold(t *testing.T) {
 	f := newFixture(t, nil)
 	c := f.setup()
 	taken := map[portKey]bool{{8443, model.TCP}: true, {443, model.UDP}: true}
-	f.srv.portFree = func(port int, network model.Network) bool { return !taken[portKey{port, network}] }
+	f.srv.portFree = func(_ string, port int, network model.Network) bool { return !taken[portKey{port, network}] }
 	draftPort := func(protocol string) float64 {
 		t.Helper()
 		w := f.do("POST", "/api/lines/draft", map[string]string{"protocol": protocol}, withCookie(c))
@@ -453,7 +453,7 @@ func TestHostPortFree(t *testing.T) {
 	}
 	defer l.Close()
 	tcpPort := l.Addr().(*net.TCPAddr).Port
-	if hostPortFree(tcpPort, model.TCP) {
+	if hostPortFree("", tcpPort, model.TCP) {
 		t.Fatalf("%d/tcp has a listener but was reported free", tcpPort)
 	}
 	u, err := net.ListenPacket("udp", ":0")
@@ -462,11 +462,11 @@ func TestHostPortFree(t *testing.T) {
 	}
 	defer u.Close()
 	udpPort := u.LocalAddr().(*net.UDPAddr).Port
-	if hostPortFree(udpPort, model.UDP) {
+	if hostPortFree("", udpPort, model.UDP) {
 		t.Fatalf("%d/udp is bound but was reported free", udpPort)
 	}
 	l.Close()
-	if !hostPortFree(tcpPort, model.TCP) {
+	if !hostPortFree("", tcpPort, model.TCP) {
 		t.Fatalf("%d/tcp was reported held after its listener closed", tcpPort)
 	}
 }

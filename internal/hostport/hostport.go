@@ -229,7 +229,7 @@ func ProcListeners(root string) func(ctx context.Context, port int) ([]Process, 
 			if err != nil {
 				return nil, err
 			}
-			for _, inode := range listeningInodes(string(data), port) {
+			for _, inode := range boundInodes(string(data), port, true) {
 				sockets["socket:["+inode+"]"] = true
 			}
 		}
@@ -272,13 +272,58 @@ func ProcListeners(root string) func(ctx context.Context, port int) ([]Process, 
 	}
 }
 
-// listeningInodes picks the sockets in LISTEN state on port from a /proc/net/tcp table.
-func listeningInodes(table string, port int) []string {
+// SoleBindOwnedBy reports whether the port has one listener and no foreign sockets.
+func SoleBindOwnedBy(pid, port int, network string) bool {
+	if pid <= 0 || network != "tcp" && network != "udp" {
+		return false
+	}
+	sockets := make(map[string]struct{})
+	listeners := 0
+	for _, name := range []string{network, network + "6"} {
+		data, err := os.ReadFile(filepath.Join("/proc/net", name))
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return false
+		}
+		table := string(data)
+		inodes := boundInodes(table, port, false)
+		for _, inode := range inodes {
+			sockets["socket:["+inode+"]"] = struct{}{}
+		}
+		if network == "tcp" {
+			listeners += len(boundInodes(table, port, true))
+		} else {
+			listeners += len(inodes)
+		}
+	}
+	if listeners != 1 {
+		return false
+	}
+	dir := filepath.Join("/proc", strconv.Itoa(pid), "fd")
+	fds, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, fd := range fds {
+		if target, err := os.Readlink(filepath.Join(dir, fd.Name())); err == nil {
+			delete(sockets, target)
+		}
+		if len(sockets) == 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// boundInodes reads live sockets on port, optionally restricting to TCP listeners.
+func boundInodes(table string, port int, listeningOnly bool) []string {
 	const listen = "0A"
 	var out []string
 	for line := range strings.Lines(table) {
 		f := strings.Fields(line)
-		if len(f) < 10 || f[3] != listen {
+		if len(f) < 10 || listeningOnly && f[3] != listen {
 			continue
 		}
 		i := strings.LastIndexByte(f[1], ':')

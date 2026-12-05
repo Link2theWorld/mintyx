@@ -82,10 +82,10 @@
   "id": 1, "name": "东京直连", "protocol": "vless-reality", // | "vless-xhttp" | "hysteria2" | "naive" | "forward"
   "port": 443, "enabled": true, "host": "", "createdAt": "…",
   "listen": "",    // 只监听的本机地址；"" 表示所有地址（IPv4 和 IPv6）
-  "reality":   {"publicKey","shortIds","serverNames","shortId","serverName","target"}, // 不返回私钥
+  "reality":   {"publicKey","shortIds","serverNames","shortId","serverName","target","targetLineId"}, // 不返回私钥
   "xhttp":     {"path","domain","security","certFile","keyFile"},  // security: "tls" | "none"
   "hysteria2": {"domain","certFile","keyFile","obfsPassword"},
-  "naive":     {"domain","certFile","keyFile","cover"},            // cover: "" 或 "https://域名"
+  "naive":     {"domain","certFile","keyFile","cover","frontLineId"}, // cover: "" 或 "https://域名"
   "forward":   {"host","port","network","sources"},                // 转发目标；network: "tcp" | "udp"
   "exitId": null   // 只读：线路经过的第一个出口，null 表示从本机直接出网；改走向用 PUT /api/routing
 }
@@ -106,6 +106,14 @@ REALITY 线路：
 - `privateKey` 只写不读：填了就用这把私钥（`xray x25519` 打印的 base64，标准或 URL 安全写法都行），
   公钥由它算出，用于从别的面板原样搬线路；格式不对 400 `invalid`，`field` 为 `reality.privateKey`。
   不填时 `publicKey` 原样带回沿用现有密钥对，留空重新生成。
+- `targetLineId` 可选，是本机一条 Naive 线路的 id：REALITY 认不出的连接不再转给 `target`，而是交给这条
+  Naive 线路，两条线路共用 REALITY 的端口（通常 443）。这时 `target` 不用填，面板按 Naive 线路当前的
+  监听地址和端口填成 `127.0.0.1:<端口>`（Naive 线路自己设了 `listen` 时用那个地址），之后 Naive 线路改端口
+  或地址，Xray 的配置跟着改。省略或 0 时照旧用 `target`。不是本机的 Naive 线路、或这条 REALITY 线路启用而
+  Naive 线路停用时 400 `invalid`，`field` 为 `reality.targetLineId`；`serverNames` 必须包含 Naive 线路的
+  `domain`（不分大小写，探测者看到的是它的证书），否则 400 `invalid`，`field` 为 `reality.serverNames`。
+  只要有这样的 REALITY 线路启用，所有 REALITY 线路认不出的连接都不再记作探测（`line_probe`）：Naive 访客的
+  连接也在其中，而 Xray 的日志分不出连接来自哪条线路。
 
 Naive 线路：
 - `host` 必须为空（客户端按 `domain` 连接），否则 400 `invalid`，`field` 为 `host`。`domain`、`certFile`、
@@ -113,10 +121,28 @@ Naive 线路：
 - `cover` 是没带正确账号的连接看到的网站，只接受 `https://` 加域名（也可只写域名），不能带路径、端口、
   IP 或账号，不能是线路自己的 `domain`；不合格 400 `invalid`，`field` 为 `naive.cover`。保存后统一写成
   `https://域名`。留空时这类连接得到空页面。
+- 反代伪装网站时，Caddy 去掉 CDN 加的响应头（所有 `Cf-*`、`Alt-Svc`、`Nel`、`Report-To`、`Via`、
+  `Cache-Status`、`X-Cache*`、`X-Served-By`、`X-Amz-Cf-*` 等），`Server` 统一为 `Caddy`。新建或改了 `cover` 时，面板请求
+  一次它的首页（只连公网地址）：发现在 CDN 后面，响应里多一个只读字段 `coverCdn`，为 CDN 的名称（如 `"Cloudflare"`），
+  认不出是哪家时为 `""`；不在 CDN 后面、连不上或没改 `cover` 时没有这个字段。
 - 面板给每条 Naive 线路在 127.0.0.1 上挑一个 20000–29999 的中转端口，供 Caddy 把流量交给 Xray。
   这个端口不在接口里出现，但任何 TCP 线路（包括这条线路自己）都不能用它作端口（409 `conflict`，`field` 为 `port`）。
 - 服务器上没有 Caddy（`GET /api/engine` 的 `naive` 为 null 或 `binaryFound` 为 false）时，新建 Naive 线路、
   或把停用的 Naive 线路改为启用，返回 409 `conflict`，`field` 为 `protocol`。
+- 有 REALITY 线路的 `targetLineId` 指向它时（不论那条 REALITY 线路是否启用），这条 Naive 线路在 `listen`
+  为空时只监听 127.0.0.1，面板关掉它自己开的防火墙规则；不再被指向时恢复监听所有地址并重新放行。访客的
+  分享链接和订阅用 Naive 的 `domain` 加 REALITY 线路的端口（有几条时用启用的、id 最小的那条）；这些 REALITY
+  线路都停用时，这条 Naive 线路连不上，不进链接和订阅（分享接口的 `omitted` 里注明）。
+  - `frontLineId` 只读，只在线路列表里出现：指向它的 REALITY 线路的 id（规则同上），没有时省略；这时
+    `firewall` 也省略。
+  - 被指向的 Naive 线路不能删除（409 `conflict`，`field` 为 `line`），有启用的 REALITY 线路指向它时不能停用
+    （409 `conflict`，`field` 为 `enabled`），也不能把 `domain` 改成指向它的 REALITY 线路 `serverNames` 里
+    没有的名字（409 `conflict`，`field` 为 `naive.domain`）。先改 REALITY 线路。
+  - 删除或改掉最后一条指向它的 REALITY 线路时，`listen` 为空的 Naive 线路要回到所有地址上监听；这时若有
+    别的程序在 127.0.0.1 以外的地址上占着它的端口，Caddy 绑不上、所有 Naive 线路都会断，所以拒绝：
+    删除时 409 `conflict`，`field` 为 `line`；修改时 409 `conflict`，`field` 为 `reality.targetLineId`。
+    什么都不改，防火墙也不动。
+  - 只能用这条 Naive 线路、不能用 REALITY 线路的访客，分享链接同样走 REALITY 线路的端口。
 
 转发线路（`forward`）：
 - 把这个端口收到的流量原样转给 `forward.host:forward.port`（Xray 的 `tunnel` 入口，即 dokodemo-door），
@@ -221,7 +247,8 @@ Naive 线路：
     {"format": "links",  "url": "https://host/sub/<token>",
      "omitted": [{"lineId": 2, "lineName": "…", "reason": "…"}]},
     {"format": "mihomo", "url": "https://host/sub/<token>?format=mihomo",
-     "omitted": [{"lineId": 2, "lineName": "…", "reason": "…"}]}
+     "omitted": [{"lineId": 2, "lineName": "…", "reason": "…"}]},
+    {"format": "myntra", "url": "https://host/sub/<token>?format=myntra", "omitted": []}
   ],
   "links": [{"lineId": 1, "lineName": "东京直连", "uri": "vless://…"}]
 }
@@ -381,7 +408,7 @@ store 回到原样，返回 400 `invalid`（规则为 `field: rule`，顺序为 
 
 ## 订阅（公开，不需登录）
 
-`GET /sub/{token}`，可选 `?format=links|mihomo`，默认 `links`。
+`GET /sub/{token}`，可选 `?format=links|mihomo|myntra`，默认 `links`。
 响应带 `Subscription-Userinfo` 头。令牌不存在时 404，响应体为空。
 
 内容是本机已启用且可用的线路，后面接着这位访客合并的其他服务器线路（见上）。停用的访客得到一份空订阅。
@@ -399,6 +426,24 @@ store 回到原样，返回 400 `invalid`（规则为 `field: rule`，顺序为 
     proxies: [全部线路]
   ```
   并把 `Load Balance` 放在 `Proxy` 组的第一项，客户端默认就用它。
+- `myntra`：给 [Myntra](https://github.com/Link2theWorld/Myntra)（内核支持 `type: naive`）用，和 `mihomo` 相同，
+  只是 Naive 线路也列出来：
+
+  ```yaml
+  - name: 东京 Naive
+    type: naive
+    server: 203.0.113.7    # 和本机一条能配对的 Hysteria2 线路的 server 相同；没有时为 Naive 的域名
+    port: 8443
+    username: c7           # 访客的统计标签
+    password: <访客密钥>
+    sni: n.example.com     # Naive 线路的域名
+  ```
+  Myntra 把同一个 `server`、名字里有相同词的 Hysteria2 节点配给 Naive 节点承载 UDP，所以 Naive 节点的
+  `server` 写成这位访客能用的本机 Hysteria2 线路的地址（都是 IP 或都是域名），证书校验靠 `sni`。只挑确定
+  也能连到这条 Naive 线路的 Hysteria2 线路：Naive 线路 `listen` 为空（监听所有地址）时取第一条；Naive 线路
+  只监听一个地址时，只取 `listen` 与它相同的 Hysteria2 线路，没有就用 Naive 的域名、不配对。
+  Naive 节点没有 `udp` 字段。Myntra 自己会建名为 `Myntra` 的组、用内置节点替换名为 `Myntra UDP` 的节点，
+  所以这个格式里叫这两个名字的线路也加 “ (2)”。分享接口只在这位访客有启用的 Naive 线路时列出这个格式。
 
 ## 引擎与状态
 

@@ -21,6 +21,9 @@ type Options struct {
 	// StorageDir is where Caddy keeps its state; it is set so Caddy writes nothing outside the
 	// panel's data directory.
 	StorageDir string
+	// AdminSocket, when set, is the unix socket Caddy's admin API listens on, for Reload. Empty
+	// turns the admin API off, and a changed config then needs a restart.
+	AdminSocket string
 }
 
 // LineError reports a line whose fields cannot form a Caddy server.
@@ -67,7 +70,8 @@ type proxyHandler struct {
 // Every line is one Caddy server whose first route chains one forward_proxy handler per
 // visitor. A handler that does not recognise the request's credentials passes it on, thanks
 // to probe_resistance, so a visitor reaches their own handler and anyone else falls through
-// to the cover site, or to Caddy's empty answer, and never learns there is a proxy.
+// to the cover site, or to Caddy's empty answer, and never learns there is a proxy. The cover's
+// answers lose what a CDN in front of it adds (see CDNHeaders) and say they come from Caddy.
 //
 // Only CONNECT reaches the proxies. For any other request forwardproxy writes its upstream's
 // credentials into Proxy-Authorization and sends the request on to the destination, which over
@@ -142,10 +146,11 @@ func BuildConfig(lines []model.Line, clients []model.Client, opt Options) ([]byt
 			if err != nil {
 				return nil, bad("Cover", err.Error())
 			}
-			routes = append(routes, obj{"handle": []any{cover}})
+			routes = append(routes, obj{"handle": []any{coverHeaders(), cover}})
 		}
 		servers[name] = obj{
-			"listen": []string{net.JoinHostPort(l.Listen, strconv.Itoa(l.Port))},
+			// A line a REALITY line fronts takes only what REALITY hands it, on loopback.
+			"listen": []string{net.JoinHostPort(model.NaiveListen(lines, l), strconv.Itoa(l.Port))},
 			// HTTP/3 would also take the port on UDP, where a Hysteria2 line may be listening.
 			"protocols": []string{"h1", "h2"},
 			// The certificate is the admin's; Caddy must not ask a CA for one or open port 80.
@@ -156,10 +161,14 @@ func BuildConfig(lines []model.Line, clients []model.Client, opt Options) ([]byt
 		certs = append(certs, obj{"certificate": p.CertFile, "key": p.KeyFile, "tags": []string{name}})
 	}
 
+	// The admin API never goes on TCP: localhost:2019, its default, is where a Caddy installed
+	// from the Apps page listens, and any local program could reach it there.
+	admin := obj{"disabled": true, "config": obj{"persist": false}}
+	if opt.AdminSocket != "" {
+		admin = obj{"listen": "unix/" + opt.AdminSocket, "config": obj{"persist": false}}
+	}
 	cfg := obj{
-		// No admin endpoint: it would take localhost:2019, which a Caddy installed from the Apps
-		// page uses too, and the panel changes the config by restarting Caddy.
-		"admin":   obj{"disabled": true, "config": obj{"persist": false}},
+		"admin":   admin,
 		"storage": obj{"module": "file_system", "root": opt.StorageDir},
 		"apps": obj{
 			"http": obj{"servers": servers},
@@ -170,7 +179,7 @@ func BuildConfig(lines []model.Line, clients []model.Client, opt Options) ([]byt
 }
 
 // coverHandler reverse-proxies to an https:// site, so a visitor who is not one of ours sees
-// that site under this line's domain.
+// that site under this line's domain. coverHeaders goes in front of it.
 func coverHandler(cover string) (obj, error) {
 	host, err := CoverHost(cover)
 	if err != nil {

@@ -28,6 +28,11 @@ export const realitySchema = z.object({
   serverNames: z.array(z.string()).optional(),
   privateKey: z.string().optional(),
   target: z.string(),
+  /**
+   * A Naive line of this server that takes what REALITY does not recognise, in place of target; the
+   * server fills target in with where that line listens. Absent or 0 for target as typed.
+   */
+  targetLineId: z.number().int().optional(),
 });
 
 export const xhttpSchema = z.object({
@@ -100,7 +105,11 @@ export const lineSchema = z.discriminatedUnion("protocol", [
   lineVariants[0].extend(saved),
   lineVariants[1].extend(saved),
   lineVariants[2].extend(saved),
-  lineVariants[3].extend(saved),
+  lineVariants[3].extend({
+    ...saved,
+    /** frontLineId, in the line list only, is the REALITY line that hands this line connections, whose port visitors dial. */
+    naive: naiveSchema.extend({ frontLineId: z.number().int().optional() }),
+  }),
   lineVariants[4].extend(saved),
 ]);
 export type Line = z.infer<typeof lineSchema>;
@@ -117,6 +126,13 @@ export function visitorLines(lines: Line[]): Line[] {
 }
 
 export const linesResponseSchema = z.object({ lines: z.array(lineSchema) });
+
+/**
+ * What a line save answers with, as far as the page reads it. coverCdn is there when the save gave a
+ * Naive line a new cover site that is behind a CDN: its name, or "" for one not named.
+ */
+export const lineSavedSchema = z.object({ coverCdn: z.string().optional() });
+export type LineSaved = z.infer<typeof lineSavedSchema>;
 
 export const disabledReasons = ["", "manual", "quota", "expired"] as const;
 export const clientSchema = z.object({

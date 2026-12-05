@@ -97,6 +97,36 @@ describe("lines the firewall may not let in", () => {
   });
 });
 
+describe("a Naive line behind a REALITY line", () => {
+  const lines = (frontOn: boolean): Line[] => [
+    {
+      id: 1, name: "front", protocol: "vless-reality", port: 443, enabled: frontOn, host: "", createdAt: "2026-01-01T00:00:00Z",
+      exitId: null, firewall: "open",
+      reality: { publicKey: "pk", shortId: "ab", serverName: "n.example.com", target: "127.0.0.1:18443", targetLineId: 2 },
+    },
+    {
+      id: 2, name: "naive", protocol: "naive", port: 18443, enabled: true, host: "", createdAt: "2026-01-01T00:00:00Z", exitId: null,
+      naive: { domain: "n.example.com", certFile: "/c", keyFile: "/k", cover: "", frontLineId: 1 },
+    },
+  ];
+
+  it("says which port it is reached on, and that it listens on this server only", async () => {
+    localStorage.setItem(LANG_KEY, "en");
+    vi.spyOn(api, "lines").mockResolvedValue(lines(true));
+    renderWithProviders(<LinesPage />);
+    expect(await screen.findByText("Reached through REALITY line “front” on port 443")).toBeInTheDocument();
+    expect(screen.getByText("127.0.0.1:18443")).toBeInTheDocument();
+    expect(screen.queryByText(/yourself/)).not.toBeInTheDocument();
+  });
+
+  it("warns when that REALITY line is off", async () => {
+    localStorage.setItem(LANG_KEY, "en");
+    vi.spyOn(api, "lines").mockResolvedValue(lines(false));
+    renderWithProviders(<LinesPage />);
+    expect(await screen.findByText("REALITY line “front” is off, so this line can't be reached")).toBeInTheDocument();
+  });
+});
+
 describe("forward lines", () => {
   it("show where they forward to, and the port on their own network", async () => {
     localStorage.setItem(LANG_KEY, "en");
@@ -110,5 +140,22 @@ describe("forward lines", () => {
     expect(await screen.findByText("→ [2001:db8::20]:3389/udp")).toBeInTheDocument();
     expect(screen.getByText("2 sources only")).toBeInTheDocument();
     expect(screen.getByText("Open 13389/udp yourself")).toBeInTheDocument();
+  });
+});
+
+describe("a Naive cover site behind a CDN", () => {
+  it("is reported after the save", async () => {
+    localStorage.setItem(LANG_KEY, "en");
+    const naive: Line = {
+      id: 4, name: "naive", protocol: "naive", port: 8443, enabled: true, host: "", createdAt: "2026-01-01T00:00:00Z",
+      exitId: null, firewall: "open", naive: { domain: "n.example.com", certFile: "/c", keyFile: "/k", cover: "https://www.cf.example" },
+    };
+    vi.spyOn(api, "lines").mockResolvedValue([naive]);
+    const update = vi.spyOn(api, "updateLine").mockResolvedValue({ coverCdn: "Cloudflare" });
+    renderWithProviders(<LinesPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Edit naive" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Save" }));
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    expect(await screen.findByText(/The cover site is behind Cloudflare/)).toBeInTheDocument();
   });
 });
