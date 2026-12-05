@@ -961,13 +961,30 @@ type exitLatencyDTO struct {
 // measurable tells which exits a TCP check from this server says something true about.
 // An exit used only behind another exit is never dialled from here, so dialling it directly
 // would measure a path the traffic does not take, and opens the very link the chain avoids.
-func measurable(lines []model.Line, exits []model.Exit) map[int64]string {
+func measurable(lines []model.Line, clients []model.Client, exits []model.Exit, rules []model.Rule, fallback int64) map[int64]string {
 	why := map[int64]string{}
 	first := map[int64]bool{}
 	for _, l := range lines {
-		if l.ExitID != 0 {
+		if l.Enabled && l.Protocol.ForVisitors() && l.ExitID != 0 {
 			first[l.ExitID] = true
 		}
+	}
+	for _, c := range clients {
+		if c.Enabled() && c.ExitID != 0 {
+			first[c.ExitID] = true
+		}
+	}
+	for _, r := range rules {
+		if !r.Enabled || r.Action != model.RuleExit || r.ExitID == 0 {
+			continue
+		}
+		if (r.ClientIDs != nil && len(r.ClientIDs) == 0) || (r.LineIDs != nil && len(r.LineIDs) == 0) {
+			continue
+		}
+		first[r.ExitID] = true
+	}
+	if fallback != 0 {
+		first[fallback] = true
 	}
 	inner := map[int64]bool{}
 	for _, e := range exits {
@@ -990,17 +1007,33 @@ func measurable(lines []model.Line, exits []model.Exit) map[int64]string {
 
 func (s *Server) exitLatency(w http.ResponseWriter, r *http.Request) {
 	force := r.Method == http.MethodPost
-	lines, err := s.st.ListLines(r.Context())
+	ctx := r.Context()
+	lines, err := s.st.ListLines(ctx)
 	if err != nil {
 		s.writeFail(w, err)
 		return
 	}
-	exits, err := s.st.ListExits(r.Context())
+	clients, err := s.st.ListClients(ctx)
 	if err != nil {
 		s.writeFail(w, err)
 		return
 	}
-	skip := measurable(lines, exits)
+	exits, err := s.st.ListExits(ctx)
+	if err != nil {
+		s.writeFail(w, err)
+		return
+	}
+	rules, err := s.st.ListRules(ctx)
+	if err != nil {
+		s.writeFail(w, err)
+		return
+	}
+	fallback, err := s.st.FallbackExit(ctx)
+	if err != nil {
+		s.writeFail(w, err)
+		return
+	}
+	skip := measurable(lines, clients, exits, rules, fallback)
 	now := s.now()
 
 	st := &s.latency

@@ -273,6 +273,77 @@ func TestExitLatency(t *testing.T) {
 	expectError(t, f.do("POST", "/api/exits/latency", nil, withCookie(c)), http.StatusTooManyRequests, codeRateLimited, "")
 }
 
+func TestExitLatencyIncludesDirectRoutesToAnInnerExit(t *testing.T) {
+	for _, route := range []string{"inner only", "fallback", "rule", "disabled rule", "orphaned rule", "visitor", "disabled visitor"} {
+		t.Run(route, func(t *testing.T) {
+			f := newFixture(t, func(cfg *Config) {
+				cfg.ExitRTT = func(context.Context, string, int) (time.Duration, error) {
+					return 42 * time.Millisecond, nil
+				}
+			})
+			c := f.setup()
+			line := f.createLineAt(c, "entry", 443)
+			a := f.createExit(c, "A", realityLink("203.0.113.7", 443, "A"))
+			b := f.createExit(c, "B", realityLink("203.0.113.8", 443, "B"))
+			expectStatus(t, f.do("PUT", "/api/routing", map[string]any{
+				"lines": []any{map[string]any{"id": line.ID, "exitId": a.ID}},
+				"exits": []any{map[string]any{"id": a.ID, "nextId": b.ID}},
+			}, withCookie(c)), http.StatusOK)
+
+			wantInner := true
+			switch route {
+			case "fallback":
+				expectStatus(t, f.do("PUT", "/api/rules/fallback", map[string]any{"exitId": b.ID}, withCookie(c)), http.StatusOK)
+				wantInner = false
+			case "rule", "disabled rule":
+				f.createRule(c, map[string]any{"network": "tcp", "action": "exit", "exitId": b.ID, "enabled": route == "rule"})
+				wantInner = route != "rule"
+			case "orphaned rule":
+				client := f.createClient(c, "phone", 0)
+				f.createRule(c, map[string]any{"clientIds": []int64{client.ID}, "action": "exit", "exitId": b.ID})
+				expectStatus(t, f.do("DELETE", "/api/clients/"+itoa(client.ID), nil, withCookie(c)), http.StatusNoContent)
+			case "visitor", "disabled visitor":
+				w := f.do("POST", "/api/clients", map[string]any{"name": "phone", "exitId": b.ID}, withCookie(c))
+				expectStatus(t, w, http.StatusCreated)
+				if route == "disabled visitor" {
+					client := decodeBody[clientDTO](t, w)
+					expectStatus(t, f.do("POST", "/api/clients/"+itoa(client.ID)+"/disable", nil, withCookie(c)), http.StatusNoContent)
+				}
+				wantInner = route != "visitor"
+			}
+
+			deadline := time.Now().Add(5 * time.Second)
+			for {
+				w := f.do("GET", "/api/exits/latency", nil, withCookie(c))
+				expectStatus(t, w, http.StatusOK)
+				got := decodeBody[struct {
+					Refreshing bool             `json:"refreshing"`
+					Exits      []exitLatencyDTO `json:"exits"`
+				}](t, w)
+				if !got.Refreshing {
+					for _, e := range got.Exits {
+						if e.ID != b.ID {
+							continue
+						}
+						if wantInner && e.Unmeasured == "inner" && e.MeasuredAt == nil {
+							return
+						}
+						if !wantInner && e.Unmeasured == "" && e.RTTMs != nil && *e.RTTMs == 42 {
+							return
+						}
+						t.Fatalf("exit B: %+v, want inner=%t (42 ms if measured)", e, wantInner)
+					}
+					t.Fatal("exit B missing from response")
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("latency refresh did not finish")
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+		})
+	}
+}
+
 func TestGraphLayoutAndServerRegion(t *testing.T) {
 	f := newFixture(t, nil)
 	c := f.setup()
