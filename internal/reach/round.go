@@ -133,13 +133,6 @@ func RunRound(ctx context.Context, p Pinger, targets []Target, start int) Round 
 	for _, k := range keys {
 		planned[k] = true
 	}
-	skipped := map[string]bool{}
-	for _, k := range all {
-		if !planned[k] {
-			skipped[k.host] = true
-		}
-	}
-
 	var (
 		mu       sync.Mutex
 		measured = map[measurementKey]tallies{}
@@ -198,6 +191,12 @@ func RunRound(ctx context.Context, p Pinger, targets []Target, start int) Round 
 	}
 	wg.Wait()
 
+	partial := map[string]bool{}
+	for _, k := range all {
+		if _, ok := measured[k]; !ok {
+			partial[k.host] = true
+		}
+	}
 	out := Round{Results: map[int64]Observation{}, Err: roundErr, Next: next}
 	switch {
 	case limited != nil:
@@ -209,7 +208,7 @@ func RunRound(ctx context.Context, p Pinger, targets []Target, start int) Round 
 	}
 	for _, t := range targets {
 		host := strings.ToLower(t.Host)
-		ev := Evidence{ICMP: measured[measurementKey{host, 0}].channel(), TCP: map[int]Channel{}, Partial: skipped[host]}
+		ev := Evidence{ICMP: measured[measurementKey{host, 0}].channel(), TCP: map[int]Channel{}, Partial: partial[host]}
 		for k, m := range measured {
 			if k.host == host && k.port != 0 {
 				ev.TCP[k.port] = m.channel()

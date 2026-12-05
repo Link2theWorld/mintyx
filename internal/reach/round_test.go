@@ -104,6 +104,33 @@ func TestRunRoundJudgesEachLine(t *testing.T) {
 	}
 }
 
+func TestRunRoundMissingPortDoesNotProveIPBlock(t *testing.T) {
+	const host = "a.example"
+	targets := []Target{{ID: 1, Host: host, Port: 443}, {ID: 2, Host: host, Port: 8443}, {ID: 3, Host: host, IPOnly: true}}
+	for _, tc := range []struct {
+		name string
+		err  error
+	}{
+		{"rate limited", &RateLimitError{Reset: time.Minute}},
+		{"measurement error", errors.New("measurement failed")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := &scriptedPinger{
+				answers: map[string][]ProbeResult{"a.example:0": probes(0, 3), "a.example:443": probes(0, 3)},
+				errs:    map[string]error{"a.example:8443": tc.err},
+			}
+			r := RunRound(t.Context(), p, targets, 0)
+			if !errors.Is(r.Err, tc.err) {
+				t.Fatalf("round error = %v, want %v", r.Err, tc.err)
+			}
+			want := map[int64]Verdict{1: PortBlocked, 2: Unknown, 3: Unknown}
+			if got := verdicts(r); !reflect.DeepEqual(got, want) {
+				t.Errorf("verdicts = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
 func TestRunRoundRateLimitStopsAndReportsUnknown(t *testing.T) {
 	p := &scriptedPinger{errs: map[string]error{"a.example:0": &RateLimitError{Reset: time.Minute}}}
 	targets := []Target{{ID: 1, Host: "a.example", Port: 443}, {ID: 2, Host: "a.example", Port: 8443}}
