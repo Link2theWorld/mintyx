@@ -12,7 +12,6 @@ import (
 // Runner periodically records traffic, enforces quotas and expiry, and resyncs the engine.
 type Runner struct {
 	s        *Server
-	src      quota.TrafficSource
 	interval time.Duration
 
 	mu     sync.Mutex
@@ -20,8 +19,19 @@ type Runner struct {
 	done   chan struct{}
 }
 
-func (s *Server) NewRunner(src quota.TrafficSource, interval time.Duration) *Runner {
-	return &Runner{s: s, src: src, interval: interval}
+func (s *Server) NewRunner(interval time.Duration) *Runner {
+	return &Runner{s: s, interval: interval}
+}
+
+// storePendingTraffic retries drained counters. Callers hold s.mu.
+func (s *Server) storePendingTraffic(ctx context.Context) error {
+	if len(s.unstoredTraffic) != 0 {
+		if err := s.st.AddTraffic(ctx, s.unstoredTraffic); err != nil {
+			return err
+		}
+		s.unstoredTraffic = nil
+	}
+	return nil
 }
 
 // Tick runs one quota pass. It syncs when blocks changed or an earlier Sync failed.
@@ -30,11 +40,8 @@ func (r *Runner) Tick(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// Finish storing the prior batch before starting a new cycle or draining Xray again.
-	if len(s.unstoredTraffic) != 0 {
-		if err := s.st.AddTraffic(ctx, s.unstoredTraffic); err != nil {
-			return err
-		}
-		s.unstoredTraffic = nil
+	if err := s.storePendingTraffic(ctx); err != nil {
+		return err
 	}
 	loc, locErr := s.location(ctx)
 	if locErr != nil {
@@ -42,7 +49,7 @@ func (r *Runner) Tick(ctx context.Context) error {
 		// a tick that can read the configured one.
 		loc = nil
 	}
-	res, tickErr := quota.Tick(ctx, s.st, r.src, s.now(), loc)
+	res, tickErr := quota.Tick(ctx, s.st, s.eng.Traffic, s.now(), loc)
 	s.unstoredTraffic = res.UnstoredTraffic
 	for _, c := range res.CycleResets {
 		s.auditSystem(ctx, "client.cycle-reset", c.Name, "")

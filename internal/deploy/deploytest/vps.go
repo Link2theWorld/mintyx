@@ -24,6 +24,7 @@ import (
 	"github.com/Link2theWorld/mintyx/internal/deploy/sshtest"
 	"github.com/Link2theWorld/mintyx/internal/hostfw"
 	"github.com/Link2theWorld/mintyx/internal/hostport"
+	"github.com/Link2theWorld/mintyx/internal/model"
 	"github.com/Link2theWorld/mintyx/internal/panel"
 	"github.com/Link2theWorld/mintyx/internal/store"
 )
@@ -145,9 +146,10 @@ func New(t testing.TB) *VPS {
 
 type idleEngine struct{}
 
-func (idleEngine) Sync(context.Context) error    { return nil }
-func (idleEngine) Check(context.Context) error   { return nil }
-func (idleEngine) Restart(context.Context) error { return nil }
+func (idleEngine) Sync(context.Context) error                                { return nil }
+func (idleEngine) Check(context.Context) error                               { return nil }
+func (idleEngine) Restart(context.Context) error                             { return nil }
+func (idleEngine) Traffic(context.Context) (map[string]model.Traffic, error) { return nil, nil }
 func (idleEngine) Status(context.Context) panel.EngineStatus {
 	return panel.EngineStatus{Running: true, BinaryFound: true}
 }

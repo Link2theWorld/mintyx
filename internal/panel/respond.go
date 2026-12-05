@@ -57,6 +57,8 @@ type conflictError struct {
 	field, msg string
 }
 
+var errTrafficRead = errors.New("engine traffic counters unavailable")
+
 func (e *conflictError) Error() string { return e.field + ": " + e.msg }
 
 func conflict(field, msg string) error { return &conflictError{field, msg} }
@@ -82,6 +84,9 @@ func (s *Server) writeFail(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusConflict, codeConflict, field+" is already in use", field)
 	case errors.Is(err, store.ErrNotFound):
 		writeErr(w, http.StatusNotFound, codeNotFound, "not found", "")
+	case errors.Is(err, errTrafficRead):
+		s.log.Warn("panel: reading traffic before reset", "err", err)
+		writeErr(w, http.StatusServiceUnavailable, codeInternal, "could not read engine traffic; usage was not reset, try again", "")
 	default:
 		s.log.Error("panel: request failed", "err", err)
 		writeErr(w, http.StatusInternalServerError, codeInternal, "internal error", "")

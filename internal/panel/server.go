@@ -40,6 +40,8 @@ type Engine interface {
 	// the one already running (which Sync skips); nothing is applied.
 	Check(ctx context.Context) error
 	Restart(ctx context.Context) error
+	// Traffic drains the engine's counters, with no new traffic when Xray is stopped.
+	Traffic(ctx context.Context) (map[string]model.Traffic, error)
 	Status(ctx context.Context) EngineStatus
 	// Logs returns the most recent engine output lines, oldest first.
 	Logs() []string

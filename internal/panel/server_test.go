@@ -151,15 +151,13 @@ func TestEngineAndStatus(t *testing.T) {
 	}
 }
 
-func noTraffic(context.Context) (map[string]model.Traffic, error) { return nil, nil }
-
 func TestRunnerSyncsOnlyOnChange(t *testing.T) {
 	f := newFixture(t, nil)
 	c := f.setup()
 	cl := f.createClient(c, "phone", 100)
 	base := f.eng.syncCount()
 
-	r := f.srv.NewRunner(noTraffic, time.Minute)
+	r := f.srv.NewRunner(time.Minute)
 	if err := r.Tick(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -167,10 +165,10 @@ func TestRunnerSyncsOnlyOnChange(t *testing.T) {
 		t.Fatalf("idle tick synced (%d -> %d)", base, n)
 	}
 
-	over := f.srv.NewRunner(func(context.Context) (map[string]model.Traffic, error) {
+	f.eng.traffic = func(context.Context) (map[string]model.Traffic, error) {
 		return map[string]model.Traffic{model.Client{ID: cl.ID}.StatsTag(): {Up: 80, Down: 30}}, nil
-	}, time.Minute)
-	if err := over.Tick(t.Context()); err != nil {
+	}
+	if err := r.Tick(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if n := f.eng.syncCount(); n != base+1 {
@@ -201,12 +199,13 @@ func TestRunnerRetriesTrafficAfterFailedWrite(t *testing.T) {
 		(model.Client{ID: reset.ID}).StatsTag(): {Down: 25},
 	}
 	reads := 0
-	r := f.srv.NewRunner(func(context.Context) (map[string]model.Traffic, error) {
+	f.eng.traffic = func(context.Context) (map[string]model.Traffic, error) {
 		reads++
 		traffic := batch
 		batch = nil // Xray drains its counters when read.
 		return traffic, nil
-	}, time.Minute)
+	}
+	r := f.srv.NewRunner(time.Minute)
 	if err := r.Tick(ctx); err == nil || !strings.Contains(err.Error(), "injected traffic store failure") {
 		t.Fatalf("tick error = %v, want traffic write failure", err)
 	}
@@ -246,7 +245,7 @@ func TestRunnerRetriesFailedSync(t *testing.T) {
 	f.eng.failSync(nil)
 	base := f.eng.syncCount()
 
-	r := f.srv.NewRunner(noTraffic, time.Minute)
+	r := f.srv.NewRunner(time.Minute)
 	if err := r.Tick(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -261,13 +260,14 @@ func TestRunnerRetriesFailedSync(t *testing.T) {
 func TestRunnerStartStop(t *testing.T) {
 	f := newFixture(t, nil)
 	ticked := make(chan struct{}, 1)
-	r := f.srv.NewRunner(func(context.Context) (map[string]model.Traffic, error) {
+	f.eng.traffic = func(context.Context) (map[string]model.Traffic, error) {
 		select {
 		case ticked <- struct{}{}:
 		default:
 		}
 		return nil, nil
-	}, time.Millisecond)
+	}
+	r := f.srv.NewRunner(time.Millisecond)
 	r.Start(t.Context())
 	select {
 	case <-ticked:
