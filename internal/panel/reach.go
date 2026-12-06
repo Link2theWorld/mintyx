@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/mail"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -432,9 +433,16 @@ func describeReachError(err error) (code, detail string) {
 	return reachErrProbe, err.Error()
 }
 
+type reachWaitError struct {
+	wait    time.Duration
+	message string
+}
+
+func (e *reachWaitError) Error() string { return e.message }
+
 // runReachRound probes every line once, folds the result into the stored state and mails any
 // confirmed change. It never holds s.mu while talking to the network.
-func (s *Server) runReachRound(ctx context.Context) error {
+func (s *Server) runReachRound(ctx context.Context, manual bool) error {
 	if !s.reachRunning.CompareAndSwap(false, true) {
 		return errReachBusy
 	}
@@ -457,6 +465,15 @@ func (s *Server) runReachRound(ctx context.Context) error {
 	rec, err := s.loadReachRecord(ctx)
 	if err != nil {
 		return err
+	}
+	retryAt, message := rec.RetryAt, "Globalping is rate limited; wait for its limit to reset before checking again"
+	if manual && !rec.LastCheckAt.IsZero() {
+		if cooldown := rec.LastCheckAt.Add(reachManualGap); cooldown.After(retryAt) {
+			retryAt, message = cooldown, "checked moments ago; wait a minute before checking again"
+		}
+	}
+	if wait := retryAt.Sub(s.now()); wait > 0 {
+		return &reachWaitError{wait: wait, message: message}
 	}
 
 	parent := ctx
@@ -500,22 +517,18 @@ func (s *Server) runReachRound(ctx context.Context) error {
 }
 
 func (s *Server) postReachCheck(w http.ResponseWriter, r *http.Request) {
-	rec, err := s.loadReachRecord(r.Context())
-	if err != nil {
-		s.writeFail(w, err)
-		return
-	}
-	// Each round spends rate-limited Globalping tests; a double click must not spend two.
-	if !rec.LastCheckAt.IsZero() && s.now().Sub(rec.LastCheckAt) < reachManualGap {
-		writeErr(w, http.StatusTooManyRequests, codeRateLimited, "checked moments ago; wait a minute before checking again", "")
-		return
-	}
 	// A closed browser tab must not abandon a round halfway through its measurements,
 	// but shutting the panel down must.
 	ctx, cancel := context.WithCancel(s.life)
 	defer cancel()
-	err = s.runReachRound(ctx)
+	err := s.runReachRound(ctx, true)
+	var wait *reachWaitError
 	switch {
+	case errors.As(err, &wait):
+		seconds := int64((wait.wait-1)/time.Second) + 1
+		w.Header().Set("Retry-After", strconv.FormatInt(seconds, 10))
+		writeErr(w, http.StatusTooManyRequests, codeRateLimited, wait.message, "")
+		return
 	case errors.Is(err, errReachBusy), errors.Is(err, errReachDisabled), errors.Is(err, errReachNoTarget):
 		writeErr(w, http.StatusConflict, codeConflict, err.Error(), "")
 		return
@@ -570,7 +583,12 @@ func (r *ReachRunner) Tick(ctx context.Context) (ran bool, err error) {
 	if next.IsZero() || next.After(s.now()) {
 		return false, nil
 	}
-	if err := s.runReachRound(ctx); err != nil && !errors.Is(err, errReachBusy) {
+	err = s.runReachRound(ctx, false)
+	var wait *reachWaitError
+	if errors.As(err, &wait) {
+		return false, nil
+	}
+	if err != nil && !errors.Is(err, errReachBusy) {
 		return false, err
 	}
 	return true, nil

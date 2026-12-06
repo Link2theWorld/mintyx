@@ -522,6 +522,44 @@ func TestReachLoopConfirmsThenMailsOncePerTransition(t *testing.T) {
 	}
 }
 
+func TestManualReachCheckWaitsForRateLimitResetAndCooldown(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		reset time.Duration
+	}{
+		{"provider reset is later", 50 * time.Minute},
+		{"manual cooldown is later", 30 * time.Second},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newReachFixture(t)
+			f.configure(true, nil)
+			f.pinger.set(func(reach.PingRequest) ([]reach.ProbeResult, error) {
+				return nil, &reach.RateLimitError{Reset: tc.reset}
+			})
+			if !f.tick() {
+				t.Fatal("first round did not run")
+			}
+			before := f.pinger.count()
+			f.pinger.set(allFine)
+			f.advance(max(tc.reset, time.Minute) - 500*time.Millisecond)
+			w := f.do("POST", "/api/reach/check", nil, withCookie(f.c))
+			expectError(t, w, http.StatusTooManyRequests, codeRateLimited, "")
+			if got := w.Header().Get("Retry-After"); got != "1" {
+				t.Errorf("Retry-After = %q, want 1", got)
+			}
+			if got := f.pinger.count(); got != before {
+				t.Errorf("throttled request sent %d measurements", got-before)
+			}
+			f.advance(500 * time.Millisecond)
+			w = f.do("POST", "/api/reach/check", nil, withCookie(f.c))
+			expectStatus(t, w, http.StatusOK)
+			if got := f.pinger.count(); got != before+2 {
+				t.Errorf("allowed request sent %d measurements, want 2", got-before)
+			}
+		})
+	}
+}
+
 func TestReachRateLimitIsUnknownNotBlocked(t *testing.T) {
 	f := newReachFixture(t)
 	f.configure(true, nil)
