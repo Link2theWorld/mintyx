@@ -13,10 +13,13 @@ const settings: Settings = { publicHost: "vps.example", subscriptionBaseUrl: "",
 const token = (id: number, name: string): ApiToken => ({ id, name, scope: "write", createdAt: "2026-01-01T00:00:00Z", lastUsedAt: null });
 const button = () => screen.findByRole("button", { name: "Make connection code" });
 
-function setup(tokens: ApiToken[], tls: { status?: number; body: unknown }, takenMeanwhile: string[] = []) {
+function setup(tokens: ApiToken[], tls: { status?: number; body: unknown }, takenMeanwhile: string[] = [], failRefresh = false) {
   localStorage.setItem(LANG_KEY, "en");
+  let created = false;
   const calls = fakeApi({
-    "GET /api/tokens": () => ({ body: tokens }),
+    "GET /api/tokens": () => failRefresh && created
+      ? { status: 500, body: { error: { code: "internal", message: "refresh failed" } } }
+      : { body: tokens },
     "GET /api/settings": { body: settings },
     "GET /api/tls": tls,
     "POST /api/tokens": (call) => {
@@ -28,6 +31,7 @@ function setup(tokens: ApiToken[], tls: { status?: number; body: unknown }, take
       }
       const made = token(100, b.name);
       tokens.push(made);
+      created = true;
       return { status: 201, body: { ...made, token: "mtx_shown once" } };
     },
   });
@@ -71,6 +75,18 @@ describe("MyntraClientCard", () => {
     expect(await screen.findByText("The panel hit an internal error")).toBeInTheDocument();
     expect(posted(calls)).toEqual([]);
     expect(screen.queryByLabelText("Connection code")).not.toBeInTheDocument();
+  });
+
+  it("shows the one-time code even if refreshing the token list fails", async () => {
+    const calls = setup([], { body: { fingerprint: null } }, [], true);
+    await waitFor(() => expect(calls.filter((c) => c.path === "/api/tokens" && c.method === "GET")).toHaveLength(1));
+    await userEvent.click(await button());
+    await waitFor(() => expect(calls.slice(calls.findIndex((c) => c.method === "POST") + 1)
+      .some((c) => c.path === "/api/tokens" && c.method === "GET")).toBe(true));
+    expect(posted(calls)).toEqual([{ name: "Myntra", scope: "write" }]);
+    expect(await screen.findByLabelText("Connection code")).toHaveValue(
+      "myntra://panel?url=http%3A%2F%2Flocalhost%3A3000&token=mtx_shown%20once&name=vps.example",
+    );
   });
 
   it("drops the code once its token is revoked", async () => {
