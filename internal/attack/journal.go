@@ -93,8 +93,9 @@ func ReadSSHJournal(ctx context.Context, cursor string, backlog time.Duration, f
 		detail := strings.TrimSpace(stderr.String())
 		if cursor != "" && ctx.Err() == nil && rejectedCursor(detail) {
 			err = errors.Join(err, ErrJournalCursor)
+			next = cursor
 		}
-		return cursor, fmt.Errorf("attack: journalctl: %w: %s", err, detail)
+		return next, fmt.Errorf("attack: journalctl: %w: %s", err, detail)
 	}
 	return next, parseErr
 }

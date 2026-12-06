@@ -4,8 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/netip"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -489,6 +493,47 @@ func TestTransientSSHLogErrorKeepsCursor(t *testing.T) {
 	n := len(a.log.cursors)
 	if a.log.cursors[n-1] != "++" || a.log.backlogs[n-1] != attackFirstBacklog {
 		t.Errorf("retry cursor = %q, backlog = %s; want unchanged cursor and backlog", a.log.cursors[n-1], a.log.backlogs[n-1])
+	}
+}
+
+func TestPartialSSHLogReadCommitsCursorWithHits(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("journalctl is used on Linux only")
+	}
+	a := newAttackFixture(t)
+	a.srv.sshLog = attack.ReadSSHJournal
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	if err := a.st.SetSetting(t.Context(), settingAttackCursor, "before"); err != nil {
+		t.Fatal(err)
+	}
+	script := fmt.Sprintf(`#!/bin/sh
+for arg; do
+  case "$arg" in
+    --after-cursor=before)
+      printf '%%s\n' '{"__CURSOR":"after","__REALTIME_TIMESTAMP":"%d","MESSAGE":"Timeout before authentication for connection from 198.51.100.7 to 192.0.2.1"}'
+      printf '%%s\n' 'journal read: Input/output error' >&2
+      exit 1 ;;
+    --after-cursor=after) exit 0 ;;
+  esac
+done
+exit 2
+`, a.clock.UnixMicro())
+	if err := os.WriteFile(filepath.Join(dir, "journalctl"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.runner.Tick(t.Context()); err == nil || !strings.Contains(err.Error(), "Input/output error") {
+		t.Fatalf("tick error = %v, want journal I/O error", err)
+	}
+	if s := a.summary(); s.SSHLog != sshLogError || s.Hits != 1 {
+		t.Errorf("after partial read: journal = %q, hits = %d; want error and 1", s.SSHLog, s.Hits)
+	}
+	if cursor, found, err := a.st.GetSetting(t.Context(), settingAttackCursor); err != nil || !found || cursor != "after" {
+		t.Errorf("stored cursor = %q, found %t, err %v; want after", cursor, found, err)
+	}
+	a.tick()
+	if s := a.summary(); s.SSHLog != sshLogOK || s.Hits != 1 {
+		t.Errorf("after retry: journal = %q, hits = %d; want ok and 1", s.SSHLog, s.Hits)
 	}
 }
 
