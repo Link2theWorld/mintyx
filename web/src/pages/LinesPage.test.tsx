@@ -96,6 +96,33 @@ describe("line editor saves", () => {
       expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
     }
   });
+
+  it("closes an editor reopened on the same line while it saved, which holds the old values", async () => {
+    localStorage.setItem(LANG_KEY, "en");
+    const alpha: Line = {
+      id: 1, name: "Alpha", protocol: "hysteria2", port: 8444, enabled: true, host: "", createdAt: "", exitId: null,
+      hysteria2: { domain: "hy.example.com", certFile: "/c", keyFile: "/k", obfsPassword: "" },
+    };
+    vi.spyOn(api, "lines").mockResolvedValue([alpha]);
+    let finish!: (saved: LineSaved) => void;
+    const saving = new Promise<LineSaved>((resolve) => { finish = resolve; });
+    const update = vi.spyOn(api, "updateLine").mockReturnValue(saving);
+    renderWithProviders(<LinesPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Edit Alpha" }));
+    await userEvent.clear(screen.getByLabelText("Name"));
+    await userEvent.type(screen.getByLabelText("Name"), "Renamed");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(update).toHaveBeenCalledWith(1, expect.objectContaining({ name: "Renamed" }));
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await userEvent.click(screen.getByRole("button", { name: "Edit Alpha" }));
+    expect(screen.getByLabelText("Name")).toHaveValue("Alpha");
+
+    await act(async () => { finish({}); await saving; });
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByLabelText("Name")).not.toBeInTheDocument());
+    expect(update).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("lines the firewall may not let in", () => {
