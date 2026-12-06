@@ -1,8 +1,8 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
-import type { Line, LineDraft, Region } from "../api/schemas";
+import type { Line, LineDraft, LineSaved, Region } from "../api/schemas";
 import { LANG_KEY } from "../i18n/I18nProvider";
 import { renderWithProviders } from "../test/render";
 import { LinesPage, REGION_KEY } from "./LinesPage";
@@ -58,6 +58,70 @@ describe("new line server region", () => {
     const lineDraft = await openNewLine();
     expect(lineDraft.mock.calls).toEqual([["vless-reality", want]]);
     expect(coverSites()).toHaveTextContent(siteFor(want as Region | undefined));
+  });
+});
+
+describe("line editor saves", () => {
+  it.each([false, true])("keeps a newer editor open when an older save finishes (newer save pending: %s)", async (saveBeta) => {
+    localStorage.setItem(LANG_KEY, "en");
+    const line = (id: number, name: string): Line => ({
+      id, name, protocol: "hysteria2", port: 8443 + id, enabled: true, host: "", createdAt: "", exitId: null,
+      hysteria2: { domain: "hy.example.com", certFile: "/c", keyFile: "/k", obfsPassword: "" },
+    });
+    vi.spyOn(api, "lines").mockResolvedValue([line(1, "Alpha"), line(2, "Beta")]);
+    let finishAlpha!: (saved: LineSaved) => void;
+    let finishBeta!: (saved: LineSaved) => void;
+    const alpha = new Promise<LineSaved>((resolve) => { finishAlpha = resolve; });
+    const beta = new Promise<LineSaved>((resolve) => { finishBeta = resolve; });
+    const update = vi.spyOn(api, "updateLine").mockImplementation((id) => id === 1 ? alpha : beta);
+    renderWithProviders(<LinesPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Edit Alpha" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(update).toHaveBeenCalledWith(1, expect.objectContaining({ name: "Alpha" }));
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await userEvent.click(screen.getByRole("button", { name: "Edit Beta" }));
+    await userEvent.type(screen.getByLabelText("Name"), " draft");
+    if (saveBeta) {
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(update).toHaveBeenCalledWith(2, expect.objectContaining({ name: "Beta draft" }));
+    }
+
+    await act(async () => { finishAlpha({}); await alpha; });
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toHaveValue("Beta draft");
+    if (saveBeta) {
+      expect(screen.getByRole("button", { name: /loading.*Save/ })).toBeInTheDocument();
+      await act(async () => { finishBeta({}); await beta; });
+      expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
+    }
+  });
+
+  it("closes an editor reopened on the same line while it saved, which holds the old values", async () => {
+    localStorage.setItem(LANG_KEY, "en");
+    const alpha: Line = {
+      id: 1, name: "Alpha", protocol: "hysteria2", port: 8444, enabled: true, host: "", createdAt: "", exitId: null,
+      hysteria2: { domain: "hy.example.com", certFile: "/c", keyFile: "/k", obfsPassword: "" },
+    };
+    vi.spyOn(api, "lines").mockResolvedValue([alpha]);
+    let finish!: (saved: LineSaved) => void;
+    const saving = new Promise<LineSaved>((resolve) => { finish = resolve; });
+    const update = vi.spyOn(api, "updateLine").mockReturnValue(saving);
+    renderWithProviders(<LinesPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Edit Alpha" }));
+    await userEvent.clear(screen.getByLabelText("Name"));
+    await userEvent.type(screen.getByLabelText("Name"), "Renamed");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(update).toHaveBeenCalledWith(1, expect.objectContaining({ name: "Renamed" }));
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await userEvent.click(screen.getByRole("button", { name: "Edit Alpha" }));
+    expect(screen.getByLabelText("Name")).toHaveValue("Alpha");
+
+    await act(async () => { finish({}); await saving; });
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByLabelText("Name")).not.toBeInTheDocument());
+    expect(update).toHaveBeenCalledTimes(1);
   });
 });
 

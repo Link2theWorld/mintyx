@@ -142,7 +142,11 @@ export function LinesPage() {
       if (!isEngineError(e)) throw e;
       void message.warning(errorText(e, t), 8);
     }
-    setEditing(null);
+    // Close this save's editor, and one reopened on the same line meanwhile: it holds the values
+    // from before this save, and saving it would quietly put them back.
+    const sameLine = (open: Editing) =>
+      open?.mode === "edit" && current.mode === "edit" && open.line.id === current.line.id;
+    setEditing((open) => open === current || sameLine(open) ? null : open);
     await refresh();
   };
 
