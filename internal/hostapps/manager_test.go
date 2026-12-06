@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 )
 
 // fakeHost answers the commands the manager runs from a small model of a Debian box.
@@ -118,7 +119,7 @@ func TestInstallThenRemove(t *testing.T) {
 	ctx := context.Background()
 
 	var finished Job
-	if err := m.Begin(ctx, "docker", ActionInstall, func(j Job) { finished = j }); err != nil {
+	if err := m.Begin(ctx, "docker", ActionInstall, nil, func(j Job) { finished = j }); err != nil {
 		t.Fatal(err)
 	}
 	m.Wait()
@@ -138,7 +139,7 @@ func TestInstallThenRemove(t *testing.T) {
 		t.Fatalf("after install: %+v", s)
 	}
 
-	if err := m.Begin(ctx, "docker", ActionStop, nil); err != nil {
+	if err := m.Begin(ctx, "docker", ActionStop, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	m.Wait()
@@ -146,7 +147,7 @@ func TestInstallThenRemove(t *testing.T) {
 		t.Fatalf("after stop: %+v", s)
 	}
 
-	if err := m.Begin(ctx, "docker", ActionRemove, nil); err != nil {
+	if err := m.Begin(ctx, "docker", ActionRemove, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	m.Wait()
@@ -162,14 +163,14 @@ func TestRemoveTakesTheProgramBehindAMetapackage(t *testing.T) {
 	h.deps = map[string][]string{"nginx": {"nginx-core", "nginx-common"}, "nginx-core": {"nginx-common"}}
 	m := newManager(h)
 	ctx := context.Background()
-	if err := m.Begin(ctx, "nginx", ActionInstall, nil); err != nil {
+	if err := m.Begin(ctx, "nginx", ActionInstall, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	m.Wait()
 	if len(h.installed) != 3 {
 		t.Fatalf("after install: %v, want nginx, nginx-core and nginx-common", h.installed)
 	}
-	if err := m.Begin(ctx, "nginx", ActionRemove, nil); err != nil {
+	if err := m.Begin(ctx, "nginx", ActionRemove, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	m.Wait()
@@ -188,7 +189,7 @@ func TestRemovedWithConfigLeftIsNotInstalled(t *testing.T) {
 	if s := stateOf(t, m, "nginx"); s.Installed || s.Version != "" {
 		t.Fatalf("nginx with only its config left: %+v", s)
 	}
-	if err := m.Begin(context.Background(), "nginx", ActionInstall, nil); err != nil {
+	if err := m.Begin(context.Background(), "nginx", ActionInstall, nil, nil); err != nil {
 		t.Fatalf("install over leftover config: %v", err)
 	}
 	m.Wait()
@@ -212,14 +213,14 @@ func TestBeginRefusals(t *testing.T) {
 		{"start a plain tool", "htop", ActionStart, ErrState},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if err := m.Begin(ctx, tc.app, tc.action, nil); !errors.Is(err, tc.want) {
+			if err := m.Begin(ctx, tc.app, tc.action, nil, nil); !errors.Is(err, tc.want) {
 				t.Fatalf("err = %v, want %v", err, tc.want)
 			}
 		})
 	}
 
 	var pe *PortError
-	if err := m.Begin(ctx, "nginx", ActionInstall, nil); !errors.As(err, &pe) || pe.Port != 80 {
+	if err := m.Begin(ctx, "nginx", ActionInstall, nil, nil); !errors.As(err, &pe) || pe.Port != 80 {
 		t.Fatalf("install on a taken port: err = %v", err)
 	}
 	if ran := h.commands(); len(ran) != 0 {
@@ -232,10 +233,10 @@ func TestOneJobAtATime(t *testing.T) {
 	h.gate = make(chan struct{})
 	m := newManager(h)
 	ctx := context.Background()
-	if err := m.Begin(ctx, "htop", ActionInstall, nil); err != nil {
+	if err := m.Begin(ctx, "htop", ActionInstall, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.Begin(ctx, "iperf3", ActionInstall, nil); !errors.Is(err, ErrBusy) {
+	if err := m.Begin(ctx, "iperf3", ActionInstall, nil, nil); !errors.Is(err, ErrBusy) {
 		t.Fatalf("second job: err = %v, want ErrBusy", err)
 	}
 	if j := m.Job(); j == nil || j.State != JobRunning || j.App != "htop" {
@@ -243,10 +244,59 @@ func TestOneJobAtATime(t *testing.T) {
 	}
 	close(h.gate)
 	m.Wait()
-	if err := m.Begin(ctx, "iperf3", ActionInstall, nil); err != nil {
+	if err := m.Begin(ctx, "iperf3", ActionInstall, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	m.Wait()
+}
+
+func TestBeginWaitsForAcceptanceBeforeRunningAction(t *testing.T) {
+	for _, action := range []string{ActionInstall, ActionRemove} {
+		t.Run(action, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h := newFakeHost()
+				if action == ActionRemove {
+					h.installed["htop"] = "1.0-1"
+				}
+				h.fail["apt-get "+action] = errors.New("exit status 100")
+				m := newManager(h)
+				accepting, accepted := make(chan struct{}), make(chan struct{})
+				result, finished := make(chan error, 1), make(chan Job, 1)
+				go func() {
+					result <- m.Begin(t.Context(), "htop", action, func() {
+						close(accepting)
+						<-accepted
+					}, func(job Job) { finished <- job })
+				}()
+
+				select {
+				case <-accepting:
+				case err := <-result:
+					t.Fatalf("Begin returned before acceptance: %v", err)
+				}
+				synctest.Wait()
+				if commands := h.commands(); len(commands) != 0 {
+					t.Errorf("ran commands before acceptance: %q", commands)
+				}
+				if len(finished) != 0 {
+					t.Error("completion callback ran before acceptance")
+				}
+				if m.mu.TryLock() {
+					m.mu.Unlock()
+				} else {
+					t.Error("manager lock held during acceptance callback")
+				}
+				close(accepted)
+				if err := <-result; err != nil {
+					t.Fatal(err)
+				}
+				if job := <-finished; job.State != JobFailed {
+					t.Fatalf("finished job = %+v, want failure", job)
+				}
+				m.Wait()
+			})
+		})
+	}
 }
 
 func TestFailedInstallKeepsTheOutput(t *testing.T) {
@@ -256,7 +306,7 @@ func TestFailedInstallKeepsTheOutput(t *testing.T) {
 	h.fail["apt-get install"] = errors.New("exit status 100")
 	m := newManager(h)
 	var finished Job
-	if err := m.Begin(context.Background(), "vnstat", ActionInstall, func(j Job) { finished = j }); err != nil {
+	if err := m.Begin(context.Background(), "vnstat", ActionInstall, nil, func(j Job) { finished = j }); err != nil {
 		t.Fatal(err)
 	}
 	m.Wait()
@@ -280,7 +330,7 @@ func TestUnsupportedHostRunsNothing(t *testing.T) {
 	if got := m.List(context.Background()); len(got) != len(Catalog) {
 		t.Fatalf("list has %d entries, want the whole catalog (%d)", len(got), len(Catalog))
 	}
-	if err := m.Begin(context.Background(), "htop", ActionInstall, nil); !errors.Is(err, ErrUnsupported) {
+	if err := m.Begin(context.Background(), "htop", ActionInstall, nil, nil); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("err = %v, want ErrUnsupported", err)
 	}
 	if ran := h.commands(); len(ran) != 0 {
