@@ -1,7 +1,7 @@
 import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, EditOutlined, HolderOutlined, PlusOutlined } from "@ant-design/icons";
 import { useQueryClient } from "@tanstack/react-query";
 import { App, Button, Card, Drawer, Empty, Flex, Select, Space, Switch, Tag, Typography, theme } from "antd";
-import { useState, type DragEvent } from "react";
+import { useRef, useState, type DragEvent } from "react";
 import { api } from "../api/client";
 import { keys, useClients, useExits, useRules, useVisitorLines } from "../api/queries";
 import type { Rule, RuleInput, Rules } from "../api/schemas";
@@ -92,6 +92,8 @@ export function RulesPage() {
     exits: new Map((exits.data ?? []).map((e) => [e.id, e.name])),
   };
   const list = rules.data?.rules ?? [];
+  const pendingOrder = useRef<number[] | null>(null);
+  const reordering = useRef(false);
 
   const refresh = () => qc.invalidateQueries({ queryKey: keys.rules });
 
@@ -103,15 +105,28 @@ export function RulesPage() {
   };
 
   const reorder = async (ids: number[]) => {
+    void qc.cancelQueries({ queryKey: keys.rules, exact: true });
     const prev = qc.getQueryData<Rules>(keys.rules);
     if (prev) {
       const byId = new Map(prev.rules.map((r) => [r.id, r]));
       qc.setQueryData<Rules>(keys.rules, { ...prev, rules: ids.flatMap((id) => byId.get(id) ?? []) });
     }
+    pendingOrder.current = ids;
+    if (reordering.current) return;
+    reordering.current = true;
     try {
-      qc.setQueryData(keys.rules, await api.orderRules(ids));
-    } catch (e) {
-      failed(e);
+      while (pendingOrder.current !== null) {
+        const next = pendingOrder.current;
+        pendingOrder.current = null;
+        try {
+          const saved = await api.orderRules(next);
+          if (pendingOrder.current === null) qc.setQueryData(keys.rules, saved);
+        } catch (e) {
+          if (pendingOrder.current === null) failed(e);
+        }
+      }
+    } finally {
+      reordering.current = false;
     }
   };
 

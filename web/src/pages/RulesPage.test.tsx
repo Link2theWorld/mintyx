@@ -1,6 +1,9 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { api } from "../api/client";
+import { keys } from "../api/queries";
 import { noSockopt, type Exit, type Rule, type RuleInput, type Rules } from "../api/schemas";
 import { LANG_KEY } from "../i18n/I18nProvider";
 import { fakeApi } from "../test/fakeApi";
@@ -21,7 +24,7 @@ const rule = (over: Partial<Rule>): Rule => ({
 
 const visitor = { disabled: "" as const, quotaBytes: 0, expiresAt: null, usedUp: 0, usedDown: 0, createdAt: "2026-01-01T00:00:00Z", quotaResetDay: 0, nextResetAt: null, exitId: null };
 
-function renderPage(start: Rules, routes: Parameters<typeof fakeApi>[0] = {}) {
+function renderPage(start: Rules, routes: Parameters<typeof fakeApi>[0] = {}, ui = <RulesPage />) {
   localStorage.setItem(LANG_KEY, "en");
   const calls = fakeApi({
     "GET /api/rules": { body: start },
@@ -30,7 +33,7 @@ function renderPage(start: Rules, routes: Parameters<typeof fakeApi>[0] = {}) {
     "GET /api/exits": { body: { exits: [exit(7, "Osaka"), exit(8, "Seoul")] } },
     ...routes,
   });
-  renderWithProviders(<RulesPage />);
+  renderWithProviders(ui);
   return calls;
 }
 
@@ -86,6 +89,50 @@ describe("RulesPage", () => {
     await userEvent.click(await screen.findByLabelText("Everything else goes"));
     await userEvent.click(await screen.findByTitle("Exit Seoul"));
     await waitFor(() => expect(calls.find((c) => c.path === "/api/rules/fallback")?.body).toEqual({ exitId: 8 }));
+  });
+
+  it("saves one reorder at a time and coalesces pending moves into the latest order", async () => {
+    let cache: QueryClient | undefined;
+    function Page() {
+      cache = useQueryClient();
+      return <RulesPage />;
+    }
+    renderPage(start, {}, <Page />);
+    const saved = (ids: number[]): Rules => ({
+      ...start,
+      rules: ids.flatMap((id) => start.rules.find((r) => r.id === id) ?? []),
+    });
+    let serverOrder = start.rules.map((r) => r.id);
+    let releaseFirst!: () => void;
+    const first = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    const persist = (ids: number[]) => {
+      serverOrder = ids;
+      return saved(ids);
+    };
+    const order = vi.spyOn(api, "orderRules")
+      .mockImplementationOnce(async (ids) => { await first; return persist(ids); })
+      .mockImplementation(async (ids) => persist(ids));
+
+    const list = await screen.findByRole("list", { name: "Routing rules" });
+    const aiPosition = () => within(list).getAllByRole("listitem")
+      .findIndex((row) => within(row).queryByText("AI")) + 1;
+    await userEvent.click(within(list).getByRole("button", { name: "Move down 1" }));
+    await waitFor(() => expect(aiPosition()).toBe(2));
+    await userEvent.click(within(list).getByRole("button", { name: "Move down 2" }));
+    await waitFor(() => expect(aiPosition()).toBe(3));
+    await userEvent.click(within(list).getByRole("button", { name: "Move down 1" }));
+    expect(aiPosition()).toBe(3);
+    expect(cache?.getQueryData<Rules>(keys.rules)?.rules.map((r) => r.id)).toEqual([4, 2, 1]);
+    expect(order.mock.calls).toEqual([[[2, 1, 4]]]);
+    expect(serverOrder).toEqual([1, 2, 4]);
+    await act(async () => {
+      releaseFirst();
+      await first;
+    });
+    expect(order.mock.calls).toEqual([[[2, 1, 4]], [[4, 2, 1]]]);
+    expect(serverOrder).toEqual([4, 2, 1]);
+    expect(cache?.getQueryData<Rules>(keys.rules)?.rules.map((r) => r.id)).toEqual(serverOrder);
+    expect(aiPosition()).toBe(3);
   });
 
   it("switches a rule off with the whole rule sent back", async () => {
