@@ -36,6 +36,8 @@ func main() {
 	switch {
 	case len(os.Args) > 1 && os.Args[1] == "reset-password":
 		err = resetPassword(os.Args[2:])
+	case len(os.Args) > 1 && os.Args[1] == "token":
+		err = tokenCmd(os.Args[2:], os.Stdout, os.Stderr)
 	case len(os.Args) > 1 && os.Args[1] == "import-3xui":
 		err = importXUI(os.Args[2:])
 	default:
@@ -132,6 +134,8 @@ func run() error {
 		fmt.Fprintln(out, "  mintyx [flags]                       run the panel")
 		fmt.Fprintln(out, "  mintyx reset-password [-data DIR] [-disable-totp]")
 		fmt.Fprintln(out, "                                       give the admin account a new password")
+		fmt.Fprintln(out, "  mintyx token create [-data DIR] [-name NAME] [-scope read|write] [-json]")
+		fmt.Fprintln(out, "                                       create an API token directly in the panel database")
 		fmt.Fprintln(out, "  mintyx import-3xui [-db FILE] [-data DIR] [-apply]")
 		fmt.Fprintln(out, "                                       move lines, visitors, exits and rules over from 3x-ui")
 		fmt.Fprintln(out, "\nFlags:")

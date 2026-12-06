@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Link2theWorld/mintyx/internal/model"
 	"github.com/Link2theWorld/mintyx/internal/store"
@@ -19,6 +20,12 @@ const (
 	maxTokens   = 50
 	// tokenTouchEvery is how often a token's "last used" time is written, at most.
 	tokenTouchEvery = time.Minute
+)
+
+var (
+	// ErrTooManyTokens means the panel already holds the maximum number of API tokens.
+	ErrTooManyTokens     = errors.New("there are already 50 tokens; revoke some first")
+	errTokenNameConflict = errors.New("another token has this name")
 )
 
 // bearerToken is the API token a request carries in "Authorization: Bearer". Other schemes,
@@ -124,6 +131,85 @@ func (s *Server) listTokens(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+func pickUniqueTokenName(base string, taken map[string]bool) string {
+	if !taken[base] {
+		return base
+	}
+	baseRunes := []rune(base)
+	for n := 2; ; n++ {
+		suffix := " " + strconv.Itoa(n)
+		suffixRunes := utf8.RuneCountInString(suffix)
+		prefix := base
+		if len(baseRunes)+suffixRunes > maxNameRunes {
+			cut := maxNameRunes - suffixRunes
+			if cut < 1 {
+				cut = 1
+			}
+			prefix = strings.TrimSpace(string(baseRunes[:cut]))
+		}
+		candidate := prefix + suffix
+		if !taken[candidate] {
+			return candidate
+		}
+	}
+}
+
+func createAPIToken(ctx context.Context, st *store.Store, name string, scope model.TokenScope, uniqueName bool) (model.APIToken, string, error) {
+	name = strings.TrimSpace(name)
+	if err := validateName("name", name); err != nil {
+		return model.APIToken{}, "", err
+	}
+	if scope != model.TokenRead && scope != model.TokenWrite {
+		return model.APIToken{}, "", invalid("scope", `scope must be "read" or "write"`)
+	}
+	ts, err := st.ListAPITokens(ctx)
+	if err != nil {
+		return model.APIToken{}, "", err
+	}
+	if len(ts) >= maxTokens {
+		return model.APIToken{}, "", ErrTooManyTokens
+	}
+	// The audit log tells tokens apart by name.
+	taken := make(map[string]bool, len(ts))
+	for _, t := range ts {
+		taken[t.Name] = true
+	}
+	if uniqueName {
+		name = pickUniqueTokenName(name, taken)
+	} else if taken[name] {
+		return model.APIToken{}, "", errTokenNameConflict
+	}
+	secret := tokenPrefix + newToken()
+	t := model.APIToken{Name: name, Scope: scope, Hash: tokenHash(secret)}
+	if err := st.CreateAPIToken(ctx, &t); err != nil {
+		return model.APIToken{}, "", err
+	}
+	return t, secret, nil
+}
+
+// CreateAPIToken creates a new API token directly in st, backing `mintyx token create`.
+// If name is already taken, it appends " 2", " 3", … until free. The token takes effect
+// immediately in a panel process already running against st.
+func CreateAPIToken(ctx context.Context, st *store.Store, name string, scope model.TokenScope) (model.APIToken, string, error) {
+	if _, found, err := st.GetSetting(ctx, settingAdminHash); err != nil {
+		return model.APIToken{}, "", err
+	} else if !found {
+		return model.APIToken{}, "", ErrNoAdmin
+	}
+	t, secret, err := createAPIToken(ctx, st, name, scope, true)
+	if err != nil {
+		return model.APIToken{}, "", err
+	}
+	// Best effort, as for reset-password: a token already stored must still be returned.
+	_ = st.AppendAudit(ctx, &model.AuditEntry{
+		Action: "token.create",
+		Target: t.Name,
+		Detail: string(t.Scope),
+		Actor:  "cli",
+	})
+	return t, secret, nil
+}
+
 func (s *Server) createToken(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Name  string           `json:"name"`
@@ -132,36 +218,17 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &in) {
 		return
 	}
-	in.Name = strings.TrimSpace(in.Name)
-	if err := validateName("name", in.Name); err != nil {
-		s.writeFail(w, err)
-		return
-	}
-	if in.Scope != model.TokenRead && in.Scope != model.TokenWrite {
-		s.writeFail(w, invalid("scope", `scope must be "read" or "write"`))
-		return
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	ts, err := s.st.ListAPITokens(r.Context())
-	if err != nil {
-		s.writeFail(w, err)
+	t, secret, err := createAPIToken(r.Context(), s.st, in.Name, in.Scope, false)
+	switch {
+	case errors.Is(err, ErrTooManyTokens):
+		s.writeFail(w, invalid("name", ErrTooManyTokens.Error()))
 		return
-	}
-	if len(ts) >= maxTokens {
-		s.writeFail(w, invalid("name", "there are already 50 tokens; revoke some first"))
+	case errors.Is(err, errTokenNameConflict):
+		writeErr(w, http.StatusConflict, codeConflict, "another token has this name", "name")
 		return
-	}
-	// The audit log tells tokens apart by name.
-	for _, t := range ts {
-		if t.Name == in.Name {
-			writeErr(w, http.StatusConflict, codeConflict, "another token has this name", "name")
-			return
-		}
-	}
-	secret := tokenPrefix + newToken()
-	t := model.APIToken{Name: in.Name, Scope: in.Scope, Hash: tokenHash(secret)}
-	if err := s.st.CreateAPIToken(r.Context(), &t); err != nil {
+	case err != nil:
 		s.writeFail(w, err)
 		return
 	}

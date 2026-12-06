@@ -73,6 +73,8 @@
 - 用令牌发起的改动都记进审计日志，`actor` 为 `token:名称`；接口本身不记日志的改动记一条 `api.call`
   （`target` 为 `方法 路径`，`detail` 为状态码）；被拒绝的调用记 `token.refused`。只读的调用不记日志，
   只更新 `lastUsedAt`（最多每分钟写一次）。
+- 也可以在服务器上以 root 运行 `mintyx token create [-data DIR] [-name NAME] [-scope read|write] [-json]`
+  直接建令牌（重名自动追加 ` 2`、` 3`…），记进审计日志的 `actor` 为 `cli`。
 
 ## 线路
 

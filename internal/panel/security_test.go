@@ -3,6 +3,7 @@ package panel
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -314,4 +315,83 @@ func TestAPITokens(t *testing.T) {
 	}
 	expectStatus(t, f.do("GET", "/api/clients", nil, bearer(ro.Token)), http.StatusUnauthorized)
 	expectStatus(t, f.do("DELETE", "/api/tokens/"+itoa(ro.ID), nil, withCookie(c)), http.StatusNotFound)
+}
+
+func TestCreateAPITokenDirect(t *testing.T) {
+	f := newFixture(t, nil)
+	ctx := t.Context()
+
+	// Refuses to create a token before the panel has an admin account.
+	if _, _, err := CreateAPIToken(ctx, f.st, "Myntra", model.TokenWrite); !errors.Is(err, ErrNoAdmin) {
+		t.Fatalf("CreateAPIToken before setup = %v, want ErrNoAdmin", err)
+	}
+
+	c := f.setup()
+
+	// First token keeps the requested name; duplicates get " 2", " 3", …
+	t1, sec1, err := CreateAPIToken(ctx, f.st, "Myntra", model.TokenWrite)
+	if err != nil {
+		t.Fatalf("CreateAPIToken 1: %v", err)
+	}
+	if t1.Name != "Myntra" || t1.Scope != model.TokenWrite || !strings.HasPrefix(sec1, tokenPrefix) || t1.Hash != tokenHash(sec1) {
+		t.Fatalf("token 1 = %+v, secret %q", t1, sec1)
+	}
+	if a := f.lastAudit(); a.Action != "token.create" || a.Target != "Myntra" || a.Detail != "write" || a.Actor != "cli" {
+		t.Fatalf("audit = %+v, want token.create for Myntra by cli", a)
+	}
+	if a := f.lastAudit(); strings.Contains(a.Detail, sec1) || strings.Contains(a.Target, sec1) {
+		t.Fatalf("secret leaked into audit: %+v", a)
+	}
+
+	// Works immediately against the already-running panel without restarting it.
+	expectStatus(t, f.do("GET", "/api/status", nil, bearer(sec1)), http.StatusOK)
+	expectStatus(t, f.do("POST", "/api/clients", map[string]string{"name": "Myntra"}, bearer(sec1), noMintyx()), http.StatusCreated)
+	expectStatus(t, f.do("GET", "/api/tokens", nil, bearer(sec1)), http.StatusForbidden)
+
+	t2, sec2, err := CreateAPIToken(ctx, f.st, "Myntra", model.TokenRead)
+	if err != nil || t2.Name != "Myntra 2" || t2.Scope != model.TokenRead || sec2 == sec1 {
+		t.Fatalf("token 2 = %+v, err %v; want Myntra 2 read", t2, err)
+	}
+	expectStatus(t, f.do("GET", "/api/status", nil, bearer(sec2)), http.StatusOK)
+	expectStatus(t, f.do("POST", "/api/clients", map[string]string{"name": "nope"}, bearer(sec2), noMintyx()), http.StatusForbidden)
+
+	t3, _, err := CreateAPIToken(ctx, f.st, "Myntra", model.TokenWrite)
+	if err != nil || t3.Name != "Myntra 3" {
+		t.Fatalf("token 3 = %+v, err %v; want Myntra 3", t3, err)
+	}
+	// Revoking Myntra 2 frees that slot again.
+	expectStatus(t, f.do("DELETE", "/api/tokens/"+itoa(t2.ID), nil, withCookie(c)), http.StatusNoContent)
+	t4, _, err := CreateAPIToken(ctx, f.st, "Myntra", model.TokenWrite)
+	if err != nil || t4.Name != "Myntra 2" {
+		t.Fatalf("token 4 = %+v, err %v; want Myntra 2", t4, err)
+	}
+
+	// Long name at maxNameRunes still unique-ifies within the limit.
+	longName := strings.Repeat("a", maxNameRunes)
+	if _, _, err := CreateAPIToken(ctx, f.st, longName, model.TokenWrite); err != nil {
+		t.Fatalf("long name 1: %v", err)
+	}
+	tLong2, _, err := CreateAPIToken(ctx, f.st, longName, model.TokenWrite)
+	if err != nil || len([]rune(tLong2.Name)) > maxNameRunes || !strings.HasSuffix(tLong2.Name, " 2") {
+		t.Fatalf("long name 2 = %q, err %v", tLong2.Name, err)
+	}
+
+	// Invalid scope and empty name are rejected.
+	if _, _, err := CreateAPIToken(ctx, f.st, " ", model.TokenWrite); err == nil {
+		t.Fatal("empty name was accepted")
+	}
+	if _, _, err := CreateAPIToken(ctx, f.st, "x", "admin"); err == nil {
+		t.Fatal("invalid scope was accepted")
+	}
+
+	// Enforces the 50-token cap.
+	ts, _ := f.st.ListAPITokens(ctx)
+	for i := len(ts); i < maxTokens; i++ {
+		if _, _, err := CreateAPIToken(ctx, f.st, "bulk", model.TokenRead); err != nil {
+			t.Fatalf("fill %d: %v", i, err)
+		}
+	}
+	if _, _, err := CreateAPIToken(ctx, f.st, "one-more", model.TokenWrite); !errors.Is(err, ErrTooManyTokens) {
+		t.Fatalf("51st token = %v, want ErrTooManyTokens", err)
+	}
 }
