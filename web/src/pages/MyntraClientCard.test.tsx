@@ -6,6 +6,7 @@ import type { ApiToken, Settings } from "../api/schemas";
 import { LANG_KEY } from "../i18n/I18nProvider";
 import { fakeApi } from "../test/fakeApi";
 import { renderWithProviders } from "../test/render";
+import { ApiTokensCard } from "./ApiTokensCard";
 import { MyntraClientCard } from "./MyntraClientCard";
 
 const fp = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
@@ -102,5 +103,30 @@ describe("MyntraClientCard", () => {
     });
     await waitFor(() => expect(screen.queryByLabelText("Connection code")).not.toBeInTheDocument());
     focusManager.setFocused(undefined);
+  });
+
+  it("leaves a token list that never loaded alone, so the tokens card does not show the new token as the only one", async () => {
+    localStorage.setItem(LANG_KEY, "en");
+    const tokens = [token(1, "Laptop")];
+    let gets = 0;
+    const calls = fakeApi({
+      // The page's list fails to load and to refresh; only the read making the token gets through.
+      "GET /api/tokens": () => (++gets === 2 ? { body: tokens } : { status: 400, body: { error: { code: "invalid", message: "unreadable" } } }),
+      "GET /api/settings": { body: settings },
+      "GET /api/tls": { body: { fingerprint: null } },
+      "POST /api/tokens": (call) => {
+        const made = token(100, (call.body as { name: string }).name);
+        tokens.push(made);
+        return { status: 201, body: { ...made, token: "mtx_shown once" } };
+      },
+    });
+    renderWithProviders(<><ApiTokensCard /><MyntraClientCard /></>);
+    await waitFor(() => expect(gets).toBe(1));
+    await userEvent.click(await button());
+    expect(await screen.findByLabelText("Connection code")).toBeInTheDocument();
+    await waitFor(() => expect(gets).toBe(3));
+    expect(posted(calls)).toEqual([{ name: "Myntra", scope: "write" }]);
+    expect(screen.queryByRole("button", { name: "Revoke Myntra" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Connection code")).toBeInTheDocument();
   });
 });

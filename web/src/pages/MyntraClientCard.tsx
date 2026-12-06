@@ -41,8 +41,10 @@ export function MyntraClientCard() {
       const [settings, fingerprint] = await Promise.all([api.settings(), api.panelTls()]);
       const { token, ...tok } = await makeToken();
       await qc.cancelQueries({ queryKey: keys.tokens });
+      // Only onto a list that loaded: a list that never did already shows the code, and must not
+      // read as just this token on the API tokens card.
       qc.setQueryData<ApiToken[]>(keys.tokens, (current) =>
-        current?.some((item) => item.id === tok.id) ? current : [...(current ?? []), tok],
+        current && !current.some((item) => item.id === tok.id) ? [...current, tok] : current,
       );
       const url = panelUrl(origin, import.meta.env.BASE_URL);
       setMade({
