@@ -739,6 +739,9 @@ func (c *Client) verifyLinkAndFetchLinks(ctx context.Context, panelAddr, token, 
 		return linkConn.DialContext(dCtx, "tcp", target)
 	})
 	defer p.close()
+	if _, port, err := net.SplitHostPort(panelAddr); err == nil {
+		p.host = net.JoinHostPort(c.target.Host, port)
+	}
 	return fetchMyntraLinks(ctx, p, clientName)
 }
 

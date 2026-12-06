@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -703,4 +704,26 @@ func TestPairMyntraRefusesUnrestrictedExecAndEdgeCases(t *testing.T) {
 			t.Fatalf("API tokens created for a TLS panel: %v", names)
 		}
 	})
+}
+
+// A panel without publicHost builds share links from the Host it was asked for, so pairing names
+// the server there rather than the loopback address it dials through the tunnel.
+func TestPanelClientSendsServerHost(t *testing.T) {
+	seen := make(chan string, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen <- r.Host
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+	p := newPanelClient(srv.Listener.Addr().String(), "mtx_test", func(ctx context.Context, target string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "tcp", target)
+	})
+	defer p.close()
+	p.host = net.JoinHostPort("203.0.113.7", "8088")
+	if err := p.do(testContext(t), http.MethodGet, "/api/clients", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-seen; got != "203.0.113.7:8088" {
+		t.Fatalf("Host = %q, want the server's own host", got)
+	}
 }

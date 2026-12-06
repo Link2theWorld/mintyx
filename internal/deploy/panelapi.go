@@ -33,6 +33,8 @@ type panelClient struct {
 	http   *http.Client
 	addr   string
 	bearer string
+	// host, when set, is sent as the Host: a panel without publicHost builds share links from it.
+	host string
 }
 
 func (c *Client) panel() *panelClient { return newPanelClient(PanelAddr, "", c.DialRemote) }
@@ -75,6 +77,9 @@ func (p *panelClient) do(ctx context.Context, method, path string, in, out any) 
 	req, err := http.NewRequestWithContext(ctx, method, "http://"+p.addr+path, body)
 	if err != nil {
 		return err
+	}
+	if p.host != "" {
+		req.Host = p.host
 	}
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
