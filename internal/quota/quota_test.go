@@ -181,6 +181,45 @@ func TestCycleStartAndNextReset(t *testing.T) {
 	}
 }
 
+func TestTickAtSkippedLocalMidnight(t *testing.T) {
+	for _, tc := range []struct {
+		zone     string
+		day      int
+		boundary time.Time
+	}{
+		{"America/Santiago", 6, time.Date(2026, 9, 6, 4, 0, 0, 0, time.UTC)},
+		{"Asia/Kathmandu", 1, time.Date(1985, 12, 31, 18, 30, 0, 0, time.UTC)},
+	} {
+		t.Run(tc.zone, func(t *testing.T) {
+			loc, err := time.LoadLocation(tc.zone)
+			if err != nil {
+				t.Fatal(err)
+			}
+			boundary := tc.boundary.In(loc)
+			before := boundary.Add(-time.Minute)
+			last := time.Date(boundary.Year(), boundary.Month()-1, tc.day, 0, 0, 0, 0, loc)
+			next := time.Date(boundary.Year(), boundary.Month()+1, tc.day, 0, 0, 0, 0, loc)
+			c := &model.Client{ID: 1, QuotaBytes: 100, UsedDown: 200, Disabled: model.DisabledQuota, QuotaResetDay: tc.day, CycleStart: &last}
+			st := &fakeStore{clients: map[int64]*model.Client{1: c}}
+
+			res, err := Tick(t.Context(), st, noTraffic, before, loc)
+			if err != nil || len(res.CycleResets) != 0 || c.UsedDown != 200 || c.Disabled != model.DisabledQuota || !c.CycleStart.Equal(last) {
+				t.Fatalf("before boundary at %v: client=%+v, result=%+v, err=%v", before, c, res, err)
+			}
+			if got := NextReset(tc.day, before, loc); !got.Equal(boundary) {
+				t.Errorf("next reset before boundary = %v, want %v", got, boundary)
+			}
+			res, err = Tick(t.Context(), st, noTraffic, boundary, loc)
+			if err != nil || len(res.CycleResets) != 1 || c.UsedDown != 0 || c.Disabled != model.NotDisabled || !c.CycleStart.Equal(boundary) {
+				t.Fatalf("at boundary %v: client=%+v, result=%+v, err=%v", boundary, c, res, err)
+			}
+			if got := NextReset(tc.day, boundary, loc); !got.Equal(next) {
+				t.Errorf("next reset after boundary = %v, want %v", got, next)
+			}
+		})
+	}
+}
+
 func TestTickStartsMonthlyCyclesOnce(t *testing.T) {
 	last := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
 	st := &fakeStore{clients: map[int64]*model.Client{

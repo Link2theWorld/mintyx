@@ -34,14 +34,29 @@ func Desired(c model.Client, now time.Time) model.DisabledReason {
 	return model.NotDisabled
 }
 
-// dayOfMonth is midnight in loc on day of the month that contains y-m, or on its last day.
+// dayOfMonth is the start of the local day, clamped to the month's last day.
 func dayOfMonth(y int, m time.Month, day int, loc *time.Location) time.Time {
-	first := time.Date(y, m, 1, 0, 0, 0, 0, loc)
+	first := time.Date(y, m, 1, 0, 0, 0, 0, time.UTC)
 	last := first.AddDate(0, 1, -1).Day()
-	return time.Date(first.Year(), first.Month(), min(day, last), 0, 0, 0, 0, loc)
+	day = min(day, last)
+	start := time.Date(first.Year(), first.Month(), day, 0, 0, 0, 0, loc)
+	sy, sm, sd := start.Date()
+	if time.Date(sy, sm, sd, 0, 0, 0, 0, time.UTC).Before(first.AddDate(0, 0, day-1)) {
+		// A gap at midnight can resolve to the previous day. The offset change
+		// ends the gap, including when the clocks advance by less than an hour.
+		_, end := start.ZoneBounds()
+		return end
+	}
+	if start.Hour() != 0 || start.Minute() != 0 || start.Second() != 0 {
+		begin, _ := start.ZoneBounds()
+		if begin.Year() == first.Year() && begin.Month() == first.Month() && begin.Day() == day {
+			return begin
+		}
+	}
+	return start
 }
 
-// CycleStart is when the monthly cycle containing now began: midnight in loc on day (1–31,
+// CycleStart is when the monthly cycle containing now began: the start of the local day (1–31,
 // the month's last day when it is shorter) of this month, or of last month if that is still ahead.
 func CycleStart(day int, now time.Time, loc *time.Location) time.Time {
 	t := now.In(loc)
