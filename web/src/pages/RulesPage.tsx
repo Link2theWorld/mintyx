@@ -92,7 +92,8 @@ export function RulesPage() {
     exits: new Map((exits.data ?? []).map((e) => [e.id, e.name])),
   };
   const list = rules.data?.rules ?? [];
-  const reorderSequence = useRef(0);
+  const pendingOrder = useRef<number[] | null>(null);
+  const reordering = useRef(false);
 
   const refresh = () => qc.invalidateQueries({ queryKey: keys.rules });
 
@@ -104,19 +105,28 @@ export function RulesPage() {
   };
 
   const reorder = async (ids: number[]) => {
-    const sequence = ++reorderSequence.current;
-    await qc.cancelQueries({ queryKey: keys.rules, exact: true });
-    if (sequence !== reorderSequence.current) return;
+    void qc.cancelQueries({ queryKey: keys.rules, exact: true });
     const prev = qc.getQueryData<Rules>(keys.rules);
     if (prev) {
       const byId = new Map(prev.rules.map((r) => [r.id, r]));
       qc.setQueryData<Rules>(keys.rules, { ...prev, rules: ids.flatMap((id) => byId.get(id) ?? []) });
     }
+    pendingOrder.current = ids;
+    if (reordering.current) return;
+    reordering.current = true;
     try {
-      const saved = await api.orderRules(ids);
-      if (sequence === reorderSequence.current) qc.setQueryData(keys.rules, saved);
-    } catch (e) {
-      if (sequence === reorderSequence.current) failed(e);
+      while (pendingOrder.current !== null) {
+        const next = pendingOrder.current;
+        pendingOrder.current = null;
+        try {
+          const saved = await api.orderRules(next);
+          if (pendingOrder.current === null) qc.setQueryData(keys.rules, saved);
+        } catch (e) {
+          if (pendingOrder.current === null) failed(e);
+        }
+      }
+    } finally {
+      reordering.current = false;
     }
   };
 

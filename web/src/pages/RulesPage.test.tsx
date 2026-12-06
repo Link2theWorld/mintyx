@@ -91,7 +91,7 @@ describe("RulesPage", () => {
     await waitFor(() => expect(calls.find((c) => c.path === "/api/rules/fallback")?.body).toEqual({ exitId: 8 }));
   });
 
-  it("keeps the latest rule order when an older response arrives late", async () => {
+  it("saves one reorder at a time and coalesces pending moves into the latest order", async () => {
     let cache: QueryClient | undefined;
     function Page() {
       cache = useQueryClient();
@@ -102,10 +102,16 @@ describe("RulesPage", () => {
       ...start,
       rules: ids.flatMap((id) => start.rules.find((r) => r.id === id) ?? []),
     });
-    let releaseFirst!: (value: Rules) => void;
-    const first = new Promise<Rules>((resolve) => { releaseFirst = resolve; });
-    const order = vi.spyOn(api, "orderRules").mockReturnValueOnce(first)
-      .mockImplementation(async (ids) => saved(ids));
+    let serverOrder = start.rules.map((r) => r.id);
+    let releaseFirst!: () => void;
+    const first = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    const persist = (ids: number[]) => {
+      serverOrder = ids;
+      return saved(ids);
+    };
+    const order = vi.spyOn(api, "orderRules")
+      .mockImplementationOnce(async (ids) => { await first; return persist(ids); })
+      .mockImplementation(async (ids) => persist(ids));
 
     const list = await screen.findByRole("list", { name: "Routing rules" });
     const aiPosition = () => within(list).getAllByRole("listitem")
@@ -114,12 +120,18 @@ describe("RulesPage", () => {
     await waitFor(() => expect(aiPosition()).toBe(2));
     await userEvent.click(within(list).getByRole("button", { name: "Move down 2" }));
     await waitFor(() => expect(aiPosition()).toBe(3));
-    expect(order.mock.calls).toEqual([[[2, 1, 4]], [[2, 4, 1]]]);
+    await userEvent.click(within(list).getByRole("button", { name: "Move down 1" }));
+    expect(aiPosition()).toBe(3);
+    expect(cache?.getQueryData<Rules>(keys.rules)?.rules.map((r) => r.id)).toEqual([4, 2, 1]);
+    expect(order.mock.calls).toEqual([[[2, 1, 4]]]);
+    expect(serverOrder).toEqual([1, 2, 4]);
     await act(async () => {
-      releaseFirst(saved([2, 1, 4]));
+      releaseFirst();
       await first;
     });
-    expect(cache?.getQueryData<Rules>(keys.rules)?.rules.map((r) => r.id)).toEqual([2, 4, 1]);
+    expect(order.mock.calls).toEqual([[[2, 1, 4]], [[4, 2, 1]]]);
+    expect(serverOrder).toEqual([4, 2, 1]);
+    expect(cache?.getQueryData<Rules>(keys.rules)?.rules.map((r) => r.id)).toEqual(serverOrder);
     expect(aiPosition()).toBe(3);
   });
 
