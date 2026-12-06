@@ -28,6 +28,8 @@ const (
 	StepSetup    StepID = "setup"
 	StepLine     StepID = "line"
 	StepFirewall StepID = "firewall"
+	// StepMyntra is an optional post-deploy step run when pairing with local Myntra.
+	StepMyntra StepID = "myntra"
 )
 
 // Steps lists every step in the order Deploy runs them.

@@ -69,7 +69,9 @@ func TestEveryScriptParses(t *testing.T) {
 		"firewall": firewallBody, "authorized-keys-add": authorizedKeysAddBody,
 		"authorized-keys-remove": authorizedKeysRemoveBody, "keylogin-apply": keyLoginApplyBody,
 		"keylogin-rollback": keyLoginRollbackBody, "reset-password": resetPasswordBody,
-		"sshd-settings": sshdSettingsBody,
+		"sshd-settings": sshdSettingsBody, "panel-info": panelInfoBody,
+		"token-create": tokenCreateBody, "myntra-link-user": myntraLinkUserBody,
+		"myntra-link-remove-key": myntraLinkRemoveKeyBody, "myntra-link-sshd": myntraLinkSSHDBody,
 	}
 	for name, body := range bodies {
 		cmd := exec.Command("sh", "-n")
@@ -602,6 +604,239 @@ func TestServiceScriptRestartsAProcessRunningAReplacedBinary(t *testing.T) {
 			calls, _ := os.ReadFile(filepath.Join(stubs, "calls"))
 			if want := "enable\n" + strings.TrimSuffix(tc.want, "ed") + "\n"; string(calls) != want {
 				t.Fatalf("systemctl calls = %q, want %q", calls, want)
+			}
+		})
+	}
+}
+
+func TestPanelInfoScript(t *testing.T) {
+	requireSh(t)
+	dir := t.TempDir()
+	stubs, proc := filepath.Join(dir, "bin"), filepath.Join(dir, "proc")
+	os.MkdirAll(stubs, 0o755)
+	os.MkdirAll(filepath.Join(proc, "987"), 0o755)
+	unitPath := filepath.Join(dir, "mintyx.service")
+	// Emulate systemd unit + drop-in override where empty ExecStart= resets the first one.
+	unitContent := "[Service]\nExecStart=/usr/local/bin/mintyx -listen 127.0.0.1:8088\nExecStart=\nExecStart=/usr/local/bin/mintyx -data /srv/mintyx -listen 127.0.0.1:9090\n"
+	os.WriteFile(unitPath, []byte(unitContent), 0o644)
+	os.WriteFile(filepath.Join(proc, "987", "cmdline"), []byte("/usr/local/bin/mintyx\x00-data\x00/srv/live\x00-listen\x00127.0.0.1:9191\x00"), 0o644)
+	writeStub(t, stubs, "systemctl", `
+if [ "$1" = cat ]; then cat "$STUB_UNIT"
+elif [ "$1" = show ]; then echo "MainPID=$STUB_PID"
+fi
+`)
+	s := Script{Name: "panel-info", Body: panelInfoBody, Vars: []Var{
+		{"BIN", PanelBinaryPath}, {"DATA", DataDir}, {"UNIT_PATH", unitPath}, {"PROC", proc},
+	}}
+	r := runLocally(t, s, stubs, "STUB_UNIT="+unitPath, "STUB_PID=987")
+	if r.code != 0 {
+		t.Fatalf("exit %d, stderr %q", r.code, r.stderr)
+	}
+	if got := r.value("exec"); got != "/usr/local/bin/mintyx -data /srv/mintyx -listen 127.0.0.1:9090" {
+		t.Fatalf("exec = %q", got)
+	}
+	info, err := parsePanelInfo(r.value("exec"), r.value("cmdline"))
+	if err != nil || info.ListenAddr != "127.0.0.1:9191" || info.DataDir != "/srv/live" {
+		t.Fatalf("parsed = %+v, err %v", info, err)
+	}
+}
+
+func TestTokenCreateScript(t *testing.T) {
+	requireSh(t)
+	run := func(t *testing.T, panelScript string, withDB bool) localRun {
+		t.Helper()
+		dir := t.TempDir()
+		bin := filepath.Join(dir, "mintyx")
+		data := filepath.Join(dir, "data")
+		if panelScript != "" {
+			os.WriteFile(bin, []byte("#!/bin/sh\n"+panelScript), 0o755)
+		}
+		os.MkdirAll(data, 0o700)
+		if withDB {
+			os.WriteFile(filepath.Join(data, "mintyx.db"), nil, 0o600)
+		}
+		return runLocally(t, Script{Name: "token-create", Body: tokenCreateBody, Vars: []Var{
+			{"BIN", bin}, {"DATA", data}, {"NAME", "Myntra"}, {"SCOPE", "write"},
+		}}, "")
+	}
+
+	t.Run("creates token json", func(t *testing.T) {
+		r := run(t, `
+if [ "$1" = -h ]; then echo "  mintyx token create [-data DIR]" >&2; exit 0; fi
+[ "$1" = token ] && [ "$2" = create ] || exit 9
+echo '{"id":1,"name":"Myntra","scope":"write","token":"mtx_abc"}'
+`, true)
+		if r.code != 0 || r.value("token_json") != `{"id":1,"name":"Myntra","scope":"write","token":"mtx_abc"}` {
+			t.Fatalf("exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
+		}
+	})
+
+	t.Run("detects old panel without launching it", func(t *testing.T) {
+		r := run(t, `
+if [ "$1" = -h ]; then echo "  mintyx reset-password" >&2; exit 0; fi
+echo "SHOULD NOT RUN" >&2
+exit 99
+`, true)
+		if r.code != 0 || r.value("problem") != "too-old" {
+			t.Fatalf("exit %d, stdout %q, stderr %q; want problem=too-old", r.code, r.stdout, r.stderr)
+		}
+	})
+
+	t.Run("reports missing db or binary", func(t *testing.T) {
+		if r := run(t, "", true); r.code != 0 || r.value("problem") != "not-installed" {
+			t.Fatalf("no bin: code %d, stdout %q", r.code, r.stdout)
+		}
+		if r := run(t, "exit 0\n", false); r.code != 0 || r.value("problem") != "not-installed" {
+			t.Fatalf("no db: code %d, stdout %q", r.code, r.stdout)
+		}
+	})
+}
+
+func TestMyntraLinkUserScript(t *testing.T) {
+	requireSh(t)
+	dir := t.TempDir()
+	stubs := filepath.Join(dir, "bin")
+	homeDir := filepath.Join(dir, "mintyx-link")
+	os.MkdirAll(stubs, 0o755)
+	// Stub id, useradd, usermod, getent, chown so we can test the script without root.
+	writeStub(t, stubs, "id", `
+if [ "$1" = "-u" ]; then echo 999; exit 0; fi
+if [ "$1" = "-g" ]; then echo 999; exit 0; fi
+[ -f "$STUB/user-exists" ]
+`)
+	writeStub(t, stubs, "useradd", `echo "$*" >> "$STUB/useradd.log"; touch "$STUB/user-exists"; mkdir -p "$STUB_HOME"`+"\n")
+	writeStub(t, stubs, "usermod", `echo "$*" >> "$STUB/usermod.log"`+"\n")
+	writeStub(t, stubs, "getent", `echo "mintyx-link:x:999:999::${STUB_HOME}:/usr/sbin/nologin"`+"\n")
+	writeStub(t, stubs, "chown", `echo "$*" >> "$STUB/chown.log"`+"\n")
+
+	const key1 = `restrict,port-forwarding,permitopen="127.0.0.1:8088" ssh-ed25519 AAAAone myntra Tokyo 2026-12-06`
+	const key2 = `restrict,port-forwarding,permitopen="127.0.0.1:8088" ssh-ed25519 AAAAtwo myntra Mac 2026-12-06`
+
+	for _, k := range []string{key1, key1, key2} {
+		r := runLocally(t, Script{Name: "myntra-link-user", Body: myntraLinkUserBody, Vars: []Var{
+			{"USER", MyntraLinkUser}, {"HOME_DIR", homeDir}, {"KEY", k},
+		}}, stubs, "STUB_HOME="+homeDir)
+		if r.code != 0 || r.value("key") != "added" || r.value("home") != homeDir {
+			t.Fatalf("add: exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
+		}
+	}
+	useraddLog, _ := os.ReadFile(filepath.Join(stubs, "useradd.log"))
+	if strings.Count(string(useraddLog), "\n") != 1 {
+		t.Fatalf("useradd ran %d times, want once:\n%s", strings.Count(string(useraddLog), "\n"), useraddLog)
+	}
+	ak := filepath.Join(homeDir, ".ssh", "authorized_keys")
+	got, _ := os.ReadFile(ak)
+	if want := key1 + "\n" + key2 + "\n"; string(got) != want {
+		t.Fatalf("authorized_keys =\n%q\nwant\n%q", got, want)
+	}
+	if fi, _ := os.Stat(filepath.Join(homeDir, ".ssh")); fi.Mode().Perm() != 0o700 {
+		t.Fatalf(".ssh mode = %o, want 700", fi.Mode().Perm())
+	}
+	if fi, _ := os.Stat(ak); fi.Mode().Perm() != 0o600 {
+		t.Fatalf("authorized_keys mode = %o, want 600", fi.Mode().Perm())
+	}
+
+	// Remove key1, keep key2.
+	rm := runLocally(t, Script{Name: "myntra-link-remove-key", Body: myntraLinkRemoveKeyBody, Vars: []Var{
+		{"USER", MyntraLinkUser}, {"HOME_DIR", homeDir}, {"KEY", key1},
+	}}, stubs, "STUB_HOME="+homeDir)
+	if rm.code != 0 || rm.value("key") != "removed" {
+		t.Fatalf("remove: exit %d, stdout %q, stderr %q", rm.code, rm.stdout, rm.stderr)
+	}
+	if got, _ = os.ReadFile(ak); string(got) != key2+"\n" {
+		t.Fatalf("after remove = %q, want only key2", got)
+	}
+}
+
+func TestMyntraLinkSSHDScript(t *testing.T) {
+	requireSh(t)
+	// Stand-in sshd parses -T -C user=X,... and honours $STUB/global-fwd, $STUB/dropin.conf,
+	// $STUB/reject, $STUB/leak-root, $STUB/still-off.
+	const sshdStub = `
+case "$1" in
+-t)
+  if [ -f "$STUB/reject" ]; then
+    echo "Bad configuration option" >&2
+    exit 255
+  fi ;;
+-T)
+  user=""
+  if [ "$2" = "-C" ]; then
+    user=$(printf '%s' "$3" | sed -n 's/^user=\([^,]*\).*/\1/p')
+  fi
+  if [ -f "$STUB/dropin.conf" ]; then
+    if [ "$user" = "mintyx-link" ] && [ ! -f "$STUB/still-off" ]; then
+      echo "allowtcpforwarding local"
+      exit 0
+    fi
+    if [ "$user" = "root" ] && [ -f "$STUB/leak-root" ]; then
+      echo "allowtcpforwarding local"
+      exit 0
+    fi
+  fi
+  echo "allowtcpforwarding $(cat "$STUB/global-fwd")"
+  ;;
+esac
+`
+	tests := []struct {
+		name       string
+		globalFwd  string
+		include    bool
+		reject     bool
+		leakRoot   bool
+		stillOff   bool
+		wantResult string
+		wantDropIn bool
+		wantReload bool
+	}{
+		{name: "already allowed globally", globalFwd: "yes", include: true, wantResult: "already-allowed"},
+		{name: "global local already allowed", globalFwd: "local", include: false, wantResult: "already-allowed"},
+		{name: "global no with include writes Match User drop-in", globalFwd: "no", include: true, wantResult: "applied", wantDropIn: true, wantReload: true},
+		{name: "global remote with include writes Match User drop-in", globalFwd: "remote", include: true, wantResult: "applied", wantDropIn: true, wantReload: true},
+		{name: "global no without include refuses without writing", globalFwd: "no", include: false, wantResult: "no-include"},
+		{name: "sshd -t rejects drop-in", globalFwd: "no", include: true, reject: true, wantResult: "invalid"},
+		{name: "Match leaking to root aborts and removes drop-in", globalFwd: "no", include: true, leakRoot: true, wantResult: "leaked"},
+		{name: "another file keeps forwarding off", globalFwd: "no", include: true, stillOff: true, wantResult: "still-off"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			stub := t.TempDir()
+			writeStub(t, stub, "sshd", sshdStub)
+			writeStub(t, stub, "systemctl", `echo "$*" >> "$STUB/systemctl.log"`+"\n")
+			os.WriteFile(filepath.Join(stub, "global-fwd"), []byte(tt.globalFwd), 0o644)
+			sshdCfg := filepath.Join(stub, "sshd_config")
+			if tt.include {
+				os.WriteFile(sshdCfg, []byte("Include /etc/ssh/sshd_config.d/*.conf\nAllowTcpForwarding no\n"), 0o644)
+			} else {
+				os.WriteFile(sshdCfg, []byte("# Include /etc/ssh/sshd_config.d/*.conf\nAllowTcpForwarding no\n"), 0o644)
+			}
+			if tt.reject {
+				os.WriteFile(filepath.Join(stub, "reject"), nil, 0o644)
+			}
+			if tt.leakRoot {
+				os.WriteFile(filepath.Join(stub, "leak-root"), nil, 0o644)
+			}
+			if tt.stillOff {
+				os.WriteFile(filepath.Join(stub, "still-off"), nil, 0o644)
+			}
+			dropIn := filepath.Join(stub, "dropin.conf")
+			r := runLocally(t, Script{Name: "myntra-link-sshd", Body: myntraLinkSSHDBody, Vars: []Var{
+				{"USER", MyntraLinkUser}, {"DROPIN", dropIn}, {"SSHD_CONFIG", sshdCfg},
+			}}, stub)
+			if r.code != 0 || r.value("result") != tt.wantResult {
+				t.Fatalf("exit %d, stdout %q, stderr %q; want result=%s", r.code, r.stdout, r.stderr, tt.wantResult)
+			}
+			content, err := os.ReadFile(dropIn)
+			if !tt.wantDropIn {
+				if !os.IsNotExist(err) {
+					t.Fatalf("drop-in left behind: %q", content)
+				}
+			} else if !strings.Contains(string(content), "Match User mintyx-link\n    AllowTcpForwarding local\n") {
+				t.Fatalf("drop-in = %q", content)
+			}
+			log, _ := os.ReadFile(filepath.Join(stub, "systemctl.log"))
+			if reloaded := string(log) == "reload ssh.service\n"; reloaded != tt.wantReload {
+				t.Fatalf("systemctl log = %q, want reload=%v", log, tt.wantReload)
 			}
 		})
 	}

@@ -11,7 +11,9 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 
@@ -37,6 +39,13 @@ type Record struct {
 	Stdin   []byte
 }
 
+// KeyOptions mirrors the OpenSSH authorized_keys restrictions relevant to tests.
+type KeyOptions struct {
+	AllowExec    bool
+	AllowForward bool
+	PermitOpen   []string
+}
+
 type Server struct {
 	// Addr is the 127.0.0.1:port the server listens on.
 	Addr string
@@ -44,17 +53,19 @@ type Server struct {
 	ln net.Listener
 	wg sync.WaitGroup
 
-	mu          sync.Mutex
-	signer      ssh.Signer
-	passwords   map[string]string
-	passwordOff bool
-	keys        map[string]map[string]bool
-	handler     Handler
-	dial        func(addr string) (net.Conn, error)
-	records     []Record
-	conns       map[net.Conn]bool
-	closed      bool
-	dropNext    int
+	mu              sync.Mutex
+	signer          ssh.Signer
+	passwords       map[string]string
+	passwordOff     bool
+	forwardingOff   bool
+	forwardingUsers map[string]bool
+	keys            map[string]map[string]KeyOptions
+	handler         Handler
+	dial            func(addr string) (net.Conn, error)
+	records         []Record
+	conns           map[net.Conn]bool
+	closed          bool
+	dropNext        int
 }
 
 // New starts a server that accepts nobody until SetPassword or AuthorizeKey is called.
@@ -65,11 +76,12 @@ func New(t testing.TB) *Server {
 		t.Fatal(err)
 	}
 	s := &Server{
-		Addr:      ln.Addr().String(),
-		ln:        ln,
-		passwords: map[string]string{},
-		keys:      map[string]map[string]bool{},
-		conns:     map[net.Conn]bool{},
+		Addr:            ln.Addr().String(),
+		ln:              ln,
+		passwords:       map[string]string{},
+		forwardingUsers: map[string]bool{},
+		keys:            map[string]map[string]KeyOptions{},
+		conns:           map[net.Conn]bool{},
 		handler: func(e *Exec) int {
 			fmt.Fprintf(e.Stderr, "sshtest: no handler for %q\n", e.Command)
 			return 127
@@ -126,6 +138,13 @@ func (s *Server) HostKeyFingerprint() string {
 	return ssh.FingerprintSHA256(s.signer.PublicKey())
 }
 
+// HostKeyAuthorized is the host public key in authorized_keys format ("type base64").
+func (s *Server) HostKeyAuthorized() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(s.signer.PublicKey())))
+}
+
 func (s *Server) SetPassword(user, password string) {
 	s.mu.Lock()
 	s.passwords[user] = password
@@ -157,12 +176,39 @@ func (s *Server) DropNextConnections(n int) {
 }
 
 func (s *Server) AuthorizeKey(user string, key ssh.PublicKey) {
+	s.AuthorizeKeyWithOptions(user, key, KeyOptions{AllowExec: true, AllowForward: true})
+}
+
+func (s *Server) AuthorizeKeyWithOptions(user string, key ssh.PublicKey, opts KeyOptions) {
 	s.mu.Lock()
 	if s.keys[user] == nil {
-		s.keys[user] = map[string]bool{}
+		s.keys[user] = map[string]KeyOptions{}
 	}
-	s.keys[user][string(key.Marshal())] = true
+	copied := opts
+	copied.PermitOpen = append([]string(nil), opts.PermitOpen...)
+	s.keys[user][string(key.Marshal())] = copied
 	s.mu.Unlock()
+}
+
+// DisableGlobalForwarding emulates global `AllowTcpForwarding no`.
+func (s *Server) DisableGlobalForwarding() {
+	s.mu.Lock()
+	s.forwardingOff = true
+	s.mu.Unlock()
+}
+
+// AllowUserForwarding emulates `Match User <user> / AllowTcpForwarding local`.
+func (s *Server) AllowUserForwarding(user string) {
+	s.mu.Lock()
+	s.forwardingUsers[user] = true
+	s.mu.Unlock()
+}
+
+// ForwardingAllowedFor reports whether user is currently allowed to forward TCP connections.
+func (s *Server) ForwardingAllowedFor(user string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return !s.forwardingOff || s.forwardingUsers[user]
 }
 
 func (s *Server) RevokeKey(user string, key ssh.PublicKey) {
@@ -233,8 +279,21 @@ func (s *Server) config() *ssh.ServerConfig {
 		PublicKeyCallback: func(meta ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Permissions, error) {
 			s.mu.Lock()
 			defer s.mu.Unlock()
-			if s.keys[meta.User()][string(key.Marshal())] {
-				return nil, nil
+			if opts, ok := s.keys[meta.User()][string(key.Marshal())]; ok {
+				ext := map[string]string{
+					"allowExec":    "0",
+					"allowForward": "0",
+				}
+				if opts.AllowExec {
+					ext["allowExec"] = "1"
+				}
+				if opts.AllowForward {
+					ext["allowForward"] = "1"
+				}
+				if len(opts.PermitOpen) > 0 {
+					ext["permitOpen"] = strings.Join(opts.PermitOpen, ",")
+				}
+				return &ssh.Permissions{Extensions: ext}, nil
 			}
 			return nil, errors.New("key not authorized")
 		},
@@ -274,9 +333,9 @@ func (s *Server) handleConn(c net.Conn) {
 	for nc := range chans {
 		switch nc.ChannelType() {
 		case "session":
-			wg.Go(func() { s.session(conn.User(), nc) })
+			wg.Go(func() { s.session(conn.User(), conn.Permissions, nc) })
 		case "direct-tcpip":
-			wg.Go(func() { s.directTCPIP(nc) })
+			wg.Go(func() { s.directTCPIP(conn.User(), conn.Permissions, nc) })
 		default:
 			_ = nc.Reject(ssh.UnknownChannelType, "unsupported channel type")
 		}
@@ -284,7 +343,7 @@ func (s *Server) handleConn(c net.Conn) {
 	wg.Wait()
 }
 
-func (s *Server) session(user string, nc ssh.NewChannel) {
+func (s *Server) session(user string, perms *ssh.Permissions, nc ssh.NewChannel) {
 	ch, reqs, err := nc.Accept()
 	if err != nil {
 		return
@@ -294,6 +353,10 @@ func (s *Server) session(user string, nc ssh.NewChannel) {
 		if req.Type != "exec" {
 			_ = req.Reply(false, nil)
 			continue
+		}
+		if perms != nil && perms.Extensions["allowExec"] == "0" {
+			_ = req.Reply(false, nil)
+			return
 		}
 		var payload struct{ Command string }
 		if err := ssh.Unmarshal(req.Payload, &payload); err != nil {
@@ -319,7 +382,7 @@ func (s *Server) session(user string, nc ssh.NewChannel) {
 	}
 }
 
-func (s *Server) directTCPIP(nc ssh.NewChannel) {
+func (s *Server) directTCPIP(user string, perms *ssh.Permissions, nc ssh.NewChannel) {
 	var payload struct {
 		Host     string
 		Port     uint32
@@ -330,10 +393,26 @@ func (s *Server) directTCPIP(nc ssh.NewChannel) {
 		_ = nc.Reject(ssh.ConnectionFailed, "bad direct-tcpip request")
 		return
 	}
+	dest := net.JoinHostPort(payload.Host, strconv.Itoa(int(payload.Port)))
 	s.mu.Lock()
 	dial := s.dial
+	fwdAllowed := !s.forwardingOff || s.forwardingUsers[user]
 	s.mu.Unlock()
-	target, err := dial(net.JoinHostPort(payload.Host, strconv.Itoa(int(payload.Port))))
+	if !fwdAllowed {
+		_ = nc.Reject(ssh.Prohibited, "TCP forwarding is disabled")
+		return
+	}
+	if perms != nil {
+		if perms.Extensions["allowForward"] == "0" {
+			_ = nc.Reject(ssh.Prohibited, "port forwarding disabled for key")
+			return
+		}
+		if po := perms.Extensions["permitOpen"]; po != "" && !slices.Contains(strings.Split(po, ","), dest) {
+			_ = nc.Reject(ssh.Prohibited, "permitopen refused "+dest)
+			return
+		}
+	}
+	target, err := dial(dest)
 	if err != nil {
 		_ = nc.Reject(ssh.ConnectionFailed, err.Error())
 		return

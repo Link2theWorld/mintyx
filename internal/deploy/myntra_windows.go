@@ -1,0 +1,109 @@
+//go:build windows
+
+package deploy
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
+)
+
+var (
+	shell32           = windows.NewLazySystemDLL("shell32.dll")
+	procShellExecuteW = shell32.NewProc("ShellExecuteW")
+)
+
+const (
+	seErrFileNotFound = 2
+	seErrNoAssoc      = 31
+)
+
+func defaultPairingInboxDir() (string, error) {
+	base := os.Getenv("LOCALAPPDATA")
+	if base == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("find LOCALAPPDATA: %w", err)
+		}
+		base = filepath.Join(home, "AppData", "Local")
+	}
+	return filepath.Join(base, "Myntra", "pairing"), nil
+}
+
+func checkMyntraAvailable() error {
+	if !hasWindowsURLHandler("myntra") {
+		return ErrMyntraNotInstalled
+	}
+	return nil
+}
+
+// hasWindowsURLHandler reports whether Windows has a registered URL protocol handler for scheme
+// under HKCU\Software\Classes\<scheme> or HKCR\<scheme>.
+func hasWindowsURLHandler(scheme string) bool {
+	roots := []struct {
+		key  registry.Key
+		path string
+	}{
+		{registry.CURRENT_USER, `Software\Classes\` + scheme},
+		{registry.CLASSES_ROOT, scheme},
+	}
+	for _, root := range roots {
+		k, err := registry.OpenKey(root.key, root.path, registry.QUERY_VALUE)
+		if err != nil {
+			continue
+		}
+		_, _, protoErr := k.GetStringValue("URL Protocol")
+		_ = k.Close()
+		if protoErr != nil {
+			continue
+		}
+		cmdKey, err := registry.OpenKey(root.key, root.path+`\shell\open\command`, registry.QUERY_VALUE)
+		if err != nil {
+			continue
+		}
+		val, _, valErr := cmdKey.GetStringValue("")
+		_ = cmdKey.Close()
+		if valErr == nil && strings.TrimSpace(val) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func openMyntraPair(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if !hasWindowsURLHandler("myntra") {
+		return ErrMyntraNotInstalled
+	}
+	verb, err := windows.UTF16PtrFromString("open")
+	if err != nil {
+		return err
+	}
+	target, err := windows.UTF16PtrFromString(myntraPairURL)
+	if err != nil {
+		return err
+	}
+	r, _, callErr := procShellExecuteW.Call(
+		0,
+		uintptr(unsafe.Pointer(verb)),
+		uintptr(unsafe.Pointer(target)),
+		0,
+		0,
+		windows.SW_SHOWNORMAL,
+	)
+	if r <= 32 {
+		if r == seErrNoAssoc || r == seErrFileNotFound {
+			return ErrMyntraNotInstalled
+		}
+		return fmt.Errorf("launch %s failed (ShellExecute code %d: %v)", myntraPairURL, r, callErr)
+	}
+	return nil
+}

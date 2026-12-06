@@ -4,12 +4,16 @@ package deploy
 // Scripts report through `key=value` lines on stdout; stderr is only for humans.
 
 const (
-	PanelBinaryPath = "/usr/local/bin/mintyx"
-	DataDir         = "/var/lib/mintyx"
-	XrayDir         = "/usr/local/lib/mintyx"
-	PanelAddr       = "127.0.0.1:8088"
-	UnitPath        = "/etc/systemd/system/mintyx.service"
-	SSHDDropIn      = "/etc/ssh/sshd_config.d/00-mintyx-keylogin.conf"
+	PanelBinaryPath      = "/usr/local/bin/mintyx"
+	DataDir              = "/var/lib/mintyx"
+	XrayDir              = "/usr/local/lib/mintyx"
+	PanelAddr            = "127.0.0.1:8088"
+	UnitPath             = "/etc/systemd/system/mintyx.service"
+	SSHDDropIn           = "/etc/ssh/sshd_config.d/00-mintyx-keylogin.conf"
+	MyntraLinkUser       = "mintyx-link"
+	MyntraLinkHome       = "/var/lib/mintyx-link"
+	MyntraLinkSSHDDropIn = "/etc/ssh/sshd_config.d/05-mintyx-link.conf"
+	SSHDConfigPath       = "/etc/ssh/sshd_config"
 
 	// XrayVersion is the one Xray-core release the deployer installs; the digests below are
 	// those of its two Linux assets, so bumping the version means updating all three.
@@ -310,4 +314,208 @@ const keyLoginRollbackBody = shSSHD + `
 rm -f "$DROPIN"
 reload_sshd
 echo "result=rolled-back"
+`
+
+// panelInfoBody reads the panel's systemd ExecStart and running cmdline so the deployer discovers
+// the panel's actual -listen address and -data directory instead of assuming defaults.
+const panelInfoBody = `
+unit_text=$(systemctl cat mintyx.service 2>/dev/null || cat "$UNIT_PATH" 2>/dev/null || true)
+exec_line=$(printf '%s\n' "$unit_text" | awk '
+  /\\$/ { sub(/\\$/, ""); buf = buf $0; next }
+  { line = buf $0; buf = "" }
+  line ~ /^[[:space:]]*ExecStart[[:space:]]*=/ {
+    sub(/^[[:space:]]*ExecStart[[:space:]]*=[[:space:]]*/, "", line)
+    if (length(line) > 0) last = line
+  }
+  END { print last }
+')
+printf 'exec=%s\n' "$exec_line"
+pid=$(systemctl show -p MainPID mintyx.service 2>/dev/null | cut -d= -f2 || true)
+if [ -n "${pid:-}" ] && [ "$pid" != 0 ] && [ -r "$PROC/$pid/cmdline" ]; then
+  cmdline=$(tr '\0' '\037' < "$PROC/$pid/cmdline")
+  printf 'cmdline=%s\n' "$cmdline"
+fi
+`
+
+// tokenCreateBody invokes `mintyx token create` directly against the panel database as root.
+// It checks `mintyx -h` first so an older panel binary without the subcommand is never accidentally
+// launched as a second panel server.
+const tokenCreateBody = `
+if [ ! -x "$BIN" ] || [ ! -f "$DATA/mintyx.db" ]; then
+  echo "problem=not-installed"
+  exit 0
+fi
+if ! "$BIN" -h 2>&1 | grep -q 'mintyx token create'; then
+  echo "problem=too-old"
+  exit 0
+fi
+errf=$(mktemp)
+trap 'rm -f "$errf"' EXIT
+if out=$("$BIN" token create -data "$DATA" -name "$NAME" -scope "$SCOPE" -json 2>"$errf"); then
+  printf 'token_json=%s\n' "$out"
+  exit 0
+fi
+rc=$?
+err=$(cat "$errf")
+printf '%s\n' "$err" >&2
+case "$err" in
+  *"no admin account"*) echo "problem=not-deployed"; exit 0 ;;
+  *"already 50 tokens"*) echo "problem=too-many-tokens"; exit 0 ;;
+esac
+exit "$rc"
+`
+
+// myntraLinkUserBody ensures the restricted system user exists with no password and a nologin
+// shell, creates its .ssh/authorized_keys with 0700/0600 permissions, and appends one restricted
+// key line idempotently.
+const myntraLinkUserBody = `
+nologin=""
+for s in /usr/sbin/nologin /sbin/nologin /bin/false /usr/bin/false; do
+  if [ -x "$s" ]; then nologin="$s"; break; fi
+done
+if [ -z "$nologin" ]; then
+  echo "no nologin shell found on server" >&2
+  exit 1
+fi
+if ! id "$USER" >/dev/null 2>&1; then
+  if command -v useradd >/dev/null 2>&1; then
+    useradd -r -d "$HOME_DIR" -m -s "$nologin" "$USER"
+    if command -v usermod >/dev/null 2>&1; then
+      usermod -p '*' "$USER" 2>/dev/null || true
+    fi
+  elif command -v adduser >/dev/null 2>&1; then
+    adduser -S -D -h "$HOME_DIR" -s "$nologin" "$USER"
+  else
+    echo "neither useradd nor adduser is available" >&2
+    exit 1
+  fi
+else
+  cur_shell=$(getent passwd "$USER" 2>/dev/null | cut -d: -f7 || awk -F: -v u="$USER" '$1 == u { print $7; exit }' /etc/passwd || true)
+  case "$cur_shell" in
+    /usr/sbin/nologin|/sbin/nologin|/bin/false|/usr/bin/false) ;;
+    *)
+      if command -v usermod >/dev/null 2>&1; then
+        usermod -s "$nologin" "$USER"
+      else
+        echo "existing user $USER has shell $cur_shell and cannot be changed to $nologin" >&2
+        exit 1
+      fi
+      ;;
+  esac
+fi
+home=$(getent passwd "$USER" 2>/dev/null | cut -d: -f6 || awk -F: -v u="$USER" '$1 == u { print $6; exit }' /etc/passwd || true)
+if [ -z "$home" ]; then home="$HOME_DIR"; fi
+if [ "$home" = "/" ]; then
+  echo "refusing to use / as home directory for $USER" >&2
+  exit 1
+fi
+uid=$(id -u "$USER")
+gid=$(id -g "$USER")
+umask 077
+mkdir -p "$home" "$home/.ssh"
+chmod 700 "$home" "$home/.ssh"
+f="$home/.ssh/authorized_keys"
+touch "$f"
+chmod 600 "$f"
+if ! grep -qxF -- "$KEY" "$f"; then
+  [ -z "$(tail -c 1 "$f")" ] || echo >> "$f"
+  printf '%s\n' "$KEY" >> "$f"
+fi
+chown "$uid:$gid" "$home" "$home/.ssh" "$f"
+echo "home=$home"
+echo "key=added"
+`
+
+// myntraLinkRemoveKeyBody removes a single key line from the restricted account's authorized_keys,
+// used when verification or handoff fails before Myntra consumes the bundle.
+const myntraLinkRemoveKeyBody = `
+if ! id "$USER" >/dev/null 2>&1; then
+  echo "key=removed"
+  exit 0
+fi
+home=$(getent passwd "$USER" 2>/dev/null | cut -d: -f6 || awk -F: -v u="$USER" '$1 == u { print $6; exit }' /etc/passwd || true)
+if [ -z "$home" ]; then home="$HOME_DIR"; fi
+f="$home/.ssh/authorized_keys"
+if [ -f "$f" ]; then
+  uid=$(id -u "$USER")
+  gid=$(id -g "$USER")
+  umask 077
+  tmp=$(mktemp "$home/.ssh/authorized_keys.mintyx.XXXXXX")
+  trap 'rm -f "$tmp"' EXIT
+  rc=0
+  grep -vxF -- "$KEY" "$f" > "$tmp" || rc=$?
+  if [ "$rc" -gt 1 ]; then
+    echo "could not read $f; left it unchanged" >&2
+    exit 1
+  fi
+  chmod 600 "$tmp"
+  if [ -L "$f" ]; then
+    cat "$tmp" > "$f"
+  else
+    mv -f "$tmp" "$f"
+    chown "$uid:$gid" "$f"
+  fi
+fi
+echo "key=removed"
+`
+
+// myntraLinkSSHDBody ensures sshd permits local TCP forwarding for USER without touching settings
+// for any other account. It only writes a drop-in when forwarding is currently blocked AND
+// sshd_config includes sshd_config.d, and verifies both `sshd -t` and that root's effective setting
+// is unchanged before reloading sshd.
+const myntraLinkSSHDBody = shSSHD + `
+effective_fwd() {
+  "$sshd_bin" -T -C "user=$1,host=localhost,addr=127.0.0.1" 2>/dev/null | awk '$1 == "allowtcpforwarding" { print tolower($2); exit }'
+}
+allows_local() {
+  case "$1" in yes|all|local) return 0 ;; *) return 1 ;; esac
+}
+cur=$(effective_fwd "$USER")
+if allows_local "$cur"; then
+  echo "result=already-allowed"
+  exit 0
+fi
+if [ -z "$cur" ]; then
+  global=$("$sshd_bin" -T 2>/dev/null | awk '$1 == "allowtcpforwarding" { print tolower($2); exit }' || true)
+  if allows_local "$global"; then
+    echo "result=already-allowed"
+    exit 0
+  fi
+  if [ -z "$global" ]; then
+    echo "result=unknown"
+    exit 0
+  fi
+fi
+if [ ! -f "$SSHD_CONFIG" ] || ! grep -qiE '^[[:space:]]*Include[[:space:]].*sshd_config\.d' "$SSHD_CONFIG"; then
+  echo "result=no-include"
+  exit 0
+fi
+root_before=$(effective_fwd root)
+mkdir -p "$(dirname "$DROPIN")"
+printf '# Written by mintyx-deploy: allow %s to forward to the local panel.\nMatch User %s\n    AllowTcpForwarding local\n' "$USER" "$USER" > "$DROPIN"
+chmod 644 "$DROPIN"
+if ! "$sshd_bin" -t 2>/dev/null; then
+  "$sshd_bin" -t >&2 || true
+  rm -f "$DROPIN"
+  echo "result=invalid"
+  exit 0
+fi
+root_after=$(effective_fwd root)
+if [ -n "$root_before" ] && [ "$root_after" != "$root_before" ]; then
+  rm -f "$DROPIN"
+  echo "result=leaked"
+  exit 0
+fi
+after=$(effective_fwd "$USER")
+if ! allows_local "$after"; then
+  rm -f "$DROPIN"
+  echo "result=still-off"
+  exit 0
+fi
+if ! reload_sshd; then
+  rm -f "$DROPIN"
+  echo "result=reload-failed"
+  exit 0
+fi
+echo "result=applied"
 `
