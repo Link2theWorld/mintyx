@@ -8,12 +8,15 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -75,6 +78,22 @@ type VPS struct {
 	CaddyUnreachable bool
 	// CaddyInstalled is the digest of the caddy-naive on the server, "" for none.
 	CaddyInstalled string
+	// PanelListenAddr is the loopback address the fake panel answers on; empty means "127.0.0.1:8088".
+	PanelListenAddr string
+	// PanelTooOld emulates an older panel binary that lacks `mintyx token create`.
+	PanelTooOld bool
+	// PanelTLS emulates a panel started with -tls-cert, serving HTTPS on its listen address.
+	PanelTLS bool
+	// ForwardingOff emulates global `AllowTcpForwarding no` in sshd_config.
+	ForwardingOff bool
+	// NoSSHDInclude emulates an sshd_config that does not include /etc/ssh/sshd_config.d/.
+	NoSSHDInclude bool
+	// OtherConfigBlocksForwarding emulates another sshd file keeping forwarding off for mintyx-link.
+	OtherConfigBlocksForwarding bool
+	// LinkAllowExec emulates a misconfigured mintyx-link account whose shell allows running commands.
+	LinkAllowExec bool
+	// DropSSHConnectionAfterLinkSSHD emulates a brief sshd reload disconnect after myntra-link-sshd.
+	DropSSHConnectionAfterLinkSSHD bool
 
 	files        map[string][]byte
 	xrayVersion  string
@@ -135,8 +154,12 @@ func New(t testing.TB) *VPS {
 	v.SSH.Forward(func(addr string) (net.Conn, error) {
 		v.mu.Lock()
 		running := v.panelRunning
+		wantAddr := v.PanelListenAddr
+		if wantAddr == "" {
+			wantAddr = "127.0.0.1:8088"
+		}
 		v.mu.Unlock()
-		if addr != "127.0.0.1:8088" || !running {
+		if addr != wantAddr || !running {
 			return nil, errors.New("connection refused")
 		}
 		return net.Dial("tcp", v.panelAddr)
@@ -204,6 +227,19 @@ func (v *VPS) Ran() []Ran {
 }
 
 // RanNames is Ran reduced to script names.
+// APITokenNames lists the names of the API tokens in the panel's database.
+func (v *VPS) APITokenNames() []string {
+	ts, err := v.st.ListAPITokens(context.Background())
+	if err != nil {
+		return nil
+	}
+	names := make([]string, 0, len(ts))
+	for _, t := range ts {
+		names = append(names, t.Name)
+	}
+	return names
+}
+
 func (v *VPS) RanNames() []string {
 	var names []string
 	for _, r := range v.Ran() {
@@ -244,6 +280,34 @@ func (v *VPS) Caddy() string {
 	return v.CaddyInstalled
 }
 
+// DisableForwarding emulates global `AllowTcpForwarding no` on this fake VPS.
+func (v *VPS) DisableForwarding() {
+	v.mu.Lock()
+	v.ForwardingOff = true
+	v.mu.Unlock()
+	v.SSH.DisableGlobalForwarding()
+}
+
+// SetPanelListenAddr changes the fake panel's loopback listen address and rewrites its unit file if present.
+func (v *VPS) SetPanelListenAddr(addr string) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	old := v.PanelListenAddr
+	if old == "" {
+		old = "127.0.0.1:8088"
+	}
+	v.PanelListenAddr = addr
+	const unitPath = "/etc/systemd/system/mintyx.service"
+	if unit, ok := v.files[unitPath]; ok {
+		v.files[unitPath] = bytes.ReplaceAll(unit, []byte("-listen "+old), []byte("-listen "+addr))
+	}
+}
+
+// Tokens lists all API tokens stored in the fake panel's database.
+func (v *VPS) Tokens(ctx context.Context) ([]model.APIToken, error) {
+	return v.st.ListAPITokens(ctx)
+}
+
 func (v *VPS) exec(e *sshtest.Exec) int {
 	v.mu.Lock()
 	root, noPass, sudoPass := v.Root, v.SudoNoPassword, v.SudoPassword
@@ -252,6 +316,8 @@ func (v *VPS) exec(e *sshtest.Exec) int {
 
 	const sudoPrefix = "sudo -k -S -p '' "
 	switch cmd := e.Command; {
+	case cmd == "true":
+		return 0
 	case cmd == "id -u":
 		if root {
 			fmt.Fprintln(e.Stdout, "0")
@@ -350,6 +416,8 @@ func parseScript(text string) (name string, vars map[string]string, ok bool) {
 var rootOnly = map[string]bool{
 	"install-file": true, "xray-install": true, "caddy-install": true, "service": true, "firewall": true,
 	"keylogin-apply": true, "keylogin-rollback": true, "reset-password": true, "sshd-settings": true,
+	"panel-info": true, "token-create": true, "token-revoke": true, "myntra-link-user": true,
+	"myntra-link-remove-key": true, "myntra-link-sshd": true,
 }
 
 func (v *VPS) script(e *sshtest.Exec, in io.Reader, asRoot bool) int {
@@ -508,9 +576,122 @@ func (v *VPS) script(e *sshtest.Exec, in io.Reader, asRoot bool) int {
 		delete(v.files, vars["DROPIN"])
 		v.SSH.EnablePassword()
 		say("result=rolled-back")
+	case "panel-info":
+		unit := string(v.files[vars["UNIT_PATH"]])
+		execLine := ""
+		for line := range strings.SplitSeq(unit, "\n") {
+			trimmed := strings.TrimSpace(line)
+			if rest, ok := strings.CutPrefix(trimmed, "ExecStart="); ok && strings.TrimSpace(rest) != "" {
+				execLine = strings.TrimSpace(rest)
+			}
+		}
+		if execLine == "" && v.PanelListenAddr != "" && v.panelRunning {
+			execLine = "/usr/local/bin/mintyx -data /var/lib/mintyx -listen " + v.PanelListenAddr
+		}
+		if v.PanelTLS && execLine != "" {
+			execLine += " -tls-cert /etc/mintyx/cert.pem -tls-key /etc/mintyx/key.pem"
+		}
+		say("exec=%s", execLine)
+	case "token-create":
+		if _, ok := v.files[vars["BIN"]]; !ok || !v.panelRunning {
+			say("problem=not-installed")
+			break
+		}
+		if v.PanelTooOld {
+			say("problem=too-old")
+			break
+		}
+		tok, secret, err := panel.CreateAPIToken(context.Background(), v.st, vars["NAME"], model.TokenScope(vars["SCOPE"]))
+		switch {
+		case errors.Is(err, panel.ErrNoAdmin):
+			say("problem=not-deployed")
+		case errors.Is(err, panel.ErrTooManyTokens):
+			say("problem=too-many-tokens")
+		case err != nil:
+			fmt.Fprintln(e.Stderr, "mintyx:", err)
+			return 1
+		default:
+			raw, _ := json.Marshal(map[string]any{
+				"id": tok.ID, "name": tok.Name, "scope": tok.Scope, "token": secret,
+			})
+			say("token_json=%s", string(raw))
+		}
+	case "token-revoke":
+		id, err := strconv.ParseInt(vars["ID"], 10, 64)
+		if err != nil {
+			fmt.Fprintln(e.Stderr, "mintyx: bad -id")
+			return 1
+		}
+		if _, err := panel.RevokeAPIToken(context.Background(), v.st, id); err != nil {
+			fmt.Fprintln(e.Stderr, "mintyx:", err)
+			return 1
+		}
+		say("revoked=yes")
+	case "myntra-link-user":
+		key, _, opts, _, err := ssh.ParseAuthorizedKey([]byte(vars["KEY"]))
+		if err != nil {
+			fmt.Fprintf(e.Stderr, "invalid authorized_keys line: %v\n", err)
+			return 1
+		}
+		keyOpts := parseTestKeyOptions(opts, v.LinkAllowExec)
+		v.SSH.AuthorizeKeyWithOptions(vars["USER"], key, keyOpts)
+		akPath := vars["HOME_DIR"] + "/.ssh/authorized_keys"
+		existing := string(v.files[akPath])
+		if !slices.Contains(strings.Split(existing, "\n"), vars["KEY"]) {
+			v.files[akPath] = append(v.files[akPath], vars["KEY"]+"\n"...)
+		}
+		say("home=%s", vars["HOME_DIR"])
+		say("key=added")
+	case "myntra-link-remove-key":
+		if key, _, _, _, err := ssh.ParseAuthorizedKey([]byte(vars["KEY"])); err == nil {
+			v.SSH.RevokeKey(vars["USER"], key)
+		}
+		akPath := vars["HOME_DIR"] + "/.ssh/authorized_keys"
+		kept := strings.ReplaceAll(string(v.files[akPath]), vars["KEY"]+"\n", "")
+		v.files[akPath] = []byte(kept)
+		say("key=removed")
+	case "myntra-link-sshd":
+		if !v.ForwardingOff || v.SSH.ForwardingAllowedFor(vars["USER"]) {
+			say("result=already-allowed")
+			break
+		}
+		if v.NoSSHDInclude {
+			say("result=no-include")
+			break
+		}
+		if v.OtherConfigBlocksForwarding {
+			say("result=still-off")
+			break
+		}
+		v.files[vars["DROPIN"]] = []byte("Match User " + vars["USER"] + "\n    AllowTcpForwarding local\n")
+		v.SSH.AllowUserForwarding(vars["USER"])
+		if v.DropSSHConnectionAfterLinkSSHD {
+			v.SSH.DropNextConnections(1)
+		}
+		say("result=applied")
 	default:
 		fmt.Fprintf(e.Stderr, "sh: unknown mintyx script %q\n", name)
 		return 127
 	}
 	return 0
+}
+
+func parseTestKeyOptions(opts []string, allowExec bool) sshtest.KeyOptions {
+	ko := sshtest.KeyOptions{AllowExec: allowExec, AllowForward: true}
+	restricted := false
+	portForwarding := false
+	for _, o := range opts {
+		switch {
+		case o == "restrict":
+			restricted = true
+		case o == "port-forwarding":
+			portForwarding = true
+		case strings.HasPrefix(o, `permitopen="`) && strings.HasSuffix(o, `"`):
+			ko.PermitOpen = append(ko.PermitOpen, strings.TrimSuffix(strings.TrimPrefix(o, `permitopen="`), `"`))
+		}
+	}
+	if restricted {
+		ko.AllowForward = portForwarding
+	}
+	return ko
 }

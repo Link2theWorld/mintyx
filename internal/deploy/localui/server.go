@@ -41,6 +41,7 @@ const (
 	deployTimeout   = 20 * time.Minute
 	keyLoginTimeout = 2 * time.Minute
 	resetTimeout    = time.Minute
+	pairTimeout     = 3 * time.Minute
 )
 
 type Config struct {
@@ -51,7 +52,9 @@ type Config struct {
 	PanelBinary func(arch string) ([]byte, error)
 	// PayloadArchs lists the CPUs PanelBinary can serve, so the page can warn before connecting.
 	PayloadArchs []string
-	Logger       *slog.Logger
+	// Myntra supplies pairing options for tests; nil uses the platform defaults.
+	Myntra func() deploy.PairMyntraOptions
+	Logger *slog.Logger
 }
 
 type Server struct {
@@ -204,6 +207,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.postKeyLogin(w, r)
 	case "POST /api/reset-password":
 		s.postResetPassword(w, r)
+	case "POST /api/pair-myntra":
+		s.postPairMyntra(w, r)
 	default:
 		writeErr(w, http.StatusNotFound, apiError{Code: "not_found", Message: "no such endpoint"})
 	}
@@ -277,6 +282,14 @@ type stepDTO struct {
 	Detail string            `json:"detail"`
 }
 
+type myntraResultDTO struct {
+	OK            bool      `json:"ok"`
+	Name          string    `json:"name,omitempty"`
+	ServerID      string    `json:"serverId,omitempty"`
+	ImportedLinks int       `json:"importedLinks"`
+	Error         *apiError `json:"error,omitempty"`
+}
+
 type resultDTO struct {
 	AlreadyDeployed bool   `json:"alreadyDeployed"`
 	Arch            string `json:"arch"`
@@ -290,6 +303,8 @@ type resultDTO struct {
 	Firewall      string `json:"firewall"`
 	// LineSkipped means the page's "Moving from 3x-ui" left the panel without a line.
 	LineSkipped bool `json:"lineSkipped"`
+	// Myntra holds the pairing outcome when Myntra was chosen; it never contains any private key or token.
+	Myntra *myntraResultDTO `json:"myntra,omitempty"`
 }
 
 type jobState struct {
@@ -517,12 +532,46 @@ func deployError(err error) *apiError {
 	return e
 }
 
+func pairError(err error) *apiError {
+	var (
+		myntraRej *deploy.MyntraRejectedError
+		fwdErr    *deploy.SSHDForwardingError
+		verifyErr *deploy.LinkVerifyError
+	)
+	switch {
+	case errors.Is(err, deploy.ErrMyntraNotInstalled):
+		return &apiError{Code: "myntra_not_installed", Message: err.Error()}
+	case errors.Is(err, deploy.ErrMyntraNotResponding):
+		return &apiError{Code: "myntra_not_responding", Message: err.Error()}
+	case errors.Is(err, deploy.ErrMyntraUnsupportedOS):
+		return &apiError{Code: "myntra_unsupported_os", Message: err.Error()}
+	case errors.As(err, &myntraRej):
+		return &apiError{Code: "myntra_rejected", Message: err.Error()}
+	case errors.As(err, &fwdErr):
+		return &apiError{Code: "sshd_forwarding_disabled", Message: err.Error()}
+	case errors.As(err, &verifyErr):
+		return &apiError{Code: "link_verify_failed", Message: err.Error()}
+	case errors.Is(err, deploy.ErrPanelTooOld):
+		return &apiError{Code: "panel_too_old", Message: err.Error()}
+	case errors.Is(err, deploy.ErrTooManyTokens):
+		return &apiError{Code: "too_many_tokens", Message: err.Error()}
+	case errors.Is(err, deploy.ErrPanelServesTLS):
+		return &apiError{Code: "panel_tls", Message: err.Error()}
+	case errors.Is(err, deploy.ErrNotDeployed):
+		return &apiError{Code: "not_deployed", Message: err.Error()}
+	}
+	return deployError(err)
+}
+
 func (s *Server) postDeploy(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Region     string `json:"region"`
 		ClientName string `json:"clientName"`
 		// SkipFirstLine is the page's "Moving from 3x-ui": stop after the admin, for mintyx import-3xui.
 		SkipFirstLine bool `json:"skipFirstLine"`
+		// PairMyntra runs local Myntra pairing after a successful deploy.
+		PairMyntra  bool   `json:"pairMyntra"`
+		DisplayName string `json:"displayName"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -534,6 +583,15 @@ func (s *Server) postDeploy(w http.ResponseWriter, r *http.Request) {
 	if utf8.RuneCountInString(in.ClientName) > 64 {
 		writeErr(w, http.StatusBadRequest, apiError{Code: "invalid", Field: "clientName", Message: "name is too long"})
 		return
+	}
+	in.DisplayName = strings.TrimSpace(in.DisplayName)
+	if utf8.RuneCountInString(in.DisplayName) > 64 {
+		writeErr(w, http.StatusBadRequest, apiError{Code: "invalid", Field: "displayName", Message: "display name is too long"})
+		return
+	}
+	doMyntra := in.PairMyntra && !in.SkipFirstLine
+	if doMyntra && in.ClientName == "" {
+		in.ClientName = deploy.DefaultMyntraClientName
 	}
 
 	s.mu.Lock()
@@ -556,6 +614,9 @@ func (s *Server) postDeploy(w http.ResponseWriter, r *http.Request) {
 	job := &jobState{Running: true}
 	for _, id := range deploy.Steps {
 		job.Steps = append(job.Steps, stepDTO{ID: id})
+	}
+	if doMyntra {
+		job.Steps = append(job.Steps, stepDTO{ID: deploy.StepMyntra})
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), deployTimeout)
 	s.job, s.cancel = job, cancel
@@ -584,6 +645,30 @@ func (s *Server) postDeploy(w http.ResponseWriter, r *http.Request) {
 			}
 			if res.Link != "" {
 				dto.QRSVG, _ = qrSVG(res.Link)
+			}
+		}
+		if err == nil && doMyntra {
+			report(deploy.StepMyntra, deploy.StatusRunning, "")
+			opt := deploy.PairMyntraOptions{}
+			if s.cfg.Myntra != nil {
+				opt = s.cfg.Myntra()
+			}
+			opt.Name = in.DisplayName
+			opt.ClientName = in.ClientName
+			pairRes, pairErr := client.PairMyntra(ctx, opt)
+			if dto == nil {
+				dto = &resultDTO{}
+			}
+			if pairErr != nil {
+				report(deploy.StepMyntra, deploy.StatusFailed, pairErr.Error())
+				dto.Myntra = &myntraResultDTO{OK: false, Error: pairError(pairErr)}
+				s.log.Info("myntra pairing failed", "code", dto.Myntra.Error.Code)
+			} else {
+				report(deploy.StepMyntra, deploy.StatusDone, pairRes.DisplayName)
+				dto.Myntra = &myntraResultDTO{
+					OK: true, Name: pairRes.DisplayName, ServerID: pairRes.ServerID, ImportedLinks: pairRes.ImportedLinks,
+				}
+				s.log.Info("myntra paired", "links", pairRes.ImportedLinks)
 			}
 		}
 		s.mu.Lock()
@@ -757,4 +842,85 @@ func (s *Server) postResetPassword(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	s.log.Info("reset the panel password")
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// postPairMyntra pairs an already deployed server with Myntra on this computer, e.g. to retry
+// after installing or opening Myntra without re-running deploy.
+func (s *Server) postPairMyntra(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		ClientName  string `json:"clientName"`
+		DisplayName string `json:"displayName"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	in.ClientName = strings.TrimSpace(in.ClientName)
+	if utf8.RuneCountInString(in.ClientName) > 64 {
+		writeErr(w, http.StatusBadRequest, apiError{Code: "invalid", Field: "clientName", Message: "name is too long"})
+		return
+	}
+	in.DisplayName = strings.TrimSpace(in.DisplayName)
+	if utf8.RuneCountInString(in.DisplayName) > 64 {
+		writeErr(w, http.StatusBadRequest, apiError{Code: "invalid", Field: "displayName", Message: "display name is too long"})
+		return
+	}
+
+	s.mu.Lock()
+	client, job := s.client, s.job
+	ready := panelReady(job)
+	s.mu.Unlock()
+	if client == nil {
+		writeErr(w, http.StatusConflict, apiError{Code: "not_connected", Message: "connect to the server first"})
+		return
+	}
+	if !ready {
+		writeErr(w, http.StatusConflict, apiError{Code: "deploy_first", Message: "run the deploy first, so the server has a panel ready to pair"})
+		return
+	}
+	if !s.begin(w) {
+		return
+	}
+	defer s.end()
+
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), pairTimeout)
+	defer cancel()
+	opt := deploy.PairMyntraOptions{}
+	if s.cfg.Myntra != nil {
+		opt = s.cfg.Myntra()
+	}
+	opt.Name = in.DisplayName
+	opt.ClientName = in.ClientName
+	pairRes, pairErr := client.PairMyntra(ctx, opt)
+
+	var out *myntraResultDTO
+	if pairErr != nil {
+		out = &myntraResultDTO{OK: false, Error: pairError(pairErr)}
+		s.log.Info("myntra pairing failed", "code", out.Error.Code)
+	} else {
+		out = &myntraResultDTO{
+			OK: true, Name: pairRes.DisplayName, ServerID: pairRes.ServerID, ImportedLinks: pairRes.ImportedLinks,
+		}
+		s.log.Info("myntra paired", "links", pairRes.ImportedLinks)
+	}
+
+	s.mu.Lock()
+	if s.client == client && s.job == job {
+		res := resultDTO{}
+		if job.Result != nil {
+			res = *job.Result
+		}
+		res.Myntra = out
+		job.Result = &res
+		for i := range job.Steps {
+			if job.Steps[i].ID == deploy.StepMyntra {
+				if out.OK {
+					job.Steps[i].Status, job.Steps[i].Detail = deploy.StatusDone, out.Name
+				} else {
+					job.Steps[i].Status, job.Steps[i].Detail = deploy.StatusFailed, out.Error.Message
+				}
+			}
+		}
+	}
+	s.mu.Unlock()
+	writeJSON(w, http.StatusOK, out)
 }

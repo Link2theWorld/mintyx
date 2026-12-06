@@ -30,21 +30,37 @@ func (e *PanelError) Error() string {
 
 // panelClient talks to the panel on the server's loopback, every connection riding the SSH link.
 type panelClient struct {
-	http *http.Client
+	http   *http.Client
+	addr   string
+	bearer string
+	// host, when set, is sent as the Host: a panel without publicHost builds share links from it.
+	host string
 }
 
-func (c *Client) panel() *panelClient {
-	jar, _ := cookiejar.New(nil)
-	return &panelClient{http: &http.Client{
-		Jar:     jar,
-		Timeout: 60 * time.Second,
-		Transport: &http.Transport{
-			// Proxy stays nil: a proxy from the environment must never see panel traffic.
-			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-				return c.DialRemote(ctx, PanelAddr)
+func (c *Client) panel() *panelClient { return newPanelClient(PanelAddr, "", c.DialRemote) }
+
+func newPanelClient(addr, bearer string, dial func(context.Context, string) (net.Conn, error)) *panelClient {
+	if addr == "" {
+		addr = PanelAddr
+	}
+	var jar http.CookieJar
+	if bearer == "" {
+		jar, _ = cookiejar.New(nil)
+	}
+	return &panelClient{
+		addr:   addr,
+		bearer: bearer,
+		http: &http.Client{
+			Jar:     jar,
+			Timeout: 60 * time.Second,
+			Transport: &http.Transport{
+				// Proxy stays nil: a proxy from the environment must never see panel traffic.
+				DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+					return dial(ctx, addr)
+				},
 			},
 		},
-	}}
+	}
 }
 
 func (p *panelClient) close() { p.http.CloseIdleConnections() }
@@ -58,14 +74,19 @@ func (p *panelClient) do(ctx context.Context, method, path string, in, out any) 
 		}
 		body = bytes.NewReader(data)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, "http://"+PanelAddr+path, body)
+	req, err := http.NewRequestWithContext(ctx, method, "http://"+p.addr+path, body)
 	if err != nil {
 		return err
+	}
+	if p.host != "" {
+		req.Host = p.host
 	}
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if method != http.MethodGet {
+	if p.bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+p.bearer)
+	} else if method != http.MethodGet {
 		req.Header.Set("X-Mintyx", "1")
 	}
 	resp, err := p.http.Do(req)

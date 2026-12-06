@@ -95,6 +95,7 @@ func (e *NeedsRootError) Error() string {
 type Client struct {
 	target      Target
 	conn        *ssh.Client
+	hostKey     ssh.PublicKey
 	fingerprint string
 	firstSeen   bool
 
@@ -183,6 +184,7 @@ func Dial(ctx context.Context, t Target, opt Options) (*Client, error) {
 	}
 
 	var (
+		hostKey     ssh.PublicKey
 		fingerprint string
 		firstSeen   bool
 		hostKeyErr  error
@@ -193,6 +195,7 @@ func Dial(ctx context.Context, t Target, opt Options) (*Client, error) {
 		Auth:    auth,
 		Timeout: timeout,
 		HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
+			hostKey = key
 			fingerprint = ssh.FingerprintSHA256(key)
 			switch {
 			case !isKnown:
@@ -232,7 +235,7 @@ func Dial(ctx context.Context, t Target, opt Options) (*Client, error) {
 		return nil, &UnreachableError{Addr: addr, Err: err}
 	}
 	_ = raw.SetDeadline(time.Time{})
-	return &Client{target: t, conn: ssh.NewClient(sc, chans, reqs), fingerprint: fingerprint, firstSeen: firstSeen}, nil
+	return &Client{target: t, conn: ssh.NewClient(sc, chans, reqs), hostKey: hostKey, fingerprint: fingerprint, firstSeen: firstSeen}, nil
 }
 
 func (c *Client) Close() error { return c.conn.Close() }
@@ -241,6 +244,17 @@ func (c *Client) Close() error { return c.conn.Close() }
 func (c *Client) Wait() error { return c.conn.Wait() }
 
 func (c *Client) Target() Target { return c.target }
+
+// HostKey returns the server host public key this connection verified.
+func (c *Client) HostKey() ssh.PublicKey { return c.hostKey }
+
+// HostKeyAuthorized returns the verified host public key in authorized_keys format ("type base64").
+func (c *Client) HostKeyAuthorized() string {
+	if c.hostKey == nil {
+		return ""
+	}
+	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(c.hostKey)))
+}
 
 // Fingerprint is the SHA256 fingerprint of the host key this connection verified.
 func (c *Client) Fingerprint() string { return c.fingerprint }
