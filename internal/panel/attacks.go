@@ -27,7 +27,10 @@ const (
 	attackFirstBacklog = 24 * time.Hour
 	// After a lost cursor only the last minute is re-read: counting some lines twice is worse than missing a few.
 	attackResyncBacklog = time.Minute
-	attackPruneEvery    = time.Hour
+	// A read that keeps failing at the same cursor is not transient: after this many in a row
+	// the cursor is given up like a rejected one, as something at that spot fails every read.
+	attackStuckReads = 3
+	attackPruneEvery = time.Hour
 
 	// Eight lookups a tick is under a thousand an hour, well inside what the registries allow one client.
 	attackLookupsPerTick  = 8
@@ -55,7 +58,8 @@ type Whois interface {
 }
 
 // SSHLogReader feeds fn the sshd messages logged after cursor, or within backlog when cursor is
-// empty, and returns the cursor to continue from.
+// empty, and returns the cursor to continue from, even if the read failed after making progress.
+// It returns attack.ErrJournalCursor if the given cursor was rejected.
 type SSHLogReader func(ctx context.Context, cursor string, backlog time.Duration, fn func(at time.Time, msg string)) (string, error)
 
 // sshCursorUpdate is the cursor a journal read ended at. It is only saved after the messages read
@@ -70,6 +74,7 @@ type attackState struct {
 	mu            sync.Mutex
 	sshLog        string
 	backlog       time.Duration
+	stuckReads    int // failed reads in a row that left the cursor where it was
 	pendingCursor *string
 	lookupError   string
 	pausedUntil   time.Time
@@ -391,18 +396,31 @@ func (s *Server) readSSHLog(ctx context.Context) (sshCursorUpdate, error) {
 	next, err := s.sshLog(ctx, cursor, backlog, s.attacks.SSH)
 
 	state := sshLogOK
+	rejected := cursor != "" && errors.Is(err, attack.ErrJournalCursor)
 	switch {
 	case errors.Is(err, attack.ErrNoJournal):
-		state, err = sshLogUnavailable, nil
+		state, next, err = sshLogUnavailable, cursor, nil
 	case err != nil && ctx.Err() != nil:
 		return sshCursorUpdate{}, ctx.Err()
-	case err != nil:
-		// Most likely the journal rotated the cursor away; start again from now.
+	case rejected:
 		state, next = sshLogError, ""
+	case err != nil:
+		state = sshLogError
+		if next == "" {
+			next = cursor
+		}
 	}
 	st.mu.Lock()
 	st.sshLog = state
-	if state == sshLogError {
+	switch {
+	case err == nil || rejected || next != cursor:
+		st.stuckReads = 0
+	default:
+		if st.stuckReads++; st.stuckReads >= attackStuckReads {
+			st.stuckReads, rejected, next = 0, true, ""
+		}
+	}
+	if rejected {
 		st.backlog = attackResyncBacklog
 	}
 	st.mu.Unlock()

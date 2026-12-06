@@ -4,8 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/netip"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -438,7 +442,7 @@ func TestSSHLogStates(t *testing.T) {
 	a.log.queued = []string{"Connection closed by 198.51.100.9 port 40003 [preauth]"}
 	a.tick()
 	// A cursor the journal no longer knows: the error is reported and reading restarts from now.
-	a.log.err = errors.New("journalctl: Failed to seek to cursor")
+	a.log.err = errors.Join(errors.New("journalctl: Failed to seek to cursor"), attack.ErrJournalCursor)
 	if err := a.runner.Tick(context.Background()); err == nil {
 		t.Fatal("tick with a failing journal returned nil")
 	}
@@ -453,6 +457,112 @@ func TestSSHLogStates(t *testing.T) {
 	}
 	if s := a.summary(); s.SSHLog != sshLogOK || s.Hits != 1 {
 		t.Errorf("recovered: %+v", s)
+	}
+}
+
+func TestTransientSSHLogErrorKeepsCursor(t *testing.T) {
+	a := newAttackFixture(t)
+	a.log.queued = []string{"Connection closed by 198.51.100.5 port 40001 [preauth]"}
+	a.tick()
+	a.log.replayAt = "+"
+	a.log.replay = []string{"Connection closed by 198.51.100.6 port 40002 [preauth]"}
+	a.tick()
+	if s := a.summary(); s.Hits != 2 {
+		t.Fatalf("before read error: hits = %d, want 2", s.Hits)
+	}
+
+	a.log.replayAt = "++"
+	a.log.replay = []string{"Connection closed by 198.51.100.7 port 40003 [preauth]"}
+	*a.clock = a.clock.Add(3 * time.Minute)
+	a.log.err = errors.New("journalctl: Failed to seek to cursor: Input/output error")
+	if err := a.runner.Tick(t.Context()); !errors.Is(err, a.log.err) {
+		t.Fatalf("tick error = %v, want transient journal error", err)
+	}
+	if s := a.summary(); s.SSHLog != sshLogError {
+		t.Errorf("failed journal status = %q, want %q", s.SSHLog, sshLogError)
+	}
+	if cursor, found, err := a.st.GetSetting(t.Context(), settingAttackCursor); err != nil || !found || cursor != "++" {
+		t.Errorf("stored cursor = %q, found %t, err %v; want ++", cursor, found, err)
+	}
+
+	a.log.err = nil
+	a.tick()
+	if s := a.summary(); s.SSHLog != sshLogOK || s.Hits != 3 {
+		t.Errorf("after recovery: journal = %q, hits = %d; want ok and 3", s.SSHLog, s.Hits)
+	}
+	n := len(a.log.cursors)
+	if a.log.cursors[n-1] != "++" || a.log.backlogs[n-1] != attackFirstBacklog {
+		t.Errorf("retry cursor = %q, backlog = %s; want unchanged cursor and backlog", a.log.cursors[n-1], a.log.backlogs[n-1])
+	}
+}
+
+func TestSSHLogFailingAtOneCursorResyncs(t *testing.T) {
+	a := newAttackFixture(t)
+	a.log.queued = []string{"Connection closed by 198.51.100.5 port 40001 [preauth]"}
+	a.tick()
+	a.log.err = errors.New("journalctl: Failed to iterate through journal: Bad message")
+	for i := 1; i <= attackStuckReads; i++ {
+		if err := a.runner.Tick(t.Context()); !errors.Is(err, a.log.err) {
+			t.Fatalf("read %d: tick error = %v, want the journal error", i, err)
+		}
+		if n := len(a.log.cursors); a.log.cursors[n-1] != "+" {
+			t.Fatalf("read %d from %q, want the kept cursor +", i, a.log.cursors[n-1])
+		}
+	}
+	// The same spot failed every read: give the cursor up like a rejected one.
+	if cursor, _, err := a.st.GetSetting(t.Context(), settingAttackCursor); err != nil || cursor != "" {
+		t.Errorf("stored cursor = %q, err %v; want it given up", cursor, err)
+	}
+	a.log.err = nil
+	a.log.queued = []string{"Connection closed by 198.51.100.6 port 40002 [preauth]"}
+	a.tick()
+	n := len(a.log.cursors)
+	if a.log.cursors[n-1] != "" || a.log.backlogs[n-1] != attackResyncBacklog {
+		t.Errorf("after giving up read from %q with backlog %v", a.log.cursors[n-1], a.log.backlogs[n-1])
+	}
+	if s := a.summary(); s.SSHLog != sshLogOK || s.Hits != 2 {
+		t.Errorf("recovered: journal = %q, hits = %d; want ok and 2", s.SSHLog, s.Hits)
+	}
+}
+
+func TestPartialSSHLogReadCommitsCursorWithHits(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("journalctl is used on Linux only")
+	}
+	a := newAttackFixture(t)
+	a.srv.sshLog = attack.ReadSSHJournal
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	if err := a.st.SetSetting(t.Context(), settingAttackCursor, "before"); err != nil {
+		t.Fatal(err)
+	}
+	script := fmt.Sprintf(`#!/bin/sh
+for arg; do
+  case "$arg" in
+    --after-cursor=before)
+      printf '%%s\n' '{"__CURSOR":"after","__REALTIME_TIMESTAMP":"%d","MESSAGE":"Timeout before authentication for connection from 198.51.100.7 to 192.0.2.1"}'
+      printf '%%s\n' 'journal read: Input/output error' >&2
+      exit 1 ;;
+    --after-cursor=after) exit 0 ;;
+  esac
+done
+exit 2
+`, a.clock.UnixMicro())
+	if err := os.WriteFile(filepath.Join(dir, "journalctl"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.runner.Tick(t.Context()); err == nil || !strings.Contains(err.Error(), "Input/output error") {
+		t.Fatalf("tick error = %v, want journal I/O error", err)
+	}
+	if s := a.summary(); s.SSHLog != sshLogError || s.Hits != 1 {
+		t.Errorf("after partial read: journal = %q, hits = %d; want error and 1", s.SSHLog, s.Hits)
+	}
+	if cursor, found, err := a.st.GetSetting(t.Context(), settingAttackCursor); err != nil || !found || cursor != "after" {
+		t.Errorf("stored cursor = %q, found %t, err %v; want after", cursor, found, err)
+	}
+	a.tick()
+	if s := a.summary(); s.SSHLog != sshLogOK || s.Hits != 1 {
+		t.Errorf("after retry: journal = %q, hits = %d; want ok and 1", s.SSHLog, s.Hits)
 	}
 }
 
