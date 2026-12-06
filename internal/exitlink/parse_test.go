@@ -287,6 +287,28 @@ func TestParseValid(t *testing.T) {
 	}
 }
 
+func TestParseLegacyShadowsocksTrailingSlash(t *testing.T) {
+	// These passwords give unpadded Base64 lengths with remainders 0, 2, and 3.
+	for _, password := range []string{"test", "test1", "test12"} {
+		body := "aes-256-gcm:" + password + "@example.com:8388"
+		encoded := base64.RawURLEncoding.EncodeToString([]byte(body))
+		want := model.ExitParams{
+			Protocol: model.ExitShadowsocks, Host: "example.com", Port: 8388, Method: "aes-256-gcm", Secret: password,
+		}
+		for _, suffix := range []string{"", "/"} {
+			t.Run(fmt.Sprintf("length_%d_suffix_%q", len(encoded)%4, suffix), func(t *testing.T) {
+				got, name, err := Parse("ss://" + encoded + suffix + "#legacy")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !reflect.DeepEqual(got, want) || name != "legacy" {
+					t.Errorf("params = %s, name = %q; want %s, name = legacy", show(got), name, show(want))
+				}
+			})
+		}
+	}
+}
+
 func TestParseLengthLimit(t *testing.T) {
 	base := "vless://" + tUUID + "@10.0.0.1:443?pad="
 	exact := base + strings.Repeat("a", maxLinkLen-len(base))

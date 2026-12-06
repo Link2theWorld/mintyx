@@ -91,12 +91,10 @@ func legacySS(body string) (s server, method, password string, err error) {
 	if uerr != nil {
 		return s, "", "", bad
 	}
-	b, ok := decodeBase64(raw)
+	// The payload ends in an ASCII port digit, so its Base64 cannot end in '/'.
+	b, ok := decodeBase64(strings.TrimSuffix(raw, "/"))
 	if !ok {
-		// A standard-base64 body can end in '/', so drop a trailing slash only as a second try.
-		if b, ok = decodeBase64(strings.TrimSuffix(raw, "/")); !ok {
-			return s, "", "", bad
-		}
+		return s, "", "", bad
 	}
 	decoded := string(b)
 	if err := checkText(partUserinfo, decoded); err != nil {
