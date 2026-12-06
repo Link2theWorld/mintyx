@@ -887,83 +887,141 @@ func (s *Server) updateLine(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	wasRefused := s.configRefused
-	prev, err := s.st.GetLine(r.Context(), id)
-	var lines []model.Line
+	prev, lines, err := s.lineAmong(r.Context(), id)
+	if err != nil {
+		s.writeFail(w, err)
+		return
+	}
+	l, err := s.buildLine(d, &prev)
+	var syncErr error
 	if err == nil {
-		lines, err = s.st.ListLines(r.Context())
+		syncErr, err = s.replaceLine(r, lines, prev, &l, wasRefused, "line.update")
 	}
 	if err != nil {
 		s.writeFail(w, err)
 		return
 	}
+	out := lineToDTO(l)
+	out.CoverCDN = cdn
+	respondSynced(w, syncErr, http.StatusOK, out)
+}
+
+// setLineEnabled switches a line on or off as a PUT of the stored line with only enabled changed
+// would, without a read-modify-write that could undo someone else's edit. A line already so is
+// left alone.
+func (s *Server) setLineEnabled(on bool) http.HandlerFunc {
+	action := "line.disable"
+	if on {
+		action = "line.enable"
+	}
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := pathID(w, r)
+		if !ok {
+			return
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		wasRefused := s.configRefused
+		prev, lines, err := s.lineAmong(r.Context(), id)
+		if err != nil {
+			s.writeFail(w, err)
+			return
+		}
+		if prev.Enabled == on {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		d := lineToDTO(prev)
+		d.Enabled = &on
+		l, err := s.buildLine(d, &prev)
+		var syncErr error
+		if err == nil {
+			syncErr, err = s.replaceLine(r, lines, prev, &l, wasRefused, action)
+		}
+		if err != nil {
+			s.writeFail(w, err)
+			return
+		}
+		respondSynced(w, syncErr, http.StatusNoContent, nil)
+	}
+}
+
+// lineAmong reads line id and all the lines beside it.
+func (s *Server) lineAmong(ctx context.Context, id int64) (model.Line, []model.Line, error) {
+	l, err := s.st.GetLine(ctx, id)
+	if err != nil {
+		return l, nil, err
+	}
+	lines, err := s.st.ListLines(ctx)
+	return l, lines, err
+}
+
+// replaceLine checks l against the stored lines, saves it over prev and gives Xray the result,
+// taking the change back when Xray refuses it; then it audits the change as action and brings
+// the firewall and fronted Naive lines in line. The caller holds s.mu and read lines and
+// wasRefused under it. err means nothing changed; syncErr is an engine failure after the save.
+func (s *Server) replaceLine(r *http.Request, lines []model.Line, prev model.Line, l *model.Line, wasRefused bool, action string) (syncErr, err error) {
 	before := fronted(lines)
-	l, err := s.buildLine(d, &prev)
-	if err == nil && l.Enabled && !prev.Enabled && l.Protocol == model.Naive && !s.naiveAvailable(r.Context()) {
+	if l.Enabled && !prev.Enabled && l.Protocol == model.Naive && !s.naiveAvailable(r.Context()) {
 		err = conflict("protocol", noCaddyText)
 	}
 	if err == nil {
-		err = checkFront(lines, &l)
+		err = checkFront(lines, l)
 	}
 	if err == nil {
-		err = checkFronted(lines, l)
+		err = checkFronted(lines, *l)
 	}
 	if err == nil {
-		err = s.checkUnfronting(lines, withLine(lines, l), "reality.targetLineId")
+		err = s.checkUnfronting(lines, withLine(lines, *l), "reality.targetLineId")
 	}
 	if err == nil {
-		err = s.checkRelayPorts(r.Context(), l)
+		err = s.checkRelayPorts(r.Context(), *l)
 	}
 	if err == nil {
-		err = s.checkHostPort(r.Context(), lines, l, &prev)
+		err = s.checkHostPort(r.Context(), lines, *l, &prev)
 	}
 	if err == nil {
 		l.ExitID = prev.ExitID // wiring belongs to PUT /api/routing
-		err = s.st.UpdateLine(r.Context(), &l)
+		err = s.st.UpdateLine(r.Context(), l)
 	}
 	if err != nil {
-		s.writeFail(w, err)
-		return
+		return nil, err
 	}
 	ctx := context.WithoutCancel(r.Context())
-	if err := s.claimRealityPort(r, l); err != nil {
+	if err := s.claimRealityPort(r, *l); err != nil {
 		if uerr := s.st.UpdateLine(ctx, &prev); uerr != nil {
 			s.log.Error("panel: undo line update", "line", l.ID, "err", uerr)
 		}
-		s.writeFail(w, err)
-		return
+		return nil, err
 	}
-	syncErr := s.syncLocked(ctx)
+	syncErr = s.syncLocked(ctx)
 	if errors.Is(syncErr, ErrConfigRejected) {
 		// E.g. enabling a line wired to an exit Xray cannot use: put the line back as it was.
 		undone, err := s.undoRefused(ctx, wasRefused,
 			func(ctx context.Context) error { return s.st.UpdateLine(ctx, &prev) },
-			func(ctx context.Context) error { return s.st.UpdateLine(ctx, &l) })
+			func(ctx context.Context) error { return s.st.UpdateLine(ctx, l) })
 		if err != nil {
-			s.writeFail(w, errors.Join(syncErr, err))
-			return
+			return nil, errors.Join(syncErr, err)
 		}
 		if undone {
-			s.writeFail(w, invalid("line", "Xray refused this change, so the line was left as it was: "+syncErr.Error()))
-			return
+			return nil, invalid("line", "Xray refused this change, so the line was left as it was: "+syncErr.Error())
 		}
 	}
 	detail := ""
-	if l.Forward != nil && lineDetail(l) != lineDetail(prev) {
-		detail = lineDetail(l)
+	if l.Forward != nil && lineDetail(*l) != lineDetail(prev) {
+		detail = lineDetail(*l)
 	}
-	s.audit(r, "line.update", l.Name, detail)
-	if prevRule := lineRule(prev); prevRule != lineRule(l) {
+	s.audit(r, action, l.Name, detail)
+	if prevRule := lineRule(prev); prevRule != lineRule(*l) {
 		s.closeFirewall(r, l.Name, prev.Port, prev.Network())
 	}
 	// Also for a line kept on its port: saving one made before the panel opened ports opens its
 	// own. A Naive line a REALITY line fronts is reached through that line's port instead.
 	if !before[l.ID] {
-		s.openFirewall(r, l)
+		s.openFirewall(r, *l)
 	}
 	s.refront(r, before)
-	out := lineToDTO(l)
-	out.CoverCDN = cdn
-	respondSynced(w, syncErr, http.StatusOK, out)
+	return syncErr, nil
 }
 
 func (s *Server) deleteLine(w http.ResponseWriter, r *http.Request) {

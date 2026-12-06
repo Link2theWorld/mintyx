@@ -48,6 +48,8 @@ describe("MyntraClientCard", () => {
     );
     expect(posted(calls)).toEqual([{ name: "Myntra 2", scope: "write" }]);
     expect(screen.getByText("Connection code made (token “Myntra 2”)")).toBeInTheDocument();
+    // A re-encrypting proxy without forwarding headers cannot be told apart; the admin is told what breaks.
+    expect(screen.getByText(/The code pins the panel's own certificate/)).toBeInTheDocument();
     // Opened at localhost, the code works only through this computer's tunnel.
     expect(screen.getByText(/You opened the panel at a local address \(localhost\)/)).toBeInTheDocument();
   });
@@ -58,6 +60,7 @@ describe("MyntraClientCard", () => {
     const code = await screen.findByLabelText("Connection code");
     expect(code).toHaveValue("myntra://panel?url=http%3A%2F%2Flocalhost%3A3000&token=mtx_shown%20once&name=vps.example");
     expect(posted(calls)).toEqual([{ name: "Myntra", scope: "write" }, { name: "Myntra 2", scope: "write" }]);
+    expect(screen.queryByText(/pins the panel's own certificate/)).not.toBeInTheDocument();
   });
 
   it("makes no token when the panel's certificate cannot be read", async () => {

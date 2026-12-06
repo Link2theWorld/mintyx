@@ -356,6 +356,8 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/lines", s.authed(s.createLine))
 	m.HandleFunc("PUT /api/lines/{id}", s.authed(s.updateLine))
 	m.HandleFunc("DELETE /api/lines/{id}", s.authed(s.deleteLine))
+	m.HandleFunc("POST /api/lines/{id}/enable", s.authed(s.setLineEnabled(true)))
+	m.HandleFunc("POST /api/lines/{id}/disable", s.authed(s.setLineEnabled(false)))
 
 	m.HandleFunc("GET /api/exits", s.authed(s.listExits))
 	m.HandleFunc("POST /api/exits/parse", s.authed(s.parseExit))

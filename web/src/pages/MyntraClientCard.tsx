@@ -21,7 +21,7 @@ async function makeToken(): Promise<CreatedToken> {
   }
 }
 
-interface Made { tokenId: number; tokenName: string; code: string }
+interface Made { tokenId: number; tokenName: string; code: string; pinned: boolean }
 
 /** Connects the Myntra client: one click makes a token and shows the code carrying it, once. */
 export function MyntraClientCard() {
@@ -45,6 +45,7 @@ export function MyntraClientCard() {
         tokenId: tok.id,
         tokenName: tok.name,
         code: connectionCode({ url, token: tok.token, name: serverName(settings.publicHost, hostname), fingerprint }),
+        pinned: Boolean(fingerprint),
       });
     } catch (e) {
       void message.error(errorText(e, t));
@@ -70,6 +71,7 @@ export function MyntraClientCard() {
           description={
             <Flex vertical gap={12}>
               <Typography.Text>{t("myntra.createdOnce")}</Typography.Text>
+              {shown.pinned && <Typography.Text type="secondary">{t("myntra.pinned")}</Typography.Text>}
               <CopyLine label={t("myntra.code")} value={shown.code} />
             </Flex>
           }

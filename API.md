@@ -21,6 +21,10 @@
   code 取值：`unauthorized`(401) `forbidden`(403) `not_found`(404) `conflict`(409，
   `field` 为 `port`/`name`/`secret`/`subToken`，应用接口另有 `job`/`state`/`host`) `invalid`(400，`field` 为出错字段)
   `rate_limited`(429) `engine`(502，配置已保存但引擎应用失败) `internal`(500)。
+- `/api/` 下没有的接口（方法加路径对不上，包括老版本面板还没有的接口）一律 404 `not_found`，`message`
+  固定为 `no such endpoint`，不带 `field`，也不检查登录或令牌（非 GET 请求仍先过上面的 `X-Mintyx`、同源检查）。
+  面板从第一个版本起就这样回答，所以它也带上面的错误结构；路径里的 id 找不到时 `message` 是 `not found`。
+  客户端要分辨「面板太旧、没有这个接口」和「对象不存在」时看 `message`。
 - 改动线路或访客后，后端重建 Xray 配置并应用。保存成功但引擎应用失败时返回
   502 `engine`，数据保持已保存状态。例外：新建或修改线路、改走向（`PUT /api/routing`）、
   替换出口链接时，如果是 Xray 自己拒绝了新配置（`xray run -test` 不通过），这次改动会被撤回，
@@ -203,6 +207,8 @@ Naive 线路：
 | POST | `/api/lines` | 请求为 Line（无 `id`）。REALITY 省略 `publicKey` 时后端生成一对密钥 |
 | PUT | `/api/lines/{id}` | 整体更新。不能改 `protocol` |
 | DELETE | `/api/lines/{id}` | 204 |
+| POST | `/api/lines/{id}/enable` | 无请求体，启用线路，204。只改 `enabled`，不用先读出整条线路再 `PUT` 回去，不会盖掉别人同时做的修改；检查、应用 Xray 配置、Xray 拒绝时撤回（400 `field: line`）、502 都和只改了 `enabled` 的 `PUT` 一样，如没有 Caddy 时启用 Naive 线路 409 `field: protocol`、指向的 Naive 线路停用时启用 REALITY 线路 400 `field: reality.targetLineId`。已经启用时什么都不做（不重建配置，不记审计），仍 204。线路不存在 404 `not_found`（`message` 为 `not found`）。审计 `line.enable`。需要登录或可写令牌，只读令牌 403 |
+| POST | `/api/lines/{id}/disable` | 停用线路，规则同上，审计 `line.disable`。有启用的 REALITY 线路指向这条 Naive 线路时 409 `conflict`，`field` 为 `enabled` |
 
 线路端口的规则：
 - 端口按「端口号 + 传输层」计：REALITY、XHTTP、Naive 用 TCP，Hysteria2 用 UDP，转发线路按它的 `forward.network`。同一传输层上两条线路不能用同一个端口，否则 409 `conflict`，`field` 为 `port`；REALITY 在 443/tcp、Hysteria2 在 443/udp 可以并存。面板自身和 Xray API 的保留端口只占 TCP。
@@ -625,7 +631,7 @@ Globalping 对匿名调用按来源 IP 限制每小时 250 次测试，一次测
 `actor` 是谁做的：`""` 为登录面板的管理员，`token:名称` 为用这个 API 令牌的脚本。
 
 每个改动状态的管理请求、每次登录成功与失败都记一条。`action` 是稳定的英文标识
-（如 `line.create`、`client.rotate`、`login.fail`、`exit.create`、`routing.update`、`settings.traffic`、
+（如 `line.create`、`line.enable`、`line.disable`、`client.rotate`、`login.fail`、`exit.create`、`routing.update`、`settings.traffic`、
 `rule.create`、`rule.update`、`rule.delete`、`rule.reorder`、`rule.fallback`、`totp.enable`、`totp.disable`、
 `token.create`、`token.revoke`、`token.refused`、`api.call`、`firewall.open`、`firewall.close`），`target` 是对象名称，
 面板自己做的改动来源 IP 为空，如 `line.cover-switch`（定期复查后自动更换 REALITY 伪装站，`detail` 形如 `旧站 → 新站: 原因`），
