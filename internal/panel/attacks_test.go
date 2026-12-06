@@ -438,7 +438,7 @@ func TestSSHLogStates(t *testing.T) {
 	a.log.queued = []string{"Connection closed by 198.51.100.9 port 40003 [preauth]"}
 	a.tick()
 	// A cursor the journal no longer knows: the error is reported and reading restarts from now.
-	a.log.err = errors.New("journalctl: Failed to seek to cursor")
+	a.log.err = errors.Join(errors.New("journalctl: Failed to seek to cursor"), attack.ErrJournalCursor)
 	if err := a.runner.Tick(context.Background()); err == nil {
 		t.Fatal("tick with a failing journal returned nil")
 	}
@@ -453,6 +453,42 @@ func TestSSHLogStates(t *testing.T) {
 	}
 	if s := a.summary(); s.SSHLog != sshLogOK || s.Hits != 1 {
 		t.Errorf("recovered: %+v", s)
+	}
+}
+
+func TestTransientSSHLogErrorKeepsCursor(t *testing.T) {
+	a := newAttackFixture(t)
+	a.log.queued = []string{"Connection closed by 198.51.100.5 port 40001 [preauth]"}
+	a.tick()
+	a.log.replayAt = "+"
+	a.log.replay = []string{"Connection closed by 198.51.100.6 port 40002 [preauth]"}
+	a.tick()
+	if s := a.summary(); s.Hits != 2 {
+		t.Fatalf("before read error: hits = %d, want 2", s.Hits)
+	}
+
+	a.log.replayAt = "++"
+	a.log.replay = []string{"Connection closed by 198.51.100.7 port 40003 [preauth]"}
+	*a.clock = a.clock.Add(3 * time.Minute)
+	a.log.err = errors.New("journalctl: Failed to seek to cursor: Input/output error")
+	if err := a.runner.Tick(t.Context()); !errors.Is(err, a.log.err) {
+		t.Fatalf("tick error = %v, want transient journal error", err)
+	}
+	if s := a.summary(); s.SSHLog != sshLogError {
+		t.Errorf("failed journal status = %q, want %q", s.SSHLog, sshLogError)
+	}
+	if cursor, found, err := a.st.GetSetting(t.Context(), settingAttackCursor); err != nil || !found || cursor != "++" {
+		t.Errorf("stored cursor = %q, found %t, err %v; want ++", cursor, found, err)
+	}
+
+	a.log.err = nil
+	a.tick()
+	if s := a.summary(); s.SSHLog != sshLogOK || s.Hits != 3 {
+		t.Errorf("after recovery: journal = %q, hits = %d; want ok and 3", s.SSHLog, s.Hits)
+	}
+	n := len(a.log.cursors)
+	if a.log.cursors[n-1] != "++" || a.log.backlogs[n-1] != attackFirstBacklog {
+		t.Errorf("retry cursor = %q, backlog = %s; want unchanged cursor and backlog", a.log.cursors[n-1], a.log.backlogs[n-1])
 	}
 }
 

@@ -56,6 +56,7 @@ type Whois interface {
 
 // SSHLogReader feeds fn the sshd messages logged after cursor, or within backlog when cursor is
 // empty, and returns the cursor to continue from.
+// It returns attack.ErrJournalCursor if the given cursor was rejected.
 type SSHLogReader func(ctx context.Context, cursor string, backlog time.Duration, fn func(at time.Time, msg string)) (string, error)
 
 // sshCursorUpdate is the cursor a journal read ended at. It is only saved after the messages read
@@ -391,18 +392,20 @@ func (s *Server) readSSHLog(ctx context.Context) (sshCursorUpdate, error) {
 	next, err := s.sshLog(ctx, cursor, backlog, s.attacks.SSH)
 
 	state := sshLogOK
+	rejected := cursor != "" && errors.Is(err, attack.ErrJournalCursor)
 	switch {
 	case errors.Is(err, attack.ErrNoJournal):
-		state, err = sshLogUnavailable, nil
+		state, next, err = sshLogUnavailable, cursor, nil
 	case err != nil && ctx.Err() != nil:
 		return sshCursorUpdate{}, ctx.Err()
-	case err != nil:
-		// Most likely the journal rotated the cursor away; start again from now.
+	case rejected:
 		state, next = sshLogError, ""
+	case err != nil:
+		state, next = sshLogError, cursor
 	}
 	st.mu.Lock()
 	st.sshLog = state
-	if state == sshLogError {
+	if rejected {
 		st.backlog = attackResyncBacklog
 	}
 	st.mu.Unlock()

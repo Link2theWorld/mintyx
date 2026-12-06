@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"runtime"
 	"strconv"
@@ -16,6 +17,9 @@ import (
 
 // ErrNoJournal means this host has no systemd journal to read sshd's messages from.
 var ErrNoJournal = errors.New("attack: no systemd journal on this host")
+
+// ErrJournalCursor means journalctl rejected the requested cursor.
+var ErrJournalCursor = errors.New("attack: invalid journal cursor")
 
 const (
 	journalTimeout = 30 * time.Second
@@ -71,6 +75,7 @@ func ReadSSHJournal(ctx context.Context, cursor string, backlog time.Duration, f
 	ctx, cancel := context.WithTimeout(ctx, journalTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	out, err := cmd.StdoutPipe()
@@ -85,7 +90,25 @@ func ReadSSHJournal(ctx context.Context, cursor string, backlog time.Duration, f
 		next = cursor
 	}
 	if err := cmd.Wait(); err != nil {
-		return cursor, fmt.Errorf("attack: journalctl: %w: %s", err, strings.TrimSpace(stderr.String()))
+		detail := strings.TrimSpace(stderr.String())
+		if cursor != "" && ctx.Err() == nil && rejectedCursor(detail) {
+			err = errors.Join(err, ErrJournalCursor)
+		}
+		return cursor, fmt.Errorf("attack: journalctl: %w: %s", err, detail)
 	}
 	return next, parseErr
+}
+
+func rejectedCursor(stderr string) bool {
+	for _, line := range strings.Split(stderr, "\n") {
+		reason, ok := strings.CutPrefix(line, "Failed to seek to cursor: ")
+		if !ok {
+			continue
+		}
+		switch reason {
+		case "Invalid argument", "No such file or directory", "Stale file handle":
+			return true
+		}
+	}
+	return false
 }
