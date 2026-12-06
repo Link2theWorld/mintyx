@@ -281,6 +281,9 @@ export type ConnectionInput = Pick<Connection, "connIdle" | "handshake">;
 export const hostSshSchema = z.object({ passwordLogin: z.enum(["on", "off", "unknown"]) });
 export type HostSsh = z.infer<typeof hostSshSchema>;
 
+/** SHA-256 of the panel's own TLS certificate as a client reaching it like this browser sees it; null without one. */
+export const panelTlsSchema = z.object({ fingerprint: z.string().regex(/^[0-9a-f]{64}$/).nullable() });
+
 export const appActions = ["install", "remove", "start", "stop", "restart"] as const;
 export type AppAction = (typeof appActions)[number];
 export const hostAppSchema = z.object({

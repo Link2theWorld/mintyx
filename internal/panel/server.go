@@ -136,7 +136,16 @@ type Config struct {
 	Whois Whois
 	// SSHLog reads sshd's messages; nil reads the systemd journal.
 	SSHLog SSHLogReader
+	// TLS is the certificate the panel serves HTTPS with itself (-tls-cert); nil when it
+	// serves plain HTTP, as it does behind a reverse proxy that terminates TLS.
+	TLS    PanelCert
 	Logger *slog.Logger
+}
+
+// PanelCert is the certificate the panel terminates TLS with.
+type PanelCert interface {
+	// Fingerprint is the SHA-256 of the leaf certificate's DER in lowercase hex.
+	Fingerprint() string
 }
 
 const (
@@ -204,6 +213,8 @@ type Server struct {
 	// reachRunning admits one round at a time, whether the loop or the admin started it.
 	reachRunning atomic.Bool
 
+	cert PanelCert
+
 	attacks     *attack.Collector
 	whois       Whois
 	sshLog      SSHLogReader
@@ -246,6 +257,7 @@ func New(cfg Config) (*Server, error) {
 		apps:       cfg.Apps,
 		ports:      cfg.Ports,
 		fw:         cfg.Firewall,
+		cert:       cfg.TLS,
 		log:        cfg.Logger,
 		now:        func() time.Time { return time.Now().UTC() },
 		bcryptCost: bcrypt.DefaultCost,
@@ -403,6 +415,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/settings/connection", s.authed(s.getConnection))
 	m.HandleFunc("PUT /api/settings/connection", s.authed(s.putConnection))
 	m.HandleFunc("GET /api/host/ssh", s.authed(s.getHostSSH))
+	m.HandleFunc("GET /api/tls", s.authed(s.getTLS))
 	m.HandleFunc("GET /api/apps", s.authed(s.listApps))
 	m.HandleFunc("POST /api/apps/{id}/{action}", s.authed(s.postAppAction))
 

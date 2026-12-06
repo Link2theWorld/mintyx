@@ -203,6 +203,16 @@ func run() error {
 		engine.SupervisorOptions{Args: naive.RunArgs, Env: naive.Env(caddyDir)}), caddyPath, caddyDir)
 	defer eng.Stop()
 
+	var certs *certfile.Reloader
+	// Left nil without a certificate: a nil *Reloader in the interface would not be.
+	var panelCert panel.PanelCert
+	if *tlsCert != "" {
+		if certs, err = certfile.New(*tlsCert, *tlsKey); err != nil {
+			return fmt.Errorf("-tls-cert: %w", err)
+		}
+		panelCert = certs
+	}
+
 	srv, err := panel.New(panel.Config{
 		Store:         st,
 		Engine:        eng,
@@ -212,6 +222,7 @@ func run() error {
 		ReservedPorts: []int{panelPort, *apiPort},
 		Covers:        &probe.Prober{},
 		Attacks:       attacks,
+		TLS:           panelCert,
 		Logger:        logger,
 	})
 	if err != nil {
@@ -262,11 +273,7 @@ func run() error {
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)
 	defer signal.Stop(hup)
-	var certs *certfile.Reloader
-	if *tlsCert != "" {
-		if certs, err = certfile.New(*tlsCert, *tlsKey); err != nil {
-			return fmt.Errorf("-tls-cert: %w", err)
-		}
+	if certs != nil {
 		httpServer.TLSConfig = certs.Config()
 	}
 	go func() {

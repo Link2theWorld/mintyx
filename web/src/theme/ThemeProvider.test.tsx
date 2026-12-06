@@ -11,7 +11,7 @@ function Probe() {
     <div>
       <output aria-label="pref">{pref}</output>
       <output aria-label="resolved">{resolved}</output>
-      {(["system", "day", "night", "midnight"] as ThemePref[]).map((p) => (
+      {(["system", "day", "night", "midnight", "myntra"] as ThemePref[]).map((p) => (
         <button key={p} onClick={() => setPref(p)}>{p}</button>
       ))}
     </div>
@@ -51,6 +51,27 @@ describe("theme preference", () => {
     expect(value("resolved")).toBe("day");
     act(() => setMedia({ dark: true }));
     expect(value("resolved")).toBe("night");
+  });
+
+  it("Myntra follows the system between its day and night sky, and leaves no sky behind", async () => {
+    render(<ThemeProvider><Probe /></ThemeProvider>);
+    const root = document.documentElement;
+    await userEvent.click(screen.getByRole("button", { name: "myntra" }));
+    expect([value("pref"), value("resolved")]).toEqual(["myntra", "myntraDay"]);
+    expect(root.style.colorScheme).toBe("light");
+    expect(root.style.getPropertyValue("--paper")).toBe("#f8fbfe");
+    expect(root.style.getPropertyValue("--sky-image")).toMatch(/^url\("data:image\/svg\+xml,/);
+
+    act(() => setMedia({ dark: true }));
+    expect(value("resolved")).toBe("myntraNight");
+    expect(root.dataset.theme).toBe("myntraNight");
+    expect(root.style.colorScheme).toBe("dark");
+    expect(root.style.getPropertyValue("--card")).toBe("#18212ee6");
+
+    await userEvent.click(screen.getByRole("button", { name: "night" }));
+    expect(root.style.getPropertyValue("--sky-image")).toBe("");
+    expect(root.style.getPropertyValue("--card")).toBe("");
+    expect(root.style.getPropertyValue("--paper")).toBe("#1c2638");
   });
 
   it("an explicit choice ignores the system setting", async () => {

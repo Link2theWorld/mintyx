@@ -98,6 +98,22 @@ body {
   .tilt-1, .tilt-2, .tilt-3, .tilt-4, .sticky-note, .sticker, .side-paper { transform: none !important; }
 }
 
+/*
+ * Myntra 云天: the Myntra client's still sky (--sky-image, drawn by themes.ts) in place of the
+ * dotted page, under see-through cards with a hairline edge. Nothing moves and nothing blurs
+ * what is behind a card, so scrolling costs no more than on paper.
+ */
+html[data-theme^="myntra"] body { background-image: none; }
+html[data-theme^="myntra"] body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: var(--sky-image) center / 100% 100% no-repeat, var(--sky);
+}
+html[data-theme^="myntra"] :is(.ant-card, .paper, .side-paper) {
+  background: var(--card); border: 1px solid var(--card-edge); box-shadow: var(--card-shadow);
+}
+html[data-theme^="myntra"] :is(.ant-card, .side-paper) { border-radius: 26px; }
+html[data-theme^="myntra"] :is(.ticket, .ant-alert-info) { background: var(--card); }
+
 /* ---------- layout ---------- */
 .page { max-width: 1120px; margin: 0 auto; padding: 32px 40px 48px; }
 .page-mobile { padding: 16px 16px calc(96px + env(safe-area-inset-bottom)); width: 100%; box-sizing: border-box; }

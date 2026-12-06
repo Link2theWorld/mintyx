@@ -1,0 +1,87 @@
+import { focusManager } from "@tanstack/react-query";
+import { act, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+import type { ApiToken, Settings } from "../api/schemas";
+import { LANG_KEY } from "../i18n/I18nProvider";
+import { fakeApi } from "../test/fakeApi";
+import { renderWithProviders } from "../test/render";
+import { MyntraClientCard } from "./MyntraClientCard";
+
+const fp = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
+const settings: Settings = { publicHost: "vps.example", subscriptionBaseUrl: "", timeZone: "Asia/Seoul", serverRegion: "" };
+const token = (id: number, name: string): ApiToken => ({ id, name, scope: "write", createdAt: "2026-01-01T00:00:00Z", lastUsedAt: null });
+const button = () => screen.findByRole("button", { name: "Make connection code" });
+
+function setup(tokens: ApiToken[], tls: { status?: number; body: unknown }, takenMeanwhile: string[] = []) {
+  localStorage.setItem(LANG_KEY, "en");
+  const calls = fakeApi({
+    "GET /api/tokens": () => ({ body: tokens }),
+    "GET /api/settings": { body: settings },
+    "GET /api/tls": tls,
+    "POST /api/tokens": (call) => {
+      const b = call.body as { name: string; scope: "write" };
+      // Another tab takes the name between the list and this request.
+      if (takenMeanwhile.includes(b.name) && !tokens.some((t) => t.name === b.name)) {
+        tokens.push(token(50 + tokens.length, b.name));
+        return { status: 409, body: { error: { code: "conflict", message: "taken", field: "name" } } };
+      }
+      const made = token(100, b.name);
+      tokens.push(made);
+      return { status: 201, body: { ...made, token: "mtx_shown once" } };
+    },
+  });
+  renderWithProviders(<MyntraClientCard />);
+  return calls;
+}
+
+const posted = (calls: ReturnType<typeof fakeApi>) => calls.filter((c) => c.method === "POST").map((c) => c.body);
+
+describe("MyntraClientCard", () => {
+  it("makes a write token under a free name and shows the code carrying it", async () => {
+    const calls = setup([token(1, "Myntra")], { body: { fingerprint: fp } });
+    await userEvent.click(await button());
+
+    // jsdom serves the page from http://localhost:3000, the app at the root.
+    expect(await screen.findByLabelText("Connection code")).toHaveValue(
+      `myntra://panel?url=http%3A%2F%2Flocalhost%3A3000&token=mtx_shown%20once&name=vps.example&fp=${fp}`,
+    );
+    expect(posted(calls)).toEqual([{ name: "Myntra 2", scope: "write" }]);
+    expect(screen.getByText("Connection code made (token “Myntra 2”)")).toBeInTheDocument();
+    // Opened at localhost, the code works only through this computer's tunnel.
+    expect(screen.getByText(/You opened the panel at a local address \(localhost\)/)).toBeInTheDocument();
+  });
+
+  it("leaves fp out without the panel's own TLS, and takes the next name when one goes meanwhile", async () => {
+    const calls = setup([], { body: { fingerprint: null } }, ["Myntra"]);
+    await userEvent.click(await button());
+    const code = await screen.findByLabelText("Connection code");
+    expect(code).toHaveValue("myntra://panel?url=http%3A%2F%2Flocalhost%3A3000&token=mtx_shown%20once&name=vps.example");
+    expect(posted(calls)).toEqual([{ name: "Myntra", scope: "write" }, { name: "Myntra 2", scope: "write" }]);
+  });
+
+  it("makes no token when the panel's certificate cannot be read", async () => {
+    const tokens: ApiToken[] = [];
+    const calls = setup(tokens, { status: 500, body: { error: { code: "internal", message: "boom" } } });
+    await userEvent.click(await button());
+    await waitFor(() => expect(calls.some((c) => c.path === "/api/tls")).toBe(true));
+    expect(await screen.findByText("The panel hit an internal error")).toBeInTheDocument();
+    expect(posted(calls)).toEqual([]);
+    expect(screen.queryByLabelText("Connection code")).not.toBeInTheDocument();
+  });
+
+  it("drops the code once its token is revoked", async () => {
+    const tokens: ApiToken[] = [];
+    setup(tokens, { body: { fingerprint: null } });
+    await userEvent.click(await button());
+    expect(await screen.findByLabelText("Connection code")).toBeInTheDocument();
+
+    tokens.length = 0;
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await waitFor(() => expect(screen.queryByLabelText("Connection code")).not.toBeInTheDocument());
+    focusManager.setFocused(undefined);
+  });
+});

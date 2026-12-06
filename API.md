@@ -74,6 +74,39 @@
   （`target` 为 `方法 路径`，`detail` 为状态码）；被拒绝的调用记 `token.refused`。只读的调用不记日志，
   只更新 `lastUsedAt`（最多每分钟写一次）。
 
+### 面板证书
+
+| 方法 | 路径 | 响应 |
+|---|---|---|
+| GET | `/api/tls` | `{"fingerprint": string \| null}` |
+
+`fingerprint` 是面板自己提供 HTTPS（`-tls-cert`）时，当前叶子证书 DER 的 SHA-256，64 位小写十六进制、不带冒号；
+证书续签换上后跟着变。以下情况为 null，因为客户端看到的证书不是面板的：
+
+- 面板没有证书（明文 HTTP，或放在终结 TLS 的反向代理后面）；
+- 这个请求不是经面板自己的 TLS 到达的；
+- 请求带着 `Forwarded`、`X-Forwarded-For`、`X-Forwarded-Proto` 或 `X-Forwarded-Host`。不论有没有 `-trust-proxy`
+  都算：重新加密再转发的代理出示的是它自己的证书。
+
+需要登录，只读令牌也能调用。
+
+### Myntra 客户端连接码
+
+设置页「Myntra 客户端」一键生成连接码，粘贴到 Myntra 客户端（Link2theWorld/Myntra）里即可添加这台服务器：
+
+```
+myntra://panel?url=<面板地址>&token=<mtx_...>&name=<服务器名>[&fp=<证书指纹>]
+```
+
+- 每个值都按 `encodeURIComponent` 做百分号编码（空格是 `%20`，不用 `+`）。
+- `url`：浏览器当前访问面板用的地址，即 origin 加前端所在的路径前缀，不带末尾的 `/`。客户端在它后面接 `/api/...`。
+- `token`：为此新建的读写（`write`）API 令牌，名称是 `Myntra`，已被占用时依次用 `Myntra 2`、`Myntra 3`……
+  它和别的令牌一样只出现这一次；撤销它（`DELETE /api/tokens/{id}`）后客户端就连不上了。
+- `name`：设置里的 `publicHost`，为空时用浏览器地址栏里的主机名。
+- `fp`：只在 `GET /api/tls` 给出指纹时才有，值与它相同。
+
+前端先读设置和 `GET /api/tls`，再建令牌，读不到时不会留下没用上的令牌。
+
 ## 线路
 
 ```jsonc

@@ -7,11 +7,13 @@ import type { ThemeName } from "../theme/themes";
  * screen. Drawn from Flover Diary: the first and third are its sky-deep and blossom, the rest
  * are an amber, a lilac and a teal that sit with them. Each set passes the data-viz palette
  * checks (lightness band, chroma, neighbours apart under protan/deutan simulation, and 3:1
- * against the card) on its theme's paper; night and midnight share the darker steps. A colour
- * never appears without its label.
+ * against the card) on its theme's paper; night and midnight share the darker steps, and so does
+ * Myntra's night. Myntra's day cards let the sky through, so its set takes the amber, lilac and
+ * teal a shade darker to keep 3:1 there. A colour never appears without its label.
  */
-const palette: Record<"light" | "dark", Record<AttackKind, string>> = {
+const palette: Record<"light" | "skyDay" | "dark", Record<AttackKind, string>> = {
   light: { ssh_login: "#2f6fb5", ssh_invalid_user: "#cc7a24", ssh_scan: "#b83a73", line_probe: "#8a7fd6", line_bad_auth: "#2a9d8f" },
+  skyDay: { ssh_login: "#2f6fb5", ssh_invalid_user: "#c77521", ssh_scan: "#b83a73", line_probe: "#887cd4", line_bad_auth: "#26988a" },
   dark: { ssh_login: "#3f80d0", ssh_invalid_user: "#c57a2a", ssh_scan: "#c9508a", line_probe: "#8478da", line_bad_auth: "#22967f" },
 };
 /** Flover's line colour: a quiet blue-grey that no kind uses. */
@@ -23,7 +25,8 @@ export function isAttackKind(kind: string): kind is AttackKind {
 
 /** A kind this build does not know (from a newer server) is grey, never a borrowed colour. */
 export function kindColor(kind: string, theme: ThemeName): string {
-  return isAttackKind(kind) ? palette[theme === "day" ? "light" : "dark"][kind] : UNKNOWN_COLOR;
+  if (!isAttackKind(kind)) return UNKNOWN_COLOR;
+  return palette[theme === "day" ? "light" : theme === "myntraDay" ? "skyDay" : "dark"][kind];
 }
 
 export function kindLabelKey(kind: string): `attacks.kind.${AttackKind}` | null {

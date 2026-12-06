@@ -4,9 +4,11 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/hex"
 	"encoding/pem"
 	"math/big"
 	"os"
@@ -90,6 +92,36 @@ func TestReloadsARenewedCertificate(t *testing.T) {
 	writePair(t, dir, "again.example.com")
 	if changed, err := r.Reload(); err != nil || !changed || served(t, r) != "again.example.com" {
 		t.Fatalf("Reload = %v, %v", changed, err)
+	}
+}
+
+func TestFingerprintFollowsTheServedLeaf(t *testing.T) {
+	dir := t.TempDir()
+	writePair(t, dir, "old.example.com")
+	r, err := New(filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	leafSum := func() string {
+		t.Helper()
+		c, err := r.GetCertificate(&tls.ClientHelloInfo{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(c.Certificate[0])
+		return hex.EncodeToString(sum[:])
+	}
+	old := r.Fingerprint()
+	if old != leafSum() || len(old) != 64 {
+		t.Fatalf("Fingerprint = %q, want the leaf's SHA-256 %q", old, leafSum())
+	}
+
+	writePair(t, dir, "new.example.com")
+	if _, err := r.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.Fingerprint(); got == old || got != leafSum() {
+		t.Fatalf("Fingerprint after a renewal = %q (was %q), want %q", got, old, leafSum())
 	}
 }
 
