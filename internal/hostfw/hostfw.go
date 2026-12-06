@@ -5,6 +5,7 @@ package hostfw
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os/exec"
 	"strconv"
@@ -117,7 +118,10 @@ func (f *Firewall) Open(ctx context.Context, b Backend, r Rule) error {
 		if err := f.run(ctx, "firewall-cmd", "--add-port="+r.String()); err != nil {
 			return err
 		}
-		return f.run(ctx, "firewall-cmd", "--permanent", "--add-port="+r.String())
+		if err := f.run(ctx, "firewall-cmd", "--permanent", "--add-port="+r.String()); err != nil {
+			return errors.Join(err, f.run(context.WithoutCancel(ctx), "firewall-cmd", "--remove-port="+r.String()))
+		}
+		return nil
 	}
 	return fmt.Errorf("hostfw: no firewall to open %s in", r)
 }

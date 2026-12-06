@@ -1,6 +1,7 @@
 package panel
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"slices"
@@ -116,5 +117,56 @@ func TestLinePortThatCouldNotBeOpened(t *testing.T) {
 	*f.clock = f.clock.Add(firewallLookEvery)
 	if _, states := f.lineFirewalls(c); states["cdn"] != firewallOpen {
 		t.Fatalf("states after a minute = %v", states)
+	}
+}
+
+func TestFirewalldPermanentOpenFailureClosesRuntimePort(t *testing.T) {
+	const port = "2053/tcp"
+	var runtimeOpen bool
+	var changes []string
+	fw := hostfw.New(hostfw.Options{Exec: func(_ context.Context, name string, args ...string) ([]byte, error) {
+		switch cmd := name + " " + strings.Join(args, " "); cmd {
+		case "ufw status":
+			return nil, errors.New("ufw not installed")
+		case "firewall-cmd --state":
+			return []byte("running"), nil
+		case "firewall-cmd --list-ports":
+			if runtimeOpen {
+				return []byte(port), nil
+			}
+		case "firewall-cmd --add-port=" + port:
+			runtimeOpen = true
+			changes = append(changes, "open runtime")
+		case "firewall-cmd --permanent --add-port=" + port:
+			changes = append(changes, "open permanent")
+			return nil, errors.New("permanent configuration write failed")
+		case "firewall-cmd --remove-port=" + port:
+			runtimeOpen = false
+			changes = append(changes, "close runtime")
+		default:
+			t.Errorf("unexpected firewall command: %s", cmd)
+		}
+		return nil, nil
+	}})
+	f := newFixture(t, func(cfg *Config) { cfg.Firewall = fw })
+	c := f.setup()
+	w := f.do("POST", "/api/lines", xhttpLine("cdn", 2053), withCookie(c))
+	expectStatus(t, w, http.StatusCreated)
+	line := decodeBody[lineDTO](t, w)
+	if a := f.lastAudit(); a.Action != "firewall.open.fail" || !strings.Contains(a.Detail, "permanent configuration write failed") {
+		t.Errorf("audit = %+v, want permanent open failure", a)
+	}
+	if want := []string{"open runtime", "open permanent", "close runtime"}; !slices.Equal(changes, want) {
+		t.Errorf("firewall changes = %v, want %v", changes, want)
+	}
+	if _, states := f.lineFirewalls(c); states["cdn"] != firewallClosed {
+		t.Errorf("firewall states = %v, want cdn closed", states)
+	}
+	if _, owned, err := f.st.FirewallRule(t.Context(), 2053, model.TCP); err != nil || owned {
+		t.Errorf("firewall rule owned = %v, err = %v; want no record", owned, err)
+	}
+	expectStatus(t, f.do("DELETE", "/api/lines/"+itoa(line.ID), nil, withCookie(c)), http.StatusNoContent)
+	if runtimeOpen {
+		t.Error("runtime port remained open after line deletion")
 	}
 }
