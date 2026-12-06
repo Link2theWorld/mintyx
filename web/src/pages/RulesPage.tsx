@@ -114,15 +114,17 @@ export function RulesPage() {
     pendingOrder.current = ids;
     if (reordering.current) return;
     reordering.current = true;
+    // Read through a call: a newer order may have been queued while the request was out.
+    const superseded = () => pendingOrder.current !== null;
     try {
       while (pendingOrder.current !== null) {
         const next = pendingOrder.current;
         pendingOrder.current = null;
         try {
           const saved = await api.orderRules(next);
-          if (pendingOrder.current === null) qc.setQueryData(keys.rules, saved);
+          if (!superseded()) qc.setQueryData(keys.rules, saved);
         } catch (e) {
-          if (pendingOrder.current === null) failed(e);
+          if (!superseded()) failed(e);
         }
       }
     } finally {
