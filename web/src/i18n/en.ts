@@ -143,7 +143,7 @@ export const en: Record<MessageKey, string> = {
   "reach.checkNow": "Check now",
   "reach.checking": "Probing from several places; this takes about half a minute…",
   "reach.checked": "Check finished",
-  "reach.checkTooSoon": "Checked a moment ago. Wait a minute and try again.",
+  "reach.checkTooSoon": "Reachability checks are temporarily rate limited. Try again later.",
   "reach.checkBusy": "Can't check right now: a round may already be running, or there is no line to check yet",
   "reach.off": "Not turned on yet. When it is on, the panel regularly tests from networks inside mainland China whether this server can still be reached, and emails you when it gets blocked.",
   "reach.goSettings": "Turn it on in Settings",

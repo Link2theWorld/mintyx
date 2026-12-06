@@ -142,7 +142,7 @@ export const zh = {
   "reach.checkNow": "立即检测",
   "reach.checking": "正在从各地探测，大约需要半分钟…",
   "reach.checked": "检测完成",
-  "reach.checkTooSoon": "刚刚检测过，请过一分钟再试",
+  "reach.checkTooSoon": "连通性检测暂时受限，请稍后再试",
   "reach.checkBusy": "现在没法检测：可能已有一轮在进行，或者还没有可检测的线路",
   "reach.off": "还没有开启。开启后，面板会定时从中国大陆的网络测试这台服务器还能不能连上，被墙时发邮件告诉你。",
   "reach.goSettings": "去设置里开启",

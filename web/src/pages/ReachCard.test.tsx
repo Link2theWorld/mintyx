@@ -109,13 +109,13 @@ describe("ReachCard", () => {
     expect([post?.path, post?.headers["X-Mintyx"]]).toEqual(["/api/reach/check", "1"]);
   });
 
-  it("explains a refusal to check again so soon", async () => {
+  it.each(["checked moments ago", "Globalping is rate limited"])("explains a rate limit refusal: %s", async (message) => {
     renderCard({
       "GET /api/reach/status": { body: status() },
-      "POST /api/reach/check": { status: 429, body: { error: { code: "rate_limited", message: "checked moments ago" } } },
+      "POST /api/reach/check": { status: 429, body: { error: { code: "rate_limited", message } } },
     });
     await userEvent.click(await screen.findByRole("button", { name: /Check now/ }));
-    await waitFor(() => expect(screen.getByText("Checked a moment ago. Wait a minute and try again.")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("Reachability checks are temporarily rate limited. Try again later.")).toBeInTheDocument());
     expect(row("Tokyo").getByText("Reachable")).toBeInTheDocument();
   });
 });
