@@ -713,10 +713,8 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 			return r.fail(e)
 		}
 	} else if *myntra {
-		var e *cliError
-		if name, e = validateLabel("client-name", *clientName); e != nil {
-			return r.fail(e)
-		}
+		// Pairing creates a visitor, and mintyx import-3xui only goes into a panel without one.
+		return r.fail(usageError("myntra", "-myntra does not go with -no-line: import from 3x-ui first, then run mintyx-deploy myntra"))
 	}
 	if *myntra {
 		var e *cliError

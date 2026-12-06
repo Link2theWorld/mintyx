@@ -915,5 +915,9 @@ func TestMyntraCommandErrors(t *testing.T) {
 		expectFailure(t, h.run(withPassword, "", "myntra", "-json"), exitUsage, "usage")
 		expectFailure(t, h.run(withPassword, "", h.cmd("myntra", "-json", "-name", strings.Repeat("x", maxClientName+1))...), exitUsage, "usage")
 		expectFailure(t, h.run(withPassword, "", h.cmd("myntra", "-json", "-client-name", strings.Repeat("x", maxClientName+1))...), exitUsage, "usage")
+		e := expectFailure(t, h.run(withPassword, "", h.cmd("deploy", "-json", "-no-line", "-myntra")...), exitUsage, "usage")
+		if e.Field != "myntra" {
+			t.Fatalf("deploy -no-line -myntra field = %q, want myntra", e.Field)
+		}
 	})
 }
