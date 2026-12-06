@@ -289,6 +289,11 @@ footer .prefs { display: flex; align-items: center; gap: 8px; flex-basis: 100%; 
     <!-- 2. deploy -->
     <section id="deployView" hidden>
       <div class="card">
+        <h2 data-i18n="clientTitle"></h2>
+        <p class="muted" data-i18n="clientHint"></p>
+        <div class="chips" id="clients" role="radiogroup"></div>
+      </div>
+      <div class="card">
         <h2 data-i18n="regionTitle"></h2>
         <p class="muted" data-i18n="regionHint"></p>
         <div class="chips" id="regions" role="radiogroup"></div>
@@ -324,6 +329,13 @@ footer .prefs { display: flex; align-items: center; gap: 8px; flex-basis: 100%; 
         <span data-i18n="migrateApply"></span>
         <span class="mono" id="applyCmd"></span>
         <button class="btn small" type="button" id="copyApply" data-i18n="copyLine"></button></div>
+
+      <div class="card" id="myntraCard" hidden>
+        <h2 data-i18n="myntraOkTitle"></h2>
+        <p id="myntraOkBody"></p>
+        <p class="muted" id="myntraFwNote" hidden></p>
+      </div>
+      <div class="note err" id="myntraFailNote" hidden role="alert"></div>
 
       <div class="card" id="shareCard" hidden>
         <h2 data-i18n="shareTitle"></h2>
@@ -429,6 +441,9 @@ const TEXT = {
     connect: "连接", connecting: "正在连接…",
     credentialNote: "登录信息只保存在这个程序的内存里，用完即丢，不会写入硬盘或日志。非 root 用户的密码也会用于 sudo。",
     disconnect: "断开", fingerprint: "主机指纹", fingerprintNew: "首次连接，已记住",
+    clientTitle: "选择客户端",
+    clientHint: "选 Myntra 时，部署完会自动把服务器和线路配对到这台电脑上的 Myntra；选其他客户端则显示分享链接和二维码。",
+    client_myntra: "Myntra", client_other: "其他客户端",
     regionTitle: "服务器在哪个地区？", regionHint: "用来给线路挑一个合适的伪装站点。不确定就选“不确定”。",
     region_jp: "日本", region_kr: "韩国", region_hk: "香港", region_tw: "台湾", region_sg: "新加坡",
     region_us: "美国", region_eu: "欧洲", region_other: "其他", region_unsure: "不确定",
@@ -437,7 +452,7 @@ const TEXT = {
     deploy: "开始部署", deploying: "正在部署…", retry: "重试",
     deployNote: "会在服务器上安装 Mintyx 面板和 Xray，并注册为开机自启的服务。面板只监听服务器本机，不对外开放。",
     s_inspect: "检查系统", s_panel: "上传面板程序", s_xray: "安装 Xray 和 Caddy", s_service: "启动面板服务",
-    s_setup: "创建管理员", s_line: "创建线路", s_firewall: "放行线路端口",
+    s_setup: "创建管理员", s_line: "创建线路", s_firewall: "放行线路端口", s_myntra: "配对到本机 Myntra",
     d_unchanged: "已是最新", d_uploaded: "已上传", d_started: "已启动", d_restarted: "已重启",
     d_none: "没有启用的防火墙，无需改动", d_ufw: "已在 ufw 放行", d_firewalld: "已在 firewalld 放行",
     alreadyTitle: "这台服务器已经装过 Mintyx。", alreadyBody: "没有改动任何账号和线路。用你当初保存的密码打开面板即可继续管理；忘了密码可以在下面重置。",
@@ -448,6 +463,11 @@ const TEXT = {
     panelPasswordTitle: "面板管理员密码（请现在保存）",
     panelPasswordHint: "这是面板的登录密码，部署器不会保存它。点“我已保存”后它会从这里消失，之后无法再次查看。",
     panelUser: "用户名", copy: "复制", copied: "已复制", passwordSaved: "我已保存",
+    myntraOkTitle: "已添加到本机 Myntra",
+    myntraOkBody: "服务器「{name}」和它的线路已经添加到这台电脑上的 Myntra，可以直接在 Myntra 里管理面板和使用线路。",
+    myntraFallbackHint: "部署已完成。你可以先用下面的链接或二维码，或者解决上面的问题后点下面重试配对。",
+    myntraRetryHint: "解决上面的问题后可以点下面重试配对。",
+    retryMyntra: "重试配对", pairingMyntra: "正在配对…",
     shareTitle: "你的线路", shareHint: "用手机上的客户端扫码，或复制链接导入。协议：VLESS + REALITY。",
     copyLink: "复制链接", lineInfo: "端口 TCP {port}",
     fwOpened: "已在服务器防火墙（{fw}）放行 TCP {port}。", fwNone: "服务器上没有启用防火墙。",
@@ -488,6 +508,14 @@ const TEXT = {
     e_no_cover_site: "面板已装好，但没能找到可用的伪装站点，线路没有创建。请保存下面的密码，打开面板手动添加线路。",
     e_panel_not_answering: "面板服务启动后没有响应。", e_upload_corrupt: "上传的文件校验不一致，请重试。",
     e_panel: "面板返回了错误。", e_timeout: "操作超时。", e_error: "出错了。", e_network: "无法联系本机的 mintyx-deploy 程序，它可能已经退出。",
+    e_myntra_not_installed: "这台电脑上没有安装 Myntra。",
+    e_myntra_not_responding: "Myntra 没有响应配对请求（超时）。请打开 Myntra 并确认版本支持配对后再重试。",
+    e_myntra_unsupported_os: "当前系统不支持自动配对到 Myntra（仅支持 Windows 和 macOS）。",
+    e_myntra_rejected: "Myntra 拒绝了这次配对。",
+    e_sshd_forwarding_disabled: "服务器的 SSH 配置关闭了端口转发，且无法只为受限账户单独打开。",
+    e_link_verify_failed: "受限 SSH 隧道验证未通过，没有交给 Myntra。",
+    e_panel_too_old: "服务器上的面板版本较旧，不支持自动创建令牌。请先重新部署更新面板程序。",
+    e_too_many_tokens: "面板的 API 令牌数量已满（50 个），请先在面板设置里撤销不用的令牌。",
   },
   en: {
     brandSub: "Deploy", langName: "中文",
@@ -504,6 +532,9 @@ const TEXT = {
     connect: "Connect", connecting: "Connecting…",
     credentialNote: "Login details stay in this program's memory for this session only; they are never written to disk or logs. For a non-root user the password is also used for sudo.",
     disconnect: "Disconnect", fingerprint: "Host fingerprint", fingerprintNew: "first connection, remembered",
+    clientTitle: "Choose a client",
+    clientHint: "With Myntra, the server and its line are paired straight into Myntra on this computer after deployment; other clients get a share link and QR code.",
+    client_myntra: "Myntra", client_other: "Other clients",
     regionTitle: "Where is the server?", regionHint: "Used to pick a suitable cover site for the line. Choose “Not sure” if you do not know.",
     region_jp: "Japan", region_kr: "Korea", region_hk: "Hong Kong", region_tw: "Taiwan", region_sg: "Singapore",
     region_us: "United States", region_eu: "Europe", region_other: "Other", region_unsure: "Not sure",
@@ -512,7 +543,7 @@ const TEXT = {
     deploy: "Deploy", deploying: "Deploying…", retry: "Try again",
     deployNote: "This installs the Mintyx panel and Xray on the server as a service that starts at boot. The panel listens on the server's own loopback only.",
     s_inspect: "Check the system", s_panel: "Upload the panel", s_xray: "Install Xray and Caddy", s_service: "Start the panel service",
-    s_setup: "Create the admin", s_line: "Create the line", s_firewall: "Open the line's port",
+    s_setup: "Create the admin", s_line: "Create the line", s_firewall: "Open the line's port", s_myntra: "Pair with Myntra on this computer",
     d_unchanged: "already up to date", d_uploaded: "uploaded", d_started: "started", d_restarted: "restarted",
     d_none: "no active firewall, nothing to change", d_ufw: "allowed in ufw", d_firewalld: "allowed in firewalld",
     alreadyTitle: "Mintyx is already installed on this server.", alreadyBody: "No account or line was touched. Open the panel with the password you saved back then; if you lost it, reset it below.",
@@ -523,6 +554,11 @@ const TEXT = {
     panelPasswordTitle: "Panel admin password (save it now)",
     panelPasswordHint: "This is the panel's login. The deployer does not keep it: once you click “I saved it” it disappears from here for good.",
     panelUser: "User name", copy: "Copy", copied: "Copied", passwordSaved: "I saved it",
+    myntraOkTitle: "Added to Myntra on this computer",
+    myntraOkBody: "Server “{name}” and its line have been added to Myntra on this computer. You can manage the panel and use the line straight from Myntra.",
+    myntraFallbackHint: "Deployment finished. You can use the link or QR code below as a fallback, or fix the issue above and try pairing again.",
+    myntraRetryHint: "Fix the issue above, then try pairing again.",
+    retryMyntra: "Try pairing again", pairingMyntra: "Pairing…",
     shareTitle: "Your line", shareHint: "Scan with the client app on your phone, or copy the link and import it. Protocol: VLESS + REALITY.",
     copyLink: "Copy link", lineInfo: "TCP port {port}",
     fwOpened: "TCP {port} was allowed in the server's firewall ({fw}).", fwNone: "No firewall is active on the server.",
@@ -563,6 +599,14 @@ const TEXT = {
     e_no_cover_site: "The panel is installed, but no usable cover site was found, so no line was created. Save the password below, open the panel and add a line by hand.",
     e_panel_not_answering: "The panel service was started but does not answer.", e_upload_corrupt: "The uploaded file failed its checksum. Try again.",
     e_panel: "The panel returned an error.", e_timeout: "The operation timed out.", e_error: "Something went wrong.", e_network: "Cannot reach mintyx-deploy on this computer; it may have exited.",
+    e_myntra_not_installed: "Myntra is not installed on this computer.",
+    e_myntra_not_responding: "Myntra did not respond to the pairing request in time. Open Myntra and make sure it supports pairing, then try again.",
+    e_myntra_unsupported_os: "Automatic Myntra pairing is only available on Windows and macOS.",
+    e_myntra_rejected: "Myntra rejected the pairing request.",
+    e_sshd_forwarding_disabled: "The server's SSH settings disable TCP forwarding and could not be enabled for the restricted account alone.",
+    e_link_verify_failed: "Verification of the restricted SSH tunnel failed; nothing was handed off to Myntra.",
+    e_panel_too_old: "The panel on this server is too old to create API tokens from the command line. Re-run deploy to update it first.",
+    e_too_many_tokens: "The panel already has 50 API tokens. Revoke an unused token in panel Settings and try again.",
   },
 };
 
@@ -580,9 +624,11 @@ let themePref = THEMES.includes(store.get("mintyx.theme")) ? store.get("mintyx.t
 let token = "";
 let state = null;
 let authMode = "password";
+let clientMode = "myntra";
 let region = "unsure";
 /* "Moving from 3x-ui": deploy without a line; the region then goes unused. */
 let fromXui = false;
+let pairingRetry = false;
 let osTab = detectOS();
 let pollTimer = 0;
 let lastConnectError = null;
@@ -735,6 +781,18 @@ async function forgetHost() {
   $(authMode === "key" ? "sudoPassword" : "password").focus();
 }
 
+function renderClients() {
+  const box = $("clients");
+  box.replaceChildren();
+  const running = !!(state && state.deploy && state.deploy.running);
+  for (const mode of ["myntra", "other"]) {
+    const input = el("input", { type: "radio", name: "client", value: mode, onchange: () => { clientMode = mode; } });
+    input.checked = mode === clientMode;
+    input.disabled = fromXui || running;
+    box.append(el("label", { class: "chip" }, input, el("span", { text: t("client_" + mode) })));
+  }
+}
+
 function renderRegions() {
   const box = $("regions");
   box.replaceChildren();
@@ -790,9 +848,39 @@ function renderResult(job) {
     $("adminPassword").textContent = "";
   }
 
+  const myntra = res && res.myntra ? res.myntra : null;
+  const myntraOK = !!(myntra && myntra.ok);
+  const myntraFail = !!(myntra && !myntra.ok);
   const hasLink = !!(res && res.link);
-  $("shareCard").hidden = !hasLink;
-  $("appsCard").hidden = !hasLink;
+
+  $("myntraCard").hidden = !myntraOK;
+  if (myntraOK) {
+    $("myntraOkBody").textContent = t("myntraOkBody", { name: myntra.name || (state && state.connection ? state.connection.host : "") });
+    if (res.port) {
+      const fw = res.firewall && res.firewall !== "none" ? t("fwOpened", { fw: res.firewall, port: res.port }) : t("fwNone");
+      $("myntraFwNote").textContent = fw + " " + t("fwCloud", { port: res.port });
+      $("myntraFwNote").hidden = false;
+    } else {
+      $("myntraFwNote").hidden = true;
+    }
+  }
+  const failBox = $("myntraFailNote");
+  failBox.replaceChildren();
+  failBox.hidden = !myntraFail;
+  if (myntraFail) {
+    const err = myntra.error || { code: "error", message: "" };
+    failBox.append(
+      el("strong", { text: errorText(err) }),
+      el("span", { text: hasLink ? t("myntraFallbackHint") : t("myntraRetryHint") }),
+    );
+    if (err.message) failBox.append(el("span", { class: "mono", text: err.message }));
+    const btn = el("button", { class: "btn small", type: "button", text: pairingRetry ? t("pairingMyntra") : t("retryMyntra"), onclick: retryPairMyntra });
+    btn.disabled = pairingRetry;
+    failBox.append(btn);
+  }
+
+  $("shareCard").hidden = !hasLink || myntraOK;
+  $("appsCard").hidden = !hasLink || myntraOK;
   if (hasLink) {
     $("qr").src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(res.qrSvg);
     $("qr").alt = t("shareTitle");
@@ -873,6 +961,7 @@ function render() {
     $("serverName").textContent = conn.user + "@" + target + (conn.port === 22 ? "" : ":" + conn.port);
     $("serverFingerprint").textContent = t("fingerprint") + " " + conn.fingerprint + (conn.firstSeen ? " (" + t("fingerprintNew") + ")" : "");
   }
+  renderClients();
   renderRegions();
   renderProgress(job);
   const deployBtn = $("deployBtn");
@@ -919,6 +1008,19 @@ function setAuthMode(mode) {
   $("keyFields").hidden = mode !== "key";
 }
 
+async function retryPairMyntra() {
+  pairingRetry = true;
+  render();
+  const res = await api("POST", "/api/pair-myntra", { clientName: "Myntra" });
+  pairingRetry = false;
+  if (!res.ok && res.error && res.error.code !== "not_connected" && state && state.deploy && state.deploy.result) {
+    state.deploy.result.myntra = { ok: false, error: res.error };
+    render();
+    return;
+  }
+  await refresh();
+}
+
 function wire() {
   $("langToggle").addEventListener("click", () => { lang = lang === "zh" ? "en" : "zh"; store.set("mintyx.lang", lang); render(); });
   for (const b of $("themeSeg").children) {
@@ -933,11 +1035,13 @@ function wire() {
     ev.target.value = "";
   });
   $("connectForm").addEventListener("submit", (ev) => { ev.preventDefault(); connect(connectInput()); });
-  $("fromXui").addEventListener("change", (ev) => { fromXui = ev.target.checked; renderRegions(); });
+  $("fromXui").addEventListener("change", (ev) => { fromXui = ev.target.checked; renderClients(); renderRegions(); });
   $("disconnectBtn").addEventListener("click", async () => { await api("POST", "/api/disconnect"); await refresh(); });
   $("deployBtn").addEventListener("click", async () => {
     $("deployBtn").disabled = true;
-    const res = await api("POST", "/api/deploy", { region, clientName: lang === "zh" ? "我的设备" : "My device", skipFirstLine: fromXui });
+    const pairMyntra = clientMode === "myntra" && !fromXui;
+    const clientName = pairMyntra ? "Myntra" : (lang === "zh" ? "我的设备" : "My device");
+    const res = await api("POST", "/api/deploy", { region, clientName, skipFirstLine: fromXui, pairMyntra });
     if (!res.ok) { showError($("deployError"), res.error, true); $("deployBtn").disabled = false; if (res.error.code === "not_connected") await refresh(); return; }
     await refresh();
   });

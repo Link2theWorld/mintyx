@@ -2,6 +2,7 @@ package localui
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -27,15 +28,23 @@ type fixture struct {
 }
 
 func newFixture(t *testing.T) *fixture {
+	return newFixtureWith(t, nil)
+}
+
+func newFixtureWith(t *testing.T, customize func(*Config)) *fixture {
 	t.Helper()
 	kh := deploy.OpenKnownHosts(filepath.Join(t.TempDir(), "known_hosts.json"))
 	hs := httptest.NewUnstartedServer(nil)
-	srv, err := New(Config{
+	cfg := Config{
 		KnownHosts:   kh,
 		KeyDir:       filepath.Join(t.TempDir(), ".ssh"),
 		PanelBinary:  func(string) ([]byte, error) { return []byte("pretend panel"), nil },
 		PayloadArchs: []string{"amd64", "arm64"},
-	}, hs.Listener.Addr().String())
+	}
+	if customize != nil {
+		customize(&cfg)
+	}
+	srv, err := New(cfg, hs.Listener.Addr().String())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -586,5 +595,131 @@ func TestConnectionReportsWhetherSSHDTakesPasswords(t *testing.T) {
 	conn = decodeBody[connectionDTO](t, f.do("POST", "/api/connect", body))
 	if conn.SSHDPasswords != "unknown" {
 		t.Fatalf("connection while sshd -T fails = %+v, want unknown", conn)
+	}
+}
+
+func fakeMyntraInbox(t *testing.T, capture func(deploy.PairingBundle)) deploy.PairMyntraOptions {
+	t.Helper()
+	inbox := t.TempDir()
+	return deploy.PairMyntraOptions{
+		InboxDir:     inbox,
+		WaitTimeout:  5 * time.Second,
+		PollInterval: 10 * time.Millisecond,
+		OpenPair: func(context.Context) error {
+			entries, err := os.ReadDir(inbox)
+			if err != nil {
+				return err
+			}
+			for _, e := range entries {
+				if !strings.HasSuffix(e.Name(), ".json") || strings.HasSuffix(e.Name(), ".result.json") {
+					continue
+				}
+				p := filepath.Join(inbox, e.Name())
+				data, err := os.ReadFile(p)
+				if err != nil {
+					return err
+				}
+				_ = os.Remove(p)
+				var b deploy.PairingBundle
+				if err := json.Unmarshal(data, &b); err != nil {
+					return err
+				}
+				if capture != nil {
+					capture(b)
+				}
+				resData, _ := json.Marshal(deploy.PairingResult{
+					Version: 1, ID: b.ID, OK: true, ServerID: "srv-ui", ImportedLinks: len(b.Links),
+				})
+				resPath := filepath.Join(inbox, b.ID+".result.json")
+				if err := os.WriteFile(resPath+".tmp", resData, 0o600); err != nil {
+					return err
+				}
+				if err := os.Rename(resPath+".tmp", resPath); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	}
+}
+
+func TestDeployWithMyntraPairing(t *testing.T) {
+	var captured deploy.PairingBundle
+	f := newFixtureWith(t, func(cfg *Config) {
+		cfg.Myntra = func() deploy.PairMyntraOptions {
+			return fakeMyntraInbox(t, func(b deploy.PairingBundle) { captured = b })
+		}
+	})
+	v := deploytest.New(t)
+	if resp := f.do("POST", "/api/connect", connectBody(v)); resp.StatusCode != 200 {
+		t.Fatalf("connect = %d", resp.StatusCode)
+	}
+	if resp := f.do("POST", "/api/deploy", map[string]any{"region": "jp", "clientName": "Myntra", "pairMyntra": true}); resp.StatusCode != 202 {
+		t.Fatalf("deploy = %d", resp.StatusCode)
+	}
+	job := f.waitForDeploy()
+	if job.Error != nil || job.Result == nil || job.Result.Myntra == nil || !job.Result.Myntra.OK {
+		t.Fatalf("job = %+v, result = %+v", job, job.Result)
+	}
+	if job.Result.Myntra.ServerID != "srv-ui" || job.Result.Myntra.ImportedLinks != 1 {
+		t.Fatalf("myntra = %+v", job.Result.Myntra)
+	}
+	if last := job.Steps[len(job.Steps)-1]; last.ID != deploy.StepMyntra || last.Status != deploy.StatusDone {
+		t.Fatalf("last step = %+v, want myntra done", last)
+	}
+	// State JSON served to the browser must never contain the private key or API token.
+	resp := f.do("GET", "/api/state", nil)
+	raw, _ := io.ReadAll(resp.Body)
+	for _, secret := range []string{captured.SSH.PrivateKey, captured.Panel.Token, "BEGIN OPENSSH PRIVATE KEY", "mtx_"} {
+		if secret != "" && strings.Contains(string(raw), secret) {
+			t.Fatalf("/api/state leaked secret %q", secret)
+		}
+	}
+}
+
+func TestDeployWithMyntraFallbackAndRetry(t *testing.T) {
+	installed := false
+	f := newFixtureWith(t, func(cfg *Config) {
+		cfg.Myntra = func() deploy.PairMyntraOptions {
+			if !installed {
+				return deploy.PairMyntraOptions{
+					CheckAvailable: func() error { return deploy.ErrMyntraNotInstalled },
+				}
+			}
+			return fakeMyntraInbox(t, nil)
+		}
+	})
+	v := deploytest.New(t)
+	if resp := f.do("POST", "/api/connect", connectBody(v)); resp.StatusCode != 200 {
+		t.Fatalf("connect = %d", resp.StatusCode)
+	}
+	if resp := f.do("POST", "/api/deploy", map[string]any{"region": "jp", "pairMyntra": true}); resp.StatusCode != 202 {
+		t.Fatalf("deploy = %d", resp.StatusCode)
+	}
+	job := f.waitForDeploy()
+	// Deploy itself succeeded, so job.Error stays nil and the share link/QR remain available as fallback.
+	if job.Error != nil || job.Result == nil || job.Result.Myntra == nil || job.Result.Myntra.OK {
+		t.Fatalf("job = %+v, result = %+v", job, job.Result)
+	}
+	if job.Result.Myntra.Error == nil || job.Result.Myntra.Error.Code != "myntra_not_installed" {
+		t.Fatalf("myntra error = %+v, want myntra_not_installed", job.Result.Myntra.Error)
+	}
+	if !strings.HasPrefix(job.Result.Link, "vless://") || job.Result.QRSVG == "" || job.Result.AdminPassword == "" {
+		t.Fatalf("fallback link/QR/password missing: %+v", job.Result)
+	}
+
+	// Installing Myntra and retrying pairing succeeds without redeploying.
+	installed = true
+	resp := f.do("POST", "/api/pair-myntra", map[string]any{"clientName": "Myntra"})
+	if resp.StatusCode != 200 {
+		t.Fatalf("pair-myntra = %d", resp.StatusCode)
+	}
+	paired := decodeBody[myntraResultDTO](t, resp)
+	if !paired.OK || paired.ServerID != "srv-ui" || paired.ImportedLinks != 1 {
+		t.Fatalf("paired = %+v", paired)
+	}
+	st := decodeBody[stateDTO](t, f.do("GET", "/api/state", nil))
+	if st.Deploy.Result.Myntra == nil || !st.Deploy.Result.Myntra.OK {
+		t.Fatalf("state after retry = %+v", st.Deploy.Result.Myntra)
 	}
 }
