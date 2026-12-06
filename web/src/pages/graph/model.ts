@@ -63,6 +63,22 @@ export function editsBetween(draft: Draft, base: Draft): Edits {
   return out;
 }
 
+/** Rebase subsequent edits on the submitted values, including a change back to the old value. */
+export function acknowledgeEdits(edits: Edits, submitted: Edits): Edits {
+  const acknowledge = (latest: Record<number, Edit>, sent: Record<number, Edit>) => {
+    const remaining: Record<number, Edit> = {};
+    for (const [id, edit] of Object.entries(latest)) if (!(id in sent)) remaining[Number(id)] = edit;
+    for (const [id, entry] of Object.entries(sent)) {
+      const key = Number(id);
+      const edit = latest[key];
+      const to = edit ? edit.to : entry.from;
+      if (to !== entry.to) remaining[key] = { from: entry.to, to };
+    }
+    return remaining;
+  };
+  return { lineExit: acknowledge(edits.lineExit, submitted.lineExit), exitNext: acknowledge(edits.exitNext, submitted.exitNext) };
+}
+
 /** The edits that still apply to base: the entry exists, still holds from, and to still exists. */
 export function prune(edits: Edits, base: Draft): Edits {
   const usable = (to: number | null) => to === null || to in base.exitNext;

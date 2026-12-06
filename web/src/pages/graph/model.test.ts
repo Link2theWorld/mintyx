@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { noSockopt, type Exit, type Line } from "../../api/schemas";
-import { changeCount, changes, connect, disconnect, draftFrom, edgesFor, editsBetween, noEdits, overlay, parseEdits, pathThrough, prune, settle } from "./model";
+import { acknowledgeEdits, changeCount, changes, connect, disconnect, draftFrom, edgesFor, editsBetween, noEdits, overlay, parseEdits, pathThrough, prune, settle } from "./model";
 
 const line = (id: number, exitId: number | null, enabled = true): Line => ({
   id, name: `L${String(id)}`, protocol: "vless-reality", port: 440 + id, enabled, host: "", createdAt: "", exitId,
@@ -27,6 +27,21 @@ describe("route graph model", () => {
     expect(changes(d, base)).toEqual({ lines: [{ id: 1, exitId: 10 }], exits: [{ id: 11, nextId: 12 }] });
     expect(changes(base, base)).toBeNull();
     expect(disconnect(d, "line-1").lineExit[1]).toBeNull();
+  });
+
+  it("acknowledges unchanged edits and rebases newer line and exit choices", () => {
+    const sent = {
+      lineExit: { 1: { from: null, to: 10 }, 2: { from: 10, to: null } },
+      exitNext: { 10: { from: 11, to: 12 } },
+    };
+    const latest = {
+      lineExit: { 1: { from: null, to: 10 }, 3: { from: null, to: 11 } },
+      exitNext: { 10: { from: 11, to: null } },
+    };
+    expect(acknowledgeEdits(latest, sent)).toEqual({
+      lineExit: { 2: { from: null, to: 10 }, 3: { from: null, to: 11 } },
+      exitNext: { 10: { from: 12, to: null } },
+    });
   });
 
   it("refuses loops and chains longer than four exits", () => {
