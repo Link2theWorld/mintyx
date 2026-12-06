@@ -205,6 +205,8 @@ func classify(err error) *cliError {
 		e.Code, e.Hint = "too_many_tokens", "open the panel and revoke unused API tokens under Settings, then try again"
 	case errors.Is(err, deploy.ErrPanelServesTLS):
 		e.Code, e.Hint = "panel_tls", "this panel serves HTTPS itself; in Myntra add it by its public address and an API token instead"
+	case errors.Is(err, deploy.ErrPairingInProgress):
+		e.Code, e.Hint = "pairing_in_progress", "another mintyx-deploy on this computer is pairing this server; it waits at most 90 seconds for Myntra"
 	case errors.Is(err, deploy.ErrMyntraNotInstalled):
 		e.Code, e.Hint = "myntra_not_installed", "install Myntra on this computer, then run mintyx-deploy myntra again"
 	case errors.Is(err, deploy.ErrMyntraNotResponding):

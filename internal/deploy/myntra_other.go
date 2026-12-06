@@ -2,11 +2,16 @@
 
 package deploy
 
-import "context"
+import (
+	"context"
+	"os"
+)
 
 func defaultPairingInboxDir() (string, error) {
 	return "", ErrMyntraUnsupportedOS
 }
+
+func pairingRecordsDir() (string, error) { return os.UserConfigDir() }
 
 func checkMyntraAvailable() error {
 	return ErrMyntraUnsupportedOS

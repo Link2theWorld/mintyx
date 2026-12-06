@@ -1,6 +1,7 @@
 package deploy
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -10,15 +11,15 @@ import (
 
 func sameRecord(a, b PairingRecord) bool {
 	return a.HostKey == b.HostKey && a.TokenName == b.TokenName && a.TokenSHA256 == b.TokenSHA256 &&
-		a.KeyLine == b.KeyLine && a.PairedAt.Equal(b.PairedAt)
+		a.PublicKey == b.PublicKey && a.PairedAt.Equal(b.PairedAt)
 }
 
 func TestPairingRecordsSwap(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "mintyx", "myntra_pairings.json")
 	records := OpenPairingRecords(path)
 	at := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
-	first := PairingRecord{HostKey: "SHA256:a", TokenName: "Myntra", TokenSHA256: "11", KeyLine: "one", PairedAt: at}
-	second := PairingRecord{HostKey: "SHA256:a", TokenName: "Myntra 2", TokenSHA256: "22", KeyLine: "two", PairedAt: at.Add(time.Hour)}
+	first := PairingRecord{HostKey: "SHA256:a", TokenName: "Myntra", TokenSHA256: "11", PublicKey: "ssh-ed25519 AAAAone", PairedAt: at}
+	second := PairingRecord{HostKey: "SHA256:a", TokenName: "Myntra 2", TokenSHA256: "22", PublicKey: "ssh-ed25519 AAAAtwo", PairedAt: at.Add(time.Hour)}
 
 	if _, found, err := records.Swap(pairingKey("VPS.Example", 22), first); err != nil || found {
 		t.Fatalf("first swap: found %v, err %v", found, err)
@@ -55,4 +56,26 @@ func TestPairingRecordsReplaceDamagedFile(t *testing.T) {
 	if prev, found, err := OpenPairingRecords(path).Swap("vps.example:22", r); err != nil || !found || !sameRecord(prev, r) {
 		t.Fatalf("record after the damaged file = %+v, %v, %v", prev, found, err)
 	}
+}
+
+func TestLockPairing(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "mintyx", "myntra_pairings.json")
+	unlock, err := lockPairing(path, pairingKey("vps.example", 22))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lockPairing(path, pairingKey("vps.example", 22)); !errors.Is(err, ErrPairingInProgress) {
+		t.Fatalf("second hold of the same server: err = %v, want ErrPairingInProgress", err)
+	}
+	other, err := lockPairing(path, pairingKey("vps.example", 2222))
+	if err != nil {
+		t.Fatalf("another server waited for this one: %v", err)
+	}
+	other()
+	unlock()
+	again, err := lockPairing(path, pairingKey("vps.example", 22))
+	if err != nil {
+		t.Fatalf("hold after unlock: %v", err)
+	}
+	again()
 }

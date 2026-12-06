@@ -5,12 +5,15 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 // These tests run the real script text through the local sh, with stand-ins on PATH for the
@@ -70,8 +73,9 @@ func TestEveryScriptParses(t *testing.T) {
 		"authorized-keys-remove": authorizedKeysRemoveBody, "keylogin-apply": keyLoginApplyBody,
 		"keylogin-rollback": keyLoginRollbackBody, "reset-password": resetPasswordBody,
 		"sshd-settings": sshdSettingsBody, "panel-info": panelInfoBody,
-		"token-create": tokenCreateBody, "token-revoke": tokenRevokeBody, "myntra-link-user": myntraLinkUserBody,
-		"myntra-link-remove-key": myntraLinkRemoveKeyBody, "myntra-link-sshd": myntraLinkSSHDBody,
+		"token-create": tokenCreateBody, "token-revoke": tokenRevokeBody, "token-revoke-hash": tokenRevokeHashBody,
+		"myntra-link-user": myntraLinkUserBody, "myntra-link-remove-key": myntraLinkRemoveKeyBody,
+		"myntra-link-sshd": myntraLinkSSHDBody,
 	}
 	for name, body := range bodies {
 		cmd := exec.Command("sh", "-n")
@@ -795,13 +799,11 @@ exit 99
 	})
 }
 
-func TestMyntraLinkUserScript(t *testing.T) {
-	requireSh(t)
-	dir := t.TempDir()
-	stubs := filepath.Join(dir, "bin")
-	homeDir := filepath.Join(dir, "mintyx-link")
+// writeLinkStubs stubs id, useradd, usermod, getent and chown, so the mintyx-link scripts run
+// without root: the account exists once $STUB/user-exists does, with its home at $STUB_HOME.
+func writeLinkStubs(t *testing.T, stubs string) {
+	t.Helper()
 	os.MkdirAll(stubs, 0o755)
-	// Stub id, useradd, usermod, getent, chown so we can test the script without root.
 	writeStub(t, stubs, "id", `
 if [ "$1" = "-u" ]; then echo 999; exit 0; fi
 if [ "$1" = "-g" ]; then echo 999; exit 0; fi
@@ -811,14 +813,28 @@ if [ "$1" = "-g" ]; then echo 999; exit 0; fi
 	writeStub(t, stubs, "usermod", `echo "$*" >> "$STUB/usermod.log"`+"\n")
 	writeStub(t, stubs, "getent", `echo "mintyx-link:x:999:999::${STUB_HOME}:/usr/sbin/nologin"`+"\n")
 	writeStub(t, stubs, "chown", `echo "$*" >> "$STUB/chown.log"`+"\n")
+}
+
+// linkTestVars are linkKeyVars with the account's home at homeDir and the lock in dir.
+func linkTestVars(dir, homeDir string) func(name, value string) []Var {
+	return func(name, value string) []Var {
+		return []Var{{"USER", MyntraLinkUser}, {"HOME_DIR", homeDir}, {"LOCK", filepath.Join(dir, "mintyx-link.lock")}, {name, value}}
+	}
+}
+
+func TestMyntraLinkUserScript(t *testing.T) {
+	requireSh(t)
+	dir := t.TempDir()
+	stubs := filepath.Join(dir, "bin")
+	homeDir := filepath.Join(dir, "mintyx-link")
+	writeLinkStubs(t, stubs)
 
 	const key1 = `restrict,port-forwarding,permitopen="127.0.0.1:8088" ssh-ed25519 AAAAone myntra Tokyo 2026-12-06`
 	const key2 = `restrict,port-forwarding,permitopen="127.0.0.1:8088" ssh-ed25519 AAAAtwo myntra Mac 2026-12-06`
+	vars := linkTestVars(dir, homeDir)
 
 	for _, k := range []string{key1, key1, key2} {
-		r := runLocally(t, Script{Name: "myntra-link-user", Body: myntraLinkUserBody, Vars: []Var{
-			{"USER", MyntraLinkUser}, {"HOME_DIR", homeDir}, {"KEY", k},
-		}}, stubs, "STUB_HOME="+homeDir)
+		r := runLocally(t, Script{Name: "myntra-link-user", Body: myntraLinkUserBody, Vars: vars("KEY", k)}, stubs, "STUB_HOME="+homeDir)
 		if r.code != 0 || r.value("key") != "added" || r.value("home") != homeDir {
 			t.Fatalf("add: exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
 		}
@@ -839,24 +855,37 @@ if [ "$1" = "-g" ]; then echo 999; exit 0; fi
 		t.Fatalf("authorized_keys mode = %o, want 600", fi.Mode().Perm())
 	}
 
-	// Remove key1, keep key2.
-	rm := runLocally(t, Script{Name: "myntra-link-remove-key", Body: myntraLinkRemoveKeyBody, Vars: []Var{
-		{"USER", MyntraLinkUser}, {"HOME_DIR", homeDir}, {"KEY", key1},
-	}}, stubs, "STUB_HOME="+homeDir)
-	if rm.code != 0 || rm.value("key") != "removed" {
-		t.Fatalf("remove: exit %d, stdout %q, stderr %q", rm.code, rm.stdout, rm.stderr)
+	// key1 goes by its public key, whatever an administrator has made of its options and comment.
+	if err := os.WriteFile(ak, []byte("restrict,port-forwarding ssh-ed25519 AAAAone edited by hand\n"+key2+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	remove := func(pub string) localRun {
+		return runLocally(t, Script{Name: "myntra-link-remove-key", Body: myntraLinkRemoveKeyBody, Vars: vars("PUBKEY", pub)}, stubs, "STUB_HOME="+homeDir)
+	}
+	for _, want := range []string{"removed", "absent"} {
+		if rm := remove("ssh-ed25519 AAAAone"); rm.code != 0 || rm.value("key") != want {
+			t.Fatalf("remove: exit %d, stdout %q, stderr %q; want key=%s", rm.code, rm.stdout, rm.stderr, want)
+		}
+		if got, _ = os.ReadFile(ak); string(got) != key2+"\n" {
+			t.Fatalf("after remove = %q, want only key2", got)
+		}
+	}
+	if fi, _ := os.Stat(ak); fi.Mode().Perm() != 0o600 {
+		t.Fatalf("authorized_keys mode after remove = %o, want 600", fi.Mode().Perm())
+	}
+	// An empty PUBKEY would match every line.
+	if rm := remove(""); rm.code == 0 {
+		t.Fatalf("remove accepted an empty PUBKEY: stdout %q", rm.stdout)
 	}
 	if got, _ = os.ReadFile(ak); string(got) != key2+"\n" {
-		t.Fatalf("after remove = %q, want only key2", got)
+		t.Fatalf("after an empty PUBKEY = %q, want key2 kept", got)
 	}
 
 	// An account someone else set up is not trusted: a home other than ours, or a symbolic link
 	// under it, would turn the root writes above onto files elsewhere.
 	elsewhere := filepath.Join(dir, "elsewhere")
 	os.MkdirAll(elsewhere, 0o755)
-	if r := runLocally(t, Script{Name: "myntra-link-user", Body: myntraLinkUserBody, Vars: []Var{
-		{"USER", MyntraLinkUser}, {"HOME_DIR", homeDir}, {"KEY", key1},
-	}}, stubs, "STUB_HOME="+elsewhere); r.code == 0 {
+	if r := runLocally(t, Script{Name: "myntra-link-user", Body: myntraLinkUserBody, Vars: vars("KEY", key1)}, stubs, "STUB_HOME="+elsewhere); r.code == 0 {
 		t.Fatalf("accepted an existing account whose home is %s: stdout %q", elsewhere, r.stdout)
 	}
 	target := filepath.Join(dir, "target")
@@ -867,16 +896,87 @@ if [ "$1" = "-g" ]; then echo 999; exit 0; fi
 		t.Skipf("symlinks unavailable: %v", err)
 	}
 	for _, s := range []Script{
-		{Name: "myntra-link-user", Body: myntraLinkUserBody},
-		{Name: "myntra-link-remove-key", Body: myntraLinkRemoveKeyBody},
+		{Name: "myntra-link-user", Body: myntraLinkUserBody, Vars: vars("KEY", key1)},
+		{Name: "myntra-link-remove-key", Body: myntraLinkRemoveKeyBody, Vars: vars("PUBKEY", "ssh-ed25519 AAAAone")},
 	} {
-		s.Vars = []Var{{"USER", MyntraLinkUser}, {"HOME_DIR", homeDir}, {"KEY", key1}}
 		if r := runLocally(t, s, stubs, "STUB_HOME="+homeDir); r.code == 0 || !strings.Contains(r.stderr, "symbolic link") {
 			t.Fatalf("%s followed a symlinked .ssh: exit %d, stderr %q", s.Name, r.code, r.stderr)
 		}
 	}
 	if entries, _ := os.ReadDir(target); len(entries) != 0 {
 		t.Fatalf("wrote through the symlink: %v", entries)
+	}
+}
+
+// While one pairing changes mintyx-link's keys, the others wait: a removal that rewrote the file
+// around another computer's append would drop the key that computer just verified.
+func TestMyntraLinkScriptsTakeTurns(t *testing.T) {
+	requireSh(t)
+	if _, err := exec.LookPath("flock"); err != nil {
+		t.Skip("no flock(1) on this machine")
+	}
+	dir := t.TempDir()
+	stubs := filepath.Join(dir, "bin")
+	homeDir := filepath.Join(dir, "mintyx-link")
+	writeLinkStubs(t, stubs)
+	if err := os.WriteFile(filepath.Join(stubs, "user-exists"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	const key1 = `restrict,port-forwarding,permitopen="127.0.0.1:8088" ssh-ed25519 AAAAone myntra Tokyo 2026-12-06`
+	const key2 = `restrict,port-forwarding,permitopen="127.0.0.1:8088" ssh-ed25519 AAAAtwo myntra Mac 2026-12-06`
+	ak := filepath.Join(homeDir, ".ssh", "authorized_keys")
+	if err := os.MkdirAll(filepath.Dir(ak), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ak, []byte(key1+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	vars := linkTestVars(dir, homeDir)
+
+	lock, err := os.OpenFile(filepath.Join(dir, "mintyx-link.lock"), os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if held, err := tryLockFile(lock); !held {
+		t.Fatalf("lock: %v", err)
+	}
+	release := sync.OnceFunc(func() {
+		unlockFile(lock)
+		_ = lock.Close()
+	})
+	t.Cleanup(release)
+
+	start := func(s Script) func() error {
+		cmd := exec.Command("sh", "-s")
+		cmd.Stdin = strings.NewReader(s.render())
+		cmd.Env = append(os.Environ(), "PATH="+stubs+string(os.PathListSeparator)+os.Getenv("PATH"), "STUB="+stubs, "STUB_HOME="+homeDir)
+		var out bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &out, &out
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = cmd.Process.Kill() })
+		return func() error {
+			if err := cmd.Wait(); err != nil {
+				return fmt.Errorf("%s: %w\n%s", s.Name, err, out.String())
+			}
+			return nil
+		}
+	}
+	removed := start(Script{Name: "myntra-link-remove-key", Body: myntraLinkRemoveKeyBody, Vars: vars("PUBKEY", "ssh-ed25519 AAAAone")})
+	added := start(Script{Name: "myntra-link-user", Body: myntraLinkUserBody, Vars: vars("KEY", key2)})
+	time.Sleep(300 * time.Millisecond)
+	if got, _ := os.ReadFile(ak); string(got) != key1+"\n" {
+		t.Fatalf("authorized_keys changed while another script held the lock:\n%s", got)
+	}
+	release()
+	for _, wait := range []func() error{removed, added} {
+		if err := wait(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, _ := os.ReadFile(ak); string(got) != key2+"\n" {
+		t.Fatalf("authorized_keys = %q, want only the key appended meanwhile", got)
 	}
 }
 

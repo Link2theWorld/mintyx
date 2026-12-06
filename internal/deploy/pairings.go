@@ -1,6 +1,8 @@
 package deploy
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -21,9 +23,10 @@ type PairingRecord struct {
 	TokenName string `json:"tokenName"`
 	// TokenSHA256 is the panel's own hash of the API token: it names the token and cannot be used as one.
 	TokenSHA256 string `json:"tokenSha256"`
-	// KeyLine is the line the pairing added to mintyx-link's authorized_keys.
-	KeyLine  string    `json:"keyLine"`
-	PairedAt time.Time `json:"pairedAt"`
+	// PublicKey is the key the pairing authorized for mintyx-link, as "ssh-ed25519 AAAA…": the
+	// options and comment of its authorized_keys line may be edited later, the key itself not.
+	PublicKey string    `json:"publicKey"`
+	PairedAt  time.Time `json:"pairedAt"`
 }
 
 // PairingRecords is one JSON file of pairing records, shared by deployer processes like KnownHosts.
@@ -36,9 +39,11 @@ type pairingRecordsFile struct {
 	Servers map[string]PairingRecord `json:"servers"`
 }
 
-// DefaultPairingRecordsPath is mintyx/myntra_pairings.json under the user's config directory.
+// DefaultPairingRecordsPath is mintyx/myntra_pairings.json in a directory that never leaves this
+// computer, since a record that roamed to another computer would have that one take back the
+// credentials this one's Myntra still uses.
 func DefaultPairingRecordsPath() (string, error) {
-	dir, err := os.UserConfigDir()
+	dir, err := pairingRecordsDir()
 	if err != nil {
 		return "", err
 	}
@@ -46,6 +51,34 @@ func DefaultPairingRecordsPath() (string, error) {
 }
 
 func OpenPairingRecords(path string) *PairingRecords { return &PairingRecords{path: path} }
+
+// lockPairing keeps a pairing of the server named key to this process until unlock: two pairings
+// of one server could otherwise read Myntra's receipts in another order than Myntra took their
+// bundles, and the record would name the bundle Myntra dropped. A second pairing gets
+// ErrPairingInProgress at once. The operating system lets go of the lock when a process ends.
+func lockPairing(recordsPath, key string) (unlock func(), err error) {
+	dir := filepath.Dir(recordsPath)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256([]byte(key))
+	f, err := os.OpenFile(filepath.Join(dir, "myntra_pairing-"+hex.EncodeToString(sum[:8])+".lock"), os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	held, err := tryLockFile(f)
+	if !held {
+		_ = f.Close()
+		if err == nil {
+			err = ErrPairingInProgress
+		}
+		return nil, err
+	}
+	return func() {
+		unlockFile(f)
+		_ = f.Close()
+	}, nil
+}
 
 // pairingKey names a server the way Myntra tells servers apart: SSH host, in lower case, and port.
 func pairingKey(host string, port int) string {

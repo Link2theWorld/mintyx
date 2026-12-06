@@ -50,6 +50,8 @@ var (
 	ErrTooManyTokens = errors.New("the panel already has 50 API tokens; revoke an unused token first")
 	// ErrPanelServesTLS means the panel serves HTTPS itself (-tls-cert); the tunnel speaks plain HTTP.
 	ErrPanelServesTLS = errors.New("the panel serves HTTPS itself (-tls-cert), which pairing through the SSH tunnel does not support")
+	// ErrPairingInProgress means another pairing of the same server is running on this computer.
+	ErrPairingInProgress = errors.New("this computer is already pairing this server with Myntra; let that pairing finish, then try again")
 )
 
 // MyntraRejectedError means Myntra read the pairing bundle and wrote a failure result.
@@ -199,6 +201,36 @@ func (opt PairMyntraOptions) report(stage string) {
 	}
 }
 
+// holdPairing finds where this pairing is remembered and holds the server named key for it until
+// unlock. It answers path "" when the pairing goes unremembered, which leaves earlier pairings'
+// credentials alone, and fails only with ErrPairingInProgress.
+func (opt PairMyntraOptions) holdPairing(key string) (path string, unlock func(), err error) {
+	path = opt.RecordsPath
+	if path == "" {
+		if opt.InboxDir != "" || opt.OpenPair != nil {
+			return "", func() {}, nil
+		}
+		if path, err = DefaultPairingRecordsPath(); err != nil {
+			opt.report("could not remember this pairing: " + err.Error())
+			return "", func() {}, nil
+		}
+	}
+	unlock, err = lockPairing(path, key)
+	switch {
+	case errors.Is(err, ErrPairingInProgress):
+		return "", nil, err
+	case err != nil:
+		opt.report("could not remember this pairing: " + err.Error())
+		return "", func() {}, nil
+	}
+	return path, unlock, nil
+}
+
+// linkKeyVars are the variables of the scripts that change mintyx-link's authorized_keys.
+func linkKeyVars(name, value string) []Var {
+	return []Var{{"USER", MyntraLinkUser}, {"HOME_DIR", MyntraLinkHome}, {"LOCK", MyntraLinkLock}, {name, value}}
+}
+
 // PairMyntra configures the restricted mintyx-link account on the server, creates a write-scoped
 // API token, collects the visitor's share links, verifies the restricted SSH tunnel end to end,
 // and hands the v1 pairing bundle to local Myntra via the pairing inbox.
@@ -217,6 +249,11 @@ func (c *Client) PairMyntra(ctx context.Context, opt PairMyntraOptions) (*PairMy
 	if c.hostKey == nil || hostKeyAuth == "" {
 		return nil, errors.New("deploy: SSH host key is not available for pairing")
 	}
+	recordsPath, unlock, err := opt.holdPairing(pairingKey(c.target.Host, c.target.Port))
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 
 	displayName := strings.TrimSpace(opt.Name)
 	if displayName == "" {
@@ -251,6 +288,7 @@ func (c *Client) PairMyntra(ctx context.Context, opt PairMyntraOptions) (*PairMy
 	if err != nil {
 		return nil, err
 	}
+	pubKey := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub)))
 
 	opt.report("creating panel API token")
 	tok, err := c.createPanelToken(ctx, info, DefaultMyntraClientName, "write")
@@ -265,7 +303,7 @@ func (c *Client) PairMyntra(ctx context.Context, opt PairMyntraOptions) (*PairMy
 		_, _ = c.RunRoot(cleanCtx, Script{
 			Name: "myntra-link-remove-key",
 			Body: myntraLinkRemoveKeyBody,
-			Vars: []Var{{"USER", MyntraLinkUser}, {"HOME_DIR", MyntraLinkHome}, {"KEY", authLine}},
+			Vars: linkKeyVars("PUBKEY", pubKey),
 		})
 		_, _ = c.RunRoot(cleanCtx, Script{
 			Name: "token-revoke",
@@ -278,7 +316,7 @@ func (c *Client) PairMyntra(ctx context.Context, opt PairMyntraOptions) (*PairMy
 	if _, err := c.RunRoot(ctx, Script{
 		Name: "myntra-link-user",
 		Body: myntraLinkUserBody,
-		Vars: []Var{{"USER", MyntraLinkUser}, {"HOME_DIR", MyntraLinkHome}, {"KEY", authLine}},
+		Vars: linkKeyVars("KEY", authLine),
 	}); err != nil {
 		undo()
 		return nil, err
@@ -313,11 +351,11 @@ func (c *Client) PairMyntra(ctx context.Context, opt PairMyntraOptions) (*PairMy
 	}
 
 	tokenSum := sha256.Sum256([]byte(tok.Token))
-	previous := c.takeBackPrevious(ctx, opt, info, PairingRecord{
+	previous := c.takeBackPrevious(ctx, opt, info, recordsPath, PairingRecord{
 		HostKey:     ssh.FingerprintSHA256(c.hostKey),
 		TokenName:   tok.Name,
 		TokenSHA256: hex.EncodeToString(tokenSum[:]),
-		KeyLine:     authLine,
+		PublicKey:   pubKey,
 		PairedAt:    nowFn().UTC(),
 	})
 	return &PairMyntraResult{
@@ -333,20 +371,12 @@ func (c *Client) PairMyntra(ctx context.Context, opt PairMyntraOptions) (*PairMy
 	}, nil
 }
 
-// takeBackPrevious remembers this pairing and, when this computer paired the same server
-// before, revokes that pairing's token and removes its key, which Myntra has just replaced.
-// Pairings from other computers are not on record here, so they are never touched.
-func (c *Client) takeBackPrevious(ctx context.Context, opt PairMyntraOptions, info panelInfo, cur PairingRecord) *PreviousPairing {
-	path := opt.RecordsPath
+// takeBackPrevious remembers this pairing in the records at path and, when this computer paired
+// the same server before, revokes that pairing's token and removes its key, which Myntra has just
+// replaced. Pairings from other computers are not on record here, so they are never touched.
+func (c *Client) takeBackPrevious(ctx context.Context, opt PairMyntraOptions, info panelInfo, path string, cur PairingRecord) *PreviousPairing {
 	if path == "" {
-		if opt.InboxDir != "" || opt.OpenPair != nil {
-			return nil
-		}
-		var err error
-		if path, err = DefaultPairingRecordsPath(); err != nil {
-			opt.report("could not remember this pairing: " + err.Error())
-			return nil
-		}
+		return nil
 	}
 	prev, found, err := OpenPairingRecords(path).Swap(pairingKey(c.target.Host, c.target.Port), cur)
 	if err != nil {
@@ -363,14 +393,18 @@ func (c *Client) takeBackPrevious(ctx context.Context, opt PairMyntraOptions, in
 	defer cancel()
 	out := &PreviousPairing{TokenName: prev.TokenName}
 	var problems []string
-	if _, err := c.RunRoot(cleanCtx, Script{
+	removed, err := c.RunRoot(cleanCtx, Script{
 		Name: "myntra-link-remove-key",
 		Body: myntraLinkRemoveKeyBody,
-		Vars: []Var{{"USER", MyntraLinkUser}, {"HOME_DIR", MyntraLinkHome}, {"KEY", prev.KeyLine}},
-	}); err != nil {
+		Vars: linkKeyVars("PUBKEY", prev.PublicKey),
+	})
+	switch answer := removed.Values()["key"]; {
+	case err != nil:
 		problems = append(problems, "removing its key failed: "+err.Error())
-	} else {
+	case answer == "removed" || answer == "absent":
 		out.KeyRemoved = true
+	default:
+		problems = append(problems, fmt.Sprintf("myntra-link-remove-key: unexpected answer %q", strings.TrimSpace(removed.Stdout)))
 	}
 	revoked, err := c.RunRoot(cleanCtx, Script{
 		Name: "token-revoke-hash",

@@ -24,17 +24,28 @@ const (
 	seErrNoAssoc      = 31
 )
 
+// localAppDataDir is %LOCALAPPDATA%, the part of a Windows profile that stays on this computer
+// when %APPDATA% roams or is redirected to a share other computers use as well.
+func localAppDataDir() (string, error) {
+	if base := os.Getenv("LOCALAPPDATA"); base != "" {
+		return base, nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("find LOCALAPPDATA: %w", err)
+	}
+	return filepath.Join(home, "AppData", "Local"), nil
+}
+
 func defaultPairingInboxDir() (string, error) {
-	base := os.Getenv("LOCALAPPDATA")
-	if base == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", fmt.Errorf("find LOCALAPPDATA: %w", err)
-		}
-		base = filepath.Join(home, "AppData", "Local")
+	base, err := localAppDataDir()
+	if err != nil {
+		return "", err
 	}
 	return filepath.Join(base, "Myntra", "pairing"), nil
 }
+
+func pairingRecordsDir() (string, error) { return localAppDataDir() }
 
 func checkMyntraAvailable() error {
 	if !hasWindowsURLHandler("myntra") {

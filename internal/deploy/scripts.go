@@ -13,6 +13,7 @@ const (
 	MyntraLinkUser       = "mintyx-link"
 	MyntraLinkHome       = "/var/lib/mintyx-link"
 	MyntraLinkSSHDDropIn = "/etc/ssh/sshd_config.d/05-mintyx-link.conf"
+	MyntraLinkLock       = "/run/mintyx-link.lock"
 	SSHDConfigPath       = "/etc/ssh/sshd_config"
 
 	// XrayVersion is the one Xray-core release the deployer installs; the digests below are
@@ -401,10 +402,20 @@ printf '%s\n' "$err" >&2
 exit "$rc"
 `
 
+// myntraLinkLockBody has the scripts that change mintyx-link's authorized_keys take turns on the
+// root-owned LOCK, so a removal's rewrite cannot drop a key that another computer's pairing appends
+// meanwhile. The lock ends with the script's shell; a server without flock(1) runs them unlocked.
+const myntraLinkLockBody = `
+if command -v flock >/dev/null 2>&1 && [ -d "${LOCK%/*}" ]; then
+  exec 9>>"$LOCK"
+  flock 9 || { echo "could not lock $LOCK" >&2; exit 1; }
+fi
+`
+
 // myntraLinkUserBody ensures the restricted system user exists with no password and a nologin
 // shell, creates its .ssh/authorized_keys with 0700/0600 permissions, and appends one restricted
 // key line idempotently.
-const myntraLinkUserBody = `
+const myntraLinkUserBody = myntraLinkLockBody + `
 nologin=""
 for s in /usr/sbin/nologin /sbin/nologin /bin/false /usr/bin/false; do
   if [ -x "$s" ]; then nologin="$s"; break; fi
@@ -468,11 +479,16 @@ echo "home=$home"
 echo "key=added"
 `
 
-// myntraLinkRemoveKeyBody removes a single key line from the restricted account's authorized_keys,
-// used when verification or handoff fails before Myntra consumes the bundle.
-const myntraLinkRemoveKeyBody = `
+// myntraLinkRemoveKeyBody removes the lines of the restricted account's authorized_keys that carry
+// PUBKEY ("ssh-ed25519 AAAA…"), whatever their options and comment say by now, and answers
+// key=removed, or key=absent when no line has it.
+const myntraLinkRemoveKeyBody = myntraLinkLockBody + `
+case "$PUBKEY" in
+  ssh-*" "?*) ;;
+  *) echo "PUBKEY is not a public key" >&2; exit 1 ;;
+esac
 if ! id "$USER" >/dev/null 2>&1; then
-  echo "key=removed"
+  echo "key=absent"
   exit 0
 fi
 home=$(getent passwd "$USER" 2>/dev/null | cut -d: -f6 || awk -F: -v u="$USER" '$1 == u { print $6; exit }' /etc/passwd || true)
@@ -482,22 +498,31 @@ if [ -L "$home" ] || [ -L "$home/.ssh" ] || [ -L "$f" ]; then
   echo "refusing to follow a symbolic link under $home" >&2
   exit 1
 fi
-if [ -f "$f" ]; then
-  uid=$(id -u "$USER")
-  gid=$(id -g "$USER")
-  umask 077
-  tmp=$(mktemp "$home/.ssh/authorized_keys.mintyx.XXXXXX")
-  trap 'rm -f "$tmp"' EXIT
-  rc=0
-  grep -vxF -- "$KEY" "$f" > "$tmp" || rc=$?
-  if [ "$rc" -gt 1 ]; then
-    echo "could not read $f; left it unchanged" >&2
-    exit 1
-  fi
-  chmod 600 "$tmp"
-  mv -f "$tmp" "$f"
-  chown "$uid:$gid" "$f"
+if [ ! -f "$f" ]; then
+  echo "key=absent"
+  exit 0
 fi
+rc=0
+grep -qF -- "$PUBKEY" "$f" || rc=$?
+case "$rc" in
+  0) ;;
+  1) echo "key=absent"; exit 0 ;;
+  *) echo "could not read $f" >&2; exit 1 ;;
+esac
+uid=$(id -u "$USER")
+gid=$(id -g "$USER")
+umask 077
+tmp=$(mktemp "$home/.ssh/authorized_keys.mintyx.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+rc=0
+grep -vF -- "$PUBKEY" "$f" > "$tmp" || rc=$?
+if [ "$rc" -gt 1 ]; then
+  echo "could not read $f; left it unchanged" >&2
+  exit 1
+fi
+chmod 600 "$tmp"
+mv -f "$tmp" "$f"
+chown "$uid:$gid" "$f"
 echo "key=removed"
 `
 

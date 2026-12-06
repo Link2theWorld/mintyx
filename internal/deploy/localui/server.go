@@ -574,6 +574,8 @@ func pairError(err error) *apiError {
 		return &apiError{Code: "too_many_tokens", Message: err.Error()}
 	case errors.Is(err, deploy.ErrPanelServesTLS):
 		return &apiError{Code: "panel_tls", Message: err.Error()}
+	case errors.Is(err, deploy.ErrPairingInProgress):
+		return &apiError{Code: "pairing_in_progress", Message: err.Error()}
 	case errors.Is(err, deploy.ErrNotDeployed):
 		return &apiError{Code: "not_deployed", Message: err.Error()}
 	}

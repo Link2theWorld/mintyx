@@ -208,6 +208,13 @@ func (v *VPS) File(path string) ([]byte, bool) {
 	return b, ok
 }
 
+// WriteFile replaces a file on the server the way an administrator editing it by hand would.
+func (v *VPS) WriteFile(path string, data []byte) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.files[path] = data
+}
+
 // TempUploads lists the temporary upload files still on the server.
 func (v *VPS) TempUploads() []string {
 	v.mu.Lock()
@@ -660,12 +667,25 @@ func (v *VPS) script(e *sshtest.Exec, in io.Reader, asRoot bool) int {
 		say("home=%s", vars["HOME_DIR"])
 		say("key=added")
 	case "myntra-link-remove-key":
-		if key, _, _, _, err := ssh.ParseAuthorizedKey([]byte(vars["KEY"])); err == nil {
-			v.SSH.RevokeKey(vars["USER"], key)
+		key, _, _, _, err := ssh.ParseAuthorizedKey([]byte(vars["PUBKEY"]))
+		if err != nil {
+			fmt.Fprintln(e.Stderr, "PUBKEY is not a public key")
+			return 1
 		}
+		v.SSH.RevokeKey(vars["USER"], key)
 		akPath := vars["HOME_DIR"] + "/.ssh/authorized_keys"
-		kept := strings.ReplaceAll(string(v.files[akPath]), vars["KEY"]+"\n", "")
-		v.files[akPath] = []byte(kept)
+		var kept []string
+		lines := strings.SplitAfter(string(v.files[akPath]), "\n")
+		for _, line := range lines {
+			if !strings.Contains(line, vars["PUBKEY"]) {
+				kept = append(kept, line)
+			}
+		}
+		if len(kept) == len(lines) {
+			say("key=absent")
+			break
+		}
+		v.files[akPath] = []byte(strings.Join(kept, ""))
 		say("key=removed")
 	case "myntra-link-sshd":
 		if !v.ForwardingOff || v.SSH.ForwardingAllowedFor(vars["USER"]) {

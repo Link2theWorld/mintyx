@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -873,6 +874,94 @@ func TestPairMyntraTakesBackThisComputersPreviousPairing(t *testing.T) {
 		}
 		if names := v.APITokenNames(); !slices.Equal(names, []string{"Myntra", "Myntra 2"}) || keyLines(v) != 1 {
 			t.Fatalf("tokens = %v, %d key lines", names, keyLines(v))
+		}
+	})
+
+	t.Run("a key line edited by hand is still removed", func(t *testing.T) {
+		v, c, pair := setup(t)
+		records := filepath.Join(t.TempDir(), "myntra_pairings.json")
+		_, first := pair(records)
+		ak := MyntraLinkHome + "/.ssh/authorized_keys"
+		line, _ := v.File(ak)
+		pub, _, _, _, err := ssh.ParseAuthorizedKey(line)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v.WriteFile(ak, []byte("restrict,port-forwarding "+strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub)))+" renamed by the admin\n"))
+		again, _ := pair(records)
+		if p := again.Previous; p == nil || !p.KeyRemoved || !p.TokenRevoked || p.Problem != "" {
+			t.Fatalf("previous = %+v, want the edited key removed", again.Previous)
+		}
+		if left, _ := v.File(ak); strings.Contains(string(left), "renamed by the admin") || keyLines(v) != 1 {
+			t.Fatalf("authorized_keys = %q, want only the new pairing's line", left)
+		}
+		if linkKeyWorks(t, c, first) {
+			t.Fatal("the edited key still logs in")
+		}
+	})
+
+	t.Run("a key already deleted by hand counts as removed", func(t *testing.T) {
+		v, _, pair := setup(t)
+		records := filepath.Join(t.TempDir(), "myntra_pairings.json")
+		pair(records)
+		v.WriteFile(MyntraLinkHome+"/.ssh/authorized_keys", nil)
+		again, _ := pair(records)
+		if p := again.Previous; p == nil || !p.KeyRemoved || !p.TokenRevoked || p.Problem != "" {
+			t.Fatalf("previous = %+v, want nothing left to do", p)
+		}
+	})
+
+	t.Run("a second pairing of the server is turned away while the first runs", func(t *testing.T) {
+		v, c, _ := setup(t)
+		records := filepath.Join(t.TempDir(), "myntra_pairings.json")
+		ctx := testContext(t)
+		first := fakeMyntraInbox(t, nil)
+		first.RecordsPath = records
+		inHandoff, finish := make(chan struct{}), make(chan struct{})
+		letFinish := sync.OnceFunc(func() { close(finish) })
+		deliver := first.OpenPair
+		first.OpenPair = func(ctx context.Context) error {
+			close(inHandoff)
+			<-finish
+			return deliver(ctx)
+		}
+		done := make(chan error, 1)
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			_, err := c.PairMyntra(ctx, first)
+			done <- err
+		})
+		t.Cleanup(func() {
+			letFinish()
+			wg.Wait()
+		})
+		select {
+		case <-inHandoff:
+		case err := <-done:
+			t.Fatalf("the first pairing ended before its handoff: %v", err)
+		}
+
+		second := fakeMyntraInbox(t, nil)
+		second.RecordsPath = records
+		if _, err := dialVPS(t, v, testKnownHosts(t)).PairMyntra(ctx, second); !errors.Is(err, ErrPairingInProgress) {
+			t.Fatalf("err = %v, want ErrPairingInProgress", err)
+		}
+		if entries, _ := os.ReadDir(second.InboxDir); len(entries) != 0 {
+			t.Fatalf("the second pairing handed Myntra %v", entries)
+		}
+		if names := v.APITokenNames(); !slices.Equal(names, []string{"Myntra"}) {
+			t.Fatalf("tokens = %v, want only the first pairing's", names)
+		}
+
+		letFinish()
+		if err := <-done; err != nil {
+			t.Fatalf("first PairMyntra: %v", err)
+		}
+		third := fakeMyntraInbox(t, nil)
+		third.RecordsPath = records
+		res, err := c.PairMyntra(ctx, third)
+		if err != nil || res.Previous == nil || res.Previous.TokenName != "Myntra" || !res.Previous.TokenRevoked {
+			t.Fatalf("pairing after the first finished = %+v, %v; want it to take back the first one", res, err)
 		}
 	})
 }
