@@ -1,18 +1,21 @@
-import { Segmented, Select, Space, Typography } from "antd";
+import { Select, Space, Typography } from "antd";
 import { useI18n } from "../i18n/I18nProvider";
 import type { Lang } from "../i18n/translate";
 import { useThemePref } from "../theme/ThemeProvider";
 import { themePrefs, type ThemePref } from "../theme/themes";
 
+/** Small variant for the sign-in card, beside LangPicker; five themes no longer fit a segmented row there. */
 export function ThemePicker() {
   const { t } = useI18n();
   const { pref, setPref } = useThemePref();
   return (
-    <Segmented<ThemePref>
+    <Select<ThemePref>
       size="small"
       aria-label={t("theme.label")}
       value={pref}
       onChange={setPref}
+      style={{ minWidth: 128 }}
+      popupMatchSelectWidth={false}
       options={themePrefs.map((p) => ({ value: p, label: t(`theme.${p}`) }))}
     />
   );

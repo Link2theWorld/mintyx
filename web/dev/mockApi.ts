@@ -575,6 +575,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     return send(res, 200, { ...state.traffic, defaultDnsServers: ["https+local://1.1.1.1/dns-query", "https+local://8.8.8.8/dns-query"] });
   }
   if (path === "/api/host/ssh" && method === "GET") return send(res, 200, { passwordLogin: "on" });
+  if (path === "/api/tls" && method === "GET") return send(res, 200, { fingerprint: null });
   if (path === "/api/attacks/config" && method === "GET") return send(res, 200, { lookup: attacks.lookup });
   if (path === "/api/attacks/config" && method === "PUT") {
     attacks.lookup = (await readBody(req)).lookup === true;

@@ -21,6 +21,10 @@
   code 取值：`unauthorized`(401) `forbidden`(403) `not_found`(404) `conflict`(409，
   `field` 为 `port`/`name`/`secret`/`subToken`，应用接口另有 `job`/`state`/`host`) `invalid`(400，`field` 为出错字段)
   `rate_limited`(429) `engine`(502，配置已保存但引擎应用失败) `internal`(500)。
+- `/api/` 下没有的接口（方法加路径对不上，包括老版本面板还没有的接口）一律 404 `not_found`，`message`
+  固定为 `no such endpoint`，不带 `field`，也不检查登录或令牌（非 GET 请求仍先过上面的 `X-Mintyx`、同源检查）。
+  面板从第一个版本起就这样回答，所以它也带上面的错误结构；路径里的 id 找不到时 `message` 是 `not found`。
+  客户端要分辨「面板太旧、没有这个接口」和「对象不存在」时看 `message`。
 - 改动线路或访客后，后端重建 Xray 配置并应用。保存成功但引擎应用失败时返回
   502 `engine`，数据保持已保存状态。例外：新建或修改线路、改走向（`PUT /api/routing`）、
   替换出口链接时，如果是 Xray 自己拒绝了新配置（`xray run -test` 不通过），这次改动会被撤回，
@@ -73,6 +77,39 @@
 - 用令牌发起的改动都记进审计日志，`actor` 为 `token:名称`；接口本身不记日志的改动记一条 `api.call`
   （`target` 为 `方法 路径`，`detail` 为状态码）；被拒绝的调用记 `token.refused`。只读的调用不记日志，
   只更新 `lastUsedAt`（最多每分钟写一次）。
+
+### 面板证书
+
+| 方法 | 路径 | 响应 |
+|---|---|---|
+| GET | `/api/tls` | `{"fingerprint": string \| null}` |
+
+`fingerprint` 是面板自己提供 HTTPS（`-tls-cert`）时，当前叶子证书 DER 的 SHA-256，64 位小写十六进制、不带冒号；
+证书续签换上后跟着变。以下情况为 null，因为客户端看到的证书不是面板的：
+
+- 面板没有证书（明文 HTTP，或放在终结 TLS 的反向代理后面）；
+- 这个请求不是经面板自己的 TLS 到达的；
+- 请求带着 `Forwarded`、`X-Forwarded-For`、`X-Forwarded-Proto` 或 `X-Forwarded-Host`。不论有没有 `-trust-proxy`
+  都算：重新加密再转发的代理出示的是它自己的证书。
+
+需要登录，只读令牌也能调用。
+
+### Myntra 客户端连接码
+
+设置页「Myntra 客户端」一键生成连接码，粘贴到 Myntra 客户端（Link2theWorld/Myntra）里即可添加这台服务器：
+
+```
+myntra://panel?url=<面板地址>&token=<mtx_...>&name=<服务器名>[&fp=<证书指纹>]
+```
+
+- 每个值都按 `encodeURIComponent` 做百分号编码（空格是 `%20`，不用 `+`）。
+- `url`：浏览器当前访问面板用的地址，即 origin 加前端所在的路径前缀，不带末尾的 `/`。客户端在它后面接 `/api/...`。
+- `token`：为此新建的读写（`write`）API 令牌，名称是 `Myntra`，已被占用时依次用 `Myntra 2`、`Myntra 3`……
+  它和别的令牌一样只出现这一次；撤销它（`DELETE /api/tokens/{id}`）后客户端就连不上了。
+- `name`：设置里的 `publicHost`，为空时用浏览器地址栏里的主机名。
+- `fp`：只在 `GET /api/tls` 给出指纹时才有，值与它相同。
+
+前端先读设置和 `GET /api/tls`，再建令牌，读不到时不会留下没用上的令牌。
 
 ## 线路
 
@@ -170,6 +207,8 @@ Naive 线路：
 | POST | `/api/lines` | 请求为 Line（无 `id`）。REALITY 省略 `publicKey` 时后端生成一对密钥 |
 | PUT | `/api/lines/{id}` | 整体更新。不能改 `protocol` |
 | DELETE | `/api/lines/{id}` | 204 |
+| POST | `/api/lines/{id}/enable` | 无请求体，启用线路，204。只改 `enabled`，不用先读出整条线路再 `PUT` 回去，不会盖掉别人同时做的修改；检查、应用 Xray 配置、Xray 拒绝时撤回（400 `field: line`）、502 都和只改了 `enabled` 的 `PUT` 一样，如没有 Caddy 时启用 Naive 线路 409 `field: protocol`、指向的 Naive 线路停用时启用 REALITY 线路 400 `field: reality.targetLineId`。已经启用时什么都不做（不重建配置，不记审计），仍 204。线路不存在 404 `not_found`（`message` 为 `not found`）。审计 `line.enable`。需要登录或可写令牌，只读令牌 403 |
+| POST | `/api/lines/{id}/disable` | 停用线路，规则同上，审计 `line.disable`。有启用的 REALITY 线路指向这条 Naive 线路时 409 `conflict`，`field` 为 `enabled` |
 
 线路端口的规则：
 - 端口按「端口号 + 传输层」计：REALITY、XHTTP、Naive 用 TCP，Hysteria2 用 UDP，转发线路按它的 `forward.network`。同一传输层上两条线路不能用同一个端口，否则 409 `conflict`，`field` 为 `port`；REALITY 在 443/tcp、Hysteria2 在 443/udp 可以并存。面板自身和 Xray API 的保留端口只占 TCP。
@@ -592,7 +631,7 @@ Globalping 对匿名调用按来源 IP 限制每小时 250 次测试，一次测
 `actor` 是谁做的：`""` 为登录面板的管理员，`token:名称` 为用这个 API 令牌的脚本。
 
 每个改动状态的管理请求、每次登录成功与失败都记一条。`action` 是稳定的英文标识
-（如 `line.create`、`client.rotate`、`login.fail`、`exit.create`、`routing.update`、`settings.traffic`、
+（如 `line.create`、`line.enable`、`line.disable`、`client.rotate`、`login.fail`、`exit.create`、`routing.update`、`settings.traffic`、
 `rule.create`、`rule.update`、`rule.delete`、`rule.reorder`、`rule.fallback`、`totp.enable`、`totp.disable`、
 `token.create`、`token.revoke`、`token.refused`、`api.call`、`firewall.open`、`firewall.close`），`target` 是对象名称，
 面板自己做的改动来源 IP 为空，如 `line.cover-switch`（定期复查后自动更换 REALITY 伪装站，`detail` 形如 `旧站 → 新站: 原因`），

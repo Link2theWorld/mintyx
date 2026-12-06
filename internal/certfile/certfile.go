@@ -5,6 +5,7 @@ package certfile
 import (
 	"crypto/sha256"
 	"crypto/tls"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"sync"
@@ -90,6 +91,14 @@ func (r *Reloader) GetCertificate(*tls.ClientHelloInfo) (*tls.Certificate, error
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	return r.cert, nil
+}
+
+// Fingerprint is the SHA-256 of the leaf certificate a new connection would be served, as
+// lowercase hex: what a client pinning the panel's certificate compares against.
+func (r *Reloader) Fingerprint() string {
+	c, _ := r.GetCertificate(nil)
+	sum := sha256.Sum256(c.Certificate[0])
+	return hex.EncodeToString(sum[:])
 }
 
 // Config is a server TLS config serving the reloaded certificate.

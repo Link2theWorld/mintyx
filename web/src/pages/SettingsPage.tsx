@@ -15,6 +15,7 @@ import { ApiTokensCard } from "./ApiTokensCard";
 import { AttackSettingsCard } from "./AttackSettingsCard";
 import { ConnectionSettingsCard } from "./ConnectionSettingsCard";
 import { MIN_PASSWORD } from "./AuthPages";
+import { MyntraClientCard } from "./MyntraClientCard";
 import { ReachSettingsCard } from "./ReachSettingsCard";
 import { TrafficSettingsCard } from "./TrafficSettingsCard";
 import { TwoStepCard } from "./TwoStepCard";
@@ -163,6 +164,7 @@ export function SettingsPage() {
         <PasswordCard />
         <TwoStepCard />
         <ApiTokensCard />
+        <MyntraClientCard />
         <Card title={t("settings.appearance")}>
           <div style={{ maxWidth: 420 }}><PreferencesBlock /></div>
         </Card>

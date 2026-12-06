@@ -2,12 +2,17 @@ import { describe, expect, it } from "vitest";
 import { attackKinds } from "../api/schemas";
 import { en } from "../i18n/en";
 import { zh } from "../i18n/zh";
+import { surfaces, worstContrast } from "../test/contrast";
+import { palettes, type ThemeName } from "../theme/themes";
 import { countryName, kindColor, kindLabelKey, niceCeil, reportMailto, reportText, sortKinds, trendDays } from "./attacks";
 
 describe("attack kinds", () => {
   it("gives every kind its own colour in each theme, and a label and description in both languages", () => {
-    for (const theme of ["day", "night", "midnight"] as const) {
+    for (const theme of Object.keys(palettes) as ThemeName[]) {
       expect(new Set(attackKinds.map((k) => kindColor(k, theme))).size).toBe(attackKinds.length);
+      // 3:1 against every card the swatches and bars are drawn on.
+      const faint = attackKinds.filter((k) => worstContrast(kindColor(k, theme), surfaces(theme).card) < 3);
+      expect(faint, theme).toEqual([]);
     }
     for (const k of attackKinds) {
       const key = kindLabelKey(k);

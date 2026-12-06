@@ -21,6 +21,7 @@ import {
   rulesSchema,
   errorEnvelopeSchema,
   hostSshSchema,
+  panelTlsSchema,
   lineDraftSchema,
   lineSavedSchema,
   linesResponseSchema,
@@ -245,6 +246,7 @@ export const api = {
   saveGraphLayout: (positions: GraphPositions) => request("PUT", "/api/graph/layout", null, { positions }),
 
   hostSsh: () => request("GET", "/api/host/ssh", hostSshSchema),
+  panelTls: async () => (await request("GET", "/api/tls", panelTlsSchema)).fingerprint,
   apps: () => request("GET", "/api/apps", appsSchema),
   // Only accepts the job; its progress and outcome come from apps().
   appAction: (id: string, action: AppAction) => request("POST", `/api/apps/${id}/${action}`, null),
