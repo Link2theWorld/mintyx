@@ -416,10 +416,16 @@ else
 fi
 home=$(getent passwd "$USER" 2>/dev/null | cut -d: -f6 || awk -F: -v u="$USER" '$1 == u { print $6; exit }' /etc/passwd || true)
 if [ -z "$home" ]; then home="$HOME_DIR"; fi
-if [ "$home" = "/" ]; then
-  echo "refusing to use / as home directory for $USER" >&2
+if [ "$home" != "$HOME_DIR" ]; then
+  echo "existing user $USER has home $home, not $HOME_DIR; refusing to change it as root" >&2
   exit 1
 fi
+for p in "$home" "$home/.ssh" "$home/.ssh/authorized_keys"; do
+  if [ -L "$p" ]; then
+    echo "refusing to follow the symbolic link $p" >&2
+    exit 1
+  fi
+done
 uid=$(id -u "$USER")
 gid=$(id -g "$USER")
 umask 077
@@ -447,6 +453,10 @@ fi
 home=$(getent passwd "$USER" 2>/dev/null | cut -d: -f6 || awk -F: -v u="$USER" '$1 == u { print $6; exit }' /etc/passwd || true)
 if [ -z "$home" ]; then home="$HOME_DIR"; fi
 f="$home/.ssh/authorized_keys"
+if [ -L "$home" ] || [ -L "$home/.ssh" ] || [ -L "$f" ]; then
+  echo "refusing to follow a symbolic link under $home" >&2
+  exit 1
+fi
 if [ -f "$f" ]; then
   uid=$(id -u "$USER")
   gid=$(id -g "$USER")
@@ -460,20 +470,17 @@ if [ -f "$f" ]; then
     exit 1
   fi
   chmod 600 "$tmp"
-  if [ -L "$f" ]; then
-    cat "$tmp" > "$f"
-  else
-    mv -f "$tmp" "$f"
-    chown "$uid:$gid" "$f"
-  fi
+  mv -f "$tmp" "$f"
+  chown "$uid:$gid" "$f"
 fi
 echo "key=removed"
 `
 
-// myntraLinkSSHDBody ensures sshd permits local TCP forwarding for USER without touching settings
-// for any other account. It only writes a drop-in when forwarding is currently blocked AND
-// sshd_config includes sshd_config.d, and verifies both `sshd -t` and that root's effective setting
-// is unchanged before reloading sshd.
+// myntraLinkSSHDBody narrows sshd to `AllowTcpForwarding local` for USER alone: the key's permitopen
+// bounds -L but not -R, so a key that can forward at all could otherwise open listeners on the
+// server. It writes a `Match User` drop-in only when sshd_config includes sshd_config.d, checks
+// `sshd -t` and that root's effective setting is unchanged, and reloads sshd. Where it cannot narrow
+// a setting that already allows local forwarding, it leaves sshd alone and reports already-allowed.
 const myntraLinkSSHDBody = shSSHD + `
 effective_fwd() {
   "$sshd_bin" -T -C "user=$1,host=localhost,addr=127.0.0.1" 2>/dev/null | awk '$1 == "allowtcpforwarding" { print tolower($2); exit }'
@@ -482,7 +489,7 @@ allows_local() {
   case "$1" in yes|all|local) return 0 ;; *) return 1 ;; esac
 }
 cur=$(effective_fwd "$USER")
-if allows_local "$cur"; then
+if [ "$cur" = local ]; then
   echo "result=already-allowed"
   exit 0
 fi
@@ -497,31 +504,37 @@ if [ -z "$cur" ]; then
     exit 0
   fi
 fi
+give_up() {
+  rm -f "$DROPIN"
+  if allows_local "$cur"; then
+    echo "result=already-allowed"
+  else
+    echo "result=$1"
+  fi
+  exit 0
+}
 if [ ! -f "$SSHD_CONFIG" ] || ! grep -qiE '^[[:space:]]*Include[[:space:]].*sshd_config\.d' "$SSHD_CONFIG"; then
-  echo "result=no-include"
+  if allows_local "$cur"; then
+    echo "result=already-allowed"
+  else
+    echo "result=no-include"
+  fi
   exit 0
 fi
 root_before=$(effective_fwd root)
 mkdir -p "$(dirname "$DROPIN")"
-printf '# Written by mintyx-deploy: allow %s to forward to the local panel.\nMatch User %s\n    AllowTcpForwarding local\n' "$USER" "$USER" > "$DROPIN"
+printf '# Written by mintyx-deploy: %s may only forward to the local panel.\nMatch User %s\n    AllowTcpForwarding local\n' "$USER" "$USER" > "$DROPIN"
 chmod 644 "$DROPIN"
 if ! "$sshd_bin" -t 2>/dev/null; then
   "$sshd_bin" -t >&2 || true
-  rm -f "$DROPIN"
-  echo "result=invalid"
-  exit 0
+  give_up invalid
 fi
 root_after=$(effective_fwd root)
 if [ -n "$root_before" ] && [ "$root_after" != "$root_before" ]; then
-  rm -f "$DROPIN"
-  echo "result=leaked"
-  exit 0
+  give_up leaked
 fi
-after=$(effective_fwd "$USER")
-if ! allows_local "$after"; then
-  rm -f "$DROPIN"
-  echo "result=still-off"
-  exit 0
+if [ "$(effective_fwd "$USER")" != local ]; then
+  give_up still-off
 fi
 if ! reload_sshd; then
   rm -f "$DROPIN"

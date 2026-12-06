@@ -161,14 +161,14 @@ sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -apply && su
 |---|---|
 | 系统账户 `mintyx-link` | 无密码、nologin shell，主目录 `/var/lib/mintyx-link/`（权限 0700） |
 | `/var/lib/mintyx-link/.ssh/authorized_keys` | 每台配对的 Myntra 追加一行受限公钥（权限 0600），格式 `restrict,port-forwarding,permitopen="<面板监听地址>" ssh-ed25519 … myntra <名称> <日期>` |
-| `/etc/ssh/sshd_config.d/05-mintyx-link.conf` | 仅当全局 sshd 关闭了 TCP 转发且 `/etc/ssh/sshd_config` 包含 `sshd_config.d` 时写入，用 `Match User mintyx-link` 只为该账户打开 `AllowTcpForwarding local`；写入前校验 `sshd -t` 且确认不影响其他账户，从不改动其他账户的 SSH 设置 |
+| `/etc/ssh/sshd_config.d/05-mintyx-link.conf` | `/etc/ssh/sshd_config` 包含 `sshd_config.d` 时写入，用 `Match User mintyx-link` 把这个账户固定为 `AllowTcpForwarding local`：全局关了转发时为它打开本地转发，全局默认 `yes` 时把它收窄成只能本地转发（`permitopen` 只限制 `-L`，管不了 `-R` 在服务器上开监听）。写入前校验 `sshd -t` 且确认不影响其他账户，从不改动其他账户的 SSH 设置；没有 `sshd_config.d` 时，只要转发本来就开着，就不动 sshd |
 | 面板数据库 | 新建一个名为 `Myntra`（重名依次为 `Myntra 2`、`Myntra 3`…）的读写 API 令牌；复用名为 `Myntra`（或 `-client-name`）的访客，没有则新建（可用全部线路） |
 
 ### 配对到本机 Myntra 的安全设计与撤销
 
 一键部署出来的面板只监听服务器的回环地址（默认 `127.0.0.1:8088`，配对时会从 `mintyx.service` 实际启动参数读取），不对公网开放，Xray 也会拦截来自访客的本机访问。Myntra 通过 `mintyx-link` 建立一条**受限 SSH 隧道**来管理面板：
 
-- **最小权限**：`mintyx-link` 没有密码、shell 为 `nologin`，公钥带 `restrict,port-forwarding,permitopen="<面板监听地址>"`。这把密钥只能向面板监听地址建立 TCP 转发，不能开终端、不能执行命令、也不能转发到其他端口或地址。
+- **最小权限**：`mintyx-link` 没有密码、shell 为 `nologin`，公钥带 `restrict,port-forwarding,permitopen="<面板监听地址>"`，sshd 里再把这个账户固定为 `AllowTcpForwarding local`。这把密钥只能向面板监听地址建立 TCP 转发，不能开终端、不能执行命令、不能转发到其他端口或地址，也不能在服务器上开远程监听。部署器不会复用主目录不是 `/var/lib/mintyx-link` 的同名账户，也不会顺着符号链接写文件。
 - **交接前自检**：交给 Myntra 之前，部署器会从本机以 `mintyx-link` 和新私钥连接服务器（固定校验本次会话确认过的主机公钥），通过 `direct-tcpip` 隧道携带新令牌调用 `GET /api/status` 确认通畅，并确认命令执行被拒绝；验证失败、Myntra 没收件或拒收时，会删掉刚写入的公钥行并撤销刚建的令牌（`mintyx token revoke`），失败的尝试不会留下能用的凭据，也不会占满 50 个令牌名额。
 - **如何撤销某台电脑的 Myntra 访问权限**：
   1. 在服务器上编辑 `/var/lib/mintyx-link/.ssh/authorized_keys`，删掉对应那台电脑的一行（每行末尾带有 `myntra <名称> <日期>` 便于区分）。

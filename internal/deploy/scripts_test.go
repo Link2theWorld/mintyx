@@ -781,6 +781,35 @@ if [ "$1" = "-g" ]; then echo 999; exit 0; fi
 	if got, _ = os.ReadFile(ak); string(got) != key2+"\n" {
 		t.Fatalf("after remove = %q, want only key2", got)
 	}
+
+	// An account someone else set up is not trusted: a home other than ours, or a symbolic link
+	// under it, would turn the root writes above onto files elsewhere.
+	elsewhere := filepath.Join(dir, "elsewhere")
+	os.MkdirAll(elsewhere, 0o755)
+	if r := runLocally(t, Script{Name: "myntra-link-user", Body: myntraLinkUserBody, Vars: []Var{
+		{"USER", MyntraLinkUser}, {"HOME_DIR", homeDir}, {"KEY", key1},
+	}}, stubs, "STUB_HOME="+elsewhere); r.code == 0 {
+		t.Fatalf("accepted an existing account whose home is %s: stdout %q", elsewhere, r.stdout)
+	}
+	target := filepath.Join(dir, "target")
+	os.MkdirAll(target, 0o700)
+	os.Remove(ak)
+	os.Remove(filepath.Join(homeDir, ".ssh"))
+	if err := os.Symlink(target, filepath.Join(homeDir, ".ssh")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	for _, s := range []Script{
+		{Name: "myntra-link-user", Body: myntraLinkUserBody},
+		{Name: "myntra-link-remove-key", Body: myntraLinkRemoveKeyBody},
+	} {
+		s.Vars = []Var{{"USER", MyntraLinkUser}, {"HOME_DIR", homeDir}, {"KEY", key1}}
+		if r := runLocally(t, s, stubs, "STUB_HOME="+homeDir); r.code == 0 || !strings.Contains(r.stderr, "symbolic link") {
+			t.Fatalf("%s followed a symlinked .ssh: exit %d, stderr %q", s.Name, r.code, r.stderr)
+		}
+	}
+	if entries, _ := os.ReadDir(target); len(entries) != 0 {
+		t.Fatalf("wrote through the symlink: %v", entries)
+	}
 }
 
 func TestMyntraLinkSSHDScript(t *testing.T) {
@@ -824,7 +853,10 @@ esac
 		wantDropIn bool
 		wantReload bool
 	}{
-		{name: "already allowed globally", globalFwd: "yes", include: true, wantResult: "already-allowed"},
+		{name: "global yes is narrowed to local for mintyx-link", globalFwd: "yes", include: true, wantResult: "applied", wantDropIn: true, wantReload: true},
+		{name: "global yes without include is left alone", globalFwd: "yes", include: false, wantResult: "already-allowed"},
+		{name: "global yes keeps working when sshd -t rejects the drop-in", globalFwd: "yes", include: true, reject: true, wantResult: "already-allowed"},
+		{name: "global yes keeps working when another file wins", globalFwd: "yes", include: true, stillOff: true, wantResult: "already-allowed"},
 		{name: "global local already allowed", globalFwd: "local", include: false, wantResult: "already-allowed"},
 		{name: "global no with include writes Match User drop-in", globalFwd: "no", include: true, wantResult: "applied", wantDropIn: true, wantReload: true},
 		{name: "global remote with include writes Match User drop-in", globalFwd: "remote", include: true, wantResult: "applied", wantDropIn: true, wantReload: true},
