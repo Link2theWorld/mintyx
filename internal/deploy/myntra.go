@@ -47,6 +47,8 @@ var (
 	ErrPanelTooOld = errors.New("the panel installed on this server is too old to create API tokens from the command line")
 	// ErrTooManyTokens means the panel already holds its maximum of 50 API tokens.
 	ErrTooManyTokens = errors.New("the panel already has 50 API tokens; revoke an unused token first")
+	// ErrPanelServesTLS means the panel serves HTTPS itself (-tls-cert); the tunnel speaks plain HTTP.
+	ErrPanelServesTLS = errors.New("the panel serves HTTPS itself (-tls-cert), which pairing through the SSH tunnel does not support")
 )
 
 // MyntraRejectedError means Myntra read the pairing bundle and wrote a failure result.
@@ -221,14 +223,9 @@ func (c *Client) PairMyntra(ctx context.Context, opt PairMyntraOptions) (*PairMy
 	if err != nil {
 		return nil, err
 	}
-
-	opt.report("creating panel API token")
-	tok, err := c.createPanelToken(ctx, info, DefaultMyntraClientName, "write")
-	if err != nil {
-		return nil, err
+	if info.HasTLS {
+		return nil, ErrPanelServesTLS
 	}
-
-	opt.report("configuring restricted SSH account")
 	pub, privPEM, signer, err := generateLinkKeyPair()
 	if err != nil {
 		return nil, fmt.Errorf("generate SSH key pair: %w", err)
@@ -237,47 +234,63 @@ func (c *Client) PairMyntra(ctx context.Context, opt PairMyntraOptions) (*PairMy
 	if err != nil {
 		return nil, err
 	}
-	if _, err := c.RunRoot(ctx, Script{
-		Name: "myntra-link-user",
-		Body: myntraLinkUserBody,
-		Vars: []Var{{"USER", MyntraLinkUser}, {"HOME_DIR", MyntraLinkHome}, {"KEY", authLine}},
-	}); err != nil {
+
+	opt.report("creating panel API token")
+	tok, err := c.createPanelToken(ctx, info, DefaultMyntraClientName, "write")
+	if err != nil {
 		return nil, err
 	}
-	cleanupKey := func() {
-		cleanCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	// undo takes back what this attempt gave the server, so failed attempts leave no usable key
+	// and do not use up the panel's 50 API token slots.
+	undo := func() {
+		cleanCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
 		defer cancel()
 		_, _ = c.RunRoot(cleanCtx, Script{
 			Name: "myntra-link-remove-key",
 			Body: myntraLinkRemoveKeyBody,
 			Vars: []Var{{"USER", MyntraLinkUser}, {"HOME_DIR", MyntraLinkHome}, {"KEY", authLine}},
 		})
+		_, _ = c.RunRoot(cleanCtx, Script{
+			Name: "token-revoke",
+			Body: tokenRevokeBody,
+			Vars: []Var{{"BIN", info.Binary}, {"DATA", info.DataDir}, {"ID", strconv.FormatInt(tok.ID, 10)}},
+		})
+	}
+
+	opt.report("configuring restricted SSH account")
+	if _, err := c.RunRoot(ctx, Script{
+		Name: "myntra-link-user",
+		Body: myntraLinkUserBody,
+		Vars: []Var{{"USER", MyntraLinkUser}, {"HOME_DIR", MyntraLinkHome}, {"KEY", authLine}},
+	}); err != nil {
+		undo()
+		return nil, err
 	}
 
 	sshdReloaded, err := c.ensureLinkSSHDForwarding(ctx)
 	if err != nil {
-		cleanupKey()
+		undo()
 		return nil, err
 	}
 
 	opt.report("verifying restricted SSH tunnel")
 	links, err := c.verifyLinkAndFetchLinks(ctx, info.ListenAddr, tok.Token, clientName, signer, sshdReloaded)
 	if err != nil {
-		cleanupKey()
+		undo()
 		return nil, err
 	}
 
 	opt.report("handing off to Myntra")
 	bundle, err := buildPairingBundle(nowFn(), displayName, c.target.Host, c.target.Port, hostKeyAuth, string(privPEM), info.ListenAddr, tok.Token, links)
 	if err != nil {
-		cleanupKey()
+		undo()
 		return nil, err
 	}
 	pairRes, reqUnconsumed, err := handoffToMyntra(ctx, bundle, opt)
 	if err != nil {
 		var rejected *MyntraRejectedError
 		if reqUnconsumed || errors.Is(err, ErrMyntraNotInstalled) || errors.As(err, &rejected) {
-			cleanupKey()
+			undo()
 		}
 		return nil, err
 	}

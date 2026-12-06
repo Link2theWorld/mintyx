@@ -203,6 +203,8 @@ func classify(err error) *cliError {
 		e.Code, e.Hint = "panel_too_old", "run mintyx-deploy deploy first to update the panel program on the server; existing accounts and lines stay untouched"
 	case errors.Is(err, deploy.ErrTooManyTokens):
 		e.Code, e.Hint = "too_many_tokens", "open the panel and revoke unused API tokens under Settings, then try again"
+	case errors.Is(err, deploy.ErrPanelServesTLS):
+		e.Code, e.Hint = "panel_tls", "this panel serves HTTPS itself; in Myntra add it by its public address and an API token instead"
 	case errors.Is(err, deploy.ErrMyntraNotInstalled):
 		e.Code, e.Hint = "myntra_not_installed", "install Myntra on this computer, then run mintyx-deploy myntra again"
 	case errors.Is(err, deploy.ErrMyntraNotResponding):

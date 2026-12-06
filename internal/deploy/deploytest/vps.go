@@ -16,6 +16,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -81,6 +82,8 @@ type VPS struct {
 	PanelListenAddr string
 	// PanelTooOld emulates an older panel binary that lacks `mintyx token create`.
 	PanelTooOld bool
+	// PanelTLS emulates a panel started with -tls-cert, serving HTTPS on its listen address.
+	PanelTLS bool
 	// ForwardingOff emulates global `AllowTcpForwarding no` in sshd_config.
 	ForwardingOff bool
 	// NoSSHDInclude emulates an sshd_config that does not include /etc/ssh/sshd_config.d/.
@@ -224,6 +227,19 @@ func (v *VPS) Ran() []Ran {
 }
 
 // RanNames is Ran reduced to script names.
+// APITokenNames lists the names of the API tokens in the panel's database.
+func (v *VPS) APITokenNames() []string {
+	ts, err := v.st.ListAPITokens(context.Background())
+	if err != nil {
+		return nil
+	}
+	names := make([]string, 0, len(ts))
+	for _, t := range ts {
+		names = append(names, t.Name)
+	}
+	return names
+}
+
 func (v *VPS) RanNames() []string {
 	var names []string
 	for _, r := range v.Ran() {
@@ -400,8 +416,8 @@ func parseScript(text string) (name string, vars map[string]string, ok bool) {
 var rootOnly = map[string]bool{
 	"install-file": true, "xray-install": true, "caddy-install": true, "service": true, "firewall": true,
 	"keylogin-apply": true, "keylogin-rollback": true, "reset-password": true, "sshd-settings": true,
-	"panel-info": true, "token-create": true, "myntra-link-user": true, "myntra-link-remove-key": true,
-	"myntra-link-sshd": true,
+	"panel-info": true, "token-create": true, "token-revoke": true, "myntra-link-user": true,
+	"myntra-link-remove-key": true, "myntra-link-sshd": true,
 }
 
 func (v *VPS) script(e *sshtest.Exec, in io.Reader, asRoot bool) int {
@@ -572,6 +588,9 @@ func (v *VPS) script(e *sshtest.Exec, in io.Reader, asRoot bool) int {
 		if execLine == "" && v.PanelListenAddr != "" && v.panelRunning {
 			execLine = "/usr/local/bin/mintyx -data /var/lib/mintyx -listen " + v.PanelListenAddr
 		}
+		if v.PanelTLS && execLine != "" {
+			execLine += " -tls-cert /etc/mintyx/cert.pem -tls-key /etc/mintyx/key.pem"
+		}
 		say("exec=%s", execLine)
 	case "token-create":
 		if _, ok := v.files[vars["BIN"]]; !ok || !v.panelRunning {
@@ -597,6 +616,17 @@ func (v *VPS) script(e *sshtest.Exec, in io.Reader, asRoot bool) int {
 			})
 			say("token_json=%s", string(raw))
 		}
+	case "token-revoke":
+		id, err := strconv.ParseInt(vars["ID"], 10, 64)
+		if err != nil {
+			fmt.Fprintln(e.Stderr, "mintyx: bad -id")
+			return 1
+		}
+		if _, err := panel.RevokeAPIToken(context.Background(), v.st, id); err != nil {
+			fmt.Fprintln(e.Stderr, "mintyx:", err)
+			return 1
+		}
+		say("revoked=yes")
 	case "myntra-link-user":
 		key, _, opts, _, err := ssh.ParseAuthorizedKey([]byte(vars["KEY"]))
 		if err != nil {

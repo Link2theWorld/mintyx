@@ -365,6 +365,17 @@ esac
 exit "$rc"
 `
 
+// tokenRevokeBody revokes the API token a failed pairing created. It is best effort: a panel binary
+// without `mintyx token revoke` is left alone rather than started as a second panel server.
+const tokenRevokeBody = `
+if [ ! -x "$BIN" ] || ! "$BIN" -h 2>&1 | grep -q 'mintyx token revoke'; then
+  echo "revoked=no"
+  exit 0
+fi
+"$BIN" token revoke -data "$DATA" -id "$ID" >/dev/null
+echo "revoked=yes"
+`
+
 // myntraLinkUserBody ensures the restricted system user exists with no password and a nologin
 // shell, creates its .ssh/authorized_keys with 0700/0600 permissions, and appends one restricted
 // key line idempotently.

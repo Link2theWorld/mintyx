@@ -593,6 +593,9 @@ func TestPairMyntraRefusesUnrestrictedExecAndEdgeCases(t *testing.T) {
 		if ak, _ := v.File(MyntraLinkHome + "/.ssh/authorized_keys"); strings.TrimSpace(string(ak)) != "" {
 			t.Fatalf("unrestricted key was not revoked: %q", ak)
 		}
+		if names := v.APITokenNames(); len(names) != 0 {
+			t.Fatalf("API tokens left after a failed pairing: %v", names)
+		}
 	})
 
 	t.Run("stops before touching server when Myntra is not installed", func(t *testing.T) {
@@ -667,6 +670,37 @@ func TestPairMyntraRefusesUnrestrictedExecAndEdgeCases(t *testing.T) {
 		}
 		if ak, _ := v.File(MyntraLinkHome + "/.ssh/authorized_keys"); strings.TrimSpace(string(ak)) != "" {
 			t.Fatalf("unconsumed key was not cleaned up: %q", ak)
+		}
+		if names := v.APITokenNames(); len(names) != 0 {
+			t.Fatalf("API tokens left after Myntra did not answer: %v", names)
+		}
+		// A retry after a failed attempt gets the plain name again instead of "Myntra 2".
+		var got PairingBundle
+		if _, err := c.PairMyntra(ctx, fakeMyntraInbox(t, func(b PairingBundle) { got = b })); err != nil {
+			t.Fatalf("retry: %v", err)
+		}
+		if names := v.APITokenNames(); !slices.Equal(names, []string{"Myntra"}) || got.Panel.Token == "" {
+			t.Fatalf("tokens after retry = %v", names)
+		}
+	})
+
+	t.Run("refuses a panel that serves HTTPS itself before changing the server", func(t *testing.T) {
+		v := deploytest.New(t)
+		c := dialVPS(t, v, testKnownHosts(t))
+		ctx := testContext(t)
+		if _, err := c.Deploy(ctx, Request{PanelBinary: fakePayload}); err != nil {
+			t.Fatal(err)
+		}
+		v.Set(func(v *deploytest.VPS) { v.PanelTLS = true })
+		before := len(v.RanNames())
+		if _, err := c.PairMyntra(ctx, fakeMyntraInbox(t, nil)); !errors.Is(err, ErrPanelServesTLS) {
+			t.Fatalf("err = %v, want ErrPanelServesTLS", err)
+		}
+		if ran := v.RanNames()[before:]; !slices.Equal(ran, []string{"panel-info"}) {
+			t.Fatalf("scripts run for a TLS panel = %v, want only panel-info", ran)
+		}
+		if names := v.APITokenNames(); len(names) != 0 {
+			t.Fatalf("API tokens created for a TLS panel: %v", names)
 		}
 	})
 }

@@ -169,10 +169,12 @@ sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -apply && su
 一键部署出来的面板只监听服务器的回环地址（默认 `127.0.0.1:8088`，配对时会从 `mintyx.service` 实际启动参数读取），不对公网开放，Xray 也会拦截来自访客的本机访问。Myntra 通过 `mintyx-link` 建立一条**受限 SSH 隧道**来管理面板：
 
 - **最小权限**：`mintyx-link` 没有密码、shell 为 `nologin`，公钥带 `restrict,port-forwarding,permitopen="<面板监听地址>"`。这把密钥只能向面板监听地址建立 TCP 转发，不能开终端、不能执行命令、也不能转发到其他端口或地址。
-- **交接前自检**：交给 Myntra 之前，部署器会从本机以 `mintyx-link` 和新私钥连接服务器（固定校验本次会话确认过的主机公钥），通过 `direct-tcpip` 隧道携带新令牌调用 `GET /api/status` 确认通畅，并确认命令执行被拒绝；验证失败会立即撤销刚写入的公钥行，不交接给 Myntra。
+- **交接前自检**：交给 Myntra 之前，部署器会从本机以 `mintyx-link` 和新私钥连接服务器（固定校验本次会话确认过的主机公钥），通过 `direct-tcpip` 隧道携带新令牌调用 `GET /api/status` 确认通畅，并确认命令执行被拒绝；验证失败、Myntra 没收件或拒收时，会删掉刚写入的公钥行并撤销刚建的令牌（`mintyx token revoke`），失败的尝试不会留下能用的凭据，也不会占满 50 个令牌名额。
 - **如何撤销某台电脑的 Myntra 访问权限**：
   1. 在服务器上编辑 `/var/lib/mintyx-link/.ssh/authorized_keys`，删掉对应那台电脑的一行（每行末尾带有 `myntra <名称> <日期>` 便于区分）。
   2. 打开面板的“设置 → API 令牌”，撤销对应的 `Myntra` 令牌。
+
+面板自己开了 HTTPS（`-tls-cert`）时不能走这条隧道配对（隧道里是明文 HTTP），会返回 `panel_tls`；这种面板本来就在公网上，在 Myntra 里用地址加 API 令牌手动添加即可。
 
 ### 配对交接约定（v1）
 
@@ -315,6 +317,7 @@ mintyx-deploy myntra -host 203.0.113.7 -name 东京 -json          # 把已部�
 | `not_deployed` | 服务器上没装面板或尚未初始化（`reset-password`、`myntra`） |
 | `panel_too_old` | 服务器上的面板版本较旧，缺少 `mintyx token create`；先运行一次 `deploy` 更新面板程序即可 |
 | `too_many_tokens` | 面板已有 50 个 API 令牌，请先在面板设置里撤销不用的令牌 |
+| `panel_tls` | 面板自己开了 HTTPS（`-tls-cert`），SSH 隧道里走的是明文 HTTP，不能这样配对；在 Myntra 里用面板公网地址和 API 令牌手动添加 |
 | `myntra_not_installed` | 本机没有注册 `myntra://` 协议处理器（未安装 Myntra） |
 | `myntra_not_responding` | 90 秒内未收到 Myntra 写入的配对结果，已清理请求文件 |
 | `myntra_unsupported_os` | 本机系统不支持 Myntra 桌面配对（仅支持 Windows 和 macOS，Linux 请使用分享链接或订阅） |

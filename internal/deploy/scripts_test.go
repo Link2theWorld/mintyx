@@ -70,7 +70,7 @@ func TestEveryScriptParses(t *testing.T) {
 		"authorized-keys-remove": authorizedKeysRemoveBody, "keylogin-apply": keyLoginApplyBody,
 		"keylogin-rollback": keyLoginRollbackBody, "reset-password": resetPasswordBody,
 		"sshd-settings": sshdSettingsBody, "panel-info": panelInfoBody,
-		"token-create": tokenCreateBody, "myntra-link-user": myntraLinkUserBody,
+		"token-create": tokenCreateBody, "token-revoke": tokenRevokeBody, "myntra-link-user": myntraLinkUserBody,
 		"myntra-link-remove-key": myntraLinkRemoveKeyBody, "myntra-link-sshd": myntraLinkSSHDBody,
 	}
 	for name, body := range bodies {
@@ -688,6 +688,41 @@ exit 99
 		}
 		if r := run(t, "exit 0\n", false); r.code != 0 || r.value("problem") != "not-installed" {
 			t.Fatalf("no db: code %d, stdout %q", r.code, r.stdout)
+		}
+	})
+}
+
+func TestTokenRevokeScript(t *testing.T) {
+	requireSh(t)
+	run := func(t *testing.T, panelScript string) localRun {
+		t.Helper()
+		dir := t.TempDir()
+		bin := filepath.Join(dir, "mintyx")
+		os.WriteFile(bin, []byte("#!/bin/sh\n"+panelScript), 0o755)
+		return runLocally(t, Script{Name: "token-revoke", Body: tokenRevokeBody, Vars: []Var{
+			{"BIN", bin}, {"DATA", filepath.Join(dir, "data")}, {"ID", "7"},
+		}}, "")
+	}
+
+	t.Run("revokes by id", func(t *testing.T) {
+		r := run(t, `
+if [ "$1" = -h ]; then echo "  mintyx token revoke [-data DIR] -id ID" >&2; exit 0; fi
+[ "$1" = token ] && [ "$2" = revoke ] && [ "$5" = -id ] && [ "$6" = 7 ] || exit 9
+echo "revoked: Myntra"
+`)
+		if r.code != 0 || r.value("revoked") != "yes" {
+			t.Fatalf("exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
+		}
+	})
+
+	t.Run("leaves an old panel alone without launching it", func(t *testing.T) {
+		r := run(t, `
+if [ "$1" = -h ]; then echo "  mintyx token create" >&2; exit 0; fi
+echo "SHOULD NOT RUN" >&2
+exit 99
+`)
+		if r.code != 0 || r.value("revoked") != "no" {
+			t.Fatalf("exit %d, stdout %q, stderr %q; want revoked=no", r.code, r.stdout, r.stderr)
 		}
 	})
 }
