@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/Link2theWorld/mintyx/internal/deploy"
@@ -37,6 +38,7 @@ const (
 	connectTimeout = 40 * time.Second
 	resetTimeout   = time.Minute
 	checkTimeout   = 2 * time.Minute
+	myntraTimeout  = 3 * time.Minute
 	maxClientName  = 64
 )
 
@@ -47,6 +49,7 @@ const helpText = `Usage:
 Commands:
   check           log in and report whether Mintyx can be deployed to the server
   deploy          install Mintyx and create the first line (not with -no-line); safe to run again
+  myntra          pair an already deployed server with Myntra on this computer
   reset-password  give the panel's admin account a new password
   tunnel          forward a local port to the panel until stopped
   forget-host     forget a server's remembered host key, after the server was reinstalled
@@ -75,12 +78,15 @@ type cliEnv struct {
 	payload func(path string) (panelPayload, error)
 	// knownHosts names the host key store used when -known-hosts is not given.
 	knownHosts func() (string, error)
+	// myntraOpts returns pairing defaults; tests override InboxDir/OpenPair/CheckAvailable here.
+	myntraOpts func() deploy.PairMyntraOptions
 }
 
 func osEnv() cliEnv {
 	return cliEnv{
 		stdin: os.Stdin, stdout: os.Stdout, stderr: os.Stderr, getenv: os.Getenv,
 		payload: loadPayload, knownHosts: deploy.DefaultKnownHostsPath,
+		myntraOpts: func() deploy.PairMyntraOptions { return deploy.PairMyntraOptions{} },
 	}
 }
 
@@ -110,6 +116,8 @@ func lookupCommand(name string) (commandFunc, bool) {
 		return cmdCheck, true
 	case "deploy":
 		return cmdDeploy, true
+	case "myntra":
+		return cmdMyntra, true
 	case "reset-password":
 		return cmdResetPassword, true
 	case "tunnel":
@@ -158,6 +166,9 @@ func classify(err error) *cliError {
 		needsRoot   *deploy.NeedsRootError
 		unsupported *deploy.UnsupportedError
 		panelErr    *deploy.PanelError
+		myntraRej   *deploy.MyntraRejectedError
+		fwdErr      *deploy.SSHDForwardingError
+		verifyErr   *deploy.LinkVerifyError
 	)
 	e := &cliError{Code: "error", Message: err.Error()}
 	switch {
@@ -188,6 +199,22 @@ func classify(err error) *cliError {
 		e.Code, e.Hint = "upload_corrupt", "the upload was damaged on the way; try again"
 	case errors.Is(err, deploy.ErrNotDeployed):
 		e.Code, e.Hint = "not_deployed", "run mintyx-deploy deploy first"
+	case errors.Is(err, deploy.ErrPanelTooOld):
+		e.Code, e.Hint = "panel_too_old", "run mintyx-deploy deploy first to update the panel program on the server; existing accounts and lines stay untouched"
+	case errors.Is(err, deploy.ErrTooManyTokens):
+		e.Code, e.Hint = "too_many_tokens", "open the panel and revoke unused API tokens under Settings, then try again"
+	case errors.Is(err, deploy.ErrMyntraNotInstalled):
+		e.Code, e.Hint = "myntra_not_installed", "install Myntra on this computer, then run mintyx-deploy myntra again"
+	case errors.Is(err, deploy.ErrMyntraNotResponding):
+		e.Code, e.Hint = "myntra_not_responding", "open Myntra on this computer and make sure it supports pairing, then try again"
+	case errors.Is(err, deploy.ErrMyntraUnsupportedOS):
+		e.Code, e.Hint = "myntra_unsupported_os", "Myntra desktop pairing is only available on Windows and macOS; use the share link or subscription instead"
+	case errors.As(err, &myntraRej):
+		e.Code, e.Hint = "myntra_rejected", "check Myntra for details and try again"
+	case errors.As(err, &fwdErr):
+		e.Code, e.Hint = "sshd_forwarding_disabled", "allow local TCP forwarding for mintyx-link in /etc/ssh/sshd_config (Match User mintyx-link / AllowTcpForwarding local), reload sshd, and try again"
+	case errors.As(err, &verifyErr):
+		e.Code, e.Hint = "link_verify_failed", "check sshd configuration on the server (e.g. AllowUsers/AllowGroups) and verify the panel service is running"
 	case errors.As(err, &panelErr):
 		e.Code = "panel"
 	case errors.Is(err, context.DeadlineExceeded):
@@ -596,6 +623,17 @@ type stepOut struct {
 	Detail string `json:"detail,omitempty"`
 }
 
+type myntraDeployOut struct {
+	OK            bool      `json:"ok"`
+	Name          string    `json:"name,omitempty"`
+	ServerID      string    `json:"serverId,omitempty"`
+	ImportedLinks int       `json:"importedLinks"`
+	PanelAddress  string    `json:"panelAddress,omitempty"`
+	TokenName     string    `json:"tokenName,omitempty"`
+	VisitorName   string    `json:"visitorName,omitempty"`
+	Error         *cliError `json:"error,omitempty"`
+}
+
 type deployOut struct {
 	status
 	Server *serverOut `json:"server,omitempty"`
@@ -613,6 +651,19 @@ type deployOut struct {
 	Firewall string `json:"firewall,omitempty"`
 	// LineSkipped means -no-line stopped the deploy after the admin: the panel has no line yet.
 	LineSkipped bool `json:"lineSkipped,omitempty"`
+	// Myntra holds the pairing outcome when -myntra was given; it never contains any private key or token.
+	Myntra *myntraDeployOut `json:"myntra,omitempty"`
+}
+
+func validateLabel(field, value string) (string, *cliError) {
+	v := strings.TrimSpace(value)
+	if utf8.RuneCountInString(v) > maxClientName {
+		return "", usageError(field, "-%s is longer than %d characters", field, maxClientName)
+	}
+	if strings.IndexFunc(v, unicode.IsControl) >= 0 {
+		return "", usageError(field, "-%s contains control characters", field)
+	}
+	return v, nil
 }
 
 func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
@@ -637,6 +688,8 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 	geoDir := fs.String("geo-dir", "", "an absolute directory on the server whose geoip.dat and geosite.dat Xray reads instead of those beside it; never written to")
 	updateGeo := fs.Bool("update-geo", false, "replace the geo files beside Xray with the release's; without it, files already there are kept")
 	noLine := fs.Bool("no-line", false, "stop after creating the admin: no line, no visitor, no firewall change, for moving over from 3x-ui with mintyx import-3xui; -region and -client-name go unused")
+	myntra := fs.Bool("myntra", false, "after deploying, pair this server with Myntra on this computer")
+	displayName := fs.String("name", "", "display name for this server in Myntra, used with -myntra (default: the -host value)")
 	timeout := fs.Duration("timeout", 20*time.Minute, "give up after this long")
 	if exit, ok := r.parse(fs, args); !ok {
 		return exit
@@ -644,7 +697,7 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 	if _, _, e := l.address(); e != nil {
 		return r.fail(e)
 	}
-	var reg, name string
+	var reg, name, pairName string
 	if !*noLine {
 		reg = strings.ToLower(strings.TrimSpace(*region))
 		if reg == "unsure" {
@@ -653,9 +706,23 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 		if reg != "" && !slices.Contains(deploy.Regions, reg) {
 			return r.fail(usageError("region", "-region %q is not one of %s", *region, strings.Join(deploy.Regions, ", ")))
 		}
-		name = strings.TrimSpace(*clientName)
-		if utf8.RuneCountInString(name) > maxClientName {
-			return r.fail(usageError("client-name", "-client-name is longer than %d characters", maxClientName))
+		var e *cliError
+		if name, e = validateLabel("client-name", *clientName); e != nil {
+			return r.fail(e)
+		}
+	} else if *myntra {
+		var e *cliError
+		if name, e = validateLabel("client-name", *clientName); e != nil {
+			return r.fail(e)
+		}
+	}
+	if *myntra {
+		var e *cliError
+		if pairName, e = validateLabel("name", *displayName); e != nil {
+			return r.fail(e)
+		}
+		if name == "" {
+			name = deploy.DefaultMyntraClientName
 		}
 	}
 	if *timeout <= 0 {
@@ -690,6 +757,9 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 	for _, id := range deploy.Steps {
 		out.Steps = append(out.Steps, stepOut{ID: id, Status: "pending"})
 	}
+	if *myntra {
+		out.Steps = append(out.Steps, stepOut{ID: deploy.StepMyntra, Status: "pending"})
+	}
 	// Deploy calls report on this goroutine, one step after another, so out needs no lock.
 	report := func(id deploy.StepID, st deploy.StepStatus, detail string) {
 		for i := range out.Steps {
@@ -721,6 +791,33 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 	}
 	var refused *deploy.PanelError
 	switch {
+	case err == nil && *myntra:
+		report(deploy.StepMyntra, deploy.StatusRunning, "")
+		opt := deploy.PairMyntraOptions{}
+		if env.myntraOpts != nil {
+			opt = env.myntraOpts()
+		}
+		opt.Name = pairName
+		opt.ClientName = name
+		opt.Report = func(stage string) { r.progress("myntra: %s", stage) }
+		pairRes, pairErr := client.PairMyntra(ctx, opt)
+		if pairErr != nil {
+			report(deploy.StepMyntra, deploy.StatusFailed, pairErr.Error())
+			pe := classify(pairErr)
+			if pe.Code == "myntra_not_installed" || pe.Code == "myntra_not_responding" {
+				pe.Hint = strings.TrimPrefix(pe.Hint+"; ", "; ") + "the server is deployed; run: mintyx-deploy myntra " + l.args(t)
+			}
+			out.Error = pe
+			out.Myntra = &myntraDeployOut{OK: false, Error: pe}
+		} else {
+			report(deploy.StepMyntra, deploy.StatusDone, pairRes.DisplayName)
+			out.OK = true
+			out.Myntra = &myntraDeployOut{
+				OK: true, Name: pairRes.DisplayName, ServerID: pairRes.ServerID,
+				ImportedLinks: pairRes.ImportedLinks, PanelAddress: pairRes.PanelAddress,
+				TokenName: pairRes.TokenName, VisitorName: pairRes.VisitorName,
+			}
+		}
 	case err == nil:
 		out.OK = true
 	case earlier != "" && errors.As(err, &refused) && refused.Status == 401:
@@ -740,11 +837,17 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 		out.Error = classify(err)
 	}
 	return r.emit(out, func(w io.Writer) {
-		if out.AlreadyDeployed {
+		if out.AlreadyDeployed && (out.Myntra == nil || !out.Myntra.OK) {
 			fmt.Fprintf(w, "Mintyx was already set up on %s; its admin account and lines were left as they were.\n", t.Host)
 			fmt.Fprintf(w, "To get the link, run deploy again with the admin password in $%s.\n", envAdminPassword)
 			fmt.Fprintf(w, "Lost the password? Run: mintyx-deploy reset-password %s\n", l.args(t))
 			return
+		}
+		if out.AlreadyDeployed && out.Myntra != nil && out.Myntra.OK {
+			fmt.Fprintf(w, "Mintyx was already set up on %s; its admin account and lines were left as they were.\n", t.Host)
+		}
+		if out.Myntra != nil && out.Myntra.OK {
+			fmt.Fprintf(w, "Myntra    added %q (serverId %s, %d link(s) imported)\n", out.Myntra.Name, out.Myntra.ServerID, out.Myntra.ImportedLinks)
 		}
 		if out.Link != "" {
 			fmt.Fprintf(w, "Link      %s\n", out.Link)
@@ -772,6 +875,99 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 			fmt.Fprintln(w, "If that looks right, write it into the panel and switch over (docs/import-3xui.md has the details):")
 			fmt.Fprintln(w, "  "+importCmd+" -apply && sudo systemctl stop x-ui && sudo systemctl restart mintyx")
 		}
+	})
+}
+
+type myntraOut struct {
+	status
+	Server        *serverOut `json:"server,omitempty"`
+	Name          string     `json:"name,omitempty"`
+	ServerID      string     `json:"serverId,omitempty"`
+	ImportedLinks *int       `json:"importedLinks,omitempty"`
+	PanelAddress  string     `json:"panelAddress,omitempty"`
+	TokenName     string     `json:"tokenName,omitempty"`
+	VisitorName   string     `json:"visitorName,omitempty"`
+}
+
+func cmdMyntra(ctx context.Context, args []string, env cliEnv) int {
+	r := &reporter{name: "myntra", env: env}
+	fs := newFlagSet(env, "myntra", "-host HOST [flags]",
+		"Pairs an already deployed Mintyx server with Myntra on this computer. Sets up a restricted\n"+
+			"SSH account (mintyx-link) that can only forward to the panel, creates an API token without\n"+
+			"needing the admin password, verifies the tunnel end to end, and hands the bundle to Myntra\n"+
+			"through the local pairing inbox. Private keys and tokens are never printed or logged.")
+	var l loginFlags
+	l.register(fs)
+	clientName := fs.String("client-name", deploy.DefaultMyntraClientName, "panel visitor to reuse or create for Myntra's links")
+	displayName := fs.String("name", "", "display name for this server in Myntra (default: the -host value)")
+	timeout := fs.Duration("timeout", myntraTimeout, "give up after this long")
+	if exit, ok := r.parse(fs, args); !ok {
+		return exit
+	}
+	if _, _, e := l.address(); e != nil {
+		return r.fail(e)
+	}
+	visitor, e := validateLabel("client-name", *clientName)
+	if e != nil {
+		return r.fail(e)
+	}
+	if visitor == "" {
+		visitor = deploy.DefaultMyntraClientName
+	}
+	pairName, e := validateLabel("name", *displayName)
+	if e != nil {
+		return r.fail(e)
+	}
+	if *timeout <= 0 {
+		return r.fail(usageError("timeout", "-timeout must be positive"))
+	}
+
+	opt := deploy.PairMyntraOptions{}
+	if env.myntraOpts != nil {
+		opt = env.myntraOpts()
+	}
+	// Check local Myntra availability before opening an SSH connection, so unsupported OSes or
+	// missing Myntra installs stop immediately without touching the server.
+	if opt.CheckAvailable != nil {
+		if err := opt.CheckAvailable(); err != nil {
+			return r.fail(classify(err))
+		}
+	} else if opt.InboxDir == "" && opt.OpenPair == nil {
+		if err := deploy.CheckMyntraAvailable(); err != nil {
+			return r.fail(classify(err))
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, *timeout)
+	defer cancel()
+	out := &myntraOut{}
+	client, srv, e := r.login(ctx, &l)
+	if e != nil {
+		out.Error = e
+		return r.emit(out, nil)
+	}
+	defer client.Close()
+	out.Server = srv
+
+	opt.Name = pairName
+	opt.ClientName = visitor
+	opt.Report = func(stage string) { r.progress("myntra: %s", stage) }
+	res, err := client.PairMyntra(ctx, opt)
+	if err != nil {
+		out.Error = classify(err)
+		return r.emit(out, nil)
+	}
+	imported := res.ImportedLinks
+	out.OK = true
+	out.Name = res.DisplayName
+	out.ServerID = res.ServerID
+	out.ImportedLinks = &imported
+	out.PanelAddress = res.PanelAddress
+	out.TokenName = res.TokenName
+	out.VisitorName = res.VisitorName
+	return r.emit(out, func(w io.Writer) {
+		fmt.Fprintf(w, "Myntra    added %q (serverId %s, %d link(s) imported)\n", out.Name, out.ServerID, *out.ImportedLinks)
+		fmt.Fprintf(w, "Panel     %s (token %q, visitor %q)\n", out.PanelAddress, out.TokenName, out.VisitorName)
 	})
 }
 

@@ -32,6 +32,7 @@ type harness struct {
 	vps        *deploytest.VPS
 	knownHosts string
 	archs      []string
+	myntraOpts func() deploy.PairMyntraOptions
 }
 
 func newHarness(t *testing.T) *harness {
@@ -79,6 +80,12 @@ func (h *harness) env(vars map[string]string, stdin string, stdout, stderr io.Wr
 			}}, nil
 		},
 		knownHosts: func() (string, error) { return h.knownHosts, nil },
+		myntraOpts: func() deploy.PairMyntraOptions {
+			if h.myntraOpts != nil {
+				return h.myntraOpts()
+			}
+			return deploy.PairMyntraOptions{}
+		},
 	}
 }
 
@@ -675,7 +682,7 @@ func TestVersionAndHelp(t *testing.T) {
 	if r.code != 0 || !v.OK || v.Version != version || !slices.Equal(v.Payload, h.archs) {
 		t.Fatalf("version: exit %d, %+v", r.code, v)
 	}
-	if r := h.run(nil, "", "help"); r.code != 0 || !strings.Contains(r.stdout, "Commands:") || !strings.Contains(r.stdout, envSSHPassword) {
+	if r := h.run(nil, "", "help"); r.code != 0 || !strings.Contains(r.stdout, "Commands:") || !strings.Contains(r.stdout, "myntra") || !strings.Contains(r.stdout, envSSHPassword) {
 		t.Fatalf("help: exit %d, %q", r.code, r.stdout)
 	}
 	if _, ok := lookupCommand("-no-browser"); ok {
@@ -697,4 +704,216 @@ func TestWantsJSON(t *testing.T) {
 			t.Errorf("wantsJSON(%q) = %v, want %v", args, got, want)
 		}
 	}
+}
+
+func fakeMyntraPair(t *testing.T, capture func(deploy.PairingBundle)) func() deploy.PairMyntraOptions {
+	t.Helper()
+	return func() deploy.PairMyntraOptions {
+		inbox := t.TempDir()
+		return deploy.PairMyntraOptions{
+			InboxDir:     inbox,
+			WaitTimeout:  5 * time.Second,
+			PollInterval: 10 * time.Millisecond,
+			OpenPair: func(context.Context) error {
+				entries, err := os.ReadDir(inbox)
+				if err != nil {
+					return err
+				}
+				for _, e := range entries {
+					if !strings.HasSuffix(e.Name(), ".json") || strings.HasSuffix(e.Name(), ".result.json") {
+						continue
+					}
+					p := filepath.Join(inbox, e.Name())
+					data, err := os.ReadFile(p)
+					if err != nil {
+						return err
+					}
+					_ = os.Remove(p)
+					var b deploy.PairingBundle
+					if err := json.Unmarshal(data, &b); err != nil {
+						return err
+					}
+					if capture != nil {
+						capture(b)
+					}
+					resData, _ := json.Marshal(deploy.PairingResult{
+						Version: 1, ID: b.ID, OK: true, ServerID: "srv-" + b.ID[:8], ImportedLinks: len(b.Links),
+					})
+					resPath := filepath.Join(inbox, b.ID+".result.json")
+					if err := os.WriteFile(resPath+".tmp", resData, 0o600); err != nil {
+						return err
+					}
+					if err := os.Rename(resPath+".tmp", resPath); err != nil {
+						return err
+					}
+				}
+				return nil
+			},
+		}
+	}
+}
+
+func assertNoBundleSecrets(t *testing.T, r ran, b deploy.PairingBundle) {
+	t.Helper()
+	for _, secret := range []string{b.SSH.PrivateKey, b.Panel.Token, "BEGIN OPENSSH PRIVATE KEY", "mtx_"} {
+		if secret == "" {
+			continue
+		}
+		if strings.Contains(r.stdout, secret) {
+			t.Fatalf("stdout leaked secret %q:\n%s", secret, r.stdout)
+		}
+		if strings.Contains(r.stderr, secret) {
+			t.Fatalf("stderr leaked secret %q:\n%s", secret, r.stderr)
+		}
+	}
+}
+
+func TestMyntraCommand(t *testing.T) {
+	h := newHarness(t)
+	if r := h.run(withPassword, "", h.cmd("deploy", "-json")...); r.code != 0 {
+		t.Fatalf("deploy: exit %d, %s", r.code, r.stdout)
+	}
+
+	var bundle deploy.PairingBundle
+	h.myntraOpts = fakeMyntraPair(t, func(b deploy.PairingBundle) { bundle = b })
+
+	r := h.run(withPassword, "", h.cmd("myntra", "-json", "-name", "东京")...)
+	out := decodeLine[myntraOut](t, r)
+	if r.code != 0 || !out.OK || out.Error != nil {
+		t.Fatalf("myntra: exit %d, %+v (stderr %q)", r.code, out.Error, r.stderr)
+	}
+	if out.Name != "东京" || out.ServerID == "" || out.ImportedLinks == nil || *out.ImportedLinks != 1 || out.PanelAddress != deploy.PanelAddr || out.TokenName != "Myntra" || out.VisitorName != "Myntra" {
+		t.Fatalf("out = %+v", out)
+	}
+	if bundle.Panel.Token == "" || bundle.SSH.PrivateKey == "" {
+		t.Fatalf("bundle was not captured properly: %+v", bundle)
+	}
+	assertNoBundleSecrets(t, r, bundle)
+	noSecrets(t, r.stderr, deploytest.Password)
+
+	// Human-readable mode works and also never leaks secrets.
+	var bundle2 deploy.PairingBundle
+	h.myntraOpts = fakeMyntraPair(t, func(b deploy.PairingBundle) { bundle2 = b })
+	r2 := h.run(withPassword, "", h.cmd("myntra", "-client-name", "Laptop", "-name", "Tokyo")...)
+	if r2.code != 0 || !strings.Contains(r2.stdout, `Myntra    added "Tokyo"`) || !strings.Contains(r2.stdout, `visitor "Laptop"`) {
+		t.Fatalf("plain myntra: exit %d, stdout %q, stderr %q", r2.code, r2.stdout, r2.stderr)
+	}
+	assertNoBundleSecrets(t, r2, bundle2)
+}
+
+func TestDeployWithMyntraFlag(t *testing.T) {
+	t.Run("deploy and pair in one step without leaking private key or token", func(t *testing.T) {
+		h := newHarness(t)
+		var bundle deploy.PairingBundle
+		h.myntraOpts = fakeMyntraPair(t, func(b deploy.PairingBundle) { bundle = b })
+
+		r := h.run(withPassword, "", h.cmd("deploy", "-json", "-myntra", "-name", "Tokyo")...)
+		out := decodeLine[deployOut](t, r)
+		if r.code != 0 || !out.OK || out.Error != nil || out.Myntra == nil || !out.Myntra.OK {
+			t.Fatalf("deploy -myntra: exit %d, %+v (stderr %q)", r.code, out, r.stderr)
+		}
+		if out.Myntra.Name != "Tokyo" || out.Myntra.ImportedLinks != 1 || out.Myntra.VisitorName != "Myntra" || out.AdminPassword == "" || out.Link == "" {
+			t.Fatalf("out = %+v, myntra = %+v", out, out.Myntra)
+		}
+		if last := out.Steps[len(out.Steps)-1]; last.ID != deploy.StepMyntra || last.Status != "done" {
+			t.Fatalf("last step = %+v, want myntra done", last)
+		}
+		assertNoBundleSecrets(t, r, bundle)
+		noSecrets(t, r.stderr, deploytest.Password, out.AdminPassword)
+	})
+
+	t.Run("pairing failure after deploy still preserves adminPassword and link", func(t *testing.T) {
+		h := newHarness(t)
+		h.myntraOpts = func() deploy.PairMyntraOptions {
+			return deploy.PairMyntraOptions{
+				CheckAvailable: func() error { return deploy.ErrMyntraNotInstalled },
+			}
+		}
+		r := h.run(withPassword, "", h.cmd("deploy", "-json", "-myntra")...)
+		out := decodeLine[deployOut](t, r)
+		if r.code != exitFailed || out.OK || out.Error == nil || out.Error.Code != "myntra_not_installed" {
+			t.Fatalf("exit %d, %+v", r.code, out)
+		}
+		if out.AdminPassword == "" || !strings.HasPrefix(out.Link, "vless://") || out.Myntra == nil || out.Myntra.OK {
+			t.Fatalf("lost deploy output on pairing error: %+v", out)
+		}
+		if !strings.Contains(out.Error.Hint, "mintyx-deploy myntra") {
+			t.Fatalf("hint = %q, want follow-up myntra command", out.Error.Hint)
+		}
+	})
+}
+
+func TestMyntraCommandErrors(t *testing.T) {
+	t.Run("not installed stops before logging in", func(t *testing.T) {
+		h := newHarness(t)
+		h.myntraOpts = func() deploy.PairMyntraOptions {
+			return deploy.PairMyntraOptions{CheckAvailable: func() error { return deploy.ErrMyntraNotInstalled }}
+		}
+		r := h.run(withPassword, "", h.cmd("myntra", "-json")...)
+		expectFailure(t, r, exitFailed, "myntra_not_installed")
+		if strings.Contains(r.stderr, "connecting") {
+			t.Fatalf("connected to SSH despite myntra_not_installed: %q", r.stderr)
+		}
+	})
+
+	t.Run("unsupported OS stops before logging in", func(t *testing.T) {
+		h := newHarness(t)
+		h.myntraOpts = func() deploy.PairMyntraOptions {
+			return deploy.PairMyntraOptions{CheckAvailable: func() error { return deploy.ErrMyntraUnsupportedOS }}
+		}
+		expectFailure(t, h.run(withPassword, "", h.cmd("myntra", "-json")...), exitFailed, "myntra_unsupported_os")
+	})
+
+	t.Run("not deployed on bare server", func(t *testing.T) {
+		h := newHarness(t)
+		h.myntraOpts = fakeMyntraPair(t, nil)
+		expectFailure(t, h.run(withPassword, "", h.cmd("myntra", "-json")...), exitFailed, "not_deployed")
+	})
+
+	t.Run("sshd forwarding disabled without include", func(t *testing.T) {
+		h := newHarness(t)
+		h.myntraOpts = fakeMyntraPair(t, nil)
+		if r := h.run(withPassword, "", h.cmd("deploy", "-json")...); r.code != 0 {
+			t.Fatalf("deploy: %d", r.code)
+		}
+		h.vps.DisableForwarding()
+		h.vps.Set(func(v *deploytest.VPS) { v.NoSSHDInclude = true })
+		e := expectFailure(t, h.run(withPassword, "", h.cmd("myntra", "-json")...), exitFailed, "sshd_forwarding_disabled")
+		if e.Hint == "" {
+			t.Fatal("missing hint for sshd_forwarding_disabled")
+		}
+	})
+
+	t.Run("link verify failed when exec is allowed", func(t *testing.T) {
+		h := newHarness(t)
+		h.myntraOpts = fakeMyntraPair(t, nil)
+		if r := h.run(withPassword, "", h.cmd("deploy", "-json")...); r.code != 0 {
+			t.Fatalf("deploy: %d", r.code)
+		}
+		h.vps.Set(func(v *deploytest.VPS) { v.LinkAllowExec = true })
+		expectFailure(t, h.run(withPassword, "", h.cmd("myntra", "-json")...), exitFailed, "link_verify_failed")
+	})
+
+	t.Run("not responding timeout", func(t *testing.T) {
+		h := newHarness(t)
+		if r := h.run(withPassword, "", h.cmd("deploy", "-json")...); r.code != 0 {
+			t.Fatalf("deploy: %d", r.code)
+		}
+		h.myntraOpts = func() deploy.PairMyntraOptions {
+			return deploy.PairMyntraOptions{
+				InboxDir:     t.TempDir(),
+				WaitTimeout:  60 * time.Millisecond,
+				PollInterval: 10 * time.Millisecond,
+				OpenPair:     func(context.Context) error { return nil },
+			}
+		}
+		expectFailure(t, h.run(withPassword, "", h.cmd("myntra", "-json")...), exitFailed, "myntra_not_responding")
+	})
+
+	t.Run("usage errors return exit 2", func(t *testing.T) {
+		h := newHarness(t)
+		expectFailure(t, h.run(withPassword, "", "myntra", "-json"), exitUsage, "usage")
+		expectFailure(t, h.run(withPassword, "", h.cmd("myntra", "-json", "-name", strings.Repeat("x", maxClientName+1))...), exitUsage, "usage")
+		expectFailure(t, h.run(withPassword, "", h.cmd("myntra", "-json", "-client-name", strings.Repeat("x", maxClientName+1))...), exitUsage, "usage")
+	})
 }
