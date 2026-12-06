@@ -76,6 +76,28 @@ func TestParseWireGuardLink(t *testing.T) {
 	}
 }
 
+func TestParseWireGuardConfigInlineComments(t *testing.T) {
+	conf := "[Interface]\nPrivateKey = " + tWGPriv + "\nAddress = 172.16.0.2/32\nMTU = 1280\n" +
+		"[Peer]\nPublicKey = " + tWGPub + "\nEndpoint = example.com:51820\nReserved = 1,2,3"
+	want, _, err := Parse(conf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(conf, "\n")
+	for i, line := range lines {
+		lines[i] = line + "\t# inline comment"
+	}
+	for _, prefix := range []string{"", "# generated configuration\r\n"} {
+		got, name, err := Parse(prefix + strings.Join(lines, "\r\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, want) || name != "" {
+			t.Errorf("got %s %q; want %s", show(got), name, show(want))
+		}
+	}
+}
+
 func TestParseReserved(t *testing.T) {
 	for in, want := range map[string][]int{
 		"": nil, "1,2,3": {1, 2, 3}, " [0, 255, 7] ": {0, 255, 7}, "1 2 3": {1, 2, 3}, "AAAA": {0, 0, 0}, "DAeA": {12, 7, 128},
