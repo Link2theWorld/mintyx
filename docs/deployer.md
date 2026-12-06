@@ -1,8 +1,8 @@
 # 本地部署器 mintyx-deploy
 
 刚买了一台 VPS，不想碰命令行？在你自己的电脑上运行 `mintyx-deploy`，它会打开一个本地网页：
-填入服务器的 IP、SSH 端口、用户名和密码（或粘贴私钥），选好服务器所在地区，点“开始部署”。
-几分钟后页面上会出现一条 VLESS + REALITY 线路的二维码和分享链接。
+填入服务器的 IP、SSH 端口、用户名和密码（或粘贴私钥），选好客户端（默认 Myntra，也可选择其他客户端）和服务器所在地区，点“开始部署”。
+几分钟后，选 Myntra 的话服务器和线路会自动配对到你电脑上的 Myntra；选其他客户端则会出现一条 VLESS + REALITY 线路的二维码和分享链接。
 
 支持的服务器：使用 systemd 的 64 位 Linux（x86_64 或 arm64）。登录用户需要是 root，或者能用 sudo。
 
@@ -84,7 +84,8 @@ xattr -d com.apple.quarantine ~/Downloads/mintyx-deploy
 3. 通过 SSH 隧道调用面板自己的接口：创建管理员、填入服务器地址、新建一条 REALITY 线路和一个访客，
    取回分享链接。
 4. 如果服务器上启用了 ufw 或 firewalld，放行这条线路的 TCP 端口。
-5. 显示结果：二维码、链接、面板管理员密码（只在这时显示，部署器不保存）、该装哪个 App。
+5. 如果部署前选了 **Myntra**（默认选中），继续在服务器上建受限 SSH 账户 `mintyx-link` 和 API 令牌，端到端验证受限隧道后再把配对包交给本机 Myntra，页面显示“已添加到本机 Myntra”；如果配对失败（比如本机还没装 Myntra），页面会提示原因并退回显示二维码和分享链接，同时提供“重试配对”。
+6. 显示结果：Myntra 配对结果（或二维码与链接）、面板管理员密码（只在这时显示，部署器不保存）；选其他客户端时还会提示该装哪个 App。
 
 面板只监听服务器的 `127.0.0.1:8088`，不对公网开放。要打开面板，点页面上的“打开面板”，
 部署器会建一条只有本机能用的 SSH 隧道；关掉部署器，隧道就断开。
@@ -154,7 +155,35 @@ sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -apply && su
 `sshd -T` 确认生效、重载 sshd → **再确认一次密钥能登录**。第二次确认失败会自动删除该配置并重载，
 密码登录照常可用。如果服务器上别的配置文件仍然保持着密码登录，部署器会如实告知，不会改动不属于它的文件。
 
-卸载：`systemctl disable --now mintyx`，然后删除上面表格里的文件和目录。
+配对到本机 Myntra 时还会：
+
+| 位置 | 内容 |
+|---|---|
+| 系统账户 `mintyx-link` | 无密码、nologin shell，主目录 `/var/lib/mintyx-link/`（权限 0700） |
+| `/var/lib/mintyx-link/.ssh/authorized_keys` | 每台配对的 Myntra 追加一行受限公钥（权限 0600），格式 `restrict,port-forwarding,permitopen="<面板监听地址>" ssh-ed25519 … myntra <名称> <日期>` |
+| `/etc/ssh/sshd_config.d/05-mintyx-link.conf` | 仅当全局 sshd 关闭了 TCP 转发且 `/etc/ssh/sshd_config` 包含 `sshd_config.d` 时写入，用 `Match User mintyx-link` 只为该账户打开 `AllowTcpForwarding local`；写入前校验 `sshd -t` 且确认不影响其他账户，从不改动其他账户的 SSH 设置 |
+| 面板数据库 | 新建一个名为 `Myntra`（重名依次为 `Myntra 2`、`Myntra 3`…）的读写 API 令牌；复用名为 `Myntra`（或 `-client-name`）的访客，没有则新建（可用全部线路） |
+
+### 配对到本机 Myntra 的安全设计与撤销
+
+一键部署出来的面板只监听服务器的回环地址（默认 `127.0.0.1:8088`，配对时会从 `mintyx.service` 实际启动参数读取），不对公网开放，Xray 也会拦截来自访客的本机访问。Myntra 通过 `mintyx-link` 建立一条**受限 SSH 隧道**来管理面板：
+
+- **最小权限**：`mintyx-link` 没有密码、shell 为 `nologin`，公钥带 `restrict,port-forwarding,permitopen="<面板监听地址>"`。这把密钥只能向面板监听地址建立 TCP 转发，不能开终端、不能执行命令、也不能转发到其他端口或地址。
+- **交接前自检**：交给 Myntra 之前，部署器会从本机以 `mintyx-link` 和新私钥连接服务器（固定校验本次会话确认过的主机公钥），通过 `direct-tcpip` 隧道携带新令牌调用 `GET /api/status` 确认通畅，并确认命令执行被拒绝；验证失败会立即撤销刚写入的公钥行，不交接给 Myntra。
+- **如何撤销某台电脑的 Myntra 访问权限**：
+  1. 在服务器上编辑 `/var/lib/mintyx-link/.ssh/authorized_keys`，删掉对应那台电脑的一行（每行末尾带有 `myntra <名称> <日期>` 便于区分）。
+  2. 打开面板的“设置 → API 令牌”，撤销对应的 `Myntra` 令牌。
+
+### 配对交接约定（v1）
+
+部署器与本机 Myntra 通过「配对收件箱」交接，不在 URL 里传递任何秘密：
+
+- **收件箱目录**：Windows 为 `%LOCALAPPDATA%\Myntra\pairing\`，macOS 为 `~/Library/Application Support/Myntra/pairing/`（仅当前用户可读写，macOS 目录 0700、文件 0600；Linux 暂不支持，返回 `myntra_unsupported_os`）。
+- **请求文件**：`<id>.json`（`id` 为 32 位小写十六进制随机数），先写成 `<id>.json.tmp` 再原子改名。内容为 v1 UTF-8 JSON，包含 `version`、`id`、`createdAt`、`name`、`ssh`（`host`、`port`、`user`、本次核验过的主机公钥 `hostKey`、新生成的未加密 OpenSSH ed25519 `privateKey`）、`panel`（`address`、`token`）与 `links`（可为空数组）。
+- **唤起**：写完后打开无参数的 `myntra://pair`（Windows 先检查注册表 `HKCU`/`HKCR` 下的 `myntra` URL 处理器再唤起，macOS 用 `open`）；本机未安装处理器时删除请求文件并返回 `myntra_not_installed`。
+- **结果与清理**：Myntra 读入并立即删除 `<id>.json`，将私钥和令牌存入系统凭据库（Windows 凭据管理器 / macOS 钥匙串），随后原子写入不含任何秘密的 `<id>.result.json`（成功含 `serverId`、`importedLinks`，失败含 `error.code` 与 `error.message`）。部署器最多等待 90 秒：读到结果后立即删除结果文件；超时则删除残留的请求文件并返回 `myntra_not_responding`。部署器的 JSON 输出和日志里绝不出现私钥或令牌。
+
+卸载：`systemctl disable --now mintyx`，然后删除上面表格里的文件和目录（如有配对过 Myntra，另删 `mintyx-link` 用户、`/var/lib/mintyx-link` 和 `/etc/ssh/sshd_config.d/05-mintyx-link.conf`）。
 
 ## 它在你的电脑上存了什么
 
@@ -162,6 +191,7 @@ sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -apply && su
 |---|---|
 | 用户配置目录下的 `mintyx/known_hosts.json` | 连接过的服务器的主机指纹（macOS 在 `~/Library/Application Support`，Windows 在 `%AppData%`，Linux 在 `~/.config`） |
 | `~/.ssh/mintyx_<服务器地址>_ed25519` 和 `.pub` | 只有在改用密钥登录时才生成；已有同名文件时换一个名字，从不覆盖 |
+| Myntra 配对收件箱临时文件 | Windows 在 `%LOCALAPPDATA%\Myntra\pairing\`，macOS 在 `~/Library/Application Support/Myntra/pairing/`；仅在配对交接期间短暂存在，读完或超时后立即删除 |
 
 SSH 密码、私钥、面板管理员密码只存在于程序运行期间的内存里，不写入硬盘，也不写入日志。
 
@@ -187,14 +217,16 @@ mintyx-deploy -panel-binary ./mintyx-linux-amd64   # 改用指定的面板程序
 
 ```sh
 export MINTYX_SSH_PASSWORD='服务商给的密码'
-mintyx-deploy check  -host 203.0.113.7 -json               # 只检查，不改动服务器
-mintyx-deploy deploy -host 203.0.113.7 -region jp -json
+mintyx-deploy check  -host 203.0.113.7 -json                     # 只检查，不改动服务器
+mintyx-deploy deploy -host 203.0.113.7 -region jp -myntra -json  # 部署并配对到本机 Myntra
+mintyx-deploy myntra -host 203.0.113.7 -name 东京 -json          # 把已部署的服务器配对到本机 Myntra
 ```
 
 | 命令 | 做什么 |
 |---|---|
 | `check` | 登录，确认能以 root 身份操作，报告系统、CPU、是否用 systemd、sshd 是否接受密码登录。不改动服务器 |
-| `deploy` | 和页面上的“开始部署”一样。可以重复运行，已经初始化的面板只报告“已部署”，不动账号和线路 |
+| `deploy` | 和页面上的“开始部署”一样。可以重复运行，已经初始化的面板只报告“已部署”，不动账号和线路；加 `-myntra` 在部署完成后直接配对到本机 Myntra |
+| `myntra` | 把一台已部署好的服务器配对到本机 Myntra（建受限账户 `mintyx-link`、创建令牌与访客、端到端验证隧道后通过本地收件箱交接，不需要面板管理员密码） |
 | `reset-password` | 给面板管理员换一个新密码并打印出来 |
 | `tunnel` | 在本机 `127.0.0.1` 上开一个通到面板的端口，打印地址，一直运行到按 Ctrl+C 或收到退出信号 |
 | `forget-host` | 忘掉记住的主机指纹，服务器重装之后用 |
@@ -223,6 +255,14 @@ mintyx-deploy deploy -host 203.0.113.7 -region jp -json
 - `-update-geo`：把 `/usr/local/lib/mintyx/` 里的 geo 文件换成官方包里的。
 - `-no-line`：建好管理员就结束，不建线路和访客，也不动防火墙，`-region` 和 `-client-name` 用不上。
   给要从 3x-ui 搬过来的服务器用，见上面的“从 3x-ui 搬过来”。也可以写成 `--no-line`。
+- `-myntra`：部署完成后立即把这台服务器配对到本机 Myntra（默认复用或新建名为 `Myntra` 的访客；如果服务器已经部署过，也会直接完成配对而不改动已有账号和线路）。
+- `-name 名称`：配合 `-myntra` 使用，在 Myntra 里显示的服务器名称（默认用 `-host`）。
+
+`myntra` 命令支持登录参数以及：
+
+- `-client-name 名称`：复用或新建哪位访客的分享链接（默认 `Myntra`）。
+- `-name 名称`：在 Myntra 里显示的服务器名称（默认用 `-host`）。
+- `-timeout 时长`：超时时间（默认 3 分钟）。
 
 可以同时对几台服务器运行，它们共用同一个指纹文件也不会互相丢记录。
 
@@ -245,6 +285,17 @@ mintyx-deploy deploy -host 203.0.113.7 -region jp -json
 加了 `-no-line` 时，`line` 和 `firewall` 两步的 `status` 是 `skipped`，没有 `link`、`lineName`、`port`、`firewall`，
 多一个 `"lineSkipped":true`；`ok` 照样是 `true`，退出码 0。
 
+`myntra -json` 成功时的输出（一行 JSON，**绝不含私钥或 API 令牌**）：
+
+```json
+{"ok":true,
+ "server":{"host":"203.0.113.7","port":22,"user":"root","fingerprint":"SHA256:…","firstSeen":false,"root":true},
+ "name":"东京","serverId":"…","importedLinks":1,"panelAddress":"127.0.0.1:8088",
+ "tokenName":"Myntra","visitorName":"Myntra"}
+```
+
+`deploy -myntra -json` 会在原本的输出里多一个 `myntra` 对象（字段同上，同样绝不含私钥或令牌）和 `steps` 末尾的 `myntra` 步骤；如果部署成功但配对失败，`ok` 为 `false`，`adminPassword` 和 `link` 仍会完整输出，不会丢失。
+
 `code` 和页面用的一样：
 
 | code | 意思 |
@@ -261,7 +312,15 @@ mintyx-deploy deploy -host 203.0.113.7 -region jp -json
 | `panel_not_answering` | 面板服务启动了但没有响应，`message` 里附了服务日志的最后几行 |
 | `upload_corrupt` | 上传的文件在路上损坏了，重试即可 |
 | `panel` | 面板的接口返回了错误 |
-| `not_deployed` | 服务器上没装面板（`reset-password`） |
+| `not_deployed` | 服务器上没装面板或尚未初始化（`reset-password`、`myntra`） |
+| `panel_too_old` | 服务器上的面板版本较旧，缺少 `mintyx token create`；先运行一次 `deploy` 更新面板程序即可 |
+| `too_many_tokens` | 面板已有 50 个 API 令牌，请先在面板设置里撤销不用的令牌 |
+| `myntra_not_installed` | 本机没有注册 `myntra://` 协议处理器（未安装 Myntra） |
+| `myntra_not_responding` | 90 秒内未收到 Myntra 写入的配对结果，已清理请求文件 |
+| `myntra_unsupported_os` | 本机系统不支持 Myntra 桌面配对（仅支持 Windows 和 macOS，Linux 请使用分享链接或订阅） |
+| `myntra_rejected` | Myntra 读入配对包后返回失败，`message` 里带有 Myntra 报的错误码和说明 |
+| `sshd_forwarding_disabled` | 服务器 sshd 关闭了 TCP 转发，且无法通过 `sshd_config.d` 的 `Match User mintyx-link` 安全放行（未改动其他账户配置） |
+| `link_verify_failed` | 端到端验证 `mintyx-link` 受限隧道失败（登录、面板接口或拒绝执行命令未通过），未交给 Myntra |
 | `timeout`、`canceled` | 超时，或者被 Ctrl+C 打断 |
 | `disconnected` | `tunnel` 的 SSH 连接断了 |
 | `error` | 其他错误 |
@@ -287,7 +346,13 @@ SSH 连接断掉时，它再打印一行 `code` 为 `disconnected` 的 JSON，�
 
 ### 交给 AI agent
 
-把部署器放进 agent 能运行的目录，告诉它密码在哪个环境变量里，比如：
+> 注意：ChatGPT、Gemini、Claude 的**网页聊天窗口**不能在你的电脑上运行命令；请使用能在本地终端执行命令的 CLI agent，例如 **Claude Code**、**Codex CLI** 或 **Gemini CLI**。
+
+把部署器放进 agent 能运行的目录，先在终端里设置 `MINTYX_SSH_PASSWORD`，然后一句话交给它即可：
+
+> 用 `mintyx-deploy` 把 203.0.113.7 部署好并配对到我电脑上的 Myntra，SSH 密码在 MINTYX_SSH_PASSWORD 里。
+
+如果不需要配对 Myntra、只要分享链接和管理员密码，也可以说：
 
 > 用 `mintyx-deploy` 把 Mintyx 部署到 203.0.113.7，SSH 密码在环境变量 MINTYX_SSH_PASSWORD 里。
 > 先运行 `mintyx-deploy check -host 203.0.113.7 -json`，没问题再运行 `deploy`。
