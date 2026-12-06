@@ -940,6 +940,7 @@ type latencyState struct {
 	cache      map[int64]latencyEntry
 	refreshing bool
 	lastForced time.Time
+	pending    []model.Exit
 }
 
 func (s *Server) forgetLatency(id int64) {
@@ -1084,18 +1085,37 @@ func (s *Server) exitLatency(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, d)
 	}
-	if len(stale) > 0 && !st.refreshing {
-		st.refreshing = true
-		go s.refreshLatency(stale)
+	if len(stale) > 0 {
+		if !st.refreshing {
+			st.refreshing = true
+			go s.refreshLatency(stale)
+		} else if force {
+			st.pending = stale
+		}
 	}
 	refreshing := st.refreshing
 	st.mu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]any{"refreshing": refreshing, "exits": out})
 }
 
-// refreshLatency measures the given exits a few at a time, without holding s.mu.
 func (s *Server) refreshLatency(exits []model.Exit) {
-	ctx, cancel := context.WithTimeout(context.Background(), latencyRound)
+	st := &s.latency
+	for {
+		s.probeExitLatency(exits)
+		st.mu.Lock()
+		exits, st.pending = st.pending, nil
+		if len(exits) == 0 || s.life.Err() != nil {
+			st.refreshing = false
+			st.mu.Unlock()
+			return
+		}
+		st.mu.Unlock()
+	}
+}
+
+// probeExitLatency measures the given exits a few at a time, without holding s.mu.
+func (s *Server) probeExitLatency(exits []model.Exit) {
+	ctx, cancel := context.WithTimeout(s.life, latencyRound)
 	defer cancel()
 	sem := make(chan struct{}, latencyParallel)
 	var wg sync.WaitGroup
@@ -1117,9 +1137,6 @@ func (s *Server) refreshLatency(exits []model.Exit) {
 		}()
 	}
 	wg.Wait()
-	s.latency.mu.Lock()
-	s.latency.refreshing = false
-	s.latency.mu.Unlock()
 }
 
 const settingGraphLayout = "graph.layout"

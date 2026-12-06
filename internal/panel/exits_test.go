@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -273,6 +274,103 @@ func TestExitLatency(t *testing.T) {
 
 	expectStatus(t, f.do("POST", "/api/exits/latency", nil, withCookie(c)), http.StatusOK)
 	expectError(t, f.do("POST", "/api/exits/latency", nil, withCookie(c)), http.StatusTooManyRequests, codeRateLimited, "")
+}
+
+func TestExitLatencyQueuesForceDuringAutomaticRefresh(t *testing.T) {
+	var callsA atomic.Int32
+	autoStarted, forceStarted := make(chan struct{}), make(chan struct{})
+	releaseAuto, releaseForce := make(chan struct{}), make(chan struct{})
+	finishAuto := sync.OnceFunc(func() { close(releaseAuto) })
+	finishForce := sync.OnceFunc(func() { close(releaseForce) })
+	f := newFixture(t, func(cfg *Config) {
+		cfg.ExitRTT = func(ctx context.Context, host string, _ int) (time.Duration, error) {
+			switch host {
+			case "203.0.113.7":
+				if callsA.Add(1) == 2 {
+					close(forceStarted)
+					select {
+					case <-releaseForce:
+					case <-ctx.Done():
+						return 0, ctx.Err()
+					}
+					return 42 * time.Millisecond, nil
+				}
+			case "203.0.113.9":
+				select {
+				case <-autoStarted:
+				default:
+					close(autoStarted)
+				}
+				select {
+				case <-releaseAuto:
+				case <-ctx.Done():
+					return 0, ctx.Err()
+				}
+			}
+			return time.Millisecond, nil
+		}
+	})
+	t.Cleanup(f.srv.Close)
+	t.Cleanup(finishForce)
+	t.Cleanup(finishAuto)
+	c := f.setup()
+	const path = "/api/exits/latency"
+	type latency struct {
+		Refreshing bool
+		Exits      []exitLatencyDTO
+	}
+	get := func() latency {
+		return decodeBody[latency](t, f.do("GET", path, nil, withCookie(c)))
+	}
+	settle := func() latency {
+		deadline := time.Now().Add(3 * time.Second)
+		for {
+			if got := get(); !got.Refreshing {
+				return got
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("latency refresh did not finish")
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}
+	a := f.createExit(c, "cached", realityLink("203.0.113.7", 443, "A"))
+	if got := settle(); len(got.Exits) != 1 || got.Exits[0].MeasuredAt == nil || callsA.Load() != 1 {
+		t.Fatalf("failed to prime latency cache for A: %+v", got)
+	}
+	f.createExit(c, "uncached", ssLink)
+	get()
+	select {
+	case <-autoStarted:
+	case <-time.After(3 * time.Second):
+		t.Fatal("automatic refresh for B did not start")
+	}
+	if got := callsA.Load(); got != 1 {
+		t.Fatalf("automatic refresh called A %d times, want 1 including cache priming", got)
+	}
+	w := f.do("POST", path, nil, withCookie(c))
+	expectStatus(t, w, http.StatusOK)
+	if !decodeBody[latency](t, w).Refreshing {
+		t.Error("POST did not show refresh in progress")
+	}
+	expectError(t, f.do("POST", path, nil, withCookie(c)), http.StatusTooManyRequests, codeRateLimited, "")
+	finishAuto()
+	select {
+	case <-forceStarted:
+	case <-time.After(3 * time.Second):
+		t.Fatal("queued forced refresh did not re-probe A")
+	}
+	if !get().Refreshing {
+		t.Error("refreshing cleared before the forced probe finished")
+	}
+	expectError(t, f.do("POST", path, nil, withCookie(c)), http.StatusTooManyRequests, codeRateLimited, "")
+	finishForce()
+	for _, e := range settle().Exits {
+		if e.ID == a.ID && e.RTTMs != nil && *e.RTTMs == 42 && callsA.Load() == 2 {
+			return
+		}
+	}
+	t.Fatal("forced latency for A was not saved exactly once")
 }
 
 func TestExitLatencyIncludesDirectRoutesToAnInnerExit(t *testing.T) {
