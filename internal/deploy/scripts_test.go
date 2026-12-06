@@ -682,6 +682,17 @@ exit 99
 		}
 	})
 
+	t.Run("passes on an unknown failure", func(t *testing.T) {
+		r := run(t, `
+if [ "$1" = -h ]; then echo "  mintyx token create [-data DIR]" >&2; exit 0; fi
+echo "mintyx: disk I/O error" >&2
+exit 3
+`, true)
+		if r.code != 3 || !strings.Contains(r.stderr, "disk I/O error") || r.value("token_json") != "" {
+			t.Fatalf("exit %d, stdout %q, stderr %q; want the panel's exit and error", r.code, r.stdout, r.stderr)
+		}
+	})
+
 	t.Run("reports missing db or binary", func(t *testing.T) {
 		if r := run(t, "", true); r.code != 0 || r.value("problem") != "not-installed" {
 			t.Fatalf("no bin: code %d, stdout %q", r.code, r.stdout)

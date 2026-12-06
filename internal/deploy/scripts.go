@@ -351,11 +351,12 @@ if ! "$BIN" -h 2>&1 | grep -q 'mintyx token create'; then
 fi
 errf=$(mktemp)
 trap 'rm -f "$errf"' EXIT
-if out=$("$BIN" token create -data "$DATA" -name "$NAME" -scope "$SCOPE" -json 2>"$errf"); then
+rc=0
+out=$("$BIN" token create -data "$DATA" -name "$NAME" -scope "$SCOPE" -json 2>"$errf") || rc=$?
+if [ "$rc" -eq 0 ]; then
   printf 'token_json=%s\n' "$out"
   exit 0
 fi
-rc=$?
 err=$(cat "$errf")
 printf '%s\n' "$err" >&2
 case "$err" in
