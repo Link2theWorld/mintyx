@@ -1,7 +1,7 @@
 import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, EditOutlined, HolderOutlined, PlusOutlined } from "@ant-design/icons";
 import { useQueryClient } from "@tanstack/react-query";
 import { App, Button, Card, Drawer, Empty, Flex, Select, Space, Switch, Tag, Typography, theme } from "antd";
-import { useState, type DragEvent } from "react";
+import { useRef, useState, type DragEvent } from "react";
 import { api } from "../api/client";
 import { keys, useClients, useExits, useRules, useVisitorLines } from "../api/queries";
 import type { Rule, RuleInput, Rules } from "../api/schemas";
@@ -92,6 +92,7 @@ export function RulesPage() {
     exits: new Map((exits.data ?? []).map((e) => [e.id, e.name])),
   };
   const list = rules.data?.rules ?? [];
+  const reorderSequence = useRef(0);
 
   const refresh = () => qc.invalidateQueries({ queryKey: keys.rules });
 
@@ -103,15 +104,19 @@ export function RulesPage() {
   };
 
   const reorder = async (ids: number[]) => {
+    const sequence = ++reorderSequence.current;
+    await qc.cancelQueries({ queryKey: keys.rules, exact: true });
+    if (sequence !== reorderSequence.current) return;
     const prev = qc.getQueryData<Rules>(keys.rules);
     if (prev) {
       const byId = new Map(prev.rules.map((r) => [r.id, r]));
       qc.setQueryData<Rules>(keys.rules, { ...prev, rules: ids.flatMap((id) => byId.get(id) ?? []) });
     }
     try {
-      qc.setQueryData(keys.rules, await api.orderRules(ids));
+      const saved = await api.orderRules(ids);
+      if (sequence === reorderSequence.current) qc.setQueryData(keys.rules, saved);
     } catch (e) {
-      failed(e);
+      if (sequence === reorderSequence.current) failed(e);
     }
   };
 
