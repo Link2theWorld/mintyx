@@ -111,7 +111,7 @@ describe("RulesPage", () => {
     };
     const order = vi.spyOn(api, "orderRules")
       .mockImplementationOnce(async (ids) => { await first; return persist(ids); })
-      .mockImplementation(async (ids) => persist(ids));
+      .mockImplementation((ids) => Promise.resolve(persist(ids)));
 
     const list = await screen.findByRole("list", { name: "Routing rules" });
     const aiPosition = () => within(list).getAllByRole("listitem")
