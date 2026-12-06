@@ -142,7 +142,7 @@ export function LinesPage() {
       if (!isEngineError(e)) throw e;
       void message.warning(errorText(e, t), 8);
     }
-    setEditing(null);
+    setEditing((open) => open === current ? null : open);
     await refresh();
   };
 
