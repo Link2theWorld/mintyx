@@ -706,6 +706,177 @@ func TestPairMyntraRefusesUnrestrictedExecAndEdgeCases(t *testing.T) {
 	})
 }
 
+// linkKeyWorks reports whether the bundle's key still logs in as mintyx-link.
+func linkKeyWorks(t *testing.T, c *Client, b PairingBundle) bool {
+	t.Helper()
+	signer, err := ssh.ParsePrivateKey([]byte(b.SSH.PrivateKey))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hostKey, _, _, _, err := ssh.ParseAuthorizedKey([]byte(b.SSH.HostKey))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc, err := ssh.Dial("tcp", c.Target().Addr(), &ssh.ClientConfig{
+		User:            b.SSH.User,
+		Auth:            []ssh.AuthMethod{ssh.PublicKeys(signer)},
+		HostKeyCallback: ssh.FixedHostKey(hostKey),
+		Timeout:         5 * time.Second,
+	})
+	if err != nil {
+		return false
+	}
+	sc.Close()
+	return true
+}
+
+func TestPairMyntraTakesBackThisComputersPreviousPairing(t *testing.T) {
+	setup := func(t *testing.T) (*deploytest.VPS, *Client, func(records string) (*PairMyntraResult, PairingBundle)) {
+		v := deploytest.New(t)
+		c := dialVPS(t, v, testKnownHosts(t))
+		ctx := testContext(t)
+		if _, err := c.Deploy(ctx, Request{PanelBinary: fakePayload}); err != nil {
+			t.Fatal(err)
+		}
+		return v, c, func(records string) (*PairMyntraResult, PairingBundle) {
+			t.Helper()
+			var b PairingBundle
+			opt := fakeMyntraInbox(t, func(got PairingBundle) { b = got })
+			opt.RecordsPath = records
+			res, err := c.PairMyntra(ctx, opt)
+			if err != nil {
+				t.Fatalf("PairMyntra: %v", err)
+			}
+			if !linkKeyWorks(t, c, b) {
+				t.Fatal("the key just handed to Myntra does not log in")
+			}
+			return res, b
+		}
+	}
+	keyLines := func(v *deploytest.VPS) int {
+		ak, _ := v.File(MyntraLinkHome + "/.ssh/authorized_keys")
+		n := 0
+		for line := range strings.SplitSeq(string(ak), "\n") {
+			if strings.TrimSpace(line) != "" {
+				n++
+			}
+		}
+		return n
+	}
+
+	t.Run("revokes the token and removes the key Myntra replaced", func(t *testing.T) {
+		v, c, pair := setup(t)
+		records := filepath.Join(t.TempDir(), "myntra_pairings.json")
+		first, firstBundle := pair(records)
+		if first.Previous != nil {
+			t.Fatalf("first pairing reported an earlier one: %+v", first.Previous)
+		}
+		second, secondBundle := pair(records)
+		if p := second.Previous; p == nil || p.TokenName != "Myntra" || !p.TokenRevoked || !p.KeyRemoved || p.Problem != "" {
+			t.Fatalf("previous = %+v, want token Myntra revoked and its key removed", second.Previous)
+		}
+		if names := v.APITokenNames(); !slices.Equal(names, []string{"Myntra 2"}) {
+			t.Fatalf("tokens = %v, want only the second pairing's", names)
+		}
+		if n := keyLines(v); n != 1 {
+			t.Fatalf("authorized_keys has %d lines, want only the second pairing's", n)
+		}
+		if linkKeyWorks(t, c, firstBundle) {
+			t.Fatal("the first pairing's key still logs in")
+		}
+		data, err := os.ReadFile(records)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, secret := range []string{firstBundle.Panel.Token, secondBundle.Panel.Token, "PRIVATE KEY"} {
+			if strings.Contains(string(data), secret) {
+				t.Fatalf("pairing records hold a secret:\n%s", data)
+			}
+		}
+	})
+
+	t.Run("leaves another computer's pairing alone", func(t *testing.T) {
+		v, c, pair := setup(t)
+		here := filepath.Join(t.TempDir(), "here.json")
+		elsewhere := filepath.Join(t.TempDir(), "elsewhere.json")
+		pair(here)
+		_, other := pair(elsewhere)
+		again, _ := pair(here)
+		if p := again.Previous; p == nil || p.TokenName != "Myntra" || !p.TokenRevoked {
+			t.Fatalf("previous = %+v, want this computer's token Myntra revoked", again.Previous)
+		}
+		if names := v.APITokenNames(); !slices.Equal(names, []string{"Myntra 2", "Myntra 3"}) {
+			t.Fatalf("tokens = %v, want the other computer's Myntra 2 kept", names)
+		}
+		if !linkKeyWorks(t, c, other) {
+			t.Fatal("the other computer's key was removed")
+		}
+	})
+
+	t.Run("a pairing that fails changes nothing", func(t *testing.T) {
+		v, c, pair := setup(t)
+		records := filepath.Join(t.TempDir(), "myntra_pairings.json")
+		_, first := pair(records)
+		_, err := c.PairMyntra(testContext(t), PairMyntraOptions{
+			InboxDir:     t.TempDir(),
+			WaitTimeout:  60 * time.Millisecond,
+			PollInterval: 10 * time.Millisecond,
+			OpenPair:     func(context.Context) error { return nil },
+			RecordsPath:  records,
+		})
+		if !errors.Is(err, ErrMyntraNotResponding) {
+			t.Fatalf("err = %v, want ErrMyntraNotResponding", err)
+		}
+		if names := v.APITokenNames(); !slices.Equal(names, []string{"Myntra"}) || !linkKeyWorks(t, c, first) {
+			t.Fatalf("tokens = %v after a failed pairing; the first pairing must still work", names)
+		}
+		if again, _ := pair(records); again.Previous == nil || again.Previous.TokenName != "Myntra" {
+			t.Fatalf("previous = %+v, want the first pairing still on record", again.Previous)
+		}
+	})
+
+	t.Run("another host key at the address is another machine", func(t *testing.T) {
+		v, _, pair := setup(t)
+		records := filepath.Join(t.TempDir(), "myntra_pairings.json")
+		pair(records)
+		data, err := os.ReadFile(records)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var f pairingRecordsFile
+		if err := json.Unmarshal(data, &f); err != nil || len(f.Servers) != 1 {
+			t.Fatalf("records = %s, %v", data, err)
+		}
+		for key, r := range f.Servers {
+			r.HostKey = "SHA256:another-machine"
+			f.Servers[key] = r
+		}
+		if err := writeJSONFile(records, f); err != nil {
+			t.Fatal(err)
+		}
+		if again, _ := pair(records); again.Previous != nil {
+			t.Fatalf("previous = %+v, want nothing taken back", again.Previous)
+		}
+		if names := v.APITokenNames(); len(names) != 2 || keyLines(v) != 2 {
+			t.Fatalf("tokens = %v, %d key lines; want both pairings kept", names, keyLines(v))
+		}
+	})
+
+	t.Run("a panel that revokes by id only keeps the token", func(t *testing.T) {
+		v, _, pair := setup(t)
+		records := filepath.Join(t.TempDir(), "myntra_pairings.json")
+		pair(records)
+		v.Set(func(v *deploytest.VPS) { v.PanelRevokesByIDOnly = true })
+		again, _ := pair(records)
+		if p := again.Previous; p == nil || p.TokenRevoked || !p.KeyRemoved || !strings.Contains(p.Problem, "too old") {
+			t.Fatalf("previous = %+v, want the key removed and the token kept because the panel is too old", again.Previous)
+		}
+		if names := v.APITokenNames(); !slices.Equal(names, []string{"Myntra", "Myntra 2"}) || keyLines(v) != 1 {
+			t.Fatalf("tokens = %v, %d key lines", names, keyLines(v))
+		}
+	})
+}
+
 // A panel without publicHost builds share links from the Host it was asked for, so pairing names
 // the server there rather than the loopback address it dials through the tunnel.
 func TestPanelClientSendsServerHost(t *testing.T) {

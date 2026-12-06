@@ -376,6 +376,30 @@ fi
 echo "revoked=yes"
 `
 
+// tokenRevokeHashBody revokes the API token whose SHA-256 is $SHA256, left by an earlier pairing
+// from this computer. A panel that can only revoke by id keeps it: after the database is rebuilt,
+// that id may belong to another computer's token.
+const tokenRevokeHashBody = `
+if [ ! -x "$BIN" ] || ! "$BIN" -h 2>&1 | grep -qF -- '-sha256 HEX'; then
+  echo "revoked=unsupported"
+  exit 0
+fi
+errf=$(mktemp)
+trap 'rm -f "$errf"' EXIT
+rc=0
+"$BIN" token revoke -data "$DATA" -sha256 "$SHA256" >/dev/null 2>"$errf" || rc=$?
+if [ "$rc" -eq 0 ]; then
+  echo "revoked=yes"
+  exit 0
+fi
+err=$(cat "$errf")
+case "$err" in
+  *"no API token with this SHA-256"*) echo "revoked=gone"; exit 0 ;;
+esac
+printf '%s\n' "$err" >&2
+exit "$rc"
+`
+
 // myntraLinkUserBody ensures the restricted system user exists with no password and a nologin
 // shell, creates its .ssh/authorized_keys with 0700/0600 permissions, and appends one restricted
 // key line idempotently.

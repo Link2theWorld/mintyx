@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 )
@@ -35,11 +36,13 @@ const (
 
 // lock keeps other processes out of the file from reading it to replacing it, so no process
 // writes back a copy that lacks another's new entry; k.mu does the same within this process.
-func (k *KnownHosts) lock() (unlock func(), err error) {
-	if err := os.MkdirAll(filepath.Dir(k.path), 0o700); err != nil {
+func (k *KnownHosts) lock() (unlock func(), err error) { return lockFile(k.path, "known hosts file") }
+
+func lockFile(path, what string) (unlock func(), err error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
-	name := k.path + ".lock"
+	name := path + ".lock"
 	deadline := time.Now().Add(lockWait)
 	for {
 		f, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
@@ -55,7 +58,7 @@ func (k *KnownHosts) lock() (unlock func(), err error) {
 			continue
 		}
 		if time.Now().After(deadline) {
-			return nil, fmt.Errorf("known hosts file %s is held by another process; if none is running, delete %s", k.path, name)
+			return nil, fmt.Errorf("%s %s is held by another process; if none is running, delete %s", what, path, name)
 		}
 		time.Sleep(lockRetry)
 	}
@@ -94,16 +97,18 @@ func (k *KnownHosts) load() (knownHostsFile, error) {
 	return f, nil
 }
 
-// save replaces the file through a rename so a crash never leaves half a file behind.
-func (k *KnownHosts) save(f knownHostsFile) error {
-	if err := os.MkdirAll(filepath.Dir(k.path), 0o700); err != nil {
+func (k *KnownHosts) save(f knownHostsFile) error { return writeJSONFile(k.path, f) }
+
+// writeJSONFile replaces path through a rename so a crash never leaves half a file behind.
+func writeJSONFile(path string, v any) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(f, "", "  ")
+	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(k.path), ".known_hosts-*")
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+strings.TrimSuffix(filepath.Base(path), ".json")+"-*")
 	if err != nil {
 		return err
 	}
@@ -119,7 +124,7 @@ func (k *KnownHosts) save(f knownHostsFile) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), k.path)
+	return os.Rename(tmp.Name(), path)
 }
 
 func (k *KnownHosts) Lookup(addr string) (KnownHost, bool, error) {

@@ -679,6 +679,7 @@ func TestDeployWithMyntraPairing(t *testing.T) {
 
 func TestDeployWithMyntraFallbackAndRetry(t *testing.T) {
 	installed := false
+	records := filepath.Join(t.TempDir(), "myntra_pairings.json")
 	f := newFixtureWith(t, func(cfg *Config) {
 		cfg.Myntra = func() deploy.PairMyntraOptions {
 			if !installed {
@@ -686,7 +687,9 @@ func TestDeployWithMyntraFallbackAndRetry(t *testing.T) {
 					CheckAvailable: func() error { return deploy.ErrMyntraNotInstalled },
 				}
 			}
-			return fakeMyntraInbox(t, nil)
+			opt := fakeMyntraInbox(t, nil)
+			opt.RecordsPath = records
+			return opt
 		}
 	})
 	v := deploytest.New(t)
@@ -715,11 +718,20 @@ func TestDeployWithMyntraFallbackAndRetry(t *testing.T) {
 		t.Fatalf("pair-myntra = %d", resp.StatusCode)
 	}
 	paired := decodeBody[myntraResultDTO](t, resp)
-	if !paired.OK || paired.ServerID != "srv-ui" || paired.ImportedLinks != 1 {
+	if !paired.OK || paired.ServerID != "srv-ui" || paired.ImportedLinks != 1 || paired.Previous != nil {
 		t.Fatalf("paired = %+v", paired)
 	}
 	st := decodeBody[stateDTO](t, f.do("GET", "/api/state", nil))
 	if st.Deploy.Result.Myntra == nil || !st.Deploy.Result.Myntra.OK {
 		t.Fatalf("state after retry = %+v", st.Deploy.Result.Myntra)
+	}
+
+	// Pairing once more takes back the token and key of the pairing it replaces.
+	again := decodeBody[myntraResultDTO](t, f.do("POST", "/api/pair-myntra", map[string]any{"clientName": "Myntra"}))
+	if p := again.Previous; !again.OK || p == nil || p.TokenName != "Myntra" || !p.TokenRevoked || !p.KeyRemoved {
+		t.Fatalf("pairing again = %+v, previous %+v", again, again.Previous)
+	}
+	if names := v.APITokenNames(); len(names) != 1 {
+		t.Fatalf("tokens after pairing again = %v, want only the latest", names)
 	}
 }

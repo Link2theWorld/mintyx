@@ -626,14 +626,50 @@ type stepOut struct {
 }
 
 type myntraDeployOut struct {
-	OK            bool      `json:"ok"`
-	Name          string    `json:"name,omitempty"`
-	ServerID      string    `json:"serverId,omitempty"`
-	ImportedLinks int       `json:"importedLinks"`
-	PanelAddress  string    `json:"panelAddress,omitempty"`
-	TokenName     string    `json:"tokenName,omitempty"`
-	VisitorName   string    `json:"visitorName,omitempty"`
-	Error         *cliError `json:"error,omitempty"`
+	OK            bool         `json:"ok"`
+	Name          string       `json:"name,omitempty"`
+	ServerID      string       `json:"serverId,omitempty"`
+	ImportedLinks int          `json:"importedLinks"`
+	PanelAddress  string       `json:"panelAddress,omitempty"`
+	TokenName     string       `json:"tokenName,omitempty"`
+	VisitorName   string       `json:"visitorName,omitempty"`
+	Previous      *previousOut `json:"previous,omitempty"`
+	Error         *cliError    `json:"error,omitempty"`
+}
+
+// previousOut is what became of the token and key this computer's earlier pairing with the
+// server left there, once Myntra held the new ones.
+type previousOut struct {
+	TokenName    string `json:"tokenName"`
+	TokenRevoked bool   `json:"tokenRevoked"`
+	KeyRemoved   bool   `json:"keyRemoved"`
+	Problem      string `json:"problem,omitempty"`
+}
+
+func newPreviousOut(p *deploy.PreviousPairing) *previousOut {
+	if p == nil {
+		return nil
+	}
+	return &previousOut{TokenName: p.TokenName, TokenRevoked: p.TokenRevoked, KeyRemoved: p.KeyRemoved, Problem: p.Problem}
+}
+
+func printPrevious(w io.Writer, p *previousOut) {
+	if p == nil {
+		return
+	}
+	if p.TokenRevoked {
+		fmt.Fprintf(w, "Previous  revoked token %q of this computer's earlier pairing\n", p.TokenName)
+	} else {
+		fmt.Fprintf(w, "Previous  token %q of this computer's earlier pairing still works: revoke it in the panel under Settings → API tokens\n", p.TokenName)
+	}
+	if p.KeyRemoved {
+		fmt.Fprintln(w, "          and removed that pairing's key")
+	} else {
+		fmt.Fprintf(w, "          that pairing's key is still in %s/.ssh/authorized_keys: delete its line\n", deploy.MyntraLinkHome)
+	}
+	if p.Problem != "" {
+		fmt.Fprintf(w, "          (%s)\n", p.Problem)
+	}
 }
 
 type deployOut struct {
@@ -815,7 +851,7 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 			out.Myntra = &myntraDeployOut{
 				OK: true, Name: pairRes.DisplayName, ServerID: pairRes.ServerID,
 				ImportedLinks: pairRes.ImportedLinks, PanelAddress: pairRes.PanelAddress,
-				TokenName: pairRes.TokenName, VisitorName: pairRes.VisitorName,
+				TokenName: pairRes.TokenName, VisitorName: pairRes.VisitorName, Previous: newPreviousOut(pairRes.Previous),
 			}
 		}
 	case err == nil:
@@ -848,6 +884,7 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 		}
 		if out.Myntra != nil && out.Myntra.OK {
 			fmt.Fprintf(w, "Myntra    added %q (serverId %s, %d link(s) imported)\n", out.Myntra.Name, out.Myntra.ServerID, out.Myntra.ImportedLinks)
+			printPrevious(w, out.Myntra.Previous)
 		}
 		if out.Link != "" {
 			fmt.Fprintf(w, "Link      %s\n", out.Link)
@@ -880,13 +917,14 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 
 type myntraOut struct {
 	status
-	Server        *serverOut `json:"server,omitempty"`
-	Name          string     `json:"name,omitempty"`
-	ServerID      string     `json:"serverId,omitempty"`
-	ImportedLinks *int       `json:"importedLinks,omitempty"`
-	PanelAddress  string     `json:"panelAddress,omitempty"`
-	TokenName     string     `json:"tokenName,omitempty"`
-	VisitorName   string     `json:"visitorName,omitempty"`
+	Server        *serverOut   `json:"server,omitempty"`
+	Name          string       `json:"name,omitempty"`
+	ServerID      string       `json:"serverId,omitempty"`
+	ImportedLinks *int         `json:"importedLinks,omitempty"`
+	PanelAddress  string       `json:"panelAddress,omitempty"`
+	TokenName     string       `json:"tokenName,omitempty"`
+	VisitorName   string       `json:"visitorName,omitempty"`
+	Previous      *previousOut `json:"previous,omitempty"`
 }
 
 func cmdMyntra(ctx context.Context, args []string, env cliEnv) int {
@@ -965,9 +1003,11 @@ func cmdMyntra(ctx context.Context, args []string, env cliEnv) int {
 	out.PanelAddress = res.PanelAddress
 	out.TokenName = res.TokenName
 	out.VisitorName = res.VisitorName
+	out.Previous = newPreviousOut(res.Previous)
 	return r.emit(out, func(w io.Writer) {
 		fmt.Fprintf(w, "Myntra    added %q (serverId %s, %d link(s) imported)\n", out.Name, out.ServerID, *out.ImportedLinks)
 		fmt.Fprintf(w, "Panel     %s (token %q, visitor %q)\n", out.PanelAddress, out.TokenName, out.VisitorName)
+		printPrevious(w, out.Previous)
 	})
 }
 

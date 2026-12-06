@@ -283,11 +283,28 @@ type stepDTO struct {
 }
 
 type myntraResultDTO struct {
-	OK            bool      `json:"ok"`
-	Name          string    `json:"name,omitempty"`
-	ServerID      string    `json:"serverId,omitempty"`
-	ImportedLinks int       `json:"importedLinks"`
-	Error         *apiError `json:"error,omitempty"`
+	OK            bool         `json:"ok"`
+	Name          string       `json:"name,omitempty"`
+	ServerID      string       `json:"serverId,omitempty"`
+	ImportedLinks int          `json:"importedLinks"`
+	Previous      *previousDTO `json:"previous,omitempty"`
+	Error         *apiError    `json:"error,omitempty"`
+}
+
+// previousDTO is what became of the token and key this computer's earlier pairing with the
+// server left there.
+type previousDTO struct {
+	TokenName    string `json:"tokenName"`
+	TokenRevoked bool   `json:"tokenRevoked"`
+	KeyRemoved   bool   `json:"keyRemoved"`
+}
+
+func pairedDTO(res *deploy.PairMyntraResult) *myntraResultDTO {
+	out := &myntraResultDTO{OK: true, Name: res.DisplayName, ServerID: res.ServerID, ImportedLinks: res.ImportedLinks}
+	if p := res.Previous; p != nil {
+		out.Previous = &previousDTO{TokenName: p.TokenName, TokenRevoked: p.TokenRevoked, KeyRemoved: p.KeyRemoved}
+	}
+	return out
 }
 
 type resultDTO struct {
@@ -665,9 +682,7 @@ func (s *Server) postDeploy(w http.ResponseWriter, r *http.Request) {
 				s.log.Info("myntra pairing failed", "code", dto.Myntra.Error.Code)
 			} else {
 				report(deploy.StepMyntra, deploy.StatusDone, pairRes.DisplayName)
-				dto.Myntra = &myntraResultDTO{
-					OK: true, Name: pairRes.DisplayName, ServerID: pairRes.ServerID, ImportedLinks: pairRes.ImportedLinks,
-				}
+				dto.Myntra = pairedDTO(pairRes)
 				s.log.Info("myntra paired", "links", pairRes.ImportedLinks)
 			}
 		}
@@ -897,9 +912,7 @@ func (s *Server) postPairMyntra(w http.ResponseWriter, r *http.Request) {
 		out = &myntraResultDTO{OK: false, Error: pairError(pairErr)}
 		s.log.Info("myntra pairing failed", "code", out.Error.Code)
 	} else {
-		out = &myntraResultDTO{
-			OK: true, Name: pairRes.DisplayName, ServerID: pairRes.ServerID, ImportedLinks: pairRes.ImportedLinks,
-		}
+		out = pairedDTO(pairRes)
 		s.log.Info("myntra paired", "links", pairRes.ImportedLinks)
 	}
 

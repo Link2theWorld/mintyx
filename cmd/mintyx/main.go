@@ -136,7 +136,7 @@ func run() error {
 		fmt.Fprintln(out, "                                       give the admin account a new password")
 		fmt.Fprintln(out, "  mintyx token create [-data DIR] [-name NAME] [-scope read|write] [-json]")
 		fmt.Fprintln(out, "                                       create an API token directly in the panel database")
-		fmt.Fprintln(out, "  mintyx token revoke [-data DIR] -id ID")
+		fmt.Fprintln(out, "  mintyx token revoke [-data DIR] (-id ID | -sha256 HEX)")
 		fmt.Fprintln(out, "                                       revoke an API token directly in the panel database")
 		fmt.Fprintln(out, "  mintyx import-3xui [-db FILE] [-data DIR] [-apply]")
 		fmt.Fprintln(out, "                                       move lines, visitors, exits and rules over from 3x-ui")

@@ -170,6 +170,7 @@ sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -apply && su
 
 - **最小权限**：`mintyx-link` 没有密码、shell 为 `nologin`，公钥带 `restrict,port-forwarding,permitopen="<面板监听地址>"`，sshd 里再把这个账户固定为 `AllowTcpForwarding local`。这把密钥只能向面板监听地址建立 TCP 转发，不能开终端、不能执行命令、不能转发到其他端口或地址，也不能在服务器上开远程监听。部署器不会复用主目录不是 `/var/lib/mintyx-link` 的同名账户，也不会顺着符号链接写文件。
 - **交接前自检**：交给 Myntra 之前，部署器会从本机以 `mintyx-link` 和新私钥连接服务器（固定校验本次会话确认过的主机公钥），通过 `direct-tcpip` 隧道携带新令牌调用 `GET /api/status` 确认通畅，并确认命令执行被拒绝；验证失败、Myntra 没收件或拒收时，会删掉刚写入的公钥行并撤销刚建的令牌（`mintyx token revoke`），失败的尝试不会留下能用的凭据，也不会占满 50 个令牌名额。
+- **重新配对时收回旧凭据**：同一台电脑再次配对同一台服务器（SSH 地址加端口相同，主机指纹也没变），并且 Myntra 已经收下新凭据之后，部署器会撤销这台电脑上一次配对留下的令牌（按令牌的 SHA-256 指认，`mintyx token revoke -sha256`，面板数据库重建过也不会撤到别人的令牌），并删掉那次写入的公钥行。别的电脑的配对不会被碰到；新的配对失败时什么都不动。面板程序太旧、不能按 SHA-256 撤销时只删公钥，令牌留着，结果里会说明。
 - **如何撤销某台电脑的 Myntra 访问权限**：
   1. 在服务器上编辑 `/var/lib/mintyx-link/.ssh/authorized_keys`，删掉对应那台电脑的一行（每行末尾带有 `myntra <名称> <日期>` 便于区分）。
   2. 打开面板的“设置 → API 令牌”，撤销对应的 `Myntra` 令牌。
@@ -192,6 +193,7 @@ sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -apply && su
 | 位置 | 内容 |
 |---|---|
 | 用户配置目录下的 `mintyx/known_hosts.json` | 连接过的服务器的主机指纹（macOS 在 `~/Library/Application Support`，Windows 在 `%AppData%`，Linux 在 `~/.config`） |
+| 用户配置目录下的 `mintyx/myntra_pairings.json` | 每台服务器最近一次从这台电脑配对到 Myntra 的记录：主机指纹、令牌名称和令牌的 SHA-256、写入的公钥行，供下次重新配对时收回旧凭据；不含私钥和令牌 |
 | `~/.ssh/mintyx_<服务器地址>_ed25519` 和 `.pub` | 只有在改用密钥登录时才生成；已有同名文件时换一个名字，从不覆盖 |
 | Myntra 配对收件箱临时文件 | Windows 在 `%LOCALAPPDATA%\Myntra\pairing\`，macOS 在 `~/Library/Application Support/Myntra/pairing/`；仅在配对交接期间短暂存在，读完或超时后立即删除 |
 

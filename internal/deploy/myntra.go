@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
@@ -149,6 +150,10 @@ type PairMyntraOptions struct {
 	Now func() time.Time
 	// Report receives short non-secret progress messages (optional).
 	Report func(stage string)
+	// RecordsPath overrides where successful pairings are remembered (for tests). When empty,
+	// DefaultPairingRecordsPath is used for the real Myntra and nothing is remembered when
+	// InboxDir or OpenPair is overridden.
+	RecordsPath string
 }
 
 // PairMyntraResult describes a completed pairing. It never contains any private key or token.
@@ -161,6 +166,18 @@ type PairMyntraResult struct {
 	TokenName     string
 	TokenID       int64
 	VisitorName   string
+	// Previous is what became of the token and key this computer's last pairing with the same
+	// server left there, nil when there was no such pairing.
+	Previous *PreviousPairing
+}
+
+// PreviousPairing reports the clean-up of an earlier pairing whose credentials Myntra replaced.
+type PreviousPairing struct {
+	TokenName    string
+	TokenRevoked bool
+	KeyRemoved   bool
+	// Problem says why something was left in place, "" when both are gone.
+	Problem string
 }
 
 type panelInfo struct {
@@ -295,6 +312,14 @@ func (c *Client) PairMyntra(ctx context.Context, opt PairMyntraOptions) (*PairMy
 		return nil, err
 	}
 
+	tokenSum := sha256.Sum256([]byte(tok.Token))
+	previous := c.takeBackPrevious(ctx, opt, info, PairingRecord{
+		HostKey:     ssh.FingerprintSHA256(c.hostKey),
+		TokenName:   tok.Name,
+		TokenSHA256: hex.EncodeToString(tokenSum[:]),
+		KeyLine:     authLine,
+		PairedAt:    nowFn().UTC(),
+	})
 	return &PairMyntraResult{
 		DisplayName:   displayName,
 		ServerID:      pairRes.ServerID,
@@ -304,7 +329,66 @@ func (c *Client) PairMyntra(ctx context.Context, opt PairMyntraOptions) (*PairMy
 		TokenName:     tok.Name,
 		TokenID:       tok.ID,
 		VisitorName:   clientName,
+		Previous:      previous,
 	}, nil
+}
+
+// takeBackPrevious remembers this pairing and, when this computer paired the same server
+// before, revokes that pairing's token and removes its key, which Myntra has just replaced.
+// Pairings from other computers are not on record here, so they are never touched.
+func (c *Client) takeBackPrevious(ctx context.Context, opt PairMyntraOptions, info panelInfo, cur PairingRecord) *PreviousPairing {
+	path := opt.RecordsPath
+	if path == "" {
+		if opt.InboxDir != "" || opt.OpenPair != nil {
+			return nil
+		}
+		var err error
+		if path, err = DefaultPairingRecordsPath(); err != nil {
+			opt.report("could not remember this pairing: " + err.Error())
+			return nil
+		}
+	}
+	prev, found, err := OpenPairingRecords(path).Swap(pairingKey(c.target.Host, c.target.Port), cur)
+	if err != nil {
+		opt.report("could not remember this pairing: " + err.Error())
+		return nil
+	}
+	// Another host key means another machine now answers at this address.
+	if !found || prev.HostKey != cur.HostKey {
+		return nil
+	}
+
+	opt.report("taking back the previous pairing's token and key")
+	cleanCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
+	defer cancel()
+	out := &PreviousPairing{TokenName: prev.TokenName}
+	var problems []string
+	if _, err := c.RunRoot(cleanCtx, Script{
+		Name: "myntra-link-remove-key",
+		Body: myntraLinkRemoveKeyBody,
+		Vars: []Var{{"USER", MyntraLinkUser}, {"HOME_DIR", MyntraLinkHome}, {"KEY", prev.KeyLine}},
+	}); err != nil {
+		problems = append(problems, "removing its key failed: "+err.Error())
+	} else {
+		out.KeyRemoved = true
+	}
+	revoked, err := c.RunRoot(cleanCtx, Script{
+		Name: "token-revoke-hash",
+		Body: tokenRevokeHashBody,
+		Vars: []Var{{"BIN", info.Binary}, {"DATA", info.DataDir}, {"SHA256", prev.TokenSHA256}},
+	})
+	switch answer := revoked.Values()["revoked"]; {
+	case err != nil:
+		problems = append(problems, "revoking its token failed: "+err.Error())
+	case answer == "yes" || answer == "gone":
+		out.TokenRevoked = true
+	case answer == "unsupported":
+		problems = append(problems, "the panel program is too old to revoke a token by its hash")
+	default:
+		problems = append(problems, fmt.Sprintf("token-revoke-hash: unexpected answer %q", strings.TrimSpace(revoked.Stdout)))
+	}
+	out.Problem = strings.Join(problems, "; ")
+	return out
 }
 
 func (c *Client) discoverPanelInfo(ctx context.Context) (panelInfo, error) {

@@ -774,15 +774,25 @@ func TestMyntraCommand(t *testing.T) {
 		t.Fatalf("deploy: exit %d, %s", r.code, r.stdout)
 	}
 
+	records := filepath.Join(t.TempDir(), "myntra_pairings.json")
+	pairing := func(capture func(deploy.PairingBundle)) func() deploy.PairMyntraOptions {
+		opts := fakeMyntraPair(t, capture)
+		return func() deploy.PairMyntraOptions {
+			o := opts()
+			o.RecordsPath = records
+			return o
+		}
+	}
+
 	var bundle deploy.PairingBundle
-	h.myntraOpts = fakeMyntraPair(t, func(b deploy.PairingBundle) { bundle = b })
+	h.myntraOpts = pairing(func(b deploy.PairingBundle) { bundle = b })
 
 	r := h.run(withPassword, "", h.cmd("myntra", "-json", "-name", "东京")...)
 	out := decodeLine[myntraOut](t, r)
 	if r.code != 0 || !out.OK || out.Error != nil {
 		t.Fatalf("myntra: exit %d, %+v (stderr %q)", r.code, out.Error, r.stderr)
 	}
-	if out.Name != "东京" || out.ServerID == "" || out.ImportedLinks == nil || *out.ImportedLinks != 1 || out.PanelAddress != deploy.PanelAddr || out.TokenName != "Myntra" || out.VisitorName != "Myntra" {
+	if out.Name != "东京" || out.ServerID == "" || out.ImportedLinks == nil || *out.ImportedLinks != 1 || out.PanelAddress != deploy.PanelAddr || out.TokenName != "Myntra" || out.VisitorName != "Myntra" || out.Previous != nil {
 		t.Fatalf("out = %+v", out)
 	}
 	if bundle.Panel.Token == "" || bundle.SSH.PrivateKey == "" {
@@ -793,12 +803,25 @@ func TestMyntraCommand(t *testing.T) {
 
 	// Human-readable mode works and also never leaks secrets.
 	var bundle2 deploy.PairingBundle
-	h.myntraOpts = fakeMyntraPair(t, func(b deploy.PairingBundle) { bundle2 = b })
+	h.myntraOpts = pairing(func(b deploy.PairingBundle) { bundle2 = b })
 	r2 := h.run(withPassword, "", h.cmd("myntra", "-client-name", "Laptop", "-name", "Tokyo")...)
 	if r2.code != 0 || !strings.Contains(r2.stdout, `Myntra    added "Tokyo"`) || !strings.Contains(r2.stdout, `visitor "Laptop"`) {
 		t.Fatalf("plain myntra: exit %d, stdout %q, stderr %q", r2.code, r2.stdout, r2.stderr)
 	}
+	if !strings.Contains(r2.stdout, `Previous  revoked token "Myntra" of this computer's earlier pairing`) || !strings.Contains(r2.stdout, "and removed that pairing's key") {
+		t.Fatalf("plain myntra does not report the earlier pairing taken back:\n%s", r2.stdout)
+	}
 	assertNoBundleSecrets(t, r2, bundle2)
+
+	h.myntraOpts = pairing(nil)
+	r3 := h.run(withPassword, "", h.cmd("myntra", "-json")...)
+	out3 := decodeLine[myntraOut](t, r3)
+	if p := out3.Previous; r3.code != 0 || p == nil || p.TokenName != "Myntra 2" || !p.TokenRevoked || !p.KeyRemoved || p.Problem != "" {
+		t.Fatalf("third pairing: exit %d, previous %+v", r3.code, out3.Previous)
+	}
+	if names := h.vps.APITokenNames(); len(names) != 1 {
+		t.Fatalf("tokens after three pairings = %v, want only the latest", names)
+	}
 }
 
 func TestDeployWithMyntraFlag(t *testing.T) {

@@ -727,6 +727,63 @@ exit 99
 	})
 }
 
+func TestTokenRevokeHashScript(t *testing.T) {
+	requireSh(t)
+	const sum = "4f2a9c0d4f2a9c0d4f2a9c0d4f2a9c0d4f2a9c0d4f2a9c0d4f2a9c0d4f2a9c0d"
+	const usage = `if [ "$1" = -h ]; then echo "  mintyx token revoke [-data DIR] (-id ID | -sha256 HEX)" >&2; exit 0; fi
+`
+	run := func(t *testing.T, panelScript string) localRun {
+		t.Helper()
+		dir := t.TempDir()
+		bin := filepath.Join(dir, "mintyx")
+		os.WriteFile(bin, []byte("#!/bin/sh\n"+panelScript), 0o755)
+		return runLocally(t, Script{Name: "token-revoke-hash", Body: tokenRevokeHashBody, Vars: []Var{
+			{"BIN", bin}, {"DATA", filepath.Join(dir, "data")}, {"SHA256", sum},
+		}}, "")
+	}
+
+	t.Run("revokes by hash", func(t *testing.T) {
+		r := run(t, usage+`
+[ "$1" = token ] && [ "$2" = revoke ] && [ "$5" = -sha256 ] && [ "$6" = `+sum+` ] || exit 9
+echo "revoked: Myntra"
+`)
+		if r.code != 0 || r.value("revoked") != "yes" {
+			t.Fatalf("exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
+		}
+	})
+
+	t.Run("a token revoked already counts as gone", func(t *testing.T) {
+		r := run(t, usage+`
+echo "mintyx: there is no API token with this SHA-256" >&2
+exit 1
+`)
+		if r.code != 0 || r.value("revoked") != "gone" {
+			t.Fatalf("exit %d, stdout %q, stderr %q; want revoked=gone", r.code, r.stdout, r.stderr)
+		}
+	})
+
+	t.Run("passes on any other failure", func(t *testing.T) {
+		r := run(t, usage+`
+echo "mintyx: database is locked" >&2
+exit 3
+`)
+		if r.code != 3 || !strings.Contains(r.stderr, "database is locked") || r.value("revoked") != "" {
+			t.Fatalf("exit %d, stdout %q, stderr %q; want the panel's exit and error", r.code, r.stdout, r.stderr)
+		}
+	})
+
+	t.Run("leaves the token to a panel that revokes by id only", func(t *testing.T) {
+		r := run(t, `
+if [ "$1" = -h ]; then echo "  mintyx token revoke [-data DIR] -id ID" >&2; exit 0; fi
+echo "SHOULD NOT RUN" >&2
+exit 99
+`)
+		if r.code != 0 || r.value("revoked") != "unsupported" {
+			t.Fatalf("exit %d, stdout %q, stderr %q; want revoked=unsupported", r.code, r.stdout, r.stderr)
+		}
+	})
+}
+
 func TestMyntraLinkUserScript(t *testing.T) {
 	requireSh(t)
 	dir := t.TempDir()

@@ -82,6 +82,8 @@ type VPS struct {
 	PanelListenAddr string
 	// PanelTooOld emulates an older panel binary that lacks `mintyx token create`.
 	PanelTooOld bool
+	// PanelRevokesByIDOnly emulates a panel binary whose `mintyx token revoke` lacks -sha256.
+	PanelRevokesByIDOnly bool
 	// PanelTLS emulates a panel started with -tls-cert, serving HTTPS on its listen address.
 	PanelTLS bool
 	// ForwardingOff emulates global `AllowTcpForwarding no` in sshd_config.
@@ -416,7 +418,7 @@ func parseScript(text string) (name string, vars map[string]string, ok bool) {
 var rootOnly = map[string]bool{
 	"install-file": true, "xray-install": true, "caddy-install": true, "service": true, "firewall": true,
 	"keylogin-apply": true, "keylogin-rollback": true, "reset-password": true, "sshd-settings": true,
-	"panel-info": true, "token-create": true, "token-revoke": true, "myntra-link-user": true,
+	"panel-info": true, "token-create": true, "token-revoke": true, "token-revoke-hash": true, "myntra-link-user": true,
 	"myntra-link-remove-key": true, "myntra-link-sshd": true,
 }
 
@@ -627,6 +629,21 @@ func (v *VPS) script(e *sshtest.Exec, in io.Reader, asRoot bool) int {
 			return 1
 		}
 		say("revoked=yes")
+	case "token-revoke-hash":
+		if v.PanelRevokesByIDOnly {
+			say("revoked=unsupported")
+			break
+		}
+		_, err := panel.RevokeAPITokenByHash(context.Background(), v.st, vars["SHA256"])
+		switch {
+		case errors.Is(err, panel.ErrTokenHashNotFound):
+			say("revoked=gone")
+		case err != nil:
+			fmt.Fprintln(e.Stderr, "mintyx:", err)
+			return 1
+		default:
+			say("revoked=yes")
+		}
 	case "myntra-link-user":
 		key, _, opts, _, err := ssh.ParseAuthorizedKey([]byte(vars["KEY"]))
 		if err != nil {
