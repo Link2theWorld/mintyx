@@ -142,7 +142,7 @@ export function ClientForm({ client, exits = [], lines = [], onSubmit, onCancel 
         </Radio.Group>
       </Form.Item>
       {lineScope === "some" && (
-        <Form.Item name="lineIds" rules={[{ required: true, type: "array", min: 1, message: t("rules.form.pickLine") }]}>
+        <Form.Item name="lineIds" rules={linesGone ? [] : [{ required: true, type: "array", min: 1, message: t("rules.form.pickLine") }]}>
           <Select
             mode="multiple"
             aria-label={t("clientForm.lines")}
