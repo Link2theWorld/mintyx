@@ -302,6 +302,21 @@ mintyx-deploy myntra -host 203.0.113.7 -name 东京 -json          # 把已部�
 
 `deploy -myntra -json` 会在原本的输出里多一个 `myntra` 对象（字段同上，同样绝不含私钥或令牌）和 `steps` 末尾的 `myntra` 步骤；如果部署成功但配对失败，`ok` 为 `false`，`adminPassword` 和 `link` 仍会完整输出，不会丢失。
 
+这台电脑上记着同一台服务器的上一次配对（SSH 地址加端口相同，主机指纹也没变）时，`myntra -json` 的输出和 `deploy -myntra -json` 的 `myntra` 对象里还有一个 `previous`，说明上一次配对留下的令牌和公钥收回了没有：
+
+```json
+"previous":{"tokenName":"Myntra","tokenRevoked":true,"keyRemoved":true}
+```
+
+| 字段 | 意思 |
+|---|---|
+| `tokenName` | 上一次配对的令牌名称 |
+| `tokenRevoked` | 上一次的令牌已撤销，或者本来就不在了。为 `false` 时它仍然能用，要在面板“设置 → API 令牌”里手动撤销 |
+| `keyRemoved` | 上一次写入的公钥已从 `/var/lib/mintyx-link/.ssh/authorized_keys` 删掉，或者本来就不在了。为 `false` 时要手动删掉那一行 |
+| `problem` | 有东西没收回时的原因，比如面板程序太旧、不能按 SHA-256 撤销令牌；都收回了就没有这个字段 |
+
+`ok` 为 `true` 时也可能有没收回的旧令牌或公钥，脚本要看这两个布尔值。
+
 `code` 和页面用的一样：
 
 | code | 意思 |
@@ -326,6 +341,7 @@ mintyx-deploy myntra -host 203.0.113.7 -name 东京 -json          # 把已部�
 | `myntra_not_responding` | 90 秒内未收到 Myntra 写入的配对结果，已清理请求文件 |
 | `myntra_unsupported_os` | 本机系统不支持 Myntra 桌面配对（仅支持 Windows 和 macOS，Linux 请使用分享链接或订阅） |
 | `myntra_rejected` | Myntra 读入配对包后返回失败，`message` 里带有 Myntra 报的错误码和说明 |
+| `pairing_in_progress` | 这台电脑上已经有一次配对在处理同一台服务器（另一个 `mintyx-deploy` 或本地网页），这次没有碰服务器；等那一次结束（最多等 Myntra 90 秒）再试 |
 | `sshd_forwarding_disabled` | 服务器 sshd 关闭了 TCP 转发，且无法通过 `sshd_config.d` 的 `Match User mintyx-link` 安全放行（未改动其他账户配置） |
 | `link_verify_failed` | 端到端验证 `mintyx-link` 受限隧道失败（登录、面板接口或拒绝执行命令未通过），未交给 Myntra |
 | `timeout`、`canceled` | 超时，或者被 Ctrl+C 打断 |
