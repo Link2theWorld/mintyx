@@ -3,7 +3,7 @@ import { Alert, App, Button, Card, Flex, Typography } from "antd";
 import { useState } from "react";
 import { ApiError, api } from "../api/client";
 import { keys, useTokens } from "../api/queries";
-import type { CreatedToken } from "../api/schemas";
+import type { ApiToken, CreatedToken } from "../api/schemas";
 import { CopyLine } from "../components/CopyLine";
 import { useI18n } from "../i18n/I18nProvider";
 import { errorText } from "../lib/errors";
@@ -39,12 +39,18 @@ export function MyntraClientCard() {
     try {
       // Everything else first, so a failure leaves no token behind.
       const [settings, fingerprint] = await Promise.all([api.settings(), api.panelTls()]);
-      const tok = await makeToken();
+      const { token, ...tok } = await makeToken();
+      await qc.cancelQueries({ queryKey: keys.tokens });
+      // Only onto a list that loaded: a list that never did already shows the code, and must not
+      // read as just this token on the API tokens card.
+      qc.setQueryData<ApiToken[]>(keys.tokens, (current) =>
+        current && !current.some((item) => item.id === tok.id) ? [...current, tok] : current,
+      );
       const url = panelUrl(origin, import.meta.env.BASE_URL);
       setMade({
         tokenId: tok.id,
         tokenName: tok.name,
-        code: connectionCode({ url, token: tok.token, name: serverName(settings.publicHost, hostname), fingerprint }),
+        code: connectionCode({ url, token, name: serverName(settings.publicHost, hostname), fingerprint }),
         pinned: Boolean(fingerprint),
       });
     } catch (e) {

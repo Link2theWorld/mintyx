@@ -6,6 +6,7 @@ import type { ApiToken, Settings } from "../api/schemas";
 import { LANG_KEY } from "../i18n/I18nProvider";
 import { fakeApi } from "../test/fakeApi";
 import { renderWithProviders } from "../test/render";
+import { ApiTokensCard } from "./ApiTokensCard";
 import { MyntraClientCard } from "./MyntraClientCard";
 
 const fp = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
@@ -13,10 +14,13 @@ const settings: Settings = { publicHost: "vps.example", subscriptionBaseUrl: "",
 const token = (id: number, name: string): ApiToken => ({ id, name, scope: "write", createdAt: "2026-01-01T00:00:00Z", lastUsedAt: null });
 const button = () => screen.findByRole("button", { name: "Make connection code" });
 
-function setup(tokens: ApiToken[], tls: { status?: number; body: unknown }, takenMeanwhile: string[] = []) {
+function setup(tokens: ApiToken[], tls: { status?: number; body: unknown }, takenMeanwhile: string[] = [], failRefresh = false) {
   localStorage.setItem(LANG_KEY, "en");
+  let created = false;
   const calls = fakeApi({
-    "GET /api/tokens": () => ({ body: tokens }),
+    "GET /api/tokens": () => failRefresh && created
+      ? { status: 500, body: { error: { code: "internal", message: "refresh failed" } } }
+      : { body: tokens },
     "GET /api/settings": { body: settings },
     "GET /api/tls": tls,
     "POST /api/tokens": (call) => {
@@ -28,6 +32,7 @@ function setup(tokens: ApiToken[], tls: { status?: number; body: unknown }, take
       }
       const made = token(100, b.name);
       tokens.push(made);
+      created = true;
       return { status: 201, body: { ...made, token: "mtx_shown once" } };
     },
   });
@@ -73,6 +78,18 @@ describe("MyntraClientCard", () => {
     expect(screen.queryByLabelText("Connection code")).not.toBeInTheDocument();
   });
 
+  it("shows the one-time code even if refreshing the token list fails", async () => {
+    const calls = setup([], { body: { fingerprint: null } }, [], true);
+    await waitFor(() => expect(calls.filter((c) => c.path === "/api/tokens" && c.method === "GET")).toHaveLength(1));
+    await userEvent.click(await button());
+    await waitFor(() => expect(calls.slice(calls.findIndex((c) => c.method === "POST") + 1)
+      .some((c) => c.path === "/api/tokens" && c.method === "GET")).toBe(true));
+    expect(posted(calls)).toEqual([{ name: "Myntra", scope: "write" }]);
+    expect(await screen.findByLabelText("Connection code")).toHaveValue(
+      "myntra://panel?url=http%3A%2F%2Flocalhost%3A3000&token=mtx_shown%20once&name=vps.example",
+    );
+  });
+
   it("drops the code once its token is revoked", async () => {
     const tokens: ApiToken[] = [];
     setup(tokens, { body: { fingerprint: null } });
@@ -86,5 +103,30 @@ describe("MyntraClientCard", () => {
     });
     await waitFor(() => expect(screen.queryByLabelText("Connection code")).not.toBeInTheDocument());
     focusManager.setFocused(undefined);
+  });
+
+  it("leaves a token list that never loaded alone, so the tokens card does not show the new token as the only one", async () => {
+    localStorage.setItem(LANG_KEY, "en");
+    const tokens = [token(1, "Laptop")];
+    let gets = 0;
+    const calls = fakeApi({
+      // The page's list fails to load and to refresh; only the read making the token gets through.
+      "GET /api/tokens": () => (++gets === 2 ? { body: tokens } : { status: 400, body: { error: { code: "invalid", message: "unreadable" } } }),
+      "GET /api/settings": { body: settings },
+      "GET /api/tls": { body: { fingerprint: null } },
+      "POST /api/tokens": (call) => {
+        const made = token(100, (call.body as { name: string }).name);
+        tokens.push(made);
+        return { status: 201, body: { ...made, token: "mtx_shown once" } };
+      },
+    });
+    renderWithProviders(<><ApiTokensCard /><MyntraClientCard /></>);
+    await waitFor(() => expect(gets).toBe(1));
+    await userEvent.click(await button());
+    expect(await screen.findByLabelText("Connection code")).toBeInTheDocument();
+    await waitFor(() => expect(gets).toBe(3));
+    expect(posted(calls)).toEqual([{ name: "Myntra", scope: "write" }]);
+    expect(screen.queryByRole("button", { name: "Revoke Myntra" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Connection code")).toBeInTheDocument();
   });
 });
