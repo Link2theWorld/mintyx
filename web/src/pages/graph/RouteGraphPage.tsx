@@ -11,7 +11,7 @@ import { App, Button, Card, Typography } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client";
 import { keys, useClients, useExitLatency, useExits, useGraphLayout, useSettings, useVisitorLines } from "../../api/queries";
-import type { GraphPositions } from "../../api/schemas";
+import type { Exit, GraphPositions, Line } from "../../api/schemas";
 import { PageHeader } from "../../components/PageHeader";
 import { QueryState } from "../../components/QueryState";
 import { useI18n } from "../../i18n/I18nProvider";
@@ -21,7 +21,7 @@ import { useThemePref } from "../../theme/ThemeProvider";
 import { palettes } from "../../theme/themes";
 import { ExitDrawer } from "./ExitDrawer";
 import {
-  MAX_HOPS, changeCount, changes, connect, defaultLayout, disconnect, draftFrom, edgesFor, editCount, editsBetween, nodeId,
+  MAX_HOPS, acknowledgeEdits, changeCount, changes, connect, defaultLayout, disconnect, draftFrom, edgesFor, editCount, editsBetween, nodeId,
   noEdits, overlay, parseEdits, parseNodeId, pathThrough, settle, type ChainProblem, type Draft, type Edits, type Position,
 } from "./model";
 import { ExitCard, FlowEdge, InternetCard, LineCard, ServerFrame, VisitorsCard, type EdgeData } from "./parts";
@@ -64,10 +64,12 @@ function Graph() {
   const settings = useSettings();
   const layout = useGraphLayout();
 
-  const base = useMemo(
+  const serverBase = useMemo(
     () => (lines.data && exits.data ? draftFrom(lines.data, exits.data) : null),
     [lines.data, exits.data],
   );
+  const [submission, setSubmission] = useState<{ base: Draft; edits: Edits } | null>(null);
+  const base = submission?.base ?? serverBase;
   const [edits, setEdits] = useState<Edits>(loadEdits);
   // When the server's wiring changes, edits it overtook or that no longer fit are dropped for
   // good, so they cannot come back if the server later returns to the value they replaced.
@@ -82,8 +84,8 @@ function Graph() {
   const pending = current && base ? changeCount(current, base) : 0;
   // A new draft (or null to discard) is kept as just its differences from the server's wiring.
   const setDraft = useCallback((d: Draft | null) => {
-    setEdits(d && base ? editsBetween(d, base) : noEdits);
-  }, [base]);
+    setEdits(d && base ? editsBetween(d, base) : submission?.edits ?? noEdits);
+  }, [base, submission]);
 
   // Positions: dragged in this visit, else saved, else the automatic layout for anything new.
   const [moved, setMoved] = useState<Record<string, Position>>({});
@@ -122,7 +124,6 @@ function Graph() {
     });
   }, []);
   const [drawer, setDrawer] = useState<{ exitId: number | null } | null>(null);
-  const [applying, setApplying] = useState(false);
 
   const graphEdges = useMemo(
     () => (lines.data && exits.data && current && base ? edgesFor(lines.data, exits.data, current, base, latency.data) : []),
@@ -224,25 +225,41 @@ function Graph() {
   };
 
   const apply = async () => {
-    if (!current || !base) return;
+    if (!current || !base || submission) return;
     const body = changes(current, base);
     if (!body) return;
-    setApplying(true);
+    const submitted = editsBetween(current, base);
+    setSubmission({ base, edits: submitted });
+    const saved = async () => {
+      await Promise.all([
+        qc.cancelQueries({ queryKey: keys.lines, exact: true }),
+        qc.cancelQueries({ queryKey: keys.exits, exact: true }),
+      ]);
+      qc.setQueryData<Line[]>(keys.lines, (all) => all?.map((l) => {
+        const entry = submitted.lineExit[l.id];
+        return entry ? { ...l, exitId: entry.to } : l;
+      }));
+      qc.setQueryData<Exit[]>(keys.exits, (all) => all?.map((e) => {
+        const entry = submitted.exitNext[e.id];
+        return entry ? { ...e, nextId: entry.to } : e;
+      }));
+      await Promise.all([qc.invalidateQueries({ queryKey: keys.lines, exact: true }),
+        qc.invalidateQueries({ queryKey: keys.exits, exact: true })]);
+      setEdits((latest) => acknowledgeEdits(latest, submitted));
+      void qc.invalidateQueries({ queryKey: keys.exitLatency });
+    };
     try {
       await api.saveRouting(body);
-      setDraft(null);
-      await Promise.all([qc.invalidateQueries({ queryKey: keys.lines }), qc.invalidateQueries({ queryKey: keys.exits }),
-        qc.invalidateQueries({ queryKey: keys.exitLatency })]);
+      await saved();
       void message.success(t("graph.applied"));
     } catch (e) {
       if (isEngineError(e)) {
-        // The wiring is saved even though Xray rejected it: drop the draft and show what is stored.
-        setDraft(null);
-        await Promise.all([qc.invalidateQueries({ queryKey: keys.lines }), qc.invalidateQueries({ queryKey: keys.exits })]);
+        // The wiring is saved even though the engine could not apply it.
+        await saved();
         void message.warning(errorText(e, t), 8);
       } else void message.error(errorText(e, t));
     } finally {
-      setApplying(false);
+      setSubmission(null);
     }
   };
 
@@ -275,7 +292,7 @@ function Graph() {
             {pending > 0 && (
               <>
                 <Button icon={<UndoOutlined />} onClick={() => setDraft(null)}>{t("graph.discard")}</Button>
-                <Button type="primary" loading={applying} onClick={() => void apply()} title={t("graph.applyHint")}>
+                <Button type="primary" loading={submission !== null} onClick={() => void apply()} title={t("graph.applyHint")}>
                   {t("graph.apply", { n: pending })}
                 </Button>
               </>
