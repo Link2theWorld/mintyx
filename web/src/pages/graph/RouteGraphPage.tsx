@@ -84,8 +84,8 @@ function Graph() {
   const pending = current && base ? changeCount(current, base) : 0;
   // A new draft (or null to discard) is kept as just its differences from the server's wiring.
   const setDraft = useCallback((d: Draft | null) => {
-    setEdits(d && base ? editsBetween(d, base) : submission?.edits ?? noEdits);
-  }, [base, submission]);
+    setEdits(d && base ? editsBetween(d, base) : noEdits);
+  }, [base]);
 
   // Positions: dragged in this visit, else saved, else the automatic layout for anything new.
   const [moved, setMoved] = useState<Record<string, Position>>({});
@@ -291,7 +291,8 @@ function Graph() {
           <div className="graph-toolbar">
             {pending > 0 && (
               <>
-                <Button icon={<UndoOutlined />} onClick={() => setDraft(null)}>{t("graph.discard")}</Button>
+                {/* Not while applying: what is being applied cannot be taken back, and a failed apply would bring it back. */}
+                <Button icon={<UndoOutlined />} disabled={submission !== null} onClick={() => setDraft(null)}>{t("graph.discard")}</Button>
                 <Button type="primary" loading={submission !== null} onClick={() => void apply()} title={t("graph.applyHint")}>
                   {t("graph.apply", { n: pending })}
                 </Button>

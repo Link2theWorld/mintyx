@@ -60,6 +60,8 @@ it("keeps a new line edit pending when an earlier save finishes", async () => {
   expect(savedRoutes).toEqual([]);
   await userEvent.click(screen.getByRole("button", { name: "Wire line 2" }));
   expect(screen.getByText("Apply changes (2)")).toBeInTheDocument();
+  // What is being applied cannot be discarded halfway.
+  expect(screen.getByRole("button", { name: /Discard/ })).toBeDisabled();
   await act(async () => { release(); await gate; });
   expect(await screen.findByText("Applied; Xray restarted with the new routes")).toBeInTheDocument();
   expect(savedRoutes).toEqual([{ id: 1, exitId: 10 }]);

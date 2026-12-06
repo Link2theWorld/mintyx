@@ -66,13 +66,13 @@ export function editsBetween(draft: Draft, base: Draft): Edits {
 /** Rebase subsequent edits on the submitted values, including a change back to the old value. */
 export function acknowledgeEdits(edits: Edits, submitted: Edits): Edits {
   const acknowledge = (latest: Record<number, Edit>, sent: Record<number, Edit>) => {
-    const remaining = { ...latest };
+    const remaining: Record<number, Edit> = {};
+    for (const [id, edit] of Object.entries(latest)) if (!(id in sent)) remaining[Number(id)] = edit;
     for (const [id, entry] of Object.entries(sent)) {
       const key = Number(id);
       const edit = latest[key];
       const to = edit ? edit.to : entry.from;
-      if (to === entry.to) delete remaining[key];
-      else remaining[key] = { from: entry.to, to };
+      if (to !== entry.to) remaining[key] = { from: entry.to, to };
     }
     return remaining;
   };
