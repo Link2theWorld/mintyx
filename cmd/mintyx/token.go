@@ -16,21 +16,24 @@ import (
 	"github.com/Link2theWorld/mintyx/internal/store"
 )
 
-// tokenCmd is `mintyx token <action>`, currently supporting `create`.
+// tokenCmd is `mintyx token <action>`: `create` or `revoke`.
 func tokenCmd(args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
 		fmt.Fprintln(stderr, "Usage: mintyx token create [-data DIR] [-name NAME] [-scope read|write] [-json]")
-		fmt.Fprintln(stderr, "Creates an API token directly in the panel database; the token is printed once.")
+		fmt.Fprintln(stderr, "       mintyx token revoke [-data DIR] -id ID")
+		fmt.Fprintln(stderr, "Creates or revokes an API token directly in the panel database; a new token is printed once.")
 		if len(args) == 0 {
-			return errors.New("token: missing subcommand (expected \"create\")")
+			return errors.New("token: missing subcommand (expected \"create\" or \"revoke\")")
 		}
 		return nil
 	}
 	switch args[0] {
 	case "create":
 		return tokenCreate(args[1:], stdout, stderr)
+	case "revoke":
+		return tokenRevoke(args[1:], stdout, stderr)
 	default:
-		return fmt.Errorf("token: unknown subcommand %q (expected \"create\")", args[0])
+		return fmt.Errorf("token: unknown subcommand %q (expected \"create\" or \"revoke\")", args[0])
 	}
 }
 
@@ -62,16 +65,7 @@ func tokenCreate(args []string, stdout, stderr io.Writer) error {
 	if set.NArg() > 0 {
 		return fmt.Errorf("token create: unexpected argument %q", set.Arg(0))
 	}
-	path := filepath.Join(*dataDir, "mintyx.db")
-	// Opening a missing file would create an empty database, so look first.
-	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("there is no panel database at %s; pass -data with the panel's data directory", path)
-	} else if errors.Is(err, fs.ErrPermission) {
-		return fmt.Errorf("%w; run it as root, for example with sudo", err)
-	} else if err != nil {
-		return err
-	}
-	st, err := store.Open(path)
+	st, err := openPanelStore(*dataDir)
 	if err != nil {
 		return err
 	}
@@ -90,5 +84,55 @@ func tokenCreate(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	_, err = fmt.Fprintf(stdout, "id: %d\nname: %s\nscope: %s\ntoken: %s\n", t.ID, t.Name, t.Scope, secret)
+	return err
+}
+
+// openPanelStore opens the panel database in dataDir without creating one: opening a missing
+// file would create an empty database.
+func openPanelStore(dataDir string) (*store.Store, error) {
+	path := filepath.Join(dataDir, "mintyx.db")
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("there is no panel database at %s; pass -data with the panel's data directory", path)
+	} else if errors.Is(err, fs.ErrPermission) {
+		return nil, fmt.Errorf("%w; run it as root, for example with sudo", err)
+	} else if err != nil {
+		return nil, err
+	}
+	return store.Open(path)
+}
+
+func tokenRevoke(args []string, stdout, stderr io.Writer) error {
+	set := flag.NewFlagSet("token revoke", flag.ContinueOnError)
+	set.SetOutput(stderr)
+	dataDir := set.String("data", "data", "the panel's data directory (the deployer uses /var/lib/mintyx)")
+	id := set.Int64("id", 0, "id of the API token to revoke, as `token create` printed it")
+	set.Usage = func() {
+		fmt.Fprintln(set.Output(), "Usage: mintyx token revoke [-data DIR] -id ID")
+		fmt.Fprintln(set.Output(), "Revokes an API token directly in the panel database without needing the admin password.")
+		set.PrintDefaults()
+	}
+	if err := set.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+	if set.NArg() > 0 {
+		return fmt.Errorf("token revoke: unexpected argument %q", set.Arg(0))
+	}
+	if *id <= 0 {
+		return errors.New("token revoke: -id is required")
+	}
+	st, err := openPanelStore(*dataDir)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+
+	name, err := panel.RevokeAPIToken(context.Background(), st, *id)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(stdout, "revoked: %s\n", name)
 	return err
 }

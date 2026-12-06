@@ -25,6 +25,7 @@ const (
 var (
 	// ErrTooManyTokens means the panel already holds the maximum number of API tokens.
 	ErrTooManyTokens     = errors.New("there are already 50 tokens; revoke some first")
+	ErrTokenNotFound     = errors.New("there is no API token with this id")
 	errTokenNameConflict = errors.New("another token has this name")
 )
 
@@ -208,6 +209,29 @@ func CreateAPIToken(ctx context.Context, st *store.Store, name string, scope mod
 		Actor:  "cli",
 	})
 	return t, secret, nil
+}
+
+// RevokeAPIToken deletes token id directly in st, backing `mintyx token revoke`, and returns
+// its name. mintyx-deploy uses it to take back a token from a pairing that did not complete.
+func RevokeAPIToken(ctx context.Context, st *store.Store, id int64) (string, error) {
+	ts, err := st.ListAPITokens(ctx)
+	if err != nil {
+		return "", err
+	}
+	name := ""
+	for _, t := range ts {
+		if t.ID == id {
+			name = t.Name
+		}
+	}
+	if name == "" {
+		return "", ErrTokenNotFound
+	}
+	if err := st.DeleteAPIToken(ctx, id); err != nil {
+		return "", err
+	}
+	_ = st.AppendAudit(ctx, &model.AuditEntry{Action: "token.revoke", Target: name, Actor: "cli"})
+	return name, nil
 }
 
 func (s *Server) createToken(w http.ResponseWriter, r *http.Request) {

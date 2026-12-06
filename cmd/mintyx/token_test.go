@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -89,5 +90,56 @@ func TestTokenCreateCLI(t *testing.T) {
 	}
 	if err := tokenCmd([]string{"bogus"}, &out, &errBuf); err == nil {
 		t.Fatal("unknown subcommand succeeded")
+	}
+}
+
+func TestTokenRevokeCLI(t *testing.T) {
+	dir := setupTestPanelDB(t)
+
+	var out, errBuf bytes.Buffer
+	if err := tokenCmd([]string{"create", "-data", dir, "-name", "Myntra", "-json"}, &out, &errBuf); err != nil {
+		t.Fatalf("token create: %v (stderr %q)", err, errBuf.String())
+	}
+	var created cliTokenOut
+	if err := json.Unmarshal(out.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+
+	out.Reset()
+	if err := tokenCmd([]string{"revoke", "-data", dir, "-id", strconv.FormatInt(created.ID, 10)}, &out, &errBuf); err != nil {
+		t.Fatalf("token revoke: %v (stderr %q)", err, errBuf.String())
+	}
+	if out.String() != "revoked: Myntra\n" {
+		t.Fatalf("stdout = %q", out.String())
+	}
+
+	st, err := store.Open(filepath.Join(dir, "mintyx.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	ctx := context.Background()
+	if ts, err := st.ListAPITokens(ctx); err != nil || len(ts) != 0 {
+		t.Fatalf("tokens after revoke = %v, %v", ts, err)
+	}
+	entries, err := st.ListAudit(ctx, 10, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, e := range entries {
+		if e.Action == "token.revoke" && e.Target == "Myntra" && e.Actor == "cli" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("no token.revoke audit entry in %+v", entries)
+	}
+
+	if err := tokenCmd([]string{"revoke", "-data", dir, "-id", strconv.FormatInt(created.ID, 10)}, &out, &errBuf); err == nil {
+		t.Fatal("revoking a missing token succeeded")
+	}
+	if err := tokenCmd([]string{"revoke", "-data", dir}, &out, &errBuf); err == nil || !strings.Contains(err.Error(), "-id") {
+		t.Fatalf("revoke without -id err = %v", err)
 	}
 }

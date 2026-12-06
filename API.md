@@ -75,6 +75,7 @@
   只更新 `lastUsedAt`（最多每分钟写一次）。
 - 也可以在服务器上以 root 运行 `mintyx token create [-data DIR] [-name NAME] [-scope read|write] [-json]`
   直接建令牌（重名自动追加 ` 2`、` 3`…），记进审计日志的 `actor` 为 `cli`。
+- 撤销同理：`mintyx token revoke [-data DIR] -id ID`，审计记录的操作者是 `cli`。
 
 ## 线路
 
