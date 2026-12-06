@@ -241,53 +241,64 @@ func plan(a App, action string) []step {
 	return nil
 }
 
-// Begin starts an action in the background and returns once it is accepted. done, when not nil,
-// is called with the finished job.
-func (m *Manager) Begin(ctx context.Context, appID, action string, done func(Job)) error {
+// Begin reserves the job, calls accepted if set, then starts the action in the background.
+// Neither callback runs under the manager lock. done receives the finished job.
+func (m *Manager) Begin(ctx context.Context, appID, action string, accepted func(), done func(Job)) error {
+	run, err := m.reserve(ctx, appID, action, done)
+	if err != nil {
+		return err
+	}
+	if accepted != nil {
+		accepted()
+	}
+	go run()
+	return nil
+}
+
+func (m *Manager) reserve(ctx context.Context, appID, action string, done func(Job)) (func(), error) {
 	a, ok := find(appID)
 	if !ok {
-		return ErrUnknownApp
+		return nil, ErrUnknownApp
 	}
 	switch action {
 	case ActionInstall, ActionRemove, ActionStart, ActionStop, ActionRestart:
 	default:
-		return ErrUnknownVerb
+		return nil, ErrUnknownVerb
 	}
 	if m.Unsupported() != "" {
-		return ErrUnsupported
+		return nil, ErrUnsupported
 	}
 
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.job != nil && m.job.State == JobRunning {
-		return ErrBusy
+		return nil, ErrBusy
 	}
 	st := m.inspect(ctx, a)
 	switch action {
 	case ActionInstall:
 		if st.Installed {
-			return ErrState
+			return nil, ErrState
 		}
 		for _, p := range a.Ports {
 			if !m.portFree(p) {
-				return &PortError{Port: p}
+				return nil, &PortError{Port: p}
 			}
 		}
 	case ActionRemove:
 		if !st.Installed {
-			return ErrState
+			return nil, ErrState
 		}
 	default:
 		if !st.Installed || len(a.Units) == 0 {
-			return ErrState
+			return nil, ErrState
 		}
 	}
 
 	job := &Job{App: a.ID, Action: action, State: JobRunning, StartedAt: m.now()}
 	idle := make(chan struct{})
 	m.job, m.idle = job, idle
-	go m.run(job, plan(a, action), idle, done)
-	return nil
+	return func() { m.run(job, plan(a, action), idle, done) }, nil
 }
 
 // run is detached from the request that started it: closing the browser tab must not kill apt.

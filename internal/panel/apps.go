@@ -62,7 +62,7 @@ func (s *Server) listApps(w http.ResponseWriter, r *http.Request) {
 func (s *Server) postAppAction(w http.ResponseWriter, r *http.Request) {
 	id, action := r.PathValue("id"), r.PathValue("action")
 	ip := s.remoteIP(r)
-	// The request is long gone when the job ends, so a failure is recorded from here.
+	// Record the outcome here because the request may have ended before the job finishes.
 	done := func(j hostapps.Job) {
 		if j.State != hostapps.JobFailed {
 			return
@@ -72,11 +72,12 @@ func (s *Server) postAppAction(w http.ResponseWriter, r *http.Request) {
 			s.log.Error("panel: append audit", "action", e.Action, "err", err)
 		}
 	}
-	err := s.apps.Begin(r.Context(), id, action, done)
+	err := s.apps.Begin(r.Context(), id, action, func() {
+		s.audit(r, "app."+action, id, "")
+	}, done)
 	var pe *hostapps.PortError
 	switch {
 	case err == nil:
-		s.audit(r, "app."+action, id, "")
 		w.WriteHeader(http.StatusAccepted)
 	case errors.Is(err, hostapps.ErrUnknownApp), errors.Is(err, hostapps.ErrUnknownVerb):
 		writeErr(w, http.StatusNotFound, codeNotFound, "not found", "")
