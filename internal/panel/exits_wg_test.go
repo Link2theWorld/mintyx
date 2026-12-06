@@ -106,6 +106,13 @@ func TestWireGuardExitFromConfigFile(t *testing.T) {
 	if body := w.Body.String(); strings.Contains(body, wgPriv) || !strings.Contains(body, `"protocol":"wireguard"`) {
 		t.Fatalf("preview = %s", body)
 	}
+	commented := strings.Replace(conf, "[Interface]\n", "[Interface] # local tunnel\n", 1)
+	commented = strings.Replace(commented, "172.16.0.2/32, 2606:4700:110:8a36::1/128\n", "172.16.0.2/32, 2606:4700:110:8a36::1/128 # tunnel addresses\n", 1)
+	preview := f.do("POST", "/api/exits/parse", map[string]any{"link": commented}, withCookie(c))
+	expectStatus(t, preview, http.StatusOK)
+	if preview.Body.String() != w.Body.String() {
+		t.Fatalf("commented preview differs from plain preview")
+	}
 	e := f.createExit(c, "WARP", conf)
 	if e.Summary.Host != "192.0.2.53" || e.Summary.WireGuard.EndpointName != "engage.example" || len(e.Summary.WireGuard.Addresses) != 2 {
 		t.Fatalf("exit from config = %+v %+v", e.Summary, e.Summary.WireGuard)

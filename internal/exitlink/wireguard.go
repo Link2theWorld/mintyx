@@ -166,8 +166,19 @@ func ParseReserved(s string) ([]int, error) {
 
 // isWireGuardConfig reports whether text looks like a wg-quick file rather than a link.
 func isWireGuardConfig(text string) bool {
-	first, _, _ := strings.Cut(text, "\n")
-	return strings.EqualFold(strings.TrimSpace(first), "[Interface]") || strings.EqualFold(strings.TrimSpace(first), "[Peer]")
+	for line := range strings.SplitSeq(text, "\n") {
+		line = wireGuardConfigLine(line)
+		if line == "" || line[0] == ';' {
+			continue
+		}
+		return strings.EqualFold(line, "[Interface]") || strings.EqualFold(line, "[Peer]")
+	}
+	return false
+}
+
+func wireGuardConfigLine(line string) string {
+	line, _, _ = strings.Cut(line, "#")
+	return strings.TrimSpace(strings.ReplaceAll(line, "\t", " "))
 }
 
 // parseWireGuardConfig reads a wg-quick file. Keys are case-insensitive, as wg-quick reads them;
@@ -179,8 +190,8 @@ func parseWireGuardConfig(text string) (model.ExitParams, string, error) {
 	section, peers := "", 0
 	seen := map[string]bool{}
 	for n, line := range strings.Split(text, "\n") {
-		line = strings.TrimSpace(strings.ReplaceAll(strings.TrimSuffix(line, "\r"), "\t", " "))
-		if line == "" || line[0] == '#' || line[0] == ';' {
+		line = wireGuardConfigLine(line)
+		if line == "" || line[0] == ';' {
 			continue
 		}
 		if err := checkText(partText, line); err != nil {
