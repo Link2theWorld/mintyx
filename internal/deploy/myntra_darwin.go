@@ -19,6 +19,8 @@ func defaultPairingInboxDir() (string, error) {
 	return filepath.Join(home, "Library", "Application Support", "Myntra", "pairing"), nil
 }
 
+func pairingRecordsDir() (string, error) { return os.UserConfigDir() }
+
 func checkMyntraAvailable() error {
 	return nil
 }

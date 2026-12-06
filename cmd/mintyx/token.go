@@ -10,17 +10,20 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 
 	"github.com/Link2theWorld/mintyx/internal/model"
 	"github.com/Link2theWorld/mintyx/internal/panel"
 	"github.com/Link2theWorld/mintyx/internal/store"
 )
 
+var sha256Hex = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
+
 // tokenCmd is `mintyx token <action>`: `create` or `revoke`.
 func tokenCmd(args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
 		fmt.Fprintln(stderr, "Usage: mintyx token create [-data DIR] [-name NAME] [-scope read|write] [-json]")
-		fmt.Fprintln(stderr, "       mintyx token revoke [-data DIR] -id ID")
+		fmt.Fprintln(stderr, "       mintyx token revoke [-data DIR] (-id ID | -sha256 HEX)")
 		fmt.Fprintln(stderr, "Creates or revokes an API token directly in the panel database; a new token is printed once.")
 		if len(args) == 0 {
 			return errors.New("token: missing subcommand (expected \"create\" or \"revoke\")")
@@ -106,8 +109,9 @@ func tokenRevoke(args []string, stdout, stderr io.Writer) error {
 	set.SetOutput(stderr)
 	dataDir := set.String("data", "data", "the panel's data directory (the deployer uses /var/lib/mintyx)")
 	id := set.Int64("id", 0, "id of the API token to revoke, as `token create` printed it")
+	sum := set.String("sha256", "", "instead of -id, the hex SHA-256 of the token to revoke (how mintyx-deploy names an earlier pairing's token)")
 	set.Usage = func() {
-		fmt.Fprintln(set.Output(), "Usage: mintyx token revoke [-data DIR] -id ID")
+		fmt.Fprintln(set.Output(), "Usage: mintyx token revoke [-data DIR] (-id ID | -sha256 HEX)")
 		fmt.Fprintln(set.Output(), "Revokes an API token directly in the panel database without needing the admin password.")
 		set.PrintDefaults()
 	}
@@ -120,8 +124,13 @@ func tokenRevoke(args []string, stdout, stderr io.Writer) error {
 	if set.NArg() > 0 {
 		return fmt.Errorf("token revoke: unexpected argument %q", set.Arg(0))
 	}
-	if *id <= 0 {
-		return errors.New("token revoke: -id is required")
+	switch {
+	case *id > 0 && *sum != "":
+		return errors.New("token revoke: pass -id or -sha256, not both")
+	case *sum != "" && !sha256Hex.MatchString(*sum):
+		return errors.New("token revoke: -sha256 must be 64 hexadecimal digits")
+	case *id <= 0 && *sum == "":
+		return errors.New("token revoke: -id or -sha256 is required")
 	}
 	st, err := openPanelStore(*dataDir)
 	if err != nil {
@@ -129,7 +138,12 @@ func tokenRevoke(args []string, stdout, stderr io.Writer) error {
 	}
 	defer st.Close()
 
-	name, err := panel.RevokeAPIToken(context.Background(), st, *id)
+	var name string
+	if *sum != "" {
+		name, err = panel.RevokeAPITokenByHash(context.Background(), st, *sum)
+	} else {
+		name, err = panel.RevokeAPIToken(context.Background(), st, *id)
+	}
 	if err != nil {
 		return err
 	}

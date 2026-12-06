@@ -334,6 +334,7 @@ footer .prefs { display: flex; align-items: center; gap: 8px; flex-basis: 100%; 
         <h2 data-i18n="myntraOkTitle"></h2>
         <p id="myntraOkBody"></p>
         <p class="muted" id="myntraFwNote" hidden></p>
+        <p class="muted" id="myntraPrevNote" hidden></p>
       </div>
       <div class="note err" id="myntraFailNote" hidden role="alert"></div>
 
@@ -465,6 +466,9 @@ const TEXT = {
     panelUser: "用户名", copy: "复制", copied: "已复制", passwordSaved: "我已保存",
     myntraOkTitle: "已添加到本机 Myntra",
     myntraOkBody: "服务器「{name}」和它的线路已经添加到这台电脑上的 Myntra，可以直接在 Myntra 里管理面板和使用线路。",
+    prevDone: "这台电脑上次配对留下的令牌「{token}」和密钥已经失效。",
+    prevTokenKept: "上次配对留下的令牌「{token}」没能自动撤销，请在面板的「设置 → API 令牌」里撤销它。",
+    prevKeyKept: "上次配对留下的密钥没能自动删除，请在服务器上从 /var/lib/mintyx-link/.ssh/authorized_keys 里删掉它那一行。",
     myntraFallbackHint: "部署已完成。你可以先用下面的链接或二维码，或者解决上面的问题后点下面重试配对。",
     myntraRetryHint: "解决上面的问题后可以点下面重试配对。",
     retryMyntra: "重试配对", pairingMyntra: "正在配对…",
@@ -517,6 +521,7 @@ const TEXT = {
     e_panel_too_old: "服务器上的面板版本较旧，不支持自动创建令牌。请先重新部署更新面板程序。",
     e_too_many_tokens: "面板的 API 令牌数量已满（50 个），请先在面板设置里撤销不用的令牌。",
     e_panel_tls: "这台面板自己开了 HTTPS，不能走 SSH 隧道配对。请在 Myntra 里用面板的公网地址和 API 令牌手动添加。",
+    e_pairing_in_progress: "这台电脑正在另一处配对这台服务器，等那边结束后再试。",
   },
   en: {
     brandSub: "Deploy", langName: "中文",
@@ -557,6 +562,9 @@ const TEXT = {
     panelUser: "User name", copy: "Copy", copied: "Copied", passwordSaved: "I saved it",
     myntraOkTitle: "Added to Myntra on this computer",
     myntraOkBody: "Server “{name}” and its line have been added to Myntra on this computer. You can manage the panel and use the line straight from Myntra.",
+    prevDone: "The token “{token}” and the key from this computer's earlier pairing no longer work.",
+    prevTokenKept: "The token “{token}” from the earlier pairing could not be revoked automatically; revoke it in the panel under Settings → API tokens.",
+    prevKeyKept: "The key from the earlier pairing could not be removed automatically; delete its line from /var/lib/mintyx-link/.ssh/authorized_keys on the server.",
     myntraFallbackHint: "Deployment finished. You can use the link or QR code below as a fallback, or fix the issue above and try pairing again.",
     myntraRetryHint: "Fix the issue above, then try pairing again.",
     retryMyntra: "Try pairing again", pairingMyntra: "Pairing…",
@@ -609,6 +617,7 @@ const TEXT = {
     e_panel_too_old: "The panel on this server is too old to create API tokens from the command line. Re-run deploy to update it first.",
     e_too_many_tokens: "The panel already has 50 API tokens. Revoke an unused token in panel Settings and try again.",
     e_panel_tls: "This panel serves HTTPS itself, so it cannot be paired through the SSH tunnel. Add it in Myntra by its public address and an API token instead.",
+    e_pairing_in_progress: "This computer is already pairing this server elsewhere. Try again once that pairing ends.",
   },
 };
 
@@ -864,6 +873,14 @@ function renderResult(job) {
       $("myntraFwNote").hidden = false;
     } else {
       $("myntraFwNote").hidden = true;
+    }
+    const prev = myntra.previous;
+    $("myntraPrevNote").hidden = !prev;
+    if (prev) {
+      const notes = [];
+      if (!prev.tokenRevoked) notes.push(t("prevTokenKept", { token: prev.tokenName }));
+      if (!prev.keyRemoved) notes.push(t("prevKeyKept"));
+      $("myntraPrevNote").textContent = notes.length ? notes.join(" ") : t("prevDone", { token: prev.tokenName });
     }
   }
   const failBox = $("myntraFailNote");

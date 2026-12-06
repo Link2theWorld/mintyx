@@ -26,6 +26,7 @@ var (
 	// ErrTooManyTokens means the panel already holds the maximum number of API tokens.
 	ErrTooManyTokens     = errors.New("there are already 50 tokens; revoke some first")
 	ErrTokenNotFound     = errors.New("there is no API token with this id")
+	ErrTokenHashNotFound = errors.New("there is no API token with this SHA-256")
 	errTokenNameConflict = errors.New("another token has this name")
 )
 
@@ -232,6 +233,26 @@ func RevokeAPIToken(ctx context.Context, st *store.Store, id int64) (string, err
 	}
 	_ = st.AppendAudit(ctx, &model.AuditEntry{Action: "token.revoke", Target: name, Actor: "cli"})
 	return name, nil
+}
+
+// RevokeAPITokenByHash deletes the token whose SHA-256 is sum (hex) directly in st and returns
+// its name. mintyx-deploy names an earlier pairing's token this way: after the database is
+// rebuilt, its id and name may belong to another computer's token, its hash never.
+func RevokeAPITokenByHash(ctx context.Context, st *store.Store, sum string) (string, error) {
+	t, err := st.APITokenByHash(ctx, strings.ToLower(sum))
+	if errors.Is(err, store.ErrNotFound) {
+		return "", ErrTokenHashNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	if err := st.DeleteAPIToken(ctx, t.ID); errors.Is(err, store.ErrNotFound) {
+		return "", ErrTokenHashNotFound
+	} else if err != nil {
+		return "", err
+	}
+	_ = st.AppendAudit(ctx, &model.AuditEntry{Action: "token.revoke", Target: t.Name, Actor: "cli"})
+	return t.Name, nil
 }
 
 func (s *Server) createToken(w http.ResponseWriter, r *http.Request) {

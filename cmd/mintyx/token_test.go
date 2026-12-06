@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"path/filepath"
 	"strconv"
@@ -141,5 +143,53 @@ func TestTokenRevokeCLI(t *testing.T) {
 	}
 	if err := tokenCmd([]string{"revoke", "-data", dir}, &out, &errBuf); err == nil || !strings.Contains(err.Error(), "-id") {
 		t.Fatalf("revoke without -id err = %v", err)
+	}
+}
+
+func TestTokenRevokeBySHA256CLI(t *testing.T) {
+	dir := setupTestPanelDB(t)
+	create := func() cliTokenOut {
+		t.Helper()
+		var out, errBuf bytes.Buffer
+		if err := tokenCmd([]string{"create", "-data", dir, "-json"}, &out, &errBuf); err != nil {
+			t.Fatalf("token create: %v (stderr %q)", err, errBuf.String())
+		}
+		var created cliTokenOut
+		if err := json.Unmarshal(out.Bytes(), &created); err != nil {
+			t.Fatal(err)
+		}
+		return created
+	}
+	first, second := create(), create()
+	sum := sha256.Sum256([]byte(first.Token))
+	hexSum := strings.ToUpper(hex.EncodeToString(sum[:]))
+
+	var out, errBuf bytes.Buffer
+	if err := tokenCmd([]string{"revoke", "-data", dir, "-sha256", hexSum}, &out, &errBuf); err != nil {
+		t.Fatalf("revoke by hash: %v (stderr %q)", err, errBuf.String())
+	}
+	if out.String() != "revoked: "+first.Name+"\n" {
+		t.Fatalf("stdout = %q", out.String())
+	}
+	st, err := store.Open(filepath.Join(dir, "mintyx.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts, err := st.ListAPITokens(context.Background())
+	st.Close()
+	if err != nil || len(ts) != 1 || ts[0].ID != second.ID {
+		t.Fatalf("tokens after revoke = %+v, %v; want only %q", ts, err, second.Name)
+	}
+
+	if err := tokenCmd([]string{"revoke", "-data", dir, "-sha256", hexSum}, &out, &errBuf); err == nil || !strings.Contains(err.Error(), "no API token with this SHA-256") {
+		t.Fatalf("revoking it again err = %v", err)
+	}
+	for _, args := range [][]string{
+		{"-sha256", "not-hex"},
+		{"-sha256", hexSum, "-id", strconv.FormatInt(second.ID, 10)},
+	} {
+		if err := tokenCmd(append([]string{"revoke", "-data", dir}, args...), &out, &errBuf); err == nil {
+			t.Fatalf("revoke %v succeeded", args)
+		}
 	}
 }
