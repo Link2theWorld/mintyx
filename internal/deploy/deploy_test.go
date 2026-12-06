@@ -328,6 +328,70 @@ func TestDeployRetryUsesAnEnabledRealityLine(t *testing.T) {
 	}
 }
 
+func TestDeployRetryUsesRealityLineAllowedByVisitorScope(t *testing.T) {
+	v := deploytest.New(t)
+	v.Firewall = "ufw"
+	c := dialVPS(t, v, testKnownHosts(t))
+	ctx := testContext(t)
+	first, err := c.Deploy(ctx, Request{PanelBinary: fakePayload, ClientName: "phone"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := c.panel()
+	defer p.close()
+	if err := p.do(ctx, http.MethodPost, "/api/login", map[string]string{"username": first.AdminUser, "password": first.AdminPassword}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var clients struct{ Clients []struct{ ID int64 } }
+	if err := p.do(ctx, http.MethodGet, "/api/clients", nil, &clients); err != nil {
+		t.Fatal(err)
+	}
+	if len(clients.Clients) != 1 {
+		t.Fatalf("visitors = %d, want 1", len(clients.Clients))
+	}
+	var draft map[string]any
+	if err := p.do(ctx, http.MethodPost, "/api/lines/draft", map[string]string{"protocol": "vless-reality"}, &draft); err != nil {
+		t.Fatal(err)
+	}
+	draft["port"], draft["name"] = 8443, "second"
+	var second panelLine
+	if err := p.do(ctx, http.MethodPost, "/api/lines", draft, &second); err != nil {
+		t.Fatal(err)
+	}
+	retry := Request{PanelBinary: fakePayload, AdminPassword: first.AdminPassword}
+	control, err := c.Deploy(ctx, retry)
+	if err != nil || control.Port != first.Port {
+		t.Fatalf("unscoped retry did not reuse the first line: result=%t, err=%v", control != nil && control.Port == first.Port, err)
+	}
+
+	path := fmt.Sprintf("/api/clients/%d", clients.Clients[0].ID)
+	if err := p.do(ctx, http.MethodPut, path, map[string]any{"name": "phone", "lineIds": []int64{second.ID}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err := c.Deploy(ctx, retry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link, err := url.Parse(got.Link)
+	if err != nil || link.Scheme != "vless" || link.Port() != "8443" || got.LineName != "second" || got.Port != 8443 {
+		t.Fatalf("scoped retry did not return the second REALITY line: port=%d name=%q", got.Port, got.LineName)
+	}
+	if ports := v.OpenedPorts(); !slices.Contains(ports, "8443/tcp") {
+		t.Errorf("opened ports = %v, want selected line's port", ports)
+	}
+
+	if err := p.do(ctx, http.MethodPost, fmt.Sprintf("/api/lines/%d/disable", second.ID), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err = c.Deploy(ctx, retry)
+	if err == nil || !strings.Contains(err.Error(), "visitor has no share link for an enabled REALITY line") || got.Port != 0 || got.Link != "" {
+		t.Fatalf("retry without an accessible enabled REALITY line: port=%d, err=%v", got.Port, err)
+	}
+	if lines, visitors := panelCounts(t, c, first.AdminUser, first.AdminPassword); lines != 2 || visitors != 1 {
+		t.Fatalf("retries left %d lines and %d visitors, want 2 lines and 1 visitor", lines, visitors)
+	}
+}
+
 // panelCounts signs in to the panel and counts its lines and visitors.
 func panelCounts(t *testing.T, c *Client, user, password string) (lines, clients int) {
 	t.Helper()
