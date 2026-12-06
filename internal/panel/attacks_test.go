@@ -496,6 +496,35 @@ func TestTransientSSHLogErrorKeepsCursor(t *testing.T) {
 	}
 }
 
+func TestSSHLogFailingAtOneCursorResyncs(t *testing.T) {
+	a := newAttackFixture(t)
+	a.log.queued = []string{"Connection closed by 198.51.100.5 port 40001 [preauth]"}
+	a.tick()
+	a.log.err = errors.New("journalctl: Failed to iterate through journal: Bad message")
+	for i := 1; i <= attackStuckReads; i++ {
+		if err := a.runner.Tick(t.Context()); !errors.Is(err, a.log.err) {
+			t.Fatalf("read %d: tick error = %v, want the journal error", i, err)
+		}
+		if n := len(a.log.cursors); a.log.cursors[n-1] != "+" {
+			t.Fatalf("read %d from %q, want the kept cursor +", i, a.log.cursors[n-1])
+		}
+	}
+	// The same spot failed every read: give the cursor up like a rejected one.
+	if cursor, _, err := a.st.GetSetting(t.Context(), settingAttackCursor); err != nil || cursor != "" {
+		t.Errorf("stored cursor = %q, err %v; want it given up", cursor, err)
+	}
+	a.log.err = nil
+	a.log.queued = []string{"Connection closed by 198.51.100.6 port 40002 [preauth]"}
+	a.tick()
+	n := len(a.log.cursors)
+	if a.log.cursors[n-1] != "" || a.log.backlogs[n-1] != attackResyncBacklog {
+		t.Errorf("after giving up read from %q with backlog %v", a.log.cursors[n-1], a.log.backlogs[n-1])
+	}
+	if s := a.summary(); s.SSHLog != sshLogOK || s.Hits != 2 {
+		t.Errorf("recovered: journal = %q, hits = %d; want ok and 2", s.SSHLog, s.Hits)
+	}
+}
+
 func TestPartialSSHLogReadCommitsCursorWithHits(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("journalctl is used on Linux only")

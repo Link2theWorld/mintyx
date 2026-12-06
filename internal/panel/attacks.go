@@ -27,7 +27,10 @@ const (
 	attackFirstBacklog = 24 * time.Hour
 	// After a lost cursor only the last minute is re-read: counting some lines twice is worse than missing a few.
 	attackResyncBacklog = time.Minute
-	attackPruneEvery    = time.Hour
+	// A read that keeps failing at the same cursor is not transient: after this many in a row
+	// the cursor is given up like a rejected one, as something at that spot fails every read.
+	attackStuckReads = 3
+	attackPruneEvery = time.Hour
 
 	// Eight lookups a tick is under a thousand an hour, well inside what the registries allow one client.
 	attackLookupsPerTick  = 8
@@ -71,6 +74,7 @@ type attackState struct {
 	mu            sync.Mutex
 	sshLog        string
 	backlog       time.Duration
+	stuckReads    int // failed reads in a row that left the cursor where it was
 	pendingCursor *string
 	lookupError   string
 	pausedUntil   time.Time
@@ -408,6 +412,14 @@ func (s *Server) readSSHLog(ctx context.Context) (sshCursorUpdate, error) {
 	}
 	st.mu.Lock()
 	st.sshLog = state
+	switch {
+	case err == nil || rejected || next != cursor:
+		st.stuckReads = 0
+	default:
+		if st.stuckReads++; st.stuckReads >= attackStuckReads {
+			st.stuckReads, rejected, next = 0, true, ""
+		}
+	}
 	if rejected {
 		st.backlog = attackResyncBacklog
 	}

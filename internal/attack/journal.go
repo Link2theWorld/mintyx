@@ -34,25 +34,49 @@ type journalRecord struct {
 }
 
 // parseJournal reads `journalctl -o json` output, calling fn per message, and returns the last cursor seen.
+// A line longer than maxJournalLine is skipped whole and reading goes on, so one oversized entry
+// (any local process can log one under sshd's name) cannot keep the cursor from moving past it.
 func parseJournal(r io.Reader, fn func(at time.Time, msg string)) (cursor string, err error) {
-	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 64<<10), maxJournalLine)
-	for sc.Scan() {
-		var rec journalRecord
-		if json.Unmarshal(sc.Bytes(), &rec) != nil {
+	br := bufio.NewReaderSize(r, 64<<10)
+	var line []byte
+	oversized := false
+	for {
+		chunk, rerr := br.ReadSlice('\n')
+		if !oversized && len(line)+len(chunk) > maxJournalLine {
+			oversized, line = true, line[:0]
+		}
+		if !oversized {
+			line = append(line, chunk...)
+		}
+		if rerr == bufio.ErrBufferFull {
 			continue
 		}
-		if rec.Cursor != "" {
-			cursor = rec.Cursor
+		if !oversized {
+			if c := parseJournalLine(line, fn); c != "" {
+				cursor = c
+			}
 		}
-		var msg string
-		micros, terr := strconv.ParseInt(rec.Micros, 10, 64)
-		if terr != nil || json.Unmarshal(rec.Message, &msg) != nil {
-			continue
+		line, oversized = line[:0], false
+		if rerr == io.EOF {
+			return cursor, nil
 		}
+		if rerr != nil {
+			return cursor, rerr
+		}
+	}
+}
+
+// parseJournalLine calls fn with the line's message, if it has one, and returns its cursor.
+func parseJournalLine(line []byte, fn func(at time.Time, msg string)) (cursor string) {
+	var rec journalRecord
+	if len(line) == 0 || json.Unmarshal(line, &rec) != nil {
+		return ""
+	}
+	var msg string
+	if micros, err := strconv.ParseInt(rec.Micros, 10, 64); err == nil && json.Unmarshal(rec.Message, &msg) == nil {
 		fn(time.UnixMicro(micros).UTC(), msg)
 	}
-	return cursor, sc.Err()
+	return rec.Cursor
 }
 
 // ReadSSHJournal feeds fn every sshd message logged after cursor, or within the last backlog when

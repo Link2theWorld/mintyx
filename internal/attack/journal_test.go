@@ -2,9 +2,12 @@ package attack
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -36,6 +39,32 @@ func TestReadSSHJournalDistinguishesRejectedCursor(t *testing.T) {
 			})
 			if err == nil || errors.Is(err, ErrJournalCursor) != tc.rejected || next != tc.cursor {
 				t.Fatalf("next = %q, error = %v, want cursor %q and rejected=%t", next, err, tc.cursor, tc.rejected)
+			}
+		})
+	}
+}
+
+func TestParseJournalSkipsOversizedLines(t *testing.T) {
+	rec := func(cursor, msg string) string {
+		return fmt.Sprintf(`{"__CURSOR":%q,"__REALTIME_TIMESTAMP":"1700000000000000","MESSAGE":%q}`, cursor, msg) + "\n"
+	}
+	long := strings.Repeat("y", maxJournalLine-200)
+	huge := rec("huge", strings.Repeat("x", maxJournalLine))
+	for _, tc := range []struct {
+		name, in, cursor string
+		msgs             []string
+	}{
+		{"oversized line in the middle", rec("a", "one") + huge + rec("b", "two"), "b", []string{"one", "two"}},
+		{"oversized line last", rec("a", "one") + huge, "a", []string{"one"}},
+		{"oversized line unterminated", rec("a", "one") + strings.TrimSuffix(huge, "\n"), "a", []string{"one"}},
+		{"long line within the limit", rec("a", long) + rec("b", "two"), "b", []string{long, "two"}},
+		{"last line unterminated", rec("a", "one") + strings.TrimSuffix(rec("b", "two"), "\n"), "b", []string{"one", "two"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got []string
+			cursor, err := parseJournal(strings.NewReader(tc.in), func(_ time.Time, msg string) { got = append(got, msg) })
+			if err != nil || cursor != tc.cursor || !slices.Equal(got, tc.msgs) {
+				t.Fatalf("cursor = %q, error = %v, %d messages; want cursor %q and %d messages", cursor, err, len(got), tc.cursor, len(tc.msgs))
 			}
 		})
 	}
