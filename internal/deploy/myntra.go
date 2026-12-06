@@ -852,13 +852,10 @@ func writePairingBundle(inboxDir string, bundle PairingBundle) (string, error) {
 	return finalPath, nil
 }
 
-// removeIfExists removes path and reports whether it existed before removal.
+// removeIfExists removes path and reports whether this call removed it. A request Myntra still
+// holds open (Windows refuses the delete) counts as consumed, so its key is not taken back.
 func removeIfExists(path string) bool {
-	if _, err := os.Lstat(path); err != nil {
-		return false
-	}
-	_ = os.Remove(path)
-	return true
+	return os.Remove(path) == nil
 }
 
 func handoffToMyntra(ctx context.Context, bundle PairingBundle, opt PairMyntraOptions) (PairingResult, bool, error) {
