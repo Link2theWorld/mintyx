@@ -433,7 +433,6 @@ type panelLine struct {
 
 // createLine is safe to repeat: a retry reuses the line and client an earlier run already made.
 func (d *deployRun) createLine(ctx context.Context, p *panelClient) (string, error) {
-	var line panelLine
 	var lines struct {
 		Lines []panelLine `json:"lines"`
 	}
@@ -441,25 +440,26 @@ func (d *deployRun) createLine(ctx context.Context, p *panelClient) (string, err
 		return "", err
 	}
 	hasReality := false
+	var enabled []panelLine
 	for _, l := range lines.Lines {
 		if l.Protocol != "vless-reality" {
 			continue
 		}
 		hasReality = true
 		if l.Enabled {
-			line = l
-			break
+			enabled = append(enabled, l)
 		}
 	}
-	if line.ID == 0 {
+	if len(enabled) == 0 {
 		if hasReality {
 			return "", errors.New("all existing REALITY lines are disabled; enable one in the panel before retrying")
 		}
+		var line panelLine
 		if err := d.draftAndCreateLine(ctx, p, &line); err != nil {
 			return "", err
 		}
+		enabled = append(enabled, line)
 	}
-	d.res.LineName, d.res.Port = line.Name, line.Port
 
 	var clients struct {
 		Clients []struct {
@@ -504,13 +504,19 @@ func (d *deployRun) createLine(ctx context.Context, p *panelClient) (string, err
 	if err := p.do(ctx, http.MethodGet, "/api/clients/"+strconv.FormatInt(clientID, 10)+"/share", nil, &share); err != nil {
 		return "", err
 	}
+	links := make(map[int64]string, len(share.Links))
 	for _, l := range share.Links {
-		if l.LineID == line.ID && strings.HasPrefix(l.URI, "vless://") {
-			d.res.Link = l.URI
+		if strings.HasPrefix(l.URI, "vless://") {
+			links[l.LineID] = l.URI
+		}
+	}
+	for _, line := range enabled {
+		if link := links[line.ID]; link != "" {
+			d.res.LineName, d.res.Port, d.res.Link = line.Name, line.Port, link
 			return "port " + strconv.Itoa(line.Port), nil
 		}
 	}
-	return "", errors.New("the panel created the line but returned no share link for it")
+	return "", errors.New("the selected visitor has no share link for an enabled REALITY line; check the visitor's line access in the panel")
 }
 
 func (d *deployRun) draftAndCreateLine(ctx context.Context, p *panelClient, line *panelLine) error {
