@@ -160,13 +160,13 @@ func TestBootstrapIsFetchedOnceADayAndSurvivesAFailedRefresh(t *testing.T) {
 	}
 	look()
 	look()
-	if n := fetches.Load(); n != 2 {
-		t.Fatalf("bootstrap fetched %d times for two lookups, want 2 (one per address family)", n)
+	if n := fetches.Load(); n != 1 {
+		t.Fatalf("bootstrap fetched %d times for two IPv4 lookups, want 1", n)
 	}
 	clock = clock.Add(25 * time.Hour)
 	fail.Store(true)
 	look() // the stale data still answers
-	if n := fetches.Load(); n != 3 {
+	if n := fetches.Load(); n != 2 {
 		t.Errorf("after a day: %d fetches, want one more attempt", n)
 	}
 }
