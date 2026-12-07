@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"os"
+	"reflect"
 	"testing"
 
 	"github.com/Link2theWorld/mintyx/internal/model"
@@ -78,28 +79,45 @@ func TestServerLineKeysComeFromTheSecret(t *testing.T) {
 }
 
 // A multi-user Shadowsocks 2022 inbound with no users would take the server key alone, which
-// every visitor ever given a link has: such a line must not listen at all.
-func TestServerLinesWithoutVisitorsDoNotListen(t *testing.T) {
-	ss, socks := ssLine(1, 23456, model.SS2022AES128), socksLine(2, 23457)
-	cfg := buildJSON(t, []model.Line{ss, socks, realityLine(3, 443)}, nil)
-	for _, in := range at(t, cfg, "inbounds").([]any) {
-		if tag := in.(jsonObj)["tag"]; tag == "line-1" || tag == "line-2" {
-			t.Fatalf("inbound %s exists with no visitors: %v", tag, in)
-		}
-	}
-	inboundByTag(t, cfg, "line-3")
-
+// every visitor ever given a link has. A line with no visitors still listens, so its port stays
+// its own, but lets no one in: Shadowsocks gets one user whose key no one holds, SOCKS5 no account.
+func TestServerLinesWithoutVisitorsLetNoOneIn(t *testing.T) {
+	ss, ss256, socks := ssLine(1, 23456, model.SS2022AES128), ssLine(2, 23458, model.SS2022AES256), socksLine(3, 23457)
 	// A visitor kept to other lines does not count.
-	kept := []model.Client{{ID: 5, Secret: "b831381d-6324-4d53-ad4f-8cda48b30811", LineIDs: []int64{3}}}
-	cfg = buildJSON(t, []model.Line{ss, realityLine(3, 443)}, kept)
-	if n := len(at(t, cfg, "inbounds").([]any)); n != 2 {
-		t.Fatalf("%d inbounds, want the API and the REALITY line", n)
-	}
+	kept := []model.Client{{ID: 5, Secret: "b831381d-6324-4d53-ad4f-8cda48b30811", LineIDs: []int64{4}}}
+	lines := []model.Line{ss, ss256, socks, realityLine(4, 443)}
+	cfg := buildJSON(t, lines, kept)
 
-	// The line still holds its ports, and broken params are still caught.
-	bad := ssLine(1, 23456, "aes-256-gcm")
-	if _, err := BuildConfig([]model.Line{bad}, nil, nil, Options{APIPort: 10085}); err == nil {
-		t.Fatal("a line with no visitors and an unknown method was accepted")
+	var keys []string
+	for _, tt := range []struct {
+		tag  string
+		line model.Line
+		size int
+	}{{"line-1", ss, 16}, {"line-2", ss256, 32}} {
+		settings := inboundByTag(t, cfg, tt.tag)["settings"].(jsonObj)
+		users := settings["clients"].([]any)
+		if len(users) != 1 {
+			t.Fatalf("%s users = %v, want the one placeholder", tt.tag, users)
+		}
+		u := users[0].(jsonObj)
+		key, _ := u["password"].(string)
+		raw, err := base64.StdEncoding.DecodeString(key)
+		if err != nil || len(raw) != tt.size {
+			t.Fatalf("%s placeholder key %q: want %d bytes of standard base64", tt.tag, key, tt.size)
+		}
+		if _, ok := u["email"]; ok || key == tt.line.Shadowsocks.Key || key == kept[0].SSKey(tt.line.Shadowsocks.Method) {
+			t.Fatalf("%s placeholder %v is someone's", tt.tag, u)
+		}
+		keys = append(keys, key)
+	}
+	if keys[0] == keys[1][:len(keys[0])] {
+		t.Fatal("two lines share a placeholder key")
+	}
+	assertEqual(t, "socks settings", inboundByTag(t, cfg, "line-3")["settings"], jsonObj{"auth": "password", "udp": true, "accounts": []any{}})
+
+	// Built again, the config is the same: Xray is not restarted for nothing.
+	if again := buildJSON(t, lines, kept); !reflect.DeepEqual(again, cfg) {
+		t.Fatal("a config with a placeholder changed between two builds")
 	}
 }
 
@@ -122,9 +140,11 @@ func TestServerLineErrors(t *testing.T) {
 		{"two params", []model.Line{both}, LineError{1, "Shadowsocks", "set on a socks line"}},
 		{"UDP taken by Hysteria2", []model.Line{hy2Line(1, 443, ""), ssLine(2, 443, model.SS2022AES128)},
 			LineError{2, "Port", "443/udp is already used by line 1"}},
-		{"TCP taken by REALITY", []model.Line{realityLine(1, 443), socksLine(2, 443)},
+		{"TCP taken by REALITY", []model.Line{realityLine(1, 443), ssLine(2, 443, model.SS2022AES128)},
 			LineError{2, "Port", "443/tcp is already used by line 1"}},
-		{"Hysteria2 on a SOCKS5 line's UDP", []model.Line{socksLine(1, 8443), hy2Line(2, 8443, "")},
+		{"SOCKS5 on REALITY's port", []model.Line{realityLine(1, 443), socksLine(2, 443)},
+			LineError{2, "Port", "443 is already used by line 1"}},
+		{"Hysteria2 on a Shadowsocks line's UDP", []model.Line{ssLine(1, 8443, model.SS2022AES128), hy2Line(2, 8443, "")},
 			LineError{2, "Port", "8443 is already used by line 1"}},
 	}
 	for _, tt := range tests {
@@ -138,14 +158,24 @@ func TestServerLineErrors(t *testing.T) {
 	}
 }
 
+// Xray answers a SOCKS5 UDP ASSOCIATE with a port of its own choosing, so a SOCKS5 line holds no
+// UDP port and Hysteria2 may share its number.
+func TestSOCKSLineLeavesUDPFree(t *testing.T) {
+	if _, err := BuildConfig([]model.Line{socksLine(1, 443), hy2Line(2, 443, "")}, testClients, nil, Options{APIPort: 10085}); err != nil {
+		t.Fatalf("SOCKS5 and Hysteria2 on 443: %v", err)
+	}
+}
+
 func TestServerLinesValidateWithRealXray(t *testing.T) {
 	bin := os.Getenv("XRAY_BIN")
 	if bin == "" {
 		t.Skip("XRAY_BIN not set")
 	}
-	lines := []model.Line{ssLine(1, 24451, model.SS2022AES128), ssLine(2, 24452, model.SS2022AES256), socksLine(3, 24453)}
+	lines := []model.Line{ssLine(1, 24451, model.SS2022AES128), ssLine(2, 24452, model.SS2022AES256), socksLine(3, 24453),
+		ssLine(4, 24454, model.SS2022AES256), socksLine(5, 24455)}
 	lines[2].Listen = "127.0.0.1"
-	clients := []model.Client{{ID: 1, Secret: NewUUID()}, {ID: 2, Secret: NewUUID()}}
+	// Lines 4 and 5 have no visitors: a placeholder user and no accounts.
+	clients := []model.Client{{ID: 1, Secret: NewUUID(), LineIDs: []int64{1, 2, 3}}, {ID: 2, Secret: NewUUID(), LineIDs: []int64{1, 2, 3}}}
 	cfg, err := BuildConfig(lines, clients, nil, Options{APIPort: 24450})
 	if err != nil {
 		t.Fatal(err)

@@ -319,7 +319,7 @@ export function LineForm({ mode, initial, naiveLines = [], onProtocolChange, reg
       name="port"
       label={t("lineForm.port")}
       extra={<Help k={reality ? "lineForm.portHelpReality" : protocol === "naive" ? "lineForm.portHelpNaive" : protocol === "forward" ? "lineForm.portHelpForward"
-        : forServers(protocol) ? "lineForm.portHelpServer" : "lineForm.portHelp"} />}
+        : protocol === "shadowsocks" ? "lineForm.portHelpServer" : "lineForm.portHelp"} />}
       rules={[{ required: true, message: t("auth.required") }]}
     >
       <InputNumber min={1} max={65535} precision={0} style={{ width: "100%" }} />

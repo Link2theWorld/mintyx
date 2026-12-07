@@ -98,24 +98,24 @@ func TestServerLineDrafts(t *testing.T) {
 	}
 }
 
-// A Shadowsocks or SOCKS5 line holds its port on UDP as well as TCP: no other line may take
-// either, and the firewall lets both in.
-func TestServerLinesHoldTCPAndUDP(t *testing.T) {
+// A Shadowsocks 2022 line holds its port on UDP as well as TCP: no other line may take either,
+// and the firewall lets both in.
+func TestShadowsocksLineHoldsTCPAndUDP(t *testing.T) {
 	f := newFixture(t, nil)
 	c := f.setup()
 	f.fw.set(hostfw.UFW)
 	expectStatus(t, f.do("POST", "/api/lines", forwardLine("game", 23456, "udp"), withCookie(c)), http.StatusCreated)
 	expectError(t, f.do("POST", "/api/lines", ssLineBody("landing", 23456, ""), withCookie(c)), http.StatusConflict, codeConflict, "port")
 
-	w := f.do("POST", "/api/lines", socksLineBody("landing", 23457), withCookie(c))
+	w := f.do("POST", "/api/lines", ssLineBody("landing", 23457, ""), withCookie(c))
 	expectStatus(t, w, http.StatusCreated)
-	socks := decodeBody[lineDTO](t, w)
+	ss := decodeBody[lineDTO](t, w)
 	if got := f.fw.took(); !slices.Equal(got[1:], []string{"open ufw 23457/tcp", "open ufw 23457/udp"}) {
 		t.Fatalf("firewall calls = %q", got)
 	}
 	expectError(t, f.do("POST", "/api/lines", forwardLine("dns", 23457, "udp"), withCookie(c)), http.StatusConflict, codeConflict, "port")
 
-	expectStatus(t, f.do("PUT", "/api/lines/"+itoa(socks.ID), socksLineBody("landing", 23458), withCookie(c)), http.StatusOK)
+	expectStatus(t, f.do("PUT", "/api/lines/"+itoa(ss.ID), ssLineBody("landing", 23458, model.SS2022AES128), withCookie(c)), http.StatusOK)
 	if got := f.fw.took(); !slices.Equal(got[3:], []string{"close ufw 23457/tcp", "close ufw 23457/udp", "open ufw 23458/tcp", "open ufw 23458/udp"}) {
 		t.Fatalf("firewall calls = %q", got)
 	}
@@ -123,14 +123,28 @@ func TestServerLinesHoldTCPAndUDP(t *testing.T) {
 		Lines []lineDTO `json:"lines"`
 	}](t, f.do("GET", "/api/lines", nil, withCookie(c)))
 	for _, l := range list.Lines {
-		if l.ID == socks.ID && l.Firewall != firewallOpen {
+		if l.ID == ss.ID && l.Firewall != firewallOpen {
 			t.Fatalf("firewall state = %q, want open on both transports", l.Firewall)
 		}
 	}
-	expectStatus(t, f.do("DELETE", "/api/lines/"+itoa(socks.ID), nil, withCookie(c)), http.StatusNoContent)
+	expectStatus(t, f.do("DELETE", "/api/lines/"+itoa(ss.ID), nil, withCookie(c)), http.StatusNoContent)
 	if got := f.fw.took(); !slices.Equal(got[7:], []string{"close ufw 23458/tcp", "close ufw 23458/udp"}) {
 		t.Fatalf("firewall calls = %q", got)
 	}
+}
+
+// Xray answers a SOCKS5 UDP ASSOCIATE with a port of its own choosing, never the line's: the line
+// holds its port on TCP alone, and that is all the firewall is asked to let in.
+func TestSOCKSLineHoldsTCPOnly(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	f.fw.set(hostfw.UFW)
+	expectStatus(t, f.do("POST", "/api/lines", socksLineBody("landing", 23457), withCookie(c)), http.StatusCreated)
+	if got := f.fw.took(); !slices.Equal(got, []string{"open ufw 23457/tcp"}) {
+		t.Fatalf("firewall calls = %q", got)
+	}
+	expectStatus(t, f.do("POST", "/api/lines", forwardLine("dns", 23457, "udp"), withCookie(c)), http.StatusCreated)
+	expectError(t, f.do("POST", "/api/lines", forwardLine("ssh", 23457, "tcp"), withCookie(c)), http.StatusConflict, codeConflict, "port")
 }
 
 // Visitors get links for these lines, to paste into another server's exit; subscriptions leave

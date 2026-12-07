@@ -158,10 +158,10 @@ const coverSites: Record<string, string> = {
   sg: "www.ntu.edu.sg", us: "www.berkeley.edu", eu: "www.cam.ac.uk", other: "www.nvidia.com",
 };
 
-// Hysteria2 listens on UDP, a forward line on the network it names, Shadowsocks 2022 and SOCKS5 on
-// both, the others on TCP; 443/tcp and 443/udp are different ports.
+// Hysteria2 listens on UDP, a forward line on the network it names, Shadowsocks 2022 on both, the
+// others on TCP; 443/tcp and 443/udp are different ports.
 const forServers = (p: unknown) => p === "shadowsocks" || p === "socks";
-const networks = (l: Json): string[] => forServers(l.protocol) ? ["tcp", "udp"]
+const networks = (l: Json): string[] => l.protocol === "shadowsocks" ? ["tcp", "udp"]
   : [l.protocol === "hysteria2" || (l.protocol === "forward" && (l.forward as Json | undefined)?.network === "udp") ? "udp" : "tcp"];
 const portTaken = (b: Json, exceptId?: number) =>
   state.lines.some((l) => l.port === b.port && networks(l).some((n) => networks(b).includes(n)) && l.id !== exceptId);

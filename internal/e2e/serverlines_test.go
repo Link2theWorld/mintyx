@@ -3,6 +3,8 @@ package e2e
 import (
 	"crypto/rand"
 	"encoding/base64"
+	"net"
+	"strconv"
 	"testing"
 	"time"
 
@@ -102,4 +104,50 @@ func logs(s *server) string {
 		out += l + "\n"
 	}
 	return out
+}
+
+// TestServerLinesWithoutVisitorsLetNoOneIn: once a line has no visitors left it still holds its
+// port, so nothing else takes it, but a link given out before gets nowhere. For Shadowsocks 2022 that
+// includes a client holding the server key alone, which every such link carries.
+func TestServerLinesWithoutVisitorsLetNoOneIn(t *testing.T) {
+	xrayBin(t)
+	for _, tt := range []struct {
+		name string
+		line func(*testing.T, int64) model.Line
+	}{{"shadowsocks 2022", ssLineAt}, {"SOCKS5", socksLineAt}} {
+		t.Run(tt.name, func(t *testing.T) {
+			line := tt.line(t, 1)
+			srv := startServerWith(t, []model.Line{line}, nil, nil)
+			addr := net.JoinHostPort(dialHost, strconv.Itoa(line.Port))
+			if err := dialEventually(addr); err != nil {
+				t.Fatalf("the line does not hold its port: %v", err)
+			}
+
+			former, _ := clients(engine.NewUUID)
+			proxies := []string{exitBuilderClient(nil)(t, line, former)}
+			if line.Shadowsocks != nil {
+				proxies = append(proxies, startXrayClient(t, map[string]any{"protocol": "shadowsocks", "settings": map[string]any{
+					"servers": []any{map[string]any{"address": dialHost, "port": line.Port, "method": line.Shadowsocks.Method, "password": line.Shadowsocks.Key}},
+				}}))
+			}
+			for i, p := range proxies {
+				if status, err := fetch(p, publicURL, 8*time.Second); err == nil && status == publicStatus {
+					t.Errorf("client %d fetched %s through a line with no visitors\n%s", i, publicURL, logs(srv))
+				}
+			}
+		})
+	}
+}
+
+// dialEventually waits for a TCP listener at addr while the server finishes starting.
+func dialEventually(addr string) error {
+	var err error
+	for range 50 {
+		var c net.Conn
+		if c, err = net.DialTimeout("tcp", addr, time.Second); err == nil {
+			return c.Close()
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return err
 }

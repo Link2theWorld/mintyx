@@ -73,11 +73,11 @@ func (l Line) Network() Network {
 	return l.Protocol.Network()
 }
 
-// Networks are every transport the line listens on. A Shadowsocks or SOCKS5 line takes UDP as
-// well as TCP, on the same port number: Shadowsocks relays UDP there, and SOCKS5's UDP ASSOCIATE
-// hands out the same port.
+// Networks are every transport the line listens on. A Shadowsocks line takes UDP as well as TCP,
+// on the same port number. A SOCKS5 line holds TCP alone: Xray answers each UDP ASSOCIATE with a
+// UDP port the system picks for that association, never the line's port.
 func (l Line) Networks() []Network {
-	if l.Protocol.ForServers() {
+	if l.Protocol == Shadowsocks {
 		return []Network{TCP, UDP}
 	}
 	return []Network{l.Network()}

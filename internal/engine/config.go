@@ -2,6 +2,9 @@
 package engine
 
 import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -191,15 +194,6 @@ func BuildConfig(lines []model.Line, clients []model.Client, exits []model.Exit,
 	}}
 	for _, l := range enabled {
 		on := OnLine(active, l.ID)
-		// A Shadowsocks 2022 inbound with no users runs with the server key alone, and every
-		// visitor's link carries that key: a line whose visitors are all gone would let in anyone
-		// who ever had one. Such a line, and a SOCKS5 line likewise, listens once it has a visitor.
-		if l.Protocol.ForServers() && len(on) == 0 {
-			if err := checkParamsMatch(l); err != nil {
-				return nil, err
-			}
-			continue
-		}
 		in, err := buildInbound(l, on)
 		if err != nil {
 			return nil, err
@@ -452,10 +446,17 @@ func buildInbound(l model.Line, clients []model.Client) (obj, error) {
 		for _, c := range clients {
 			users = append(users, obj{"password": c.SSKey(p.Method), "email": c.StatsTag()})
 		}
+		// With no users Xray would run the inbound single-user, on the server key alone, which every
+		// visitor's link carries: a line whose visitors are all gone would let in anyone who ever had
+		// one. It gets one user nobody holds instead, so it keeps its port and lets no one in.
+		if len(users) == 0 {
+			users = append(users, obj{"password": placeholderKey(l.ID, p.Method)})
+		}
 		in["protocol"] = "shadowsocks"
 		in["settings"] = obj{"method": p.Method, "password": p.Key, "clients": users, "network": "tcp,udp"}
 	case model.SOCKS:
-		// Xray counts a SOCKS5 user's traffic under the user name, so that is the stats tag.
+		// Xray counts a SOCKS5 user's traffic under the user name, so that is the stats tag. With no
+		// accounts it turns every client away.
 		accounts := make([]any, 0, len(clients))
 		for _, c := range clients {
 			accounts = append(accounts, obj{"user": c.StatsTag(), "pass": c.SOCKSPassword()})
@@ -464,6 +465,22 @@ func buildInbound(l model.Line, clients []model.Client) (obj, error) {
 		in["settings"] = obj{"auth": "password", "accounts": accounts, "udp": true}
 	}
 	return in, nil
+}
+
+// placeholderSeed is made afresh each time the panel starts. Keys worked out from it stay the same
+// while it runs, so a config built twice is built the same and Xray is not restarted for nothing,
+// and no one outside the process can work them out.
+var placeholderSeed = func() []byte {
+	b := make([]byte, 32)
+	_, _ = rand.Read(b)
+	return b
+}()
+
+// placeholderKey is the key of the one user a Shadowsocks 2022 line with no visitors gets.
+func placeholderKey(lineID int64, method string) string {
+	m := hmac.New(sha256.New, placeholderSeed)
+	m.Write([]byte("mintyx shadowsocks placeholder\x00" + strconv.FormatInt(lineID, 10)))
+	return base64.StdEncoding.EncodeToString(m.Sum(nil)[:model.SSKeySize(method)])
 }
 
 func checkParamsMatch(l model.Line) error {
