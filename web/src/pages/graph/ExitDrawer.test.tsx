@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { noSockopt, type Exit } from "../../api/schemas";
@@ -77,6 +77,12 @@ describe("exit form values", () => {
 });
 
 describe("ExitDrawer", () => {
+  it("shows the Shadowsocks cipher as the exit's encryption", () => {
+    renderDrawer(ss);
+    const encryption = screen.getByRole("row", { name: /^Encryption/ });
+    expect(within(encryption).getByText(ss.summary.method, { exact: true })).toBeInTheDocument();
+  });
+
   it("brackets an IPv6 address before the SOCKS5 port", () => {
     renderDrawer({
       ...ss,

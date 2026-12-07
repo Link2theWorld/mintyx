@@ -37,7 +37,8 @@ function Summary({ s }: { s: ExitSummary }) {
       </>
     );
   }
-  const security = s.security === "none" ? t("exitForm.securityNone") : s.security.toUpperCase();
+  const cipher = s.protocol === "shadowsocks" ? s.method : "";
+  const security = s.security === "none" ? cipher || t("exitForm.securityNone") : s.security.toUpperCase();
   return (
     <>
       <Descriptions size="small" column={1} items={[
