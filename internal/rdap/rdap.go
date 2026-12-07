@@ -47,6 +47,13 @@ type RateLimitError struct {
 
 func (e *RateLimitError) Error() string { return "rdap: rate limited by the registry" }
 
+// BootstrapRateLimitError means the bootstrap file for the requested address family was throttled.
+type BootstrapRateLimitError struct {
+	RetryAfter time.Duration
+}
+
+func (e *BootstrapRateLimitError) Error() string { return "rdap: rate limited by the bootstrap server" }
+
 type service struct {
 	prefix netip.Prefix
 	base   string
@@ -172,6 +179,10 @@ func (c *Client) registryFor(ctx context.Context, ip netip.Addr) (string, error)
 		var f bootstrapFile
 		if _, err := c.get(ctx, cache.url, &f); err != nil {
 			if cache.services == nil {
+				var limited *RateLimitError
+				if errors.As(err, &limited) {
+					return "", &BootstrapRateLimitError{RetryAfter: limited.RetryAfter}
+				}
 				return "", fmt.Errorf("rdap: bootstrap: %w", err)
 			}
 		} else if loaded := parseBootstrap(f); len(loaded) > 0 {

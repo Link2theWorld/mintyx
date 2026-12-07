@@ -256,12 +256,16 @@ func (s *Store) GetAttacker(ctx context.Context, ip string) (model.Attacker, err
 }
 
 // AttackersToLookUp lists the busiest sources whose network is not known yet. A source whose
-// lookup failed is offered again only when that failure is older than retryBefore.
-func (s *Store) AttackersToLookUp(ctx context.Context, limit int, retryBefore time.Time) ([]string, error) {
+// lookup failed is offered again only when that failure is older than retryBefore. The collector
+// normalizes IPv4-mapped addresses to IPv4 before storing them.
+func (s *Store) AttackersToLookUp(ctx context.Context, limit int, retryBefore time.Time, skipV4, skipV6 bool) ([]string, error) {
 	rows, err := s.rdb.QueryContext(ctx,
 		`SELECT ip FROM attackers WHERE `+visibleAttackers+`
-		 AND (whois_at = '' OR (whois_error != '' AND whois_at < ?)) ORDER BY hits DESC, ip LIMIT ?`,
-		formatTime(retryBefore), limit)
+		 AND (whois_at = '' OR (whois_error != '' AND whois_at < ?))
+		 AND (NOT ? OR instr(ip, ':') > 0)
+		 AND (NOT ? OR instr(ip, ':') = 0)
+		 ORDER BY hits DESC, ip LIMIT ?`,
+		formatTime(retryBefore), skipV4, skipV6, limit)
 	if err != nil {
 		return nil, err
 	}

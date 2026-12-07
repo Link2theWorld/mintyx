@@ -71,14 +71,15 @@ type sshCursorUpdate struct {
 
 // attackState is what the collector loop last ran into, for the status the page shows.
 type attackState struct {
-	mu            sync.Mutex
-	sshLog        string
-	backlog       time.Duration
-	stuckReads    int // failed reads in a row that left the cursor where it was
-	pendingCursor *string
-	lookupError   string
-	pausedUntil   time.Time
-	prunedAt      time.Time
+	mu                   sync.Mutex
+	sshLog               string
+	backlog              time.Duration
+	stuckReads           int // failed reads in a row that left the cursor where it was
+	pendingCursor        *string
+	lookupError          string
+	pausedUntil          time.Time
+	bootstrapPausedUntil [2]time.Time // IPv4, IPv6
+	prunedAt             time.Time
 }
 
 type attackConfigDTO struct {
@@ -480,37 +481,57 @@ func (s *Server) lookUpAttackers(ctx context.Context) error {
 		return err
 	}
 	st := &s.attackState
+	now := s.now()
 	st.mu.Lock()
-	paused := st.pausedUntil.After(s.now())
+	paused := st.pausedUntil.After(now)
+	bootstrapPause := st.bootstrapPausedUntil
 	st.mu.Unlock()
 	if paused {
 		return nil
 	}
-	ips, err := s.st.AttackersToLookUp(ctx, attackLookupsPerTick, s.now().Add(-attackLookupRetry))
+	ips, err := s.st.AttackersToLookUp(ctx, attackLookupsPerTick, now.Add(-attackLookupRetry),
+		bootstrapPause[0].After(now), bootstrapPause[1].After(now))
 	if err != nil {
 		return err
 	}
 	failures, lastError := 0, ""
-	for i, text := range ips {
-		if i > 0 {
+	attempted := false
+	for _, text := range ips {
+		ip, err := netip.ParseAddr(text)
+		if err != nil {
+			continue
+		}
+		family := 0
+		if !ip.Unmap().Is4() {
+			family = 1
+		}
+		if bootstrapPause[family].After(s.now()) {
+			continue
+		}
+		if attempted {
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
 			case <-time.After(s.lookupGap):
 			}
 		}
-		ip, err := netip.ParseAddr(text)
-		if err != nil {
-			continue
-		}
+		attempted = true
 		who, err := s.whois.Lookup(ctx, ip)
 		var limited *rdap.RateLimitError
+		var bootstrapLimited *rdap.BootstrapRateLimitError
 		failure := ""
 		switch {
 		case err == nil:
 			lastError = ""
 		case ctx.Err() != nil:
 			return ctx.Err()
+		case errors.As(err, &bootstrapLimited):
+			bootstrapPause[family] = s.now().Add(max(bootstrapLimited.RetryAfter, attackLookupMinPause))
+			st.mu.Lock()
+			st.bootstrapPausedUntil[family] = bootstrapPause[family]
+			st.mu.Unlock()
+			lastError = err.Error()
+			continue
 		case errors.As(err, &limited):
 			st.mu.Lock()
 			st.pausedUntil = s.now().Add(max(limited.RetryAfter, attackLookupMinPause))
@@ -531,7 +552,7 @@ func (s *Server) lookUpAttackers(ctx context.Context) error {
 			break
 		}
 	}
-	if len(ips) > 0 {
+	if attempted {
 		st.mu.Lock()
 		st.lookupError = lastError
 		st.mu.Unlock()
