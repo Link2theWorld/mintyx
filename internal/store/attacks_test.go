@@ -97,7 +97,7 @@ func TestTrustedAddressIsForgottenAndStaysOut(t *testing.T) {
 	if sum.Sources != 1 || sum.Hits != 1 || len(sum.Kinds) != 1 || sum.Kinds[0].Kind != "ssh_scan" {
 		t.Errorf("summary still counts the trusted address: %+v", sum)
 	}
-	if ips, _ := s.AttackersToLookUp(ctx, 10, attackT0); len(ips) != 1 || ips[0] != "203.0.113.5" {
+	if ips, _ := s.AttackersToLookUp(ctx, 10, attackT0, false, false); len(ips) != 1 || ips[0] != "203.0.113.5" {
 		t.Errorf("to look up = %v", ips)
 	}
 }
@@ -112,7 +112,7 @@ func TestWhoisLookupQueueAndOrigins(t *testing.T) {
 	}, nil, attackT0); err != nil {
 		t.Fatal(err)
 	}
-	if ips, _ := s.AttackersToLookUp(ctx, 2, attackT0); !reflect.DeepEqual(ips, []string{"203.0.113.1", "2001:db8::4"}) {
+	if ips, _ := s.AttackersToLookUp(ctx, 2, attackT0, false, false); !reflect.DeepEqual(ips, []string{"203.0.113.1", "2001:db8::4"}) {
 		t.Fatalf("busiest two = %v", ips)
 	}
 
@@ -127,10 +127,10 @@ func TestWhoisLookupQueueAndOrigins(t *testing.T) {
 	}
 
 	// A failed lookup waits for the retry time; a successful one is never repeated.
-	if ips, _ := s.AttackersToLookUp(ctx, 10, attackT0.Add(-time.Hour)); !reflect.DeepEqual(ips, []string{"2001:db8::4"}) {
+	if ips, _ := s.AttackersToLookUp(ctx, 10, attackT0.Add(-time.Hour), false, false); !reflect.DeepEqual(ips, []string{"2001:db8::4"}) {
 		t.Errorf("before the retry time: %v", ips)
 	}
-	if ips, _ := s.AttackersToLookUp(ctx, 10, attackT0.Add(time.Hour)); !reflect.DeepEqual(ips, []string{"2001:db8::4", "203.0.113.3"}) {
+	if ips, _ := s.AttackersToLookUp(ctx, 10, attackT0.Add(time.Hour), false, false); !reflect.DeepEqual(ips, []string{"2001:db8::4", "203.0.113.3"}) {
 		t.Errorf("after the retry time: %v", ips)
 	}
 

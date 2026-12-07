@@ -6,12 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -427,6 +429,69 @@ func TestAttackLookupsPauseWhenRateLimited(t *testing.T) {
 	a.tick()
 	if len(a.whois.asked) != 2 {
 		t.Errorf("after the pause asked %v", a.whois.asked)
+	}
+}
+
+func TestAttackLookupsContinueDuringOtherFamilyBootstrapRateLimit(t *testing.T) {
+	a := newAttackFixture(t)
+	var v4Bootstraps, v6Bootstraps, v4Lookups atomic.Int32
+	var healthyV6 atomic.Bool
+	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		base := "https://" + r.Host
+		switch r.URL.Path {
+		case "/v4.json":
+			v4Bootstraps.Add(1)
+			fmt.Fprintf(w, `{"services":[[["203.0.113.0/24"],[%q]]]}`, base)
+		case "/v6.json":
+			v6Bootstraps.Add(1)
+			if !healthyV6.Load() {
+				w.WriteHeader(http.StatusTooManyRequests)
+				return
+			}
+			fmt.Fprintf(w, `{"services":[[["2001:db8::/32"],[%q]]]}`, base)
+		default:
+			if strings.HasPrefix(r.URL.Path, "/ip/203.0.113.") {
+				v4Lookups.Add(1)
+			}
+			fmt.Fprint(w, `{"name":"Example Network"}`)
+		}
+	}))
+	defer ts.Close()
+	a.srv.whois = rdap.NewWith(ts.Client(), ts.URL+"/v4.json", ts.URL+"/v6.json")
+	expectStatus(t, a.do("PUT", "/api/attacks/config", map[string]any{"lookup": true}, withCookie(a.cookie)), http.StatusOK)
+	a.log.queued = []string{"Failed password for root from 203.0.113.1 port 40002 ssh2"}
+	a.tick()
+	if v4Lookups.Load() != 1 || v4Bootstraps.Load() != 1 || v6Bootstraps.Load() != 0 {
+		t.Fatal("control lookup did not warm only the IPv4 cache")
+	}
+
+	// Fill the first page of the queue with IPv6 addresses, ahead of the second IPv4 source.
+	for i := 1; i <= attackLookupsPerTick; i++ {
+		line := fmt.Sprintf("Failed password for root from 2001:db8::%x port 40002 ssh2", i)
+		a.log.queued = append(a.log.queued, line, line)
+	}
+	a.log.queued = append(a.log.queued, "Failed password for root from 203.0.113.2 port 40002 ssh2")
+	a.tick()
+	a.tick()
+	wantPending := attackLookupsPerTick
+	s := a.summary()
+	t.Logf("during IPv6 bootstrap 429: IPv4 registry lookups=%d, IPv6 bootstrap requests=%d, pending=%d, globally paused=%t",
+		v4Lookups.Load(), v6Bootstraps.Load(), s.Lookup.Pending, s.Lookup.PausedUntil != nil)
+	if v4Lookups.Load() != 2 || v4Bootstraps.Load() != 1 || v6Bootstraps.Load() != 1 ||
+		s.Lookup.Pending != int64(wantPending) || s.Lookup.PausedUntil != nil {
+		t.Fatal("the IPv4 queue should progress while only IPv6 bootstrap is paused")
+	}
+
+	healthyV6.Store(true)
+	*a.clock = a.clock.Add(attackLookupMinPause - time.Second)
+	a.tick()
+	if got := v6Bootstraps.Load(); got != 1 {
+		t.Fatalf("IPv6 bootstrap requests before pause expires = %d, want 1", got)
+	}
+	*a.clock = a.clock.Add(time.Second)
+	a.tick()
+	if got := a.summary().Lookup.Pending; v6Bootstraps.Load() != 2 || got != 0 {
+		t.Fatalf("after pause expires: IPv6 bootstrap requests=%d, pending=%d", v6Bootstraps.Load(), got)
 	}
 }
 

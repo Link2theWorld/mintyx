@@ -47,6 +47,13 @@ type RateLimitError struct {
 
 func (e *RateLimitError) Error() string { return "rdap: rate limited by the registry" }
 
+// BootstrapRateLimitError means the bootstrap file for the requested address family was throttled.
+type BootstrapRateLimitError struct {
+	RetryAfter time.Duration
+}
+
+func (e *BootstrapRateLimitError) Error() string { return "rdap: rate limited by the bootstrap server" }
+
 type service struct {
 	prefix netip.Prefix
 	base   string
@@ -54,10 +61,13 @@ type service struct {
 
 // Client is safe for concurrent use. The zero value is not usable; call New.
 type Client struct {
-	http       *http.Client
-	bootstraps [2]string
-	now        func() time.Time
+	http   *http.Client
+	now    func() time.Time
+	v4, v6 bootstrapCache
+}
 
+type bootstrapCache struct {
+	url      string
 	mu       sync.Mutex
 	services []service
 	loadedAt time.Time
@@ -84,7 +94,12 @@ func NewWith(httpClient *http.Client, bootstrapV4, bootstrapV6 string) *Client {
 		}
 		return nil
 	}
-	return &Client{http: &c, bootstraps: [2]string{bootstrapV4, bootstrapV6}, now: time.Now}
+	return &Client{
+		http: &c,
+		now:  time.Now,
+		v4:   bootstrapCache{url: bootstrapV4},
+		v6:   bootstrapCache{url: bootstrapV6},
+	}
 }
 
 func (c *Client) get(ctx context.Context, rawURL string, v any) (*url.URL, error) {
@@ -154,30 +169,30 @@ func parseBootstrap(f bootstrapFile) []service {
 // registryFor returns the base URL of the registry serving ip, refreshing the bootstrap data once a day.
 // A failed refresh keeps the previous data.
 func (c *Client) registryFor(ctx context.Context, ip netip.Addr) (string, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.services == nil || c.now().Sub(c.loadedAt) > bootstrapTTL {
-		var loaded []service
-		var loadErr error
-		for _, u := range c.bootstraps {
-			var f bootstrapFile
-			if _, err := c.get(ctx, u, &f); err != nil {
-				loadErr = fmt.Errorf("rdap: bootstrap: %w", err)
-				break
+	cache := &c.v6
+	if ip.Is4() {
+		cache = &c.v4
+	}
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	if cache.services == nil || c.now().Sub(cache.loadedAt) > bootstrapTTL {
+		var f bootstrapFile
+		if _, err := c.get(ctx, cache.url, &f); err != nil {
+			if cache.services == nil {
+				var limited *RateLimitError
+				if errors.As(err, &limited) {
+					return "", &BootstrapRateLimitError{RetryAfter: limited.RetryAfter}
+				}
+				return "", fmt.Errorf("rdap: bootstrap: %w", err)
 			}
-			loaded = append(loaded, parseBootstrap(f)...)
-		}
-		switch {
-		case loadErr == nil && len(loaded) > 0:
-			c.services, c.loadedAt = loaded, c.now()
-		case c.services == nil && loadErr != nil:
-			return "", loadErr
-		case c.services == nil:
+		} else if loaded := parseBootstrap(f); len(loaded) > 0 {
+			cache.services, cache.loadedAt = loaded, c.now()
+		} else if cache.services == nil {
 			return "", errors.New("rdap: bootstrap registry is empty")
 		}
 	}
 	best, bits := "", -1
-	for _, s := range c.services {
+	for _, s := range cache.services {
 		if s.prefix.Contains(ip) && s.prefix.Bits() > bits {
 			best, bits = s.base, s.prefix.Bits()
 		}
