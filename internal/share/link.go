@@ -42,6 +42,7 @@ type endpoint struct {
 	fp        string
 	flow      string
 	reality   *model.RealityParams
+	spiderX   string
 	xhttpPath string
 	// xhttpHost and xhttpMode may be empty only on a remote line.
 	xhttpHost string
@@ -176,6 +177,9 @@ func (ep endpoint) uri() string {
 		q.add("pbk", ep.reality.PublicKey)
 		if sid := ep.reality.ShortID(); sid != "" {
 			q.add("sid", sid)
+		}
+		if ep.spiderX != "" {
+			q.add("spx", ep.spiderX)
 		}
 		q.add("type", realityTCPNet)
 	case model.VLESSXHTTP:
