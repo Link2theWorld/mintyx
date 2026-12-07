@@ -70,7 +70,7 @@ type Message struct {
 const sendTimeout = 30 * time.Second
 
 // Send delivers one plain-text message. Errors carry the server's own reply text.
-func Send(ctx context.Context, srv Server, msg Message) error {
+func Send(ctx context.Context, srv Server, msg Message) (err error) {
 	from, err := mail.ParseAddress(msg.From)
 	if err != nil {
 		return fmt.Errorf("notify: sender address: %w", err)
@@ -88,15 +88,23 @@ func Send(ctx context.Context, srv Server, msg Message) error {
 
 	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
 	defer cancel()
+	defer func() {
+		if ctxErr := ctx.Err(); err != nil && ctxErr != nil {
+			err = fmt.Errorf("notify: %w", ctxErr)
+		}
+	}()
 	host := strings.Trim(srv.Host, "[]")
-	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(srv.Port)))
+	rawConn, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(srv.Port)))
 	if err != nil {
 		return fmt.Errorf("notify: %w", err)
 	}
-	defer conn.Close()
+	defer rawConn.Close()
+	stop := context.AfterFunc(ctx, func() { _ = rawConn.Close() })
+	defer stop()
 	deadline, _ := ctx.Deadline()
-	_ = conn.SetDeadline(deadline)
+	_ = rawConn.SetDeadline(deadline)
 
+	conn := rawConn
 	tlsCfg := srv.TLSConfig.Clone()
 	if tlsCfg == nil {
 		tlsCfg = &tls.Config{MinVersion: tls.VersionTLS12}

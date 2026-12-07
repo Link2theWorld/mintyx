@@ -1,9 +1,12 @@
 package notify
 
 import (
+	"bufio"
 	"context"
 	"crypto/tls"
 	"encoding/base64"
+	"errors"
+	"io"
 	"mime"
 	"net"
 	"net/mail"
@@ -222,5 +225,47 @@ func TestSendGivesUpOnASilentServer(t *testing.T) {
 	}
 	if took := time.Since(start); took > 2*time.Second {
 		t.Errorf("Send took %s, want it to honour the 200ms context deadline", took)
+	}
+}
+
+func TestSendStopsOnCancellationAfterConnecting(t *testing.T) {
+	ln, err := net.ListenTCP("tcp", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	if err := ln.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	result := make(chan error, 1)
+	go func() {
+		result <- Send(ctx, Server{Host: "127.0.0.1", Port: ln.Addr().(*net.TCPAddr).Port, Security: None}, testMessage)
+	}()
+	conn, err := ln.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(conn, "220 localhost ESMTP\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := bufio.NewReader(conn).ReadString('\n'); err != nil || !strings.HasPrefix(got, "EHLO ") {
+		t.Fatalf("waiting for SMTP negotiation: command=%q, err=%v", got, err)
+	}
+	// Leave EHLO unanswered; only cancellation should wake the client.
+	cancel()
+	select {
+	case err := <-result:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("Send returned %v, want context.Canceled", err)
+		}
+		t.Logf("Send returned after cancellation: %v", err)
+	case <-time.After(time.Second):
+		t.Fatal("Send is still blocked waiting for the SMTP reply 1s after cancellation")
 	}
 }
