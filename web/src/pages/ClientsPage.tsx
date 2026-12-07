@@ -177,7 +177,7 @@ export function ClientsPage() {
       if (!isEngineError(e)) throw e;
       void message.warning(errorText(e, t), 8);
     }
-    setEditing(null);
+    setEditing((open) => open === current || (current.client !== null && open?.client?.id === current.client.id) ? null : open);
     await refresh();
   };
 
