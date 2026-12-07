@@ -2,10 +2,20 @@
 
 Mintyx Next 是独立编写的 Xray 管理面板。功能范围见 `SPEC.md`。
 
+## 仓库（必须遵守）
+
+- 主仓库是公开的 `Link2theWorld/mintyx`，本机克隆在 `/Users/mint/mintyx`。
+  代码、PR、标签和 Release 全部只在这里做。
+- `Link2theWorld/mintyx-next` 是项目最早用的私有仓库，2026-11-22 起不再使用，代码停在那天。
+  除非作者明确要求，不要在那里构建、推送、开 PR 或发布，也不要动本机的 `/Users/mint/mintyx-next`。
+- 发布：在 main 上推一个 `v*` 标签，GitHub Actions 会测试、构建并发布 Release
+  （`.github/workflows/build.yml`）。
+
 ## 代码来源规则（必须遵守）
 
-- 不得打开、搜索、复制 3x-ui、x-ui 或 `/Users/mint/mintyx` 里的任何文件，
-  包括代码、翻译 JSON、数据库结构、测试用例。
+- 不得打开、搜索、复制 3x-ui、x-ui 或旧的 3x-ui 分叉 `ysuhao/Mintyx` 里的任何文件，
+  包括代码、翻译 JSON、数据库结构、测试用例。那个分叉原先克隆在 `/Users/mint/mintyx`，
+  2026-11-21 已删除；现在这个路径是本仓库的克隆，不受这条限制。
 - 不得从 3x-ui 的 issue 或 PR 里复制代码片段。issue 只能用来了解用户需求。
 - 唯一例外（作者 2026-12-04 同意）：`mintyx import-3xui` 的读取代码（`internal/importxui`）
   可以按 3x-ui 数据库文件 x-ui.db 的表名、列名和其中 JSON 的字段名，读取用户自己的数据库；
