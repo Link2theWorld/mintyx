@@ -149,12 +149,17 @@ fi
 [ -f "$work/out/xray" ] || { echo "problem=unpack"; exit 13; }
 
 mkdir -p "$DIR"
+geo_changed=0
 for f in geoip.dat geosite.dat xray; do
   [ -f "$work/out/$f" ] || continue
   if [ "$f" = xray ]; then
     [ "$had_xray" = 1 ] && continue
-  elif [ -f "$DIR/$f" ] && [ "$UPDATE_GEO" != 1 ]; then
-    continue
+  else
+    if [ -f "$DIR/$f" ]; then
+      [ "$UPDATE_GEO" = 1 ] || continue
+      if cmp -s "$work/out/$f" "$DIR/$f"; then continue; fi
+    fi
+    geo_changed=1
   fi
   cp "$work/out/$f" "$DIR/$f.new"
   if [ "$f" = xray ]; then chmod 755 "$DIR/$f.new"; else chmod 644 "$DIR/$f.new"; fi
@@ -162,8 +167,8 @@ for f in geoip.dat geosite.dat xray; do
 done
 has_version || { echo "problem=not-runnable"; exit 14; }
 if [ "$had_xray" = 1 ]; then echo "xray=present"; else echo "xray=installed"; fi
-if [ "$UPDATE_GEO" = 1 ] && [ "$had_geo" = 1 ]; then echo "geo=updated"
-elif [ "$had_geo" = 1 ]; then echo "geo=kept"
+if [ "$geo_changed" = 0 ]; then echo "geo=kept"
+elif [ "$had_geo" = 1 ]; then echo "geo=updated"
 else echo "geo=installed"
 fi
 `
