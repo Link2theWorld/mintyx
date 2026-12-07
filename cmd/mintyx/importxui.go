@@ -23,8 +23,8 @@ import (
 )
 
 // importXUI is `mintyx import-3xui`: it moves lines, visitors, exits and rules from a 3x-ui
-// database into an empty panel, every credential kept, so devices connect unchanged. Without
-// -apply it only prints what it would write.
+// database into an empty panel, keeping proxy credentials so devices can still connect.
+// Without -apply it only prints what it would write.
 func importXUI(args []string) error {
 	set := flag.NewFlagSet("import-3xui", flag.ExitOnError)
 	dbPath := set.String("db", "/etc/x-ui/x-ui.db", "the 3x-ui database to read; it is opened read-only")

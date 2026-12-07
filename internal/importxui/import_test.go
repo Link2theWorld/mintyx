@@ -223,16 +223,19 @@ func TestImportedVisitorsKeepTheirCredentialsAndLinks(t *testing.T) {
 	if bob := byName["bob"]; bob.Secret != uuidB || bob.HY2Secret != "" || bob.Disabled != model.DisabledManual {
 		t.Errorf("bob = %+v", bob)
 	}
+	if byName["bob"].SubToken != "bobSub0123456789x" {
+		t.Error("Bob's 16-character subscription ID was not kept")
+	}
 	// Dave only had Hysteria2: a made-up UUID, his own password, and seven days from the import.
 	dave := byName["dave"]
 	if !uuidPattern.MatchString(dave.Secret) || dave.HY2Secret != "dave-only" || dave.ExpiresAt == nil || !dave.ExpiresAt.Equal(testNow.Add(7*24*time.Hour)) {
 		t.Errorf("dave = %+v", dave)
 	}
-	// Carol's one-character subscription ID is kept, with a warning.
-	if carol := byName["carol"]; carol.Secret != uuidC || carol.SubToken != "c" {
-		t.Errorf("carol = %+v", carol)
+	// Carol's one-character subscription ID gets a fresh token.
+	if carol := byName["carol"]; carol.Secret != uuidC || len(carol.SubToken) < 16 {
+		t.Error("Carol did not keep her UUID and receive a new subscription token")
 	}
-	if p.SubTokensKept != 4 {
+	if p.SubTokensKept != 3 {
 		t.Errorf("sub tokens kept = %d", p.SubTokensKept)
 	}
 
@@ -340,7 +343,7 @@ func TestImportedExitsAndRules(t *testing.T) {
 		"client carol@srv: it had no xtls-rprx-vision flow",
 		"client carol@srv: its limit on device addresses is not carried over",
 		"client carol@srv: its traffic reset every 30 days",
-		"client carol@srv: its subscription ID is kept but is only 1 characters",
+		"client carol@srv: its subscription ID is too short to be a Mintyx token; it gets a new subscription link",
 		"client dave-hy2@srv: it expired 7 days after first use",
 		"routing rule 7: not carried over: Mintyx rules have no port condition",
 		"outbound dnsout: not carried over: Mintyx has no DNS outbound",
