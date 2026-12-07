@@ -111,7 +111,7 @@ export function RemoteLinesDialog({ client, onClose }: { client: Client | null; 
       ))}
 
       <div className="hand" style={{ fontSize: 20, color: "var(--sky-deep)", margin: "8px 0" }}>{t("remote.addTitle")}</div>
-      <Form<Values> form={form} layout="vertical" initialValues={{ link: "", name: "" }} onFinish={(v) => void add(v)} requiredMark={false}>
+      <Form<Values> form={form} layout="vertical" initialValues={{ link: "", name: "" }} onFinish={(v) => void add(v)} requiredMark={false} clearOnDestroy>
         <Form.Item name="link" label={t("remote.link")} extra={t("remote.linkHelp")}
           rules={[{ required: true, whitespace: true, message: t("remote.linkRequired") }]}>
           <Input.TextArea rows={3} placeholder="vless://… / hysteria2://…" spellCheck={false} autoComplete="off" />

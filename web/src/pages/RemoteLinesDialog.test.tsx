@@ -1,5 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ConfigProvider } from "antd";
+import { useState } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Client, RemoteLine } from "../api/schemas";
 import { LANG_KEY } from "../i18n/I18nProvider";
@@ -68,5 +70,32 @@ describe("RemoteLinesDialog", () => {
     await userEvent.type(screen.getByLabelText("Share link"), "trojan://pw@t.example.com:443");
     await userEvent.click(screen.getByRole("button", { name: /Add/ }));
     expect(await screen.findByText("trojan lines cannot join a subscription")).toBeInTheDocument();
+  });
+
+  it("does not carry a cancelled remote line draft to another visitor", async () => {
+    const anotherVisitor = { ...client, id: 5, name: "tablet" };
+    fakeApi({
+      "GET /api/clients/4/remote-lines": { body: { remoteLines: [] } },
+      "GET /api/clients/5/remote-lines": { body: { remoteLines: [] } },
+    });
+    function VisitorDialogs() {
+      const [open, setOpen] = useState<Client | null>(client);
+      return (
+        <ConfigProvider theme={{ token: { motion: false } }}>
+          <button onClick={() => setOpen(anotherVisitor)}>Open tablet</button>
+          <RemoteLinesDialog client={open} onClose={() => setOpen(null)} />
+        </ConfigProvider>
+      );
+    }
+    renderWithProviders(<VisitorDialogs />);
+
+    const draft = "hysteria2://example@proxy.example.net:443";
+    await userEvent.type(await screen.findByLabelText("Share link"), draft);
+    expect(screen.getByLabelText("Share link")).toHaveValue(draft);
+    await userEvent.click(screen.getByText("Close", { exact: true }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await userEvent.click(screen.getByRole("button", { name: "Open tablet" }));
+    const otherDialog = await screen.findByRole("dialog", { name: /tablet/ });
+    expect(within(otherDialog).getByLabelText("Share link")).toHaveValue("");
   });
 });
