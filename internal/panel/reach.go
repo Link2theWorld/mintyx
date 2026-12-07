@@ -148,8 +148,9 @@ func (s *Server) reachTargets(ctx context.Context) (targets []reach.Target, line
 	}
 	lines, configured = map[int64]model.Line{}, true
 	for _, l := range all {
-		// A forward line has no share link, and nothing says it is meant for visitors in China.
-		if !l.Enabled || !l.Protocol.ForVisitors() {
+		// A forward line has no share link, and nothing says it is meant for visitors in China;
+		// Shadowsocks and SOCKS5 lines are for other servers, which do not dial from China.
+		if !l.Enabled || !l.Protocol.ForVisitors() || l.Protocol.ForServers() {
 			continue
 		}
 		// A Naive line a REALITY line fronts is probed on that line's port.

@@ -52,9 +52,18 @@ type forwardJSON struct {
 	Sources []string `json:"sources"`
 }
 
+type shadowsocksJSON struct {
+	Method string `json:"method"`
+	Key    string `json:"key"`
+}
+
+// socksJSON is stored as {} for now; it is a struct so fields can be added later.
+type socksJSON struct{}
+
 func encodeParams(l *model.Line) (string, error) {
 	set := 0
-	for _, p := range []bool{l.Reality != nil, l.XHTTP != nil, l.Hysteria2 != nil, l.Naive != nil, l.Forward != nil} {
+	for _, p := range []bool{l.Reality != nil, l.XHTTP != nil, l.Hysteria2 != nil, l.Naive != nil, l.Forward != nil,
+		l.Shadowsocks != nil, l.SOCKS != nil} {
 		if p {
 			set++
 		}
@@ -83,6 +92,10 @@ func encodeParams(l *model.Line) (string, error) {
 			sources = []string{}
 		}
 		v = forwardJSON{f.Host, f.Port, string(f.Network), sources}
+	case l.Protocol == model.Shadowsocks && l.Shadowsocks != nil:
+		v = shadowsocksJSON{l.Shadowsocks.Method, l.Shadowsocks.Key}
+	case l.Protocol == model.SOCKS && l.SOCKS != nil:
+		v = socksJSON{}
 	default:
 		return "", fmt.Errorf("%w: params do not match protocol %q", ErrInvalid, l.Protocol)
 	}
@@ -117,6 +130,16 @@ func decodeParams(l *model.Line, raw string) error {
 		var f forwardJSON
 		if err = json.Unmarshal([]byte(raw), &f); err == nil {
 			l.Forward = &model.ForwardParams{Host: f.Host, Port: f.Port, Network: model.Network(f.Network), Sources: f.Sources}
+		}
+	case model.Shadowsocks:
+		var s shadowsocksJSON
+		if err = json.Unmarshal([]byte(raw), &s); err == nil {
+			l.Shadowsocks = &model.ShadowsocksParams{Method: s.Method, Key: s.Key}
+		}
+	case model.SOCKS:
+		var s socksJSON
+		if err = json.Unmarshal([]byte(raw), &s); err == nil {
+			l.SOCKS = &model.SOCKSParams{}
 		}
 	default:
 		return fmt.Errorf("store: line %d has unknown protocol %q", l.ID, l.Protocol)

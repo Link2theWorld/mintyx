@@ -1,18 +1,20 @@
 import { Alert, App, Button, Checkbox, Collapse, Flex, Form, Input, InputNumber, Radio, Select, Switch, Typography } from "antd";
 import { useEffect, useState } from "react";
 import { ApiError } from "../api/client";
-import { lineDraftSchema, protocols, regions, type LineDraft, type Protocol, type Region } from "../api/schemas";
+import { forServers, lineDraftSchema, protocols, regions, ssMethods, type LineDraft, type Protocol, type Region } from "../api/schemas";
 import { useI18n } from "../i18n/I18nProvider";
 import type { MessageKey } from "../i18n/zh";
 import { errorText, fieldErrorText } from "../lib/errors";
 
-type Block = "reality" | "xhttp" | "hysteria2" | "naive" | "forward";
+type Block = "reality" | "xhttp" | "hysteria2" | "naive" | "forward" | "shadowsocks" | "socks";
 const blockOf: Record<Protocol, Block> = {
   "vless-reality": "reality",
   "vless-xhttp": "xhttp",
   hysteria2: "hysteria2",
   naive: "naive",
   forward: "forward",
+  shadowsocks: "shadowsocks",
+  socks: "socks",
 };
 
 const commonFields = ["name", "port", "enabled", "host", "listen"] as const;
@@ -22,10 +24,13 @@ const blockFields: Record<Block, readonly string[]> = {
   hysteria2: ["domain", "certFile", "keyFile", "obfsPassword"],
   naive: ["domain", "certFile", "keyFile", "cover"],
   forward: ["host", "port", "network", "sources"],
+  shadowsocks: ["method", "key"],
+  socks: [],
 };
 
 type CommonField = (typeof commonFields)[number];
-export type LineFieldPath = CommonField | ["reality", string] | ["xhttp", string] | ["hysteria2", string] | ["naive", string] | ["forward", string];
+export type LineFieldPath = CommonField | ["reality", string] | ["xhttp", string] | ["hysteria2", string] | ["naive", string] | ["forward", string]
+  | ["shadowsocks", string] | ["socks", string];
 
 function blockPath(block: Block, leaf: string): LineFieldPath {
   switch (block) {
@@ -34,6 +39,8 @@ function blockPath(block: Block, leaf: string): LineFieldPath {
     case "hysteria2": return ["hysteria2", leaf];
     case "naive": return ["naive", leaf];
     case "forward": return ["forward", leaf];
+    case "shadowsocks": return ["shadowsocks", leaf];
+    case "socks": return ["socks", leaf];
   }
 }
 
@@ -84,6 +91,14 @@ interface ForwardValues {
   sources?: string[];
 }
 
+interface ShadowsocksValues {
+  /** Server errors are put on fields by name (formPathFor). */
+  [field: string]: string | undefined;
+  method?: string;
+  /** Empty for the key the line has, or one made on create. */
+  key?: string;
+}
+
 interface FormValues {
   name?: string;
   port?: number | null;
@@ -95,6 +110,9 @@ interface FormValues {
   hysteria2?: Record<string, string | undefined>;
   naive?: Record<string, string | undefined>;
   forward?: ForwardValues;
+  shadowsocks?: ShadowsocksValues;
+  /** A SOCKS5 line has nothing of its own to set. */
+  socks?: Record<string, string | undefined>;
 }
 
 type Reality = Extract<LineDraft, { protocol: "vless-reality" }>["reality"];
@@ -161,7 +179,15 @@ function buildForward(start: Forward, v: ForwardValues): Forward {
   };
 }
 
-function startBlockOf(l: Exclude<LineDraft, { protocol: "vless-reality" | "forward" }>): Record<string, string> {
+type Shadowsocks = Extract<LineDraft, { protocol: "shadowsocks" }>["shadowsocks"];
+
+/** The key is sent only when one was typed; the server keeps or makes one otherwise. */
+function buildShadowsocks(start: Shadowsocks, v: ShadowsocksValues): Shadowsocks {
+  const key = v.key?.trim() ?? "";
+  return { method: (v.method ?? start.method) as Shadowsocks["method"], ...(key ? { key } : {}) };
+}
+
+function startBlockOf(l: Exclude<LineDraft, { protocol: "vless-reality" | "forward" | "shadowsocks" | "socks" }>): Record<string, string> {
   switch (l.protocol) {
     case "vless-xhttp": return l.xhttp;
     case "hysteria2": return l.hysteria2;
@@ -177,6 +203,10 @@ export function buildLine(initial: LineDraft, v: FormValues): LineDraft {
     merged = buildReality(initial.reality, v.reality ?? {});
   } else if (initial.protocol === "forward") {
     merged = buildForward(initial.forward, v.forward ?? {});
+  } else if (initial.protocol === "shadowsocks") {
+    merged = buildShadowsocks(initial.shadowsocks, v.shadowsocks ?? {});
+  } else if (initial.protocol === "socks") {
+    merged = {};
   } else {
     const edited = (block === "xhttp" || block === "hysteria2" || block === "naive" ? v[block] : undefined) ?? {};
     const m: Record<string, string> = { ...startBlockOf(initial) };
@@ -288,7 +318,8 @@ export function LineForm({ mode, initial, naiveLines = [], onProtocolChange, reg
     <Form.Item
       name="port"
       label={t("lineForm.port")}
-      extra={<Help k={reality ? "lineForm.portHelpReality" : protocol === "naive" ? "lineForm.portHelpNaive" : protocol === "forward" ? "lineForm.portHelpForward" : "lineForm.portHelp"} />}
+      extra={<Help k={reality ? "lineForm.portHelpReality" : protocol === "naive" ? "lineForm.portHelpNaive" : protocol === "forward" ? "lineForm.portHelpForward"
+        : protocol === "shadowsocks" ? "lineForm.portHelpServer" : "lineForm.portHelp"} />}
       rules={[{ required: true, message: t("auth.required") }]}
     >
       <InputNumber min={1} max={65535} precision={0} style={{ width: "100%" }} />
@@ -296,6 +327,7 @@ export function LineForm({ mode, initial, naiveLines = [], onProtocolChange, reg
   );
   const initialValues: FormValues = initial.protocol === "vless-reality" ? { ...initial, reality: realityValues(initial.reality) }
     : initial.protocol === "forward" ? { ...initial, forward: { ...initial.forward, port: initial.forward.port || null } }
+    : initial.protocol === "shadowsocks" ? { ...initial, shadowsocks: { method: initial.shadowsocks.method, key: "" } }
     : initial;
 
   return (
@@ -325,6 +357,13 @@ export function LineForm({ mode, initial, naiveLines = [], onProtocolChange, reg
           </Flex>
         </Radio.Group>
       </Form.Item>
+
+      {forServers(protocol) && (
+        <Alert type="info" showIcon style={{ marginBottom: 16 }} title={t("lineForm.serverLine.note")} />
+      )}
+      {protocol === "socks" && (
+        <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={t("lineForm.socks.plaintext")} />
+      )}
 
       {protocol === "naive" && naiveMissing && mode === "create" && (
         <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={t("lineForm.naive.noCaddy")} />
@@ -465,6 +504,17 @@ export function LineForm({ mode, initial, naiveLines = [], onProtocolChange, reg
           </Form.Item>
           <Form.Item name={["naive", "cover"]} label={<Optional k="lineForm.naive.cover" />} extra={<Help k="lineForm.naive.coverHelp" />}>
             <Input placeholder="https://www.example.com" />
+          </Form.Item>
+        </>
+      )}
+
+      {protocol === "shadowsocks" && (
+        <>
+          <Form.Item name={["shadowsocks", "method"]} label={t("lineForm.ss.method")} extra={<Help k="lineForm.ss.methodHelp" />}>
+            <Select options={ssMethods.map((m) => ({ value: m, label: m }))} />
+          </Form.Item>
+          <Form.Item name={["shadowsocks", "key"]} label={<Optional k="lineForm.ss.key" />} extra={<Help k={mode === "edit" ? "lineForm.ss.keyHelpEdit" : "lineForm.ss.keyHelp"} />}>
+            <Input.Password autoComplete="off" spellCheck={false} />
           </Form.Item>
         </>
       )}

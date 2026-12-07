@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, api, errorFromResponse, setUnauthorizedHandler } from "./client";
-import { lineNetwork, visitorLines } from "./schemas";
+import { lineNetworks, visitorLines } from "./schemas";
 
 type Call = { url: string; init: RequestInit };
 
@@ -95,7 +95,7 @@ describe("forward lines", () => {
     const lines = await api.lines();
     expect(lines).toEqual([naive, forward]);
     expect(visitorLines(lines).map((l) => l.id)).toEqual([3]);
-    expect(lines.map(lineNetwork)).toEqual(["tcp", "udp"]);
+    expect(lines.map(lineNetworks)).toEqual([["tcp"], ["udp"]]);
   });
 });
 

@@ -2,6 +2,7 @@ package panel
 
 import (
 	"context"
+	cryptorand "crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -78,6 +79,18 @@ type forwardDTO struct {
 // maxForwardSources bounds a forward line's list of addresses let in.
 const maxForwardSources = 64
 
+// shadowsocksDTO is a Shadowsocks 2022 line's cipher. Key is write-only, as a REALITY private key
+// is: the server's key made elsewhere, for a line moved from another panel. Left empty, a new line
+// gets a fresh one and a saved line keeps its own, unless the method changes and needs a key of
+// another size. It is never sent back; visitors' links carry it.
+type shadowsocksDTO struct {
+	Method string `json:"method"`
+	Key    string `json:"key,omitempty"`
+}
+
+// socksDTO has no fields yet; a SOCKS5 line sends {} so the shape matches the other protocols.
+type socksDTO struct{}
+
 // lineDTO is the API shape of a line; it has no field for the REALITY private key by design.
 type lineDTO struct {
 	ID        int64          `json:"id,omitempty"`
@@ -93,6 +106,9 @@ type lineDTO struct {
 	Hysteria2 *hysteria2DTO  `json:"hysteria2,omitempty"`
 	Naive     *naiveDTO      `json:"naive,omitempty"`
 	Forward   *forwardDTO    `json:"forward,omitempty"`
+
+	Shadowsocks *shadowsocksDTO `json:"shadowsocks,omitempty"`
+	SOCKS       *socksDTO       `json:"socks,omitempty"`
 	// ExitID is read-only here: wiring changes go through PUT /api/routing.
 	ExitID *int64 `json:"exitId"`
 	// Firewall is whether the host firewall lets the port in (open, closed or unknown); only
@@ -128,6 +144,10 @@ func lineToDTO(l model.Line) lineDTO {
 	case l.Protocol == model.Forward && l.Forward != nil:
 		f := l.Forward
 		d.Forward = &forwardDTO{Host: f.Host, Port: f.Port, Network: string(f.Network), Sources: nonNil(f.Sources)}
+	case l.Protocol == model.Shadowsocks && l.Shadowsocks != nil:
+		d.Shadowsocks = &shadowsocksDTO{Method: l.Shadowsocks.Method}
+	case l.Protocol == model.SOCKS && l.SOCKS != nil:
+		d.SOCKS = &socksDTO{}
 	}
 	return d
 }
@@ -307,8 +327,50 @@ func (s *Server) buildLine(d lineDTO, prev *model.Line) (model.Line, error) {
 			return l, err
 		}
 		l.Forward = &p
+	case model.Shadowsocks:
+		p, err := buildShadowsocks(d.Shadowsocks, prev)
+		if err != nil {
+			return l, err
+		}
+		l.Shadowsocks = &p
+	case model.SOCKS:
+		l.SOCKS = &model.SOCKSParams{}
 	}
 	return l, nil
+}
+
+// buildShadowsocks reads a Shadowsocks line's method and the server's key: the key given, else the
+// line's own while its method stays, else a new one.
+func buildShadowsocks(d *shadowsocksDTO, prev *model.Line) (model.ShadowsocksParams, error) {
+	var p model.ShadowsocksParams
+	if d == nil {
+		return p, invalid("shadowsocks", "shadowsocks parameters are required")
+	}
+	p.Method = strings.ToLower(strings.TrimSpace(d.Method))
+	if p.Method == "" {
+		p.Method = model.SS2022AES128
+	}
+	size := model.SSKeySize(p.Method)
+	if size == 0 {
+		return p, invalid("shadowsocks.method", fmt.Sprintf("method must be %s or %s", model.SS2022AES128, model.SS2022AES256))
+	}
+	switch key := strings.TrimSpace(d.Key); {
+	case key != "":
+		raw, ok := decodeBase64Key(key)
+		if !ok || len(raw) != size {
+			return p, invalid("shadowsocks.key", fmt.Sprintf("key must be %d bytes in base64 for %s", size, p.Method))
+		}
+		p.Key = base64.StdEncoding.EncodeToString(raw)
+	case prev != nil && prev.Shadowsocks != nil && prev.Shadowsocks.Method == p.Method && prev.Shadowsocks.Key != "":
+		p.Key = prev.Shadowsocks.Key
+	default:
+		raw := make([]byte, size)
+		if _, err := cryptorand.Read(raw); err != nil {
+			return p, err
+		}
+		p.Key = base64.StdEncoding.EncodeToString(raw)
+	}
+	return p, nil
 }
 
 // buildForward reads a forward line's target and the sources it lets in.
@@ -530,12 +592,15 @@ func (s *Server) suggestPort(ctx context.Context, p model.Protocol) (int, error)
 	if p == model.VLESSReality && !used[portKey{realityPort, model.TCP}] {
 		return realityPort, nil
 	}
-	network := p.Network()
+	// A Shadowsocks or SOCKS5 line needs the number free on UDP as well as TCP.
+	networks := model.Line{Protocol: p}.Networks()
 	free := func(port int) bool {
-		if used[portKey{port, network}] || network == model.TCP && s.reserved[port] {
-			return false
+		for _, network := range networks {
+			if used[portKey{port, network}] || network == model.TCP && s.reserved[port] || !s.portFree("", port, network) {
+				return false
+			}
 		}
-		return s.portFree("", port, network)
+		return true
 	}
 	preferred := []int{realityPort}
 	switch p {
@@ -543,8 +608,9 @@ func (s *Server) suggestPort(ctx context.Context, p model.Protocol) (int, error)
 		preferred = xhttpPorts
 	case model.Naive:
 		preferred = naivePorts
-	case model.Forward:
-		// Any free port: nothing about a forward line suggests one.
+	case model.Forward, model.Shadowsocks, model.SOCKS:
+		// Any free port: nothing about a forward line suggests one, and the well-known ports of
+		// Shadowsocks and SOCKS5 (8388, 1080) are the first ones scanners try.
 		preferred = nil
 	}
 	for _, port := range preferred {
@@ -569,7 +635,9 @@ func (s *Server) suggestPort(ctx context.Context, p model.Protocol) (int, error)
 func usedPorts(lines []model.Line) map[portKey]bool {
 	used := map[portKey]bool{}
 	for _, l := range lines {
-		used[portKey{l.Port, l.Network()}] = true
+		for _, network := range l.Networks() {
+			used[portKey{l.Port, network}] = true
+		}
 		if l.Naive != nil && l.Naive.RelayPort > 0 {
 			used[portKey{l.Naive.RelayPort, model.TCP}] = true
 		}
@@ -636,6 +704,23 @@ func wildcardListen(listen string) bool {
 	return listen == "" || listen == "0.0.0.0" || listen == "::"
 }
 
+// checkLinePorts refuses a line on a port number another line holds on the same transport. The
+// store holds each line to one port and transport, its first; a Shadowsocks or SOCKS5 line also
+// holds the number on UDP, which only this sees.
+func checkLinePorts(lines []model.Line, l model.Line) error {
+	for _, other := range lines {
+		if other.ID == l.ID || other.Port != l.Port {
+			continue
+		}
+		for _, network := range l.Networks() {
+			if slices.Contains(other.Networks(), network) {
+				return conflict("port", fmt.Sprintf("port %d/%s is used by the line %s", l.Port, network, other.Name))
+			}
+		}
+	}
+	return nil
+}
+
 // checkRelayPorts refuses a TCP line on a port a Naive line relays through, its own included;
 // the store only knows about the lines' own ports.
 func (s *Server) checkRelayPorts(ctx context.Context, l model.Line) error {
@@ -665,12 +750,21 @@ func (s *Server) checkHostPort(ctx context.Context, lines []model.Line, l model.
 	if !l.Enabled || l.Protocol == model.VLESSReality && l.Port == realityPort {
 		return nil
 	}
-	network := l.Network()
+	for _, network := range l.Networks() {
+		if err := s.checkHostPortOn(ctx, lines, l, prev, network); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// checkHostPortOn is checkHostPort for one of the transports line l listens on.
+func (s *Server) checkHostPortOn(ctx context.Context, lines []model.Line, l model.Line, prev *model.Line, network model.Network) error {
 	listen := l.Listen
 	if l.Protocol == model.Naive {
 		listen = model.NaiveListen(lines, l)
 	}
-	samePort := prev != nil && prev.Enabled && prev.Port == l.Port && prev.Network() == network
+	samePort := prev != nil && prev.Enabled && prev.Port == l.Port && slices.Contains(prev.Networks(), network)
 	var prevListen string
 	if samePort {
 		prevListen = prev.Listen
@@ -752,6 +846,8 @@ var protocolLabels = map[model.Protocol]string{
 	model.Hysteria2:    "Hysteria2",
 	model.Naive:        "Naive",
 	model.Forward:      "Forward",
+	model.Shadowsocks:  "SS2022",
+	model.SOCKS:        "SOCKS5",
 }
 
 func (s *Server) draftLine(w http.ResponseWriter, r *http.Request) {
@@ -801,6 +897,11 @@ func (s *Server) draftLine(w http.ResponseWriter, r *http.Request) {
 		l.Naive = &model.NaiveParams{}
 	case model.Forward:
 		l.Forward = &model.ForwardParams{Network: model.TCP}
+	case model.Shadowsocks:
+		// The key is made when the line is saved, as a REALITY key pair is.
+		l.Shadowsocks = &model.ShadowsocksParams{Method: model.SS2022AES128}
+	case model.SOCKS:
+		l.SOCKS = &model.SOCKSParams{}
 	}
 	writeJSON(w, http.StatusOK, lineToDTO(l))
 }
@@ -821,6 +922,9 @@ func (s *Server) createLine(w http.ResponseWriter, r *http.Request) {
 	}
 	before := fronted(lines)
 	l, err := s.buildLine(d, nil)
+	if err == nil {
+		err = checkLinePorts(lines, l)
+	}
 	if err == nil {
 		err = checkFront(lines, &l)
 	}
@@ -966,6 +1070,9 @@ func (s *Server) replaceLine(r *http.Request, lines []model.Line, prev model.Lin
 		err = conflict("protocol", noCaddyText)
 	}
 	if err == nil {
+		err = checkLinePorts(lines, *l)
+	}
+	if err == nil {
 		err = checkFront(lines, l)
 	}
 	if err == nil {
@@ -1012,8 +1119,8 @@ func (s *Server) replaceLine(r *http.Request, lines []model.Line, prev model.Lin
 		detail = lineDetail(*l)
 	}
 	s.audit(r, action, l.Name, detail)
-	if prevRule := lineRule(prev); prevRule != lineRule(*l) {
-		s.closeFirewall(r, l.Name, prev.Port, prev.Network())
+	if !slices.Equal(lineRules(prev), lineRules(*l)) {
+		s.closeLineFirewall(r, l.Name, prev)
 	}
 	// Also for a line kept on its port: saving one made before the panel opened ports opens its
 	// own. A Naive line a REALITY line fronts is reached through that line's port instead.
@@ -1050,7 +1157,7 @@ func (s *Server) deleteLine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.audit(r, "line.delete", prev.Name, "")
-	s.closeFirewall(r, prev.Name, prev.Port, prev.Network())
+	s.closeLineFirewall(r, prev.Name, prev)
 	s.refront(r, fronted(lines))
 	s.applyAndRespond(w, r, http.StatusNoContent, nil)
 }

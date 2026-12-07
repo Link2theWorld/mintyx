@@ -2,6 +2,10 @@
 package engine
 
 import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/netip"
@@ -189,7 +193,8 @@ func BuildConfig(lines []model.Line, clients []model.Client, exits []model.Exit,
 		"settings": obj{"rewriteAddress": "127.0.0.1"},
 	}}
 	for _, l := range enabled {
-		in, err := buildInbound(l, OnLine(active, l.ID))
+		on := OnLine(active, l.ID)
+		in, err := buildInbound(l, on)
 		if err != nil {
 			return nil, err
 		}
@@ -351,11 +356,18 @@ func checkPorts(lines []model.Line, apiPort int) error {
 		if l.Port < 1 || l.Port > 65535 {
 			return &LineError{LineID: l.ID, Field: "Port", Problem: fmt.Sprintf("%d is not a port number", l.Port)}
 		}
-		k := key{l.Port, l.Network()}
-		if other, taken := owner[k]; taken {
-			return &LineError{LineID: l.ID, Field: "Port", Problem: fmt.Sprintf("%d is already used by %s", l.Port, other)}
+		networks := l.Networks()
+		for _, network := range networks {
+			k := key{l.Port, network}
+			if other, taken := owner[k]; taken {
+				port := strconv.Itoa(l.Port)
+				if len(networks) > 1 {
+					port += "/" + string(network)
+				}
+				return &LineError{LineID: l.ID, Field: "Port", Problem: fmt.Sprintf("%s is already used by %s", port, other)}
+			}
+			owner[k] = fmt.Sprintf("line %d", l.ID)
 		}
-		owner[k] = fmt.Sprintf("line %d", l.ID)
 		// Caddy listens on a Naive line's port; Xray takes its traffic on the relay port.
 		if l.Protocol == model.Naive && l.Naive != nil {
 			p := l.Naive.RelayPort
@@ -426,8 +438,49 @@ func buildInbound(l model.Line, clients []model.Client) (obj, error) {
 		in["port"] = l.Naive.RelayPort
 		in["protocol"] = "socks"
 		in["settings"] = obj{"auth": "password", "accounts": accounts, "udp": false}
+	case model.Shadowsocks:
+		// Multi-user Shadowsocks 2022: the method and the server's key at the top, then each
+		// visitor's own key, which Xray counts the visitor's traffic under by its email.
+		p := l.Shadowsocks
+		users := make([]any, 0, len(clients))
+		for _, c := range clients {
+			users = append(users, obj{"password": c.SSKey(p.Method), "email": c.StatsTag()})
+		}
+		// With no users Xray would run the inbound single-user, on the server key alone, which every
+		// visitor's link carries: a line whose visitors are all gone would let in anyone who ever had
+		// one. It gets one user nobody holds instead, so it keeps its port and lets no one in.
+		if len(users) == 0 {
+			users = append(users, obj{"password": placeholderKey(l.ID, p.Method)})
+		}
+		in["protocol"] = "shadowsocks"
+		in["settings"] = obj{"method": p.Method, "password": p.Key, "clients": users, "network": "tcp,udp"}
+	case model.SOCKS:
+		// Xray counts a SOCKS5 user's traffic under the user name, so that is the stats tag. With no
+		// accounts it turns every client away.
+		accounts := make([]any, 0, len(clients))
+		for _, c := range clients {
+			accounts = append(accounts, obj{"user": c.StatsTag(), "pass": c.SOCKSPassword()})
+		}
+		in["protocol"] = "socks"
+		in["settings"] = obj{"auth": "password", "accounts": accounts, "udp": true}
 	}
 	return in, nil
+}
+
+// placeholderSeed is made afresh each time the panel starts. Keys worked out from it stay the same
+// while it runs, so a config built twice is built the same and Xray is not restarted for nothing,
+// and no one outside the process can work them out.
+var placeholderSeed = func() []byte {
+	b := make([]byte, 32)
+	_, _ = rand.Read(b)
+	return b
+}()
+
+// placeholderKey is the key of the one user a Shadowsocks 2022 line with no visitors gets.
+func placeholderKey(lineID int64, method string) string {
+	m := hmac.New(sha256.New, placeholderSeed)
+	m.Write([]byte("mintyx shadowsocks placeholder\x00" + strconv.FormatInt(lineID, 10)))
+	return base64.StdEncoding.EncodeToString(m.Sum(nil)[:model.SSKeySize(method)])
 }
 
 func checkParamsMatch(l model.Line) error {
@@ -440,6 +493,8 @@ func checkParamsMatch(l model.Line) error {
 		model.Hysteria2:    l.Hysteria2 != nil,
 		model.Naive:        l.Naive != nil,
 		model.Forward:      l.Forward != nil,
+		model.Shadowsocks:  l.Shadowsocks != nil,
+		model.SOCKS:        l.SOCKS != nil,
 	}
 	fields := map[model.Protocol]string{
 		model.VLESSReality: "Reality",
@@ -447,11 +502,14 @@ func checkParamsMatch(l model.Line) error {
 		model.Hysteria2:    "Hysteria2",
 		model.Naive:        "Naive",
 		model.Forward:      "Forward",
+		model.Shadowsocks:  "Shadowsocks",
+		model.SOCKS:        "SOCKS",
 	}
 	if !set[l.Protocol] {
 		return &LineError{LineID: l.ID, Field: fields[l.Protocol], Problem: "missing for protocol " + string(l.Protocol)}
 	}
-	for _, p := range []model.Protocol{model.VLESSReality, model.VLESSXHTTP, model.Hysteria2, model.Naive, model.Forward} {
+	for _, p := range []model.Protocol{model.VLESSReality, model.VLESSXHTTP, model.Hysteria2, model.Naive, model.Forward,
+		model.Shadowsocks, model.SOCKS} {
 		if p != l.Protocol && set[p] {
 			return &LineError{LineID: l.ID, Field: fields[p], Problem: "set on a " + string(l.Protocol) + " line"}
 		}
@@ -459,6 +517,15 @@ func checkParamsMatch(l model.Line) error {
 	if l.Listen != "" {
 		if a, err := netip.ParseAddr(l.Listen); err != nil || a.Zone() != "" || a.String() != l.Listen {
 			return &LineError{LineID: l.ID, Field: "Listen", Problem: fmt.Sprintf("%q is not an IP address", l.Listen)}
+		}
+	}
+	if s := l.Shadowsocks; s != nil {
+		size := model.SSKeySize(s.Method)
+		if size == 0 {
+			return &LineError{LineID: l.ID, Field: "Shadowsocks.Method", Problem: fmt.Sprintf("%q is not %s or %s", s.Method, model.SS2022AES128, model.SS2022AES256)}
+		}
+		if b, err := base64.StdEncoding.DecodeString(s.Key); err != nil || len(b) != size {
+			return &LineError{LineID: l.ID, Field: "Shadowsocks.Key", Problem: fmt.Sprintf("not standard base64 of %d bytes", size)}
 		}
 	}
 	if f := l.Forward; f != nil {

@@ -4,7 +4,7 @@ import { Alert, App, Button, Card, Drawer, Empty, Flex, Popconfirm, Space, Table
 import { useState } from "react";
 import { api } from "../api/client";
 import { keys, useLines } from "../api/queries";
-import { lineDraftSchema, lineNetwork, regionSchema, type Line, type LineDraft, type Protocol, type Region } from "../api/schemas";
+import { lineDraftSchema, lineNetworks, regionSchema, type Line, type LineDraft, type Protocol, type Region } from "../api/schemas";
 import { PageHeader } from "../components/PageHeader";
 import { Ticket } from "../components/Paper";
 import { QueryState } from "../components/QueryState";
@@ -90,9 +90,9 @@ function FrontTag({ l, lines }: { l: Line; lines: Line[] }) {
     : <Tag color="warning" style={{ marginTop: 4, whiteSpace: "normal" }}>{t("lines.naive.frontOff", { name: front.name })}</Tag>;
 }
 
-/** "8443/udp": the port as a firewall rule names it. */
+/** "8443/udp": the port as a firewall rule names it; "8388/tcp、8388/udp" for a line on both. */
 export function portRule(l: Line): string {
-  return `${String(l.port)}/${lineNetwork(l)}`;
+  return lineNetworks(l).map((n) => `${String(l.port)}/${n}`).join("、");
 }
 
 /** Where a forward line sends its traffic, "→ 192.0.2.20:3389/tcp"; "" for other lines. */

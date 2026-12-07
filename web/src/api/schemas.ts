@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const protocols = ["vless-reality", "vless-xhttp", "hysteria2", "naive", "forward"] as const;
+export const protocols = ["vless-reality", "vless-xhttp", "hysteria2", "naive", "shadowsocks", "socks", "forward"] as const;
 export const protocolSchema = z.enum(protocols);
 export type Protocol = z.infer<typeof protocolSchema>;
 
@@ -70,6 +70,18 @@ export const forwardSchema = z.object({
   sources: z.array(z.string()),
 });
 
+/**
+ * Shadowsocks 2022 and SOCKS5 lines are for other servers, a relay say, to use as an exit: each
+ * visitor's link goes into that server's exit, and they are left out of subscriptions. key, the server's key in standard base64, is write-only: left out, a
+ * new line gets one made and a saved line keeps its own unless the method changes.
+ */
+export const ssMethods = ["2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm"] as const;
+export const shadowsocksSchema = z.object({
+  method: z.enum(ssMethods),
+  key: z.string().optional(),
+});
+export const socksSchema = z.object({});
+
 const lineCommon = {
   name: z.string(),
   port: z.number().int(),
@@ -85,6 +97,8 @@ const lineVariants = [
   z.object({ ...lineCommon, protocol: z.literal("hysteria2"), hysteria2: hysteria2Schema }),
   z.object({ ...lineCommon, protocol: z.literal("naive"), naive: naiveSchema }),
   z.object({ ...lineCommon, protocol: z.literal("forward"), forward: forwardSchema }),
+  z.object({ ...lineCommon, protocol: z.literal("shadowsocks"), shadowsocks: shadowsocksSchema }),
+  z.object({ ...lineCommon, protocol: z.literal("socks"), socks: socksSchema }),
 ] as const;
 
 /** A line as sent to the server on create/update, and as returned by the draft endpoint. */
@@ -111,13 +125,27 @@ export const lineSchema = z.discriminatedUnion("protocol", [
     naive: naiveSchema.extend({ frontLineId: z.number().int().optional() }),
   }),
   lineVariants[4].extend(saved),
+  lineVariants[5].extend(saved),
+  lineVariants[6].extend(saved),
 ]);
 export type Line = z.infer<typeof lineSchema>;
 
-/** The network a line's port is on: Hysteria2 is UDP, a forward line says which, the rest are TCP. */
-export function lineNetwork(l: LineDraft): "tcp" | "udp" {
-  if (l.protocol === "forward") return l.forward.network;
-  return l.protocol === "hysteria2" ? "udp" : "tcp";
+/**
+ * The networks a line's port is on: Hysteria2 is UDP, a forward line says which, Shadowsocks 2022
+ * takes both, the rest are TCP. SOCKS5's UDP goes over a port Xray picks for each association.
+ */
+export function lineNetworks(l: LineDraft): ("tcp" | "udp")[] {
+  switch (l.protocol) {
+    case "forward": return [l.forward.network];
+    case "hysteria2": return ["udp"];
+    case "shadowsocks": return ["tcp", "udp"];
+    default: return ["tcp"];
+  }
+}
+
+/** Lines other servers use as an exit, left out of subscriptions. */
+export function forServers(p: Protocol): boolean {
+  return p === "shadowsocks" || p === "socks";
 }
 
 /** Lines visitors connect to: all but forward lines, which have no visitors, links or exits. */
