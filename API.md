@@ -120,7 +120,7 @@ myntra://panel?url=<面板地址>&token=<mtx_...>&name=<服务器名>[&fp=<证�
 ```jsonc
 // Line
 {
-  "id": 1, "name": "东京直连", "protocol": "vless-reality", // | "vless-xhttp" | "hysteria2" | "naive" | "forward"
+  "id": 1, "name": "东京直连", "protocol": "vless-reality", // | "vless-xhttp" | "hysteria2" | "naive" | "shadowsocks" | "socks" | "forward"
   "port": 443, "enabled": true, "host": "", "createdAt": "…",
   "listen": "",    // 只监听的本机地址；"" 表示所有地址（IPv4 和 IPv6）
   "reality":   {"publicKey","shortIds","serverNames","shortId","serverName","target","targetLineId"}, // 不返回私钥
@@ -128,10 +128,12 @@ myntra://panel?url=<面板地址>&token=<mtx_...>&name=<服务器名>[&fp=<证�
   "hysteria2": {"domain","certFile","keyFile","obfsPassword"},
   "naive":     {"domain","certFile","keyFile","cover","frontLineId"}, // cover: "" 或 "https://域名"
   "forward":   {"host","port","network","sources"},                // 转发目标；network: "tcp" | "udp"
+  "shadowsocks": {"method"},                                     // 不返回服务器密钥 key
+  "socks":     {},
   "exitId": null   // 只读：线路经过的第一个出口，null 表示从本机直接出网；改走向用 PUT /api/routing
 }
 ```
-五个参数块只出现与 `protocol` 对应的那一个。
+七个参数块只出现与 `protocol` 对应的那一个。
 
 `listen` 写入时可选：一个 IP 地址（IPv6 可带方括号，IPv4 映射地址按 IPv4 存），必须是服务器某块网卡上的地址
 （在 NAT 后面的云主机上是网卡的内网地址，不是公网地址），否则 400 `invalid`，`field` 为 `listen`。
@@ -204,10 +206,25 @@ Naive 线路：
 - 审计 `line.create` 的详情写明目标，如 `forward port 13389/tcp → 198.51.100.7:3389 from 203.0.113.0/24`；
   改了目标、传输层或来源时 `line.update` 带上新的详情。
 
+Shadowsocks 2022（`shadowsocks`）与 SOCKS5（`socks`）线路：
+- 给另一台服务器当出口用：那台服务器在本机是一位访客，它的分享链接（见「订阅与分享」）粘贴到那台服务器的
+  出口里。两种都在同一端口上收 TCP 和 UDP。它们不进任何订阅格式（分享接口的 `omitted` 里注明），
+  不做连通性检测；分享接口的 `links` 里有它们的链接。
+- `shadowsocks.method` 为 `2022-blake3-aes-128-gcm` 或 `2022-blake3-aes-256-gcm`，省略时取前者；
+  其他值（包括单用户的 `2022-blake3-chacha20-poly1305`）400 `invalid`，`field` 为 `shadowsocks.method`。
+- `shadowsocks.key` 只写不读，是服务器密钥（标准或 URL 安全的 base64，带不带 `=` 都行，长度 16 或 32 字节，
+  与 `method` 对应）：填了就用它，存成标准 base64；不合格 400 `invalid`，`field` 为 `shadowsocks.key`。不填时
+  新线路生成一把，已有线路 `method` 不变就沿用原来的，改了 `method` 就换一把新的（之前给出的链接随之失效）。
+- 每位访客的 Shadowsocks 密钥和 SOCKS5 密码由访客的 `secret` 派生（SHA-256），不另存；访客换密钥后旧链接失效。
+  SOCKS5 的用户名是访客的统计标签（`c<id>`）。
+- 没有任何可用访客时这条线路不监听（Shadowsocks 2022 多用户入口没有用户时只认服务器密钥），但端口照样占着。
+- `socks` 是空对象，没有可设的字段；`socks` 和 `shadowsocks` 缺了或放错线路都按参数块不符处理（400 `invalid`）。
+- `host` 是链接里写的连接地址，留空用设置里的公共地址。
+
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/lines` | `{"lines": [Line], "firewall": "ufw" \| "firewalld" \| ""}`。列表里的每条 Line 多一个 `firewall`：`open`（防火墙放行了这个端口）、`closed`（ufw/firewalld 开着但没放行）、`unknown`（面板认不出防火墙）。顶层 `firewall` 为空表示没有开着的 ufw 或 firewalld |
-| POST | `/api/lines/draft` | 请求 `{"protocol","region"}`，返回一个未保存、已填好默认值的 Line（含建议端口，无 `id`）。端口：REALITY 取 443，已有线路占用 443/tcp 时取随机高位空闲端口（443 只被别的程序占用时仍给 443，保存时腾出来）；XHTTP 取 8443、2053、2083、2087、2096 里第一个空闲的；Hysteria2 取 443/udp（空闲时），与 REALITY 的 443/tcp 互不影响；Naive 取 8443、9443 里第一个空闲的，不用 443；都被占用时取随机高位端口；转发线路直接取随机高位空闲端口，`forward.network` 默认 `tcp`。端口是否空闲按「端口号 + 传输层」判断，既不能被别的线路占用，也不能正被服务器上别的程序占用。REALITY 的 `publicKey` 留空，密钥对在保存时生成。`region` 可省略，是服务器所在地区：`jp` `kr` `hk` `tw` `sg` `us` `eu` `other`，REALITY 的 `serverName`/`target` 从该地区的合格站点（TLS 1.3、HTTP/2、X25519、证书有效且覆盖该域名、首页不跳转）里挑：握手延迟不超过最快者 1.5 倍的几个中随机取一个，当地都不可用时退回全球站点及其他地区的站点（`other` 直接在这些站点里挑）；热门伪装站（微软、苹果、Cloudflare 系、lovelive-anime.jp、speedtest.net、Discord）不会被选中；开启连通性检测时候选还要通过 Globalping 的大陆 DNS / HTTPS 校验（规则见 SPEC §2，结论缓存 3 天，可能让这个请求多等几十秒）；省略时用设置里的 `serverRegion`，那也没有时按美西高校站点挑选；一个可用站点都没有时两项留空。未知地区 400 `invalid`，`field` 为 `region` |
+| POST | `/api/lines/draft` | 请求 `{"protocol","region"}`，返回一个未保存、已填好默认值的 Line（含建议端口，无 `id`）。端口：REALITY 取 443，已有线路占用 443/tcp 时取随机高位空闲端口（443 只被别的程序占用时仍给 443，保存时腾出来）；XHTTP 取 8443、2053、2083、2087、2096 里第一个空闲的；Hysteria2 取 443/udp（空闲时），与 REALITY 的 443/tcp 互不影响；Naive 取 8443、9443 里第一个空闲的，不用 443；都被占用时取随机高位端口；转发、Shadowsocks 2022、SOCKS5 线路直接取随机高位空闲端口（后两种要求 TCP 和 UDP 都空闲），`forward.network` 默认 `tcp`，`shadowsocks.method` 默认 `2022-blake3-aes-128-gcm`，名称为 `SS2022 <端口>` / `SOCKS5 <端口>`。端口是否空闲按「端口号 + 传输层」判断，既不能被别的线路占用，也不能正被服务器上别的程序占用。REALITY 的 `publicKey` 留空，密钥对在保存时生成。`region` 可省略，是服务器所在地区：`jp` `kr` `hk` `tw` `sg` `us` `eu` `other`，REALITY 的 `serverName`/`target` 从该地区的合格站点（TLS 1.3、HTTP/2、X25519、证书有效且覆盖该域名、首页不跳转）里挑：握手延迟不超过最快者 1.5 倍的几个中随机取一个，当地都不可用时退回全球站点及其他地区的站点（`other` 直接在这些站点里挑）；热门伪装站（微软、苹果、Cloudflare 系、lovelive-anime.jp、speedtest.net、Discord）不会被选中；开启连通性检测时候选还要通过 Globalping 的大陆 DNS / HTTPS 校验（规则见 SPEC §2，结论缓存 3 天，可能让这个请求多等几十秒）；省略时用设置里的 `serverRegion`，那也没有时按美西高校站点挑选；一个可用站点都没有时两项留空。未知地区 400 `invalid`，`field` 为 `region` |
 | POST | `/api/lines` | 请求为 Line（无 `id`）。REALITY 省略 `publicKey` 时后端生成一对密钥 |
 | PUT | `/api/lines/{id}` | 整体更新。不能改 `protocol` |
 | DELETE | `/api/lines/{id}` | 204 |
@@ -215,7 +232,7 @@ Naive 线路：
 | POST | `/api/lines/{id}/disable` | 停用线路，规则同上，审计 `line.disable`。有启用的 REALITY 线路指向这条 Naive 线路时 409 `conflict`，`field` 为 `enabled` |
 
 线路端口的规则：
-- 端口按「端口号 + 传输层」计：REALITY、XHTTP、Naive 用 TCP，Hysteria2 用 UDP，转发线路按它的 `forward.network`。同一传输层上两条线路不能用同一个端口，否则 409 `conflict`，`field` 为 `port`；REALITY 在 443/tcp、Hysteria2 在 443/udp 可以并存。面板自身和 Xray API 的保留端口只占 TCP。
+- 端口按「端口号 + 传输层」计：REALITY、XHTTP、Naive 用 TCP，Hysteria2 用 UDP，转发线路按它的 `forward.network`，Shadowsocks 2022 和 SOCKS5 同时占 TCP 和 UDP。同一传输层上两条线路不能用同一个端口，否则 409 `conflict`，`field` 为 `port`；REALITY 在 443/tcp、Hysteria2 在 443/udp 可以并存。面板自身和 Xray API 的保留端口只占 TCP。
 - 保存启用的线路时，端口若正被服务器上别的程序占用（按这条线路的传输层），409 `conflict`，
   `field` 为 `port`，`message` 写明是哪个端口；这条线路之前已在用的端口除外（那是面板自己的 Xray
   或 Caddy）。停用的线路不占端口，不检查。443 上的 REALITY 线路不做这项检查，按下面的规则腾出 443/tcp。
@@ -230,10 +247,10 @@ Naive 线路：
 
 服务器防火墙：
 - 新建或保存线路后，服务器上开着 ufw 或 firewalld 时，面板按线路的传输层放行它的端口（Hysteria2 和
-  UDP 转发线路放 udp，其余 tcp）：ufw 用 `ufw allow 端口/协议 comment mintyx`，firewalld 运行时和永久配置各加一次 `--add-port`。
+  UDP 转发线路放 udp，Shadowsocks 2022 和 SOCKS5 tcp、udp 各放一条，其余 tcp）：ufw 用 `ufw allow 端口/协议 comment mintyx`，firewalld 运行时和永久配置各加一次 `--add-port`。
   防火墙原本就放行了这个端口（比如管理员自己加过规则）时什么都不做。放行成功记审计 `firewall.open`
   （详情如 `8443/udp (ufw)`），失败记 `firewall.open.fail`，线路照常保存。
-- 面板记下哪些规则是自己加的。改了端口（或转发线路改了传输层）、删掉线路时，只撤掉面板当初为它加的那条（`firewall.close`），
+- 面板记下哪些规则是自己加的。改了端口（或转发线路改了传输层）、删掉线路时，只撤掉面板当初为它加的规则（`firewall.close`），
   管理员自己的规则不动。
 - 两者都没开（比如用的是自己写的 nftables 规则，或者没有防火墙）时面板不碰防火墙，线路的 `firewall` 为
   `unknown`，前端在线路页提示「请自己放行 端口/协议」。
@@ -456,6 +473,9 @@ store 回到原样，返回 400 `invalid`（规则为 `field: rule`，顺序为 
 
 内容是本机已启用且可用的线路，后面接着这位访客合并的其他服务器线路（见上）。停用的访客得到一份空订阅。
 
+- Shadowsocks 2022 和 SOCKS5 线路不进任何格式的订阅，只在分享接口的 `links` 里：
+  `ss://<method>:<百分号编码的 服务器密钥:访客密钥>@<host>:<port>#<名称>`（SIP002，用户信息不做 base64），
+  `socks5://<统计标签>:<密码>@<host>:<port>#<名称>`。两种都能直接粘贴成出口（见「出口与走向」）。
 - `links`：每条线路一个分享链接，换行分隔后整体 base64。Naive 线路的链接是 `naive+https://<统计标签>:<密钥>@<domain>:<port>#<名称>`。其他服务器的线路按存下的参数重新生成链接，名称用面板里的名称。
 - `mihomo`：`proxies` 列出全部线路（Naive 线路除外，mihomo 不支持它；分享接口的 `omitted` 里注明），名称重复时加 “ (2)”。代理组 `Proxy`（`select`）列出全部线路和 `DIRECT`，
   规则只有 `MATCH,Proxy`。合并了其他服务器的线路、且总共不止一条时，再加一个组：

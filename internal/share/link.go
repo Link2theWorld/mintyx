@@ -19,6 +19,8 @@ const (
 	schemeVLESS   = "vless"
 	schemeHy2     = "hysteria2"
 	schemeNaive   = "naive+https"
+	schemeSS      = "ss"
+	schemeSOCKS   = "socks5"
 	vlessEncNone  = "none"
 	xhttpNetwork  = "xhttp"
 	realityTCPNet = "tcp"
@@ -31,7 +33,8 @@ type endpoint struct {
 	host   string
 	port   int
 	secret string
-	// user is the user name a Naive line signs in with; other lines need only the secret.
+	// user is the user name a Naive or SOCKS5 line signs in with, and the method on a Shadowsocks
+	// line; other lines need only the secret.
 	user string
 
 	// tls is true when the client must speak TLS (REALITY has its own field).
@@ -126,6 +129,23 @@ func resolve(line model.Line, c model.Client, defaultHost string) (endpoint, err
 		ep.host = n.Domain
 		ep.serverName = n.Domain
 		ep.user = c.StatsTag()
+	case model.Shadowsocks:
+		s := line.Shadowsocks
+		if s == nil {
+			return endpoint{}, errors.New("missing shadowsocks parameters")
+		}
+		if model.SSKeySize(s.Method) == 0 {
+			return endpoint{}, fmt.Errorf("unknown shadowsocks method %q", s.Method)
+		}
+		// SIP002 userinfo is method:password; with several 2022 keys the password is all of them,
+		// the server's first, joined by colons.
+		ep.user = s.Method
+		ep.secret = s.Key + ":" + c.SSKey(s.Method)
+	case model.SOCKS:
+		if line.SOCKS == nil {
+			return endpoint{}, errors.New("missing socks parameters")
+		}
+		ep.user, ep.secret = c.StatsTag(), c.SOCKSPassword()
 	default:
 		return endpoint{}, fmt.Errorf("unknown protocol %q", line.Protocol)
 	}
@@ -207,6 +227,12 @@ func (ep endpoint) uri() string {
 	case model.Naive:
 		// NaiveProxy's own form, "naive+https://user:pass@host:port", with the name after #.
 		scheme = schemeNaive
+	case model.Shadowsocks:
+		// SIP002: ss://method:password@host:port, the password percent-encoded rather than in
+		// base64, as SIP022 asks of 2022 ciphers.
+		scheme = schemeSS
+	case model.SOCKS:
+		scheme = schemeSOCKS
 	}
 	var b strings.Builder
 	b.WriteString(scheme)

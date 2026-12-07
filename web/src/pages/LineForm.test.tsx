@@ -35,6 +35,11 @@ const drafts: Record<LineDraft["protocol"], LineDraft> = {
   },
   naive: naiveDraft,
   forward: forwardDraft,
+  shadowsocks: {
+    protocol: "shadowsocks", name: "SS2022 23456", port: 23456, enabled: true, host: "", listen: "",
+    shadowsocks: { method: "2022-blake3-aes-128-gcm" },
+  },
+  socks: { protocol: "socks", name: "SOCKS5 23457", port: 23457, enabled: true, host: "", listen: "", socks: {} },
 };
 
 function renderForm(initial: LineDraft, onSubmit = vi.fn(() => Promise.resolve())) {
@@ -137,6 +142,48 @@ describe("LineForm for forward lines", () => {
     await userEvent.click(screen.getByRole("button", { name: "Create" }));
     const item = screen.getByLabelText("Target address").closest(".ant-form-item");
     await waitFor(() => expect(item).toHaveTextContent("target must be another machine"));
+  });
+});
+
+describe("LineForm for lines other servers use", () => {
+  it("Shadowsocks 2022 asks for the cipher and an optional key, says it is for relays, and keeps the connect address", () => {
+    renderForm(drafts.shadowsocks);
+    expect([has("Cipher"), has("Server key"), has("Connect address")]).toEqual([true, true, true]);
+    expect([has("Domain"), has("Certificate file path"), has("Target address")]).toEqual([false, false, false]);
+    expect(screen.getByText(/paste it into an exit on the relay/)).toBeInTheDocument();
+    expect(screen.getByText(/for both TCP and UDP/)).toBeInTheDocument();
+    expect(screen.queryByText(/SOCKS5 is not encrypted/)).toBeNull();
+  });
+
+  it("sends no key unless one is typed", async () => {
+    const onSubmit = renderForm(drafts.shadowsocks);
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(drafts.shadowsocks));
+  });
+
+  it("sends a typed key trimmed", async () => {
+    const onSubmit = renderForm(drafts.shadowsocks);
+    await userEvent.type(screen.getByLabelText("Server key (optional)"), " AAAAAAAAAAAAAAAAAAAAAA== ");
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({
+      ...drafts.shadowsocks, shadowsocks: { method: "2022-blake3-aes-128-gcm", key: "AAAAAAAAAAAAAAAAAAAAAA==" },
+    }));
+  });
+
+  it("SOCKS5 warns that it is plaintext and sends an empty block", async () => {
+    const onSubmit = renderForm(drafts.socks);
+    expect(screen.getByText(/SOCKS5 is not encrypted/)).toBeInTheDocument();
+    expect([has("Cipher"), has("Server key"), has("Connect address")]).toEqual([false, false, true]);
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(drafts.socks));
+  });
+
+  it("puts the server's complaint about the key under it", async () => {
+    const onSubmit = vi.fn(() => Promise.reject(new ApiError(400, "invalid", "not base64 of 16 bytes", "shadowsocks.key")));
+    renderForm(drafts.shadowsocks, onSubmit);
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    const item = screen.getByLabelText("Server key (optional)").closest(".ant-form-item");
+    await waitFor(() => expect(item).toHaveTextContent("not base64 of 16 bytes"));
   });
 });
 
@@ -372,6 +419,9 @@ describe("formPathFor", () => {
     ["forward.sources", "forward", ["forward", "sources"]],
     ["host", "forward", "host"],
     ["forward.host", "naive", null],
+    ["shadowsocks.key", "shadowsocks", ["shadowsocks", "key"]],
+    ["method", "shadowsocks", ["shadowsocks", "method"]],
+    ["shadowsocks.key", "socks", null],
   ] as const)("%s on %s → %j", (field, protocol, want) => {
     expect(formPathFor(field, protocol)).toEqual(want);
   });

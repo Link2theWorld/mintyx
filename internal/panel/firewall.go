@@ -29,8 +29,14 @@ const (
 	firewallUnknown = "unknown"
 )
 
-func lineRule(l model.Line) hostfw.Rule {
-	return hostfw.Rule{Port: l.Port, Proto: string(l.Network())}
+// lineRules are the firewall rules that let line l in: one for each transport it listens on.
+func lineRules(l model.Line) []hostfw.Rule {
+	networks := l.Networks()
+	rules := make([]hostfw.Rule, len(networks))
+	for i, n := range networks {
+		rules[i] = hostfw.Rule{Port: l.Port, Proto: string(n)}
+	}
+	return rules
 }
 
 // firewallSnapshot is what the host firewall lets in, looked at no more than once a minute.
@@ -51,37 +57,51 @@ func (s *Server) forgetFirewall() {
 	s.fwMu.Unlock()
 }
 
+// lineFirewall is open only when every one of the line's transports is let in.
 func lineFirewall(snap hostfw.Snapshot, l model.Line) string {
-	switch {
-	case snap.Backend == hostfw.None:
+	if snap.Backend == hostfw.None {
 		return firewallUnknown
-	case snap.Allows(lineRule(l)):
-		return firewallOpen
 	}
-	return firewallClosed
+	for _, rule := range lineRules(l) {
+		if !snap.Allows(rule) {
+			return firewallClosed
+		}
+	}
+	return firewallOpen
 }
 
-// openFirewall lets line l's port in when the host runs ufw or firewalld and does not let it in
-// yet. The rule is recorded as the panel's, to go with the line; a port the firewall let in
-// already is someone else's and is left alone. Failing to open it does not undo the line: the
-// line list then shows the port as closed. Callers hold s.mu.
+// openFirewall lets line l's port in, on each transport it listens on, when the host runs ufw or
+// firewalld and does not let it in yet. Each rule is recorded as the panel's, to go with the line;
+// a port the firewall let in already is someone else's and is left alone. Failing to open one does
+// not undo the line: the line list then shows the port as closed. Callers hold s.mu.
 func (s *Server) openFirewall(r *http.Request, l model.Line) {
 	ctx := context.WithoutCancel(r.Context())
-	rule := lineRule(l)
 	snap := s.fw.Look(ctx)
-	if snap.Backend == hostfw.None || snap.Allows(rule) {
+	if snap.Backend == hostfw.None {
 		return
 	}
-	defer s.forgetFirewall()
-	if err := s.fw.Open(ctx, snap.Backend, rule); err != nil {
-		s.log.Error("panel: open the firewall", "rule", rule.String(), "err", err)
-		s.audit(r, "firewall.open.fail", l.Name, rule.String()+": "+err.Error())
-		return
+	for _, rule := range lineRules(l) {
+		if snap.Allows(rule) {
+			continue
+		}
+		defer s.forgetFirewall()
+		if err := s.fw.Open(ctx, snap.Backend, rule); err != nil {
+			s.log.Error("panel: open the firewall", "rule", rule.String(), "err", err)
+			s.audit(r, "firewall.open.fail", l.Name, rule.String()+": "+err.Error())
+			continue
+		}
+		if err := s.st.AddFirewallRule(ctx, rule.Port, model.Network(rule.Proto), string(snap.Backend)); err != nil {
+			s.log.Error("panel: record a firewall rule", "rule", rule.String(), "err", err)
+		}
+		s.audit(r, "firewall.open", l.Name, rule.String()+" ("+string(snap.Backend)+")")
 	}
-	if err := s.st.AddFirewallRule(ctx, rule.Port, l.Network(), string(snap.Backend)); err != nil {
-		s.log.Error("panel: record a firewall rule", "rule", rule.String(), "err", err)
+}
+
+// closeLineFirewall takes back the rules openFirewall added for line l, on each of its transports.
+func (s *Server) closeLineFirewall(r *http.Request, name string, l model.Line) {
+	for _, network := range l.Networks() {
+		s.closeFirewall(r, name, l.Port, network)
 	}
-	s.audit(r, "firewall.open", l.Name, rule.String()+" ("+string(snap.Backend)+")")
 }
 
 // closeFirewall takes back the rule openFirewall added for a line's port, and nothing else.

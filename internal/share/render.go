@@ -60,6 +60,10 @@ func Omitted(format Format, lines []model.Line, defaultHost string) []Omission {
 
 // unsupported says why format cannot carry a line of protocol p, or "" when it can.
 func unsupported(format Format, p model.Protocol) string {
+	if p.ForServers() {
+		// A phone would gain nothing but a line that is easy to spot, unencrypted for SOCKS5.
+		return "lines for other servers to use as an exit are not put in subscriptions; copy the visitor's link into that server's exit"
+	}
 	if format == FormatMihomo && p == model.Naive {
 		return "mihomo (Clash Meta) clients have no Naive support"
 	}

@@ -2,6 +2,8 @@
 package model
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"fmt"
 	"slices"
 	"time"
@@ -19,19 +21,31 @@ const (
 	// Forward passes whatever reaches the line's port on to one fixed host:port, as is. It has
 	// no visitors: anyone may use it, unless it lets in only some source addresses.
 	Forward Protocol = "forward"
+	// Shadowsocks is Shadowsocks 2022 (SIP022) with a key of each visitor's own: a line another
+	// server dials as an exit, such as a relay in front of this landing server.
+	Shadowsocks Protocol = "shadowsocks"
+	// SOCKS is SOCKS5 with a user name and password for each visitor. Nothing on it is encrypted,
+	// so it is for another server on a network the admin trusts, as Shadowsocks lines are for
+	// any other.
+	SOCKS Protocol = "socks"
 )
 
 func (p Protocol) Valid() bool {
 	switch p {
-	case VLESSReality, VLESSXHTTP, Hysteria2, Naive, Forward:
+	case VLESSReality, VLESSXHTTP, Hysteria2, Naive, Forward, Shadowsocks, SOCKS:
 		return true
 	}
 	return false
 }
 
 // ForVisitors says whether lines of protocol p carry visitors: every protocol but Forward.
-// Only those go in subscriptions, take routing rules and exits, and count visitors' traffic.
+// Only those take routing rules and exits and count visitors' traffic.
 func (p Protocol) ForVisitors() bool { return p != Forward }
+
+// ForServers says whether lines of protocol p are for other servers to dial as an exit rather than
+// for people's devices: Shadowsocks and SOCKS5. Their visitors are those servers. They stay out of
+// subscriptions and reachability checks, and their share links are for pasting into an exit.
+func (p Protocol) ForServers() bool { return p == Shadowsocks || p == SOCKS }
 
 // Network is the transport a line of this protocol listens on. Two lines may share a port
 // number when one is TCP and the other UDP.
@@ -51,12 +65,22 @@ func (p Protocol) Network() Network {
 	return TCP
 }
 
-// Network is the transport the line listens on.
+// Network is the transport the line listens on; for a line on two, the first of Networks.
 func (l Line) Network() Network {
 	if l.Protocol == Forward && l.Forward != nil {
 		return l.Forward.Network
 	}
 	return l.Protocol.Network()
+}
+
+// Networks are every transport the line listens on. A Shadowsocks or SOCKS5 line takes UDP as
+// well as TCP, on the same port number: Shadowsocks relays UDP there, and SOCKS5's UDP ASSOCIATE
+// hands out the same port.
+func (l Line) Networks() []Network {
+	if l.Protocol.ForServers() {
+		return []Network{TCP, UDP}
+	}
+	return []Network{l.Network()}
 }
 
 // Line is one listening port on the server. Every enabled client may use every enabled line.
@@ -72,11 +96,13 @@ type Line struct {
 	Listen string
 
 	// Exactly one of these is set, matching Protocol.
-	Reality   *RealityParams
-	XHTTP     *XHTTPParams
-	Hysteria2 *Hysteria2Params
-	Naive     *NaiveParams
-	Forward   *ForwardParams
+	Reality     *RealityParams
+	XHTTP       *XHTTPParams
+	Hysteria2   *Hysteria2Params
+	Naive       *NaiveParams
+	Forward     *ForwardParams
+	Shadowsocks *ShadowsocksParams
+	SOCKS       *SOCKSParams
 
 	// ExitID is the first exit this line's traffic leaves through; 0 means straight out of this server.
 	// A forward line has none.
@@ -166,6 +192,38 @@ type ForwardParams struct {
 	Sources []string
 }
 
+// The Shadowsocks 2022 ciphers a Shadowsocks line may use: the two with which Xray gives each
+// visitor a key of its own. 2022-blake3-chacha20-poly1305 takes a single key for everyone.
+const (
+	SS2022AES128 = "2022-blake3-aes-128-gcm"
+	SS2022AES256 = "2022-blake3-aes-256-gcm"
+)
+
+// SSKeySize is how many bytes each key of a Shadowsocks line's method has, 0 for a method a line
+// cannot use.
+func SSKeySize(method string) int {
+	switch method {
+	case SS2022AES128:
+		return 16
+	case SS2022AES256:
+		return 32
+	}
+	return 0
+}
+
+// ShadowsocksParams describe a Shadowsocks 2022 line.
+type ShadowsocksParams struct {
+	// Method is SS2022AES128 or SS2022AES256.
+	Method string
+	// Key is the server's own key (the identity PSK), standard base64 of SSKeySize(Method) bytes.
+	// Every visitor's link carries it in front of the visitor's key; it lets no one in by itself.
+	Key string
+}
+
+// SOCKSParams describe a SOCKS5 line. There is nothing to set yet: every visitor signs in with
+// its stats tag and SOCKSPassword, and UDP is always on.
+type SOCKSParams struct{}
+
 type DisabledReason string
 
 const (
@@ -225,8 +283,23 @@ func (c Client) HysteriaPassword() string {
 }
 
 // StatsTag is the per-user label Xray counts this client's traffic under, on every line. It is
-// also the client's user name on Naive lines.
+// also the client's user name on Naive and SOCKS5 lines.
 func (c Client) StatsTag() string { return fmt.Sprintf("c%d", c.ID) }
+
+// SSKey is the visitor's own key (the user PSK) on Shadowsocks lines of method, worked out from
+// Secret: it changes when the secret does, and the secret cannot be worked back out of it.
+func (c Client) SSKey(method string) string {
+	sum := sha256.Sum256([]byte("mintyx shadowsocks 2022 user key\x00" + c.Secret))
+	return base64.StdEncoding.EncodeToString(sum[:SSKeySize(method)])
+}
+
+// SOCKSPassword is the visitor's password on SOCKS5 lines, worked out from Secret as SSKey is.
+// SOCKS5 sends it in the clear, so it must not be the secret itself, which is also the visitor's
+// VLESS ID and Naive password.
+func (c Client) SOCKSPassword() string {
+	sum := sha256.Sum256([]byte("mintyx socks5 password\x00" + c.Secret))
+	return base64.RawURLEncoding.EncodeToString(sum[:18])
+}
 
 type Traffic struct {
 	Up   int64
