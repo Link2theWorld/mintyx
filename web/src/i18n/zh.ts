@@ -305,7 +305,7 @@ export const zh = {
   "exitForm.securityNone": "无",
   "exitForm.pinned": "已固定证书",
   "exitForm.transport": "传输",
-  "exitForm.plaintext": "本机到这个出口之间的流量不加密，只适合同一内网里的机器。",
+  "exitForm.plaintext": "连到这个出口的这一段不加密：本机直连它时是本机到它，接在别的出口后面时是上一跳到它。只在可信的网络里用，比如同一内网，或者和上一跳在同一个数据中心。",
   "exitForm.udp": "走 UDP（Hysteria2、WireGuard）。如果它前面还有一跳，那一跳要能转发 UDP。",
   "exitForm.latency": "从本机连它的 TCP 握手：{ms} ms",
   "exitForm.created": "出口已添加，把线路连过去就会生效",

@@ -306,7 +306,7 @@ export const en: Record<MessageKey, string> = {
   "exitForm.securityNone": "None",
   "exitForm.pinned": "certificate pinned",
   "exitForm.transport": "Transport",
-  "exitForm.plaintext": "Traffic between this server and the exit is not encrypted; only use it inside one private network.",
+  "exitForm.plaintext": "The leg to this exit is not encrypted: from this server when it dials the exit directly, from the hop in front of it when it is chained. Only use it over a network you trust, such as one private network or the same data center as the hop in front.",
   "exitForm.udp": "Over UDP (Hysteria2, WireGuard). A hop in front of it must be able to carry UDP.",
   "exitForm.latency": "TCP handshake from this server: {ms} ms",
   "exitForm.created": "Exit added; wire a line to it to use it",

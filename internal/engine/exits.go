@@ -13,9 +13,21 @@ import (
 	"github.com/Link2theWorld/mintyx/internal/model"
 )
 
-// visionUDP443Flow is Vision that also carries UDP/443, which a Hysteria2 hop behind it needs:
-// plain Vision refuses UDP/443 traffic.
+// visionUDP443Flow is Vision that also carries UDP/443, which a hop behind it needs when that hop
+// sends UDP packets to its server (see sendsUDP) and the server listens on 443: plain Vision
+// refuses UDP/443 traffic.
 const visionUDP443Flow = "xtls-rprx-vision-udp443"
+
+// sendsUDP reports whether an exit of protocol p, dialled through another exit, sends UDP packets
+// to its server through it: Hysteria2 and WireGuard run over UDP, and Shadowsocks and SOCKS5
+// relay their UDP as UDP. VLESS and Trojan carry UDP inside their TCP connection.
+func sendsUDP(p model.ExitProtocol) bool {
+	switch p {
+	case model.ExitHysteria2, model.ExitWireGuard, model.ExitShadowsocks, model.ExitSOCKS:
+		return true
+	}
+	return false
+}
 
 // ExitError reports an exit that cannot be expressed as an Xray outbound, or a broken chain.
 type ExitError struct {
@@ -47,9 +59,10 @@ var ssMethods = map[string]bool{
 }
 
 // ExitOutbound is the Xray outbound that dials exit p. dialer is the tag of the outbound it
-// connects through ("" to dial directly); beforeHysteria2 means the next hop is a Hysteria2
-// exit dialled through this one, so Vision must let UDP/443 pass.
-func ExitOutbound(id int64, tag string, p model.ExitParams, dialer string, beforeHysteria2 bool) (map[string]any, error) {
+// connects through ("" to dial directly); udpNext means the next hop, dialled through this one,
+// sends UDP packets to its server (see sendsUDP), so Vision must let UDP/443 pass. This exit
+// then carries nothing but that hop's traffic, so no visitor's QUIC gets past Vision either way.
+func ExitOutbound(id int64, tag string, p model.ExitParams, dialer string, udpNext bool) (map[string]any, error) {
 	bad := func(field, problem string) error { return &ExitError{ExitID: id, Field: field, Problem: problem} }
 	if p.Protocol != model.ExitFreedom {
 		if p.Host == "" {
@@ -73,7 +86,7 @@ func ExitOutbound(id int64, tag string, p model.ExitParams, dialer string, befor
 		}
 		settings := obj{"address": p.Host, "port": p.Port, "id": p.Secret, "encryption": enc}
 		if flow := p.Flow; flow != "" {
-			if beforeHysteria2 && flow == vlessVisionFlow {
+			if udpNext && flow == vlessVisionFlow {
 				flow = visionUDP443Flow
 			}
 			settings["flow"] = flow
@@ -433,8 +446,8 @@ func (rt *router) chain(first int64) (string, error) {
 		if i > 0 {
 			dialer = ExitTag(ids[:i])
 		}
-		beforeHy2 := i+1 < len(chain) && chain[i+1].Params.Protocol == model.ExitHysteria2
-		out, err := ExitOutbound(e.ID, tag, e.Params, dialer, beforeHy2)
+		udpNext := i+1 < len(chain) && sendsUDP(chain[i+1].Params.Protocol)
+		out, err := ExitOutbound(e.ID, tag, e.Params, dialer, udpNext)
 		if err != nil {
 			return "", err
 		}
