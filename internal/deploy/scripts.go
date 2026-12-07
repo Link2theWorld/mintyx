@@ -149,12 +149,17 @@ fi
 [ -f "$work/out/xray" ] || { echo "problem=unpack"; exit 13; }
 
 mkdir -p "$DIR"
+geo_changed=0
 for f in geoip.dat geosite.dat xray; do
   [ -f "$work/out/$f" ] || continue
   if [ "$f" = xray ]; then
     [ "$had_xray" = 1 ] && continue
-  elif [ -f "$DIR/$f" ] && [ "$UPDATE_GEO" != 1 ]; then
-    continue
+  else
+    if [ -f "$DIR/$f" ]; then
+      [ "$UPDATE_GEO" = 1 ] || continue
+      if cmp -s "$work/out/$f" "$DIR/$f"; then continue; fi
+    fi
+    geo_changed=1
   fi
   cp "$work/out/$f" "$DIR/$f.new"
   if [ "$f" = xray ]; then chmod 755 "$DIR/$f.new"; else chmod 644 "$DIR/$f.new"; fi
@@ -162,8 +167,8 @@ for f in geoip.dat geosite.dat xray; do
 done
 has_version || { echo "problem=not-runnable"; exit 14; }
 if [ "$had_xray" = 1 ]; then echo "xray=present"; else echo "xray=installed"; fi
-if [ "$UPDATE_GEO" = 1 ] && [ "$had_geo" = 1 ]; then echo "geo=updated"
-elif [ "$had_geo" = 1 ]; then echo "geo=kept"
+if [ "$geo_changed" = 0 ]; then echo "geo=kept"
+elif [ "$had_geo" = 1 ]; then echo "geo=updated"
 else echo "geo=installed"
 fi
 `
@@ -171,13 +176,19 @@ fi
 const serviceBody = `
 mkdir -p "$DATA"
 chmod 700 "$DATA"
-changed=0
+pending="$UNIT_PATH.pending"
+restart_unit=0
 if [ ! -f "$UNIT_PATH" ] || [ "$(cat "$UNIT_PATH")" != "$UNIT" ]; then
   printf '%s\n' "$UNIT" > "$UNIT_PATH.new"
   chmod 644 "$UNIT_PATH.new"
+  : > "$pending"
   mv -f "$UNIT_PATH.new" "$UNIT_PATH"
+  restart_unit=1
+elif [ -f "$pending" ]; then
+  restart_unit=1
+fi
+if [ "$restart_unit" = 1 ]; then
   systemctl daemon-reload
-  changed=1
 fi
 systemctl enable mintyx.service >/dev/null 2>&1 || systemctl enable mintyx.service
 # An earlier run that stopped after the upload left the new build on disk and the old one running.
@@ -186,8 +197,9 @@ pid=$(systemctl show -p MainPID mintyx.service 2>/dev/null | cut -d= -f2)
 if [ "${pid:-0}" != 0 ] && [ "$(readlink "$PROC/$pid/exe" 2>/dev/null)" != "$BIN" ]; then
   stale=1
 fi
-if [ "$changed" = 1 ] || [ "$RESTART" = 1 ] || [ "$stale" = 1 ]; then
+if [ "$restart_unit" = 1 ] || [ "$RESTART" = 1 ] || [ "$stale" = 1 ]; then
   systemctl restart mintyx.service
+  rm -f "$pending"
   echo "service=restarted"
 else
   systemctl start mintyx.service

@@ -37,12 +37,13 @@ function Summary({ s }: { s: ExitSummary }) {
       </>
     );
   }
-  const security = s.security === "none" ? t("exitForm.securityNone") : s.security.toUpperCase();
+  const cipher = s.protocol === "shadowsocks" ? s.method : "";
+  const security = s.security === "none" ? cipher || t("exitForm.securityNone") : s.security.toUpperCase();
   return (
     <>
       <Descriptions size="small" column={1} items={[
         { key: "p", label: t("exitForm.protocol"), children: s.protocol.toUpperCase() + (s.method ? ` · ${s.method}` : "") + (s.flow ? ` · ${s.flow}` : "") },
-        { key: "a", label: t("exitForm.address"), children: <span className="mono">{s.host}:{s.port}</span> },
+        { key: "a", label: t("exitForm.address"), children: <span className="mono">{hostPort(s.host, s.port)}</span> },
         { key: "s", label: t("exitForm.security"), children: security + (s.serverName ? ` · ${s.serverName}` : "") + (s.pinned ? ` · ${t("exitForm.pinned")}` : "") },
         ...(s.network ? [{ key: "n", label: t("exitForm.transport"), children: s.network }] : []),
       ]} />

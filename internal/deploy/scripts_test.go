@@ -245,6 +245,11 @@ cp "$STUB/release/${url##*/}" "$dest"
 		if after, _ := os.Stat(filepath.Join(dir, "xray")); !after.ModTime().Equal(before.ModTime()) {
 			t.Error("a current xray was replaced")
 		}
+		again := runLocally(t, scriptGeo(dir, sha, "1"), stub)
+		t.Logf("updated assets: %s; identical assets: %s", r.value("geo"), again.value("geo"))
+		if again.code != 0 || again.value("geo") != "kept" {
+			t.Fatalf("refresh with identical assets: exit %d, stdout %q; want geo=kept", again.code, again.stdout)
+		}
 	})
 
 	t.Run("a missing geo file is put back without touching the other", func(t *testing.T) {
@@ -610,6 +615,140 @@ func TestServiceScriptRestartsAProcessRunningAReplacedBinary(t *testing.T) {
 				t.Fatalf("systemctl calls = %q, want %q", calls, want)
 			}
 		})
+	}
+}
+
+func TestServiceScriptRetriesFailedUnitReload(t *testing.T) {
+	requireSh(t)
+	dir := t.TempDir()
+	const bin = "/usr/local/bin/mintyx"
+	proc := filepath.Join(dir, "proc")
+	if err := os.MkdirAll(filepath.Join(proc, "4242"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(bin, filepath.Join(proc, "4242", "exe")); err != nil {
+		t.Skip("no symlinks here")
+	}
+	writeStub(t, dir, "systemctl", `
+echo "$1" >> "$STUB/calls"
+case "$1" in
+  show) echo MainPID=4242 ;;
+  daemon-reload)
+    if [ ! -e "$STUB/reload-failed" ]; then
+      touch "$STUB/reload-failed"
+      exit 1
+    fi ;;
+esac
+`)
+	unitPath := filepath.Join(dir, "mintyx.service")
+	if err := os.WriteFile(unitPath, []byte(unitFile+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := Script{Name: "service", Body: serviceBody, Vars: []Var{
+		{"DATA", filepath.Join(dir, "data")}, {"UNIT_PATH", unitPath}, {"UNIT", unitFor("/opt/new-geo")},
+		{"RESTART", "0"}, {"BIN", bin}, {"PROC", proc},
+	}}
+	first := runLocally(t, s, dir)
+	if first.code != 1 {
+		t.Fatalf("first exit = %d, want 1: %s", first.code, first.stderr)
+	}
+	retry := runLocally(t, s, dir)
+	unchanged := runLocally(t, s, dir)
+	calls, err := os.ReadFile(filepath.Join(dir, "calls"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("first exit=%d; retry exit=%d service=%s; unchanged exit=%d service=%s; systemctl calls=%v",
+		first.code, retry.code, retry.value("service"), unchanged.code, unchanged.value("service"), strings.Fields(string(calls)))
+	if retry.code != 0 || unchanged.code != 0 || string(calls) != "daemon-reload\ndaemon-reload\nenable\nshow\nrestart\nenable\nshow\nstart\n" {
+		t.Fatal("retry must reload and restart the new unit once")
+	}
+}
+
+func TestServiceScriptRestartsAfterReplacingUnitDuringAnotherDeploy(t *testing.T) {
+	requireSh(t)
+	dir := t.TempDir()
+	const bin = "/usr/local/bin/mintyx"
+	proc := filepath.Join(dir, "proc")
+	if err := os.MkdirAll(filepath.Join(proc, "4242"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(bin, filepath.Join(proc, "4242", "exe")); err != nil {
+		t.Skip("no symlinks here")
+	}
+	writeStub(t, dir, "systemctl", `
+set -eu
+wait_for() {
+  tries=0
+  while [ ! -f "$STUB/$1" ]; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 500 ] || exit 1
+    sleep 0.01
+  done
+}
+echo "$DEPLOY:$1" >> "$STUB/calls"
+case "$1" in
+  daemon-reload|enable) cp "$UNIT_FILE" "$STUB/loaded" ;;
+  show)
+    if [ "$DEPLOY" = second ]; then
+      touch "$STUB/second-loaded"
+      wait_for first-done
+    fi
+    echo MainPID=4242 ;;
+  restart)
+    cp "$STUB/loaded" "$STUB/running"
+    if [ "$DEPLOY" = first ]; then
+      touch "$STUB/first-restarted"
+      wait_for second-loaded
+    fi ;;
+esac
+`)
+	unitPath := filepath.Join(dir, "mintyx.service")
+	firstUnit, secondUnit := unitFor("/opt/first-geo"), unitFor("/opt/second-geo")
+	run := func(name, unit string) localRun {
+		s := Script{Name: "service", Body: serviceBody, Vars: []Var{
+			{"DATA", filepath.Join(dir, "data")}, {"UNIT_PATH", unitPath}, {"UNIT", unit},
+			{"RESTART", "0"}, {"BIN", bin}, {"PROC", proc},
+		}}
+		return runLocally(t, s, dir, "DEPLOY="+name, "UNIT_FILE="+unitPath)
+	}
+	firstResult := make(chan localRun, 1)
+	go func() {
+		defer close(firstResult)
+		firstResult <- run("first", firstUnit)
+	}()
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(filepath.Join(dir, "first-restarted")); err == nil {
+			break
+		}
+		if !time.Now().Before(deadline) {
+			t.Fatal("first deploy did not reach restart")
+		}
+	}
+	secondResult := make(chan localRun, 1)
+	go func() {
+		defer close(secondResult)
+		secondResult <- run("second", secondUnit)
+	}()
+	first := <-firstResult
+	if err := os.WriteFile(filepath.Join(dir, "first-done"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	second := <-secondResult
+	running, err := os.ReadFile(filepath.Join(dir, "running"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls, err := os.ReadFile(filepath.Join(dir, "calls"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	runningSecond := strings.TrimSuffix(string(running), "\n") == secondUnit
+	t.Logf("first exit=%d service=%s; second exit=%d service=%s; running second unit=%t; systemctl calls=%v",
+		first.code, first.value("service"), second.code, second.value("service"), runningSecond, strings.Fields(string(calls)))
+	if first.code != 0 || second.code != 0 || second.value("service") != "restarted" || !runningSecond ||
+		!strings.Contains(string(calls), "second:daemon-reload\n") {
+		t.Fatal("the second deploy must reload and restart the unit it replaced")
 	}
 }
 
