@@ -591,6 +591,7 @@ func TestDeployRestartsServiceAfterUpdatingGeo(t *testing.T) {
 		want         string
 	}{
 		{"refresh active files", "", true, "restarted"},
+		{"refresh explicit default directory", XrayDir + "/.", true, "restarted"},
 		{"keep active files", "", false, "started"},
 		{"refresh unused files", "/opt/custom-geo", true, "started"},
 	} {

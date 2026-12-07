@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -269,7 +270,7 @@ func (d *deployRun) run(ctx context.Context) error {
 		}
 		values := out.Values()
 		geo := values["geo"]
-		if d.req.GeoDir == "" && (geo == "updated" || geo == "installed") {
+		if (d.req.GeoDir == "" || path.Clean(d.req.GeoDir) == XrayDir) && (geo == "updated" || geo == "installed") {
 			restartService = true
 		}
 		caddy, replaced := d.installCaddy(ctx)
