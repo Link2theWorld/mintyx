@@ -77,6 +77,14 @@ describe("exit form values", () => {
 });
 
 describe("ExitDrawer", () => {
+  it("brackets an IPv6 address before the SOCKS5 port", () => {
+    renderDrawer({
+      ...ss,
+      summary: { ...base, protocol: "socks", host: "2001:db8::1", port: 1080, plaintext: true, udp: false },
+    });
+    expect(screen.getByText("[2001:db8::1]:1080")).toBeInTheDocument();
+  });
+
   it("adds a WireGuard exit filled in by hand", async () => {
     const calls = renderDrawer(null, { "POST /api/exits": (c) => created(c.body) });
     await userEvent.click(screen.getByText("WireGuard"));
