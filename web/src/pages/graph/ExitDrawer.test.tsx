@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { noSockopt, type Exit } from "../../api/schemas";
@@ -77,6 +77,12 @@ describe("exit form values", () => {
 });
 
 describe("ExitDrawer", () => {
+  it("shows the Shadowsocks cipher as the exit's encryption", () => {
+    renderDrawer(ss);
+    const encryption = screen.getByRole("row", { name: /^Encryption/ });
+    expect(within(encryption).getByText(ss.summary.method, { exact: true })).toBeInTheDocument();
+  });
+
   it("adds a WireGuard exit filled in by hand", async () => {
     const calls = renderDrawer(null, { "POST /api/exits": (c) => created(c.body) });
     await userEvent.click(screen.getByText("WireGuard"));
