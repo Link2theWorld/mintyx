@@ -65,4 +65,37 @@ describe("TrafficSettingsCard", () => {
     const item = screen.getByLabelText("DNS servers").closest(".ant-form-item");
     await waitFor(() => expect(item).toHaveTextContent("a DNS server is listed twice"));
   });
+
+  it("shows and lets the user fix an invalid DNS draft when IPv4 only is off", async () => {
+    const error = "a DNS server is listed twice";
+    const calls = renderCard({
+      "PUT /api/settings/traffic": (call) => {
+        const saved = call.body as TrafficPolicy;
+        if (new Set(saved.dnsServers).size !== saved.dnsServers.length) {
+          return { status: 400, body: { error: { code: "invalid", message: error, field: "dnsServers" } } };
+        }
+        return { body: { ...saved, defaultDnsServers: defaults } };
+      },
+    });
+    const ipv4 = await screen.findByRole("switch", { name: "Reach out over IPv4 only" });
+    const dns = screen.getByLabelText("DNS servers");
+    await userEvent.clear(dns);
+    await userEvent.type(dns, "9.9.9.9{enter}9.9.9.9");
+    await userEvent.click(ipv4);
+    expect(dns).not.toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText(error);
+    expect(dns).toBeVisible();
+    await waitFor(() => expect(screen.getByText(error)).toBeVisible());
+    expect(ipv4).not.toBeChecked();
+
+    await userEvent.clear(dns);
+    await userEvent.type(dns, "9.9.9.9");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("Saved");
+    expect(dns).not.toBeVisible();
+    expect(calls.filter((c) => c.method === "PUT").at(-1)?.body).toMatchObject({
+      ipv4Only: false, dnsServers: ["9.9.9.9"],
+    });
+  });
 });
