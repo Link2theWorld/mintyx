@@ -613,6 +613,53 @@ func TestServiceScriptRestartsAProcessRunningAReplacedBinary(t *testing.T) {
 	}
 }
 
+func TestServiceScriptRetriesFailedUnitReload(t *testing.T) {
+	requireSh(t)
+	dir := t.TempDir()
+	const bin = "/usr/local/bin/mintyx"
+	proc := filepath.Join(dir, "proc")
+	if err := os.MkdirAll(filepath.Join(proc, "4242"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(bin, filepath.Join(proc, "4242", "exe")); err != nil {
+		t.Skip("no symlinks here")
+	}
+	writeStub(t, dir, "systemctl", `
+echo "$1" >> "$STUB/calls"
+case "$1" in
+  show) echo MainPID=4242 ;;
+  daemon-reload)
+    if [ ! -e "$STUB/reload-failed" ]; then
+      touch "$STUB/reload-failed"
+      exit 1
+    fi ;;
+esac
+`)
+	unitPath := filepath.Join(dir, "mintyx.service")
+	if err := os.WriteFile(unitPath, []byte(unitFile+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := Script{Name: "service", Body: serviceBody, Vars: []Var{
+		{"DATA", filepath.Join(dir, "data")}, {"UNIT_PATH", unitPath}, {"UNIT", unitFor("/opt/new-geo")},
+		{"RESTART", "0"}, {"BIN", bin}, {"PROC", proc},
+	}}
+	first := runLocally(t, s, dir)
+	if first.code != 1 {
+		t.Fatalf("first exit = %d, want 1: %s", first.code, first.stderr)
+	}
+	retry := runLocally(t, s, dir)
+	unchanged := runLocally(t, s, dir)
+	calls, err := os.ReadFile(filepath.Join(dir, "calls"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("first exit=%d; retry exit=%d service=%s; unchanged exit=%d service=%s; systemctl calls=%v",
+		first.code, retry.code, retry.value("service"), unchanged.code, unchanged.value("service"), strings.Fields(string(calls)))
+	if retry.code != 0 || unchanged.code != 0 || string(calls) != "daemon-reload\ndaemon-reload\nenable\nshow\nrestart\nenable\nshow\nstart\n" {
+		t.Fatal("retry must reload and restart the new unit once")
+	}
+}
+
 func TestPanelInfoScript(t *testing.T) {
 	requireSh(t)
 	dir := t.TempDir()
