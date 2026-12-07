@@ -151,6 +151,50 @@ func TestVisionLetsUDP443ThroughToAHysteria2Hop(t *testing.T) {
 	assertEqual(t, "hysteria hop dialer", at(t, outboundByTag(t, cfg, "via-1-2"), "streamSettings", "sockopt"), jsonObj{"dialerProxy": "via-1"})
 }
 
+// A Shadowsocks or SOCKS5 last hop on port 443 behind a Vision relay sends its UDP to 443 through
+// the relay; plain Vision would drop it ("XTLS rejected UDP/443 traffic").
+func TestVisionLetsUDP443ThroughToEveryHopThatSendsUDP(t *testing.T) {
+	ss443 := ssExit(2, 0)
+	ss443.Params.Port = 443
+	socks := model.Exit{ID: 2, Params: model.ExitParams{Protocol: model.ExitSOCKS, Host: "203.0.113.10", Port: 443, Username: "u", Secret: "p"}}
+	wg := wireGuardExit(2, 0)
+	trojan := model.Exit{ID: 2, Params: model.ExitParams{Protocol: model.ExitTrojan, Host: "t.example.com", Port: 443, Secret: "pw",
+		TLS: &model.ExitTLS{ServerName: "t.example.com"}}}
+	tests := []struct {
+		name string
+		next model.Exit
+		want any
+	}{
+		{"shadowsocks 2022", ss443, visionUDP443Flow},
+		{"socks5", socks, visionUDP443Flow},
+		{"wireguard", wg, visionUDP443Flow},
+		{"hysteria2", hy2Exit(2, 0), visionUDP443Flow},
+		// UDP rides inside these hops' TCP connection: nothing to let through.
+		{"vless reality", realityExit(2, 0), vlessVisionFlow},
+		{"trojan", trojan, vlessVisionFlow},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			line := realityLine(1, 443)
+			line.ExitID = 1
+			cfg := buildWithExits(t, []model.Line{line}, []model.Exit{realityExit(1, 2), tt.next})
+			if flow := at(t, outboundByTag(t, cfg, "via-1"), "settings", "flow"); flow != tt.want {
+				t.Errorf("Vision in front of %s has flow %v, want %v", tt.name, flow, tt.want)
+			}
+			if flow, has := at(t, outboundByTag(t, cfg, "via-1-2"), "settings").(jsonObj)["flow"]; has && flow != vlessVisionFlow {
+				t.Errorf("the last hop has flow %v; only the hop in front of it may change", flow)
+			}
+		})
+	}
+	// A Vision exit that is itself the last hop keeps plain Vision: visitors' QUIC must not pass.
+	line := realityLine(1, 443)
+	line.ExitID = 2
+	cfg := buildWithExits(t, []model.Line{line}, []model.Exit{ssExit(2, 1), realityExit(1, 0)})
+	if flow := at(t, outboundByTag(t, cfg, "via-2-1"), "settings", "flow"); flow != vlessVisionFlow {
+		t.Errorf("Vision as the last hop has flow %v, want %s", flow, vlessVisionFlow)
+	}
+}
+
 func TestExitChainErrors(t *testing.T) {
 	line := realityLine(1, 443)
 	tests := []struct {
