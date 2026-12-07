@@ -183,6 +183,37 @@ func TestRemoteXHTTPSubscriptionsPreserveALPN(t *testing.T) {
 	}
 }
 
+func TestRemoteRealitySubscriptionPreservesSpiderX(t *testing.T) {
+	f := newFixture(t, nil)
+	session := f.setup()
+	client := f.createClient(session, "phone", 0)
+	stored, err := f.st.GetClient(t.Context(), client.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const spiderX = "/search?q=a+b&lang=中文"
+	const encoded = "%2Fsearch%3Fq%3Da%2Bb%26lang%3D%E4%B8%AD%E6%96%87"
+	base := "/api/clients/" + itoa(client.ID) + "/remote-lines"
+	link := strings.Replace(realityLink("192.0.2.64", 443, "Remote"), "&type=tcp", "&spx="+url.QueryEscape(spiderX)+"&type=tcp", 1)
+	expectStatus(t, f.do("POST", base, map[string]string{"link": link}, withCookie(session)), http.StatusCreated)
+	w := f.do("GET", "/sub/"+stored.SubToken, nil)
+	expectStatus(t, w, http.StatusOK)
+	raw, err := base64.StdEncoding.DecodeString(w.Body.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(string(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := u.Query().Get("spx")
+	escaped := slices.Contains(strings.Split(u.RawQuery, "&"), "spx="+encoded)
+	t.Logf("subscription spx=%q; percent-encoded=%t", got, escaped)
+	if got != spiderX || !escaped {
+		t.Fatalf("expected the escaped spx parameter to decode to %q", spiderX)
+	}
+}
+
 func TestRemoteLineLinkErrors(t *testing.T) {
 	f := newFixture(t, nil)
 	c := f.setup()

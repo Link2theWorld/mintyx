@@ -245,6 +245,11 @@ cp "$STUB/release/${url##*/}" "$dest"
 		if after, _ := os.Stat(filepath.Join(dir, "xray")); !after.ModTime().Equal(before.ModTime()) {
 			t.Error("a current xray was replaced")
 		}
+		again := runLocally(t, scriptGeo(dir, sha, "1"), stub)
+		t.Logf("updated assets: %s; identical assets: %s", r.value("geo"), again.value("geo"))
+		if again.code != 0 || again.value("geo") != "kept" {
+			t.Fatalf("refresh with identical assets: exit %d, stdout %q; want geo=kept", again.code, again.stdout)
+		}
 	})
 
 	t.Run("a missing geo file is put back without touching the other", func(t *testing.T) {

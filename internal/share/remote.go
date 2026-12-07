@@ -51,6 +51,7 @@ func remoteEndpoint(r model.RemoteLine) (endpoint, error) {
 			}
 			line.Protocol = model.VLESSReality
 			ep.reality = &model.RealityParams{PublicKey: x.PublicKey, ShortIDs: []string{x.ShortID}, ServerNames: []string{x.ServerName}}
+			ep.spiderX = x.SpiderX
 			ep.serverName, ep.flow, fp = x.ServerName, p.Flow, x.Fingerprint
 		case model.ExitXHTTP:
 			t := p.TLS

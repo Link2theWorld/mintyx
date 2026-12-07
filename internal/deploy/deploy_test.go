@@ -584,6 +584,50 @@ func TestDeployRetryRestartsAPanelStillRunningTheOldBuild(t *testing.T) {
 	}
 }
 
+func TestDeployRestartsServiceAfterUpdatingGeo(t *testing.T) {
+	for _, tc := range []struct {
+		name, geoDir string
+		update       bool
+		want         string
+	}{
+		{"refresh active files", "", true, "restarted"},
+		{"refresh explicit default directory", XrayDir + "/.", true, "restarted"},
+		{"keep active files", "", false, "started"},
+		{"refresh unused files", "/opt/custom-geo", true, "started"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := deploytest.New(t)
+			c := dialVPS(t, v, testKnownHosts(t))
+			req := Request{PanelBinary: fakePayload, SkipFirstLine: true, GeoDir: tc.geoDir}
+			if _, err := c.Deploy(testContext(t), req); err != nil {
+				t.Fatal(err)
+			}
+			var geo, service string
+			req.UpdateGeo = tc.update
+			req.Report = func(id StepID, status StepStatus, detail string) {
+				if status == StatusDone {
+					switch id {
+					case StepXray:
+						geo = detail
+					case StepService:
+						service = detail
+					}
+				}
+			}
+			if _, err := c.Deploy(testContext(t), req); err != nil {
+				t.Fatal(err)
+			}
+			t.Logf("Xray step=%q; service step=%q", geo, service)
+			if tc.update && !strings.Contains(geo, "geo files updated") {
+				t.Fatalf("fixture did not update geo files: %s", geo)
+			}
+			if service != tc.want {
+				t.Fatalf("service = %q, want %q", service, tc.want)
+			}
+		})
+	}
+}
+
 // GeoDir reaches the panel as -geo-dir in the unit; UpdateGeo reaches the install script.
 func TestDeployPassesTheGeoSettings(t *testing.T) {
 	v := deploytest.New(t)

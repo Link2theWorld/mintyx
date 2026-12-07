@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -238,7 +239,7 @@ func (d *deployRun) run(ctx context.Context) error {
 		return err
 	}
 
-	binaryChanged := false
+	restartService := false
 	if err := d.step(StepPanel, func() (string, error) {
 		sum := sha256.Sum256(binary)
 		have, err := d.c.remoteSHA256(ctx, PanelBinaryPath)
@@ -248,7 +249,7 @@ func (d *deployRun) run(ctx context.Context) error {
 		if have == hex.EncodeToString(sum[:]) {
 			return "unchanged", nil
 		}
-		binaryChanged = true
+		restartService = true
 		return "uploaded", d.c.Upload(ctx, bytes.NewReader(binary), PanelBinaryPath, "0755")
 	}); err != nil {
 		return err
@@ -267,12 +268,17 @@ func (d *deployRun) run(ctx context.Context) error {
 		if err != nil {
 			return "", xrayProblem(out, err)
 		}
+		values := out.Values()
+		geo := values["geo"]
+		if (d.req.GeoDir == "" || path.Clean(d.req.GeoDir) == XrayDir) && (geo == "updated" || geo == "installed") {
+			restartService = true
+		}
 		caddy, replaced := d.installCaddy(ctx)
 		if replaced {
 			// The running panel keeps the old Caddy until it restarts.
-			binaryChanged = true
+			restartService = true
 		}
-		return XrayVersion + " " + out.Values()["xray"] + ", geo files " + out.Values()["geo"] + "; " + caddy, nil
+		return XrayVersion + " " + values["xray"] + ", geo files " + geo + "; " + caddy, nil
 	}); err != nil {
 		return err
 	}
@@ -284,7 +290,7 @@ func (d *deployRun) run(ctx context.Context) error {
 	}
 	if err := d.step(StepService, func() (string, error) {
 		restart := "0"
-		if binaryChanged {
+		if restartService {
 			restart = "1"
 		}
 		out, err := d.c.RunRoot(ctx, Script{Name: "service", Body: serviceBody, Vars: []Var{

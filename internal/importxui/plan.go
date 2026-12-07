@@ -560,6 +560,8 @@ func (b *builder) addClient(p *person, c xClient) {
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
+const minSubTokenLength = 16
+
 // subTokenPattern is what a subscription ID must look like to stay the token in /sub/ URLs.
 var subTokenPattern = regexp.MustCompile(`^[A-Za-z0-9_.~-]{1,128}$`)
 
@@ -589,19 +591,18 @@ func (b *builder) visitors(traffic map[string]usage) {
 		if len(p.lines) < visitorLines {
 			c.LineIDs = slices.Sorted(slices.Values(p.lines))
 		}
-		switch {
-		case p.subID != "" && subTokenPattern.MatchString(p.subID) && !tokens[p.subID]:
+		if len(p.subID) >= minSubTokenLength && subTokenPattern.MatchString(p.subID) && !tokens[p.subID] {
 			c.SubToken = p.subID
 			tokens[p.subID] = true
 			b.p.SubTokensKept++
-			if len(p.subID) < 16 {
-				b.note("client "+p.where, "its subscription ID is kept but is only %d characters, easy to guess; rotate it when you can", len(p.subID))
+		} else {
+			c.SubToken = newToken()
+			switch {
+			case p.subID != "" && len(p.subID) < minSubTokenLength:
+				b.note("client "+p.where, "its subscription ID is too short to be a Mintyx token; it gets a new subscription link")
+			case p.subID != "":
+				b.note("client "+p.where, "its subscription ID cannot be a Mintyx token; it gets a new subscription link")
 			}
-		case p.subID != "":
-			b.note("client "+p.where, "its subscription ID cannot be a Mintyx token; it gets a new subscription link")
-			c.SubToken = newToken()
-		default:
-			c.SubToken = newToken()
 		}
 		for _, e := range p.emails {
 			t := traffic[e]
