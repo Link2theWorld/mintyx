@@ -32,6 +32,8 @@ type appJobDTO struct {
 }
 
 func (s *Server) listApps(w http.ResponseWriter, r *http.Request) {
+	// Keep the job running in this response if it finishes during the inventory scan.
+	currentJob := s.apps.Job()
 	reason := s.apps.Unsupported()
 	apps := []appDTO{}
 	for _, st := range s.apps.List(r.Context()) {
@@ -45,7 +47,7 @@ func (s *Server) listApps(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	var job *appJobDTO
-	if j := s.apps.Job(); j != nil {
+	if j := currentJob; j != nil {
 		job = &appJobDTO{App: j.App, Action: j.Action, State: j.State, StartedAt: j.StartedAt.UTC(), Error: j.Error, Log: j.Log}
 		if !j.EndedAt.IsZero() {
 			t := j.EndedAt.UTC()
