@@ -1,5 +1,5 @@
 // Package importxui turns a 3x-ui database (x-ui.db) into Mintyx lines, visitors, exits and
-// rules, keeping every credential as it was so devices set up from 3x-ui connect unchanged.
+// rules, keeping proxy credentials so devices set up from 3x-ui can still connect.
 //
 // It reads the user's own database by its table, column and JSON field names, and nothing of
 // 3x-ui beyond that (see CLAUDE.md); Mintyx's own model keeps its own names. Anything it cannot
