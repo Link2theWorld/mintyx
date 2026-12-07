@@ -143,6 +143,38 @@ describe("RulesPage", () => {
       network: "", protocols: [], sources: [], action: "exit", exitId: 7,
     }));
   });
+
+  it.each([
+    { reopenSame: false, title: "keeps another rule's draft when the prior rule's save resolves" },
+    { reopenSame: true, title: "closes an editor reopened with the same rule's stale values" },
+  ])("$title", async ({ reopenSame }) => {
+    const alpha = rule({ id: 1, name: "Alpha", domains: ["domain:example.com"] });
+    renderPage({ rules: [alpha, rule({ id: 2, name: "Beta" })], fallbackExitId: null });
+    let finish!: (v: Rule) => void;
+    const pending = new Promise<Rule>((resolve) => { finish = resolve; });
+    const update = vi.spyOn(api, "updateRule").mockReturnValue(pending);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Edit 1" }));
+    await userEvent.type(screen.getByLabelText("Name"), " saved");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith(1, expect.objectContaining({ name: "Alpha saved" })));
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await userEvent.click(screen.getByRole("button", { name: reopenSame ? "Edit 1" : "Edit 2" }));
+    if (reopenSame) {
+      expect(screen.getByLabelText("Name")).toHaveValue("Alpha");
+    } else {
+      await userEvent.type(screen.getByLabelText("Name"), " draft");
+      expect(screen.getByLabelText("Name")).toHaveValue("Beta draft");
+    }
+
+    await act(async () => { finish({ ...alpha, name: "Alpha saved" }); await pending; });
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
+    if (reopenSame) {
+      expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
+    } else {
+      expect(screen.getByLabelText("Name")).toHaveValue("Beta draft");
+    }
+  });
 });
 
 describe("RuleForm", () => {
