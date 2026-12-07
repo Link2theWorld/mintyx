@@ -182,7 +182,7 @@ export function RulesPage() {
       if (!isEngineError(e)) throw e;
       void message.warning(errorText(e, t), 8);
     }
-    setEditing(null);
+    setEditing((open) => open === current || (current.rule !== null && open?.rule?.id === current.rule.id) ? null : open);
     await refresh();
   };
 
