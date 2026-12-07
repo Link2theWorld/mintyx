@@ -172,13 +172,17 @@ const serviceBody = `
 mkdir -p "$DATA"
 chmod 700 "$DATA"
 pending="$UNIT_PATH.pending"
+restart_unit=0
 if [ ! -f "$UNIT_PATH" ] || [ "$(cat "$UNIT_PATH")" != "$UNIT" ]; then
   printf '%s\n' "$UNIT" > "$UNIT_PATH.new"
   chmod 644 "$UNIT_PATH.new"
   : > "$pending"
   mv -f "$UNIT_PATH.new" "$UNIT_PATH"
+  restart_unit=1
+elif [ -f "$pending" ]; then
+  restart_unit=1
 fi
-if [ -f "$pending" ]; then
+if [ "$restart_unit" = 1 ]; then
   systemctl daemon-reload
 fi
 systemctl enable mintyx.service >/dev/null 2>&1 || systemctl enable mintyx.service
@@ -188,7 +192,7 @@ pid=$(systemctl show -p MainPID mintyx.service 2>/dev/null | cut -d= -f2)
 if [ "${pid:-0}" != 0 ] && [ "$(readlink "$PROC/$pid/exe" 2>/dev/null)" != "$BIN" ]; then
   stale=1
 fi
-if [ -f "$pending" ] || [ "$RESTART" = 1 ] || [ "$stale" = 1 ]; then
+if [ "$restart_unit" = 1 ] || [ "$RESTART" = 1 ] || [ "$stale" = 1 ]; then
   systemctl restart mintyx.service
   rm -f "$pending"
   echo "service=restarted"
