@@ -187,6 +187,28 @@ func TestCoverRecheckHearsMainlandProbesOnlyWhileReachIsOn(t *testing.T) {
 	}
 }
 
+func TestCoverRecheckDoesNotConfirmACachedMainlandFailure(t *testing.T) {
+	f := newRecheckFixture(t)
+	f.enableReach(true)
+	f.cc.verdicts["old.example"] = reach.CoverVerdict{Problem: "cannot be loaded from mainland China"}
+	f.cc.verdicts["new.example"] = reach.CoverVerdict{OK: true}
+	f.cc.verdicts["spare.example"] = reach.CoverVerdict{OK: true}
+
+	f.tick()
+	if f.cc.count() != 1 || len(f.switches()) != 0 {
+		t.Fatalf("first round: mainland probes=%v, switches=%d; want one probe and no switch", f.cc.calls, len(f.switches()))
+	}
+	f.cc.verdicts["old.example"] = reach.CoverVerdict{OK: true}
+	*f.clock = f.clock.Add(coverRecheckEvery)
+	f.tick()
+
+	got, switches := f.line(f.managed).Reality.ServerName(), len(f.switches())
+	t.Logf("after the cover recovered: mainland probes=%v, cover=%q, switches=%d", f.cc.calls, got, switches)
+	if got != "old.example" || switches != 0 || !reflect.DeepEqual(f.cc.calls, []string{"old.example", "old.example"}) {
+		t.Fatal("a cached failure must not count as a second mainland check")
+	}
+}
+
 func TestCoverRecheckLeavesALineTheAdminJustChanged(t *testing.T) {
 	f := newRecheckFixture(t)
 	f.picker.setBad("old.example", "does not support HTTP/2")
