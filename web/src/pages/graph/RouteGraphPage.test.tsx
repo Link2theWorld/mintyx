@@ -1,4 +1,4 @@
-import { act, screen } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactFlow } from "@xyflow/react";
 import type { ComponentProps } from "react";
@@ -11,11 +11,16 @@ import RouteGraphPage from "./RouteGraphPage";
 
 vi.mock("@xyflow/react", async (importOriginal) => ({
   ...await importOriginal<typeof import("@xyflow/react")>(),
-  ReactFlow: ({ onConnect }: ComponentProps<typeof ReactFlow>) => (
+  ReactFlow: ({ onConnect, onNodesChange }: ComponentProps<typeof ReactFlow>) => (
     <>
       {[1, 2].map((id) => (
         <button key={id} onClick={() => onConnect?.({ source: `line-${String(id)}`, target: "exit-10", sourceHandle: null, targetHandle: null })}>
           Wire line {id}
+        </button>
+      ))}
+      {[100, 200].map((x) => (
+        <button key={x} onClick={() => onNodesChange?.([{ id: "internet", type: "position", position: { x, y: 0 }, dragging: false }])}>
+          Move Internet to {x}
         </button>
       ))}
     </>
@@ -70,4 +75,51 @@ it("keeps a new line edit pending when an earlier save finishes", async () => {
     { lines: [{ id: 1, exitId: 10 }], exits: [] },
     { lines: [{ id: 2, exitId: 10 }], exits: [] },
   ]);
+});
+
+it("persists the latest layout when a previous drag is still being saved", async () => {
+  const first = { positions: { internet: { x: 100, y: 0 } } };
+  const latest = { positions: { internet: { x: 200, y: 0 } } };
+  let stored: unknown = { positions: {} };
+  const calls = fakeApi({
+    "GET /api/lines": { body: { lines: [] } },
+    "GET /api/exits": { body: { exits: [] } },
+    "GET /api/clients": { body: { clients: [] } },
+    "GET /api/graph/layout": () => ({ body: stored }),
+    "GET /api/exits/latency": { body: { refreshing: false, exits: [] } },
+    "PUT /api/graph/layout": (call) => {
+      stored = call.body;
+      return { status: 204 };
+    },
+  });
+  const writes = () => calls.filter((c) => c.method === "PUT" && c.path === "/api/graph/layout").map((c) => c.body);
+  const fetch = globalThis.fetch;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const delayedWrite = vi.fn(() => gate.then(() => fetch("/api/graph/layout", firstWrite)));
+  let firstWrite: RequestInit;
+  vi.stubGlobal("fetch", (url: string, init: RequestInit = {}) => {
+    if (url === "/api/graph/layout" && init.method === "PUT" && init.body === JSON.stringify(first)) {
+      firstWrite = init;
+      return delayedWrite();
+    }
+    return fetch(url, init);
+  });
+  renderWithProviders(<RouteGraphPage />);
+  const moveFirst = await screen.findByRole("button", { name: "Move Internet to 100" });
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(moveFirst);
+    await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+    expect(delayedWrite).toHaveBeenCalledOnce();
+    expect(writes()).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Move Internet to 200" }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+    await act(async () => { release(); await gate; });
+  } finally {
+    release();
+    vi.useRealTimers();
+  }
+  await waitFor(() => expect(writes()).toHaveLength(2));
+  expect(stored).toEqual(latest);
 });
