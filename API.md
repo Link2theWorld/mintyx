@@ -122,7 +122,8 @@
 - 审计日志：登录记 `login.ok`（`detail` 为 `login key: 名称`），失败记 `login.fail`；登记、交换、改权限、删除分别记
   `loginkey.add`、`loginkey.exchange`、`loginkey.update`、`loginkey.revoke`。
 - 改密码或在服务器上重置密码后，钥匙登录的会话也全部失效，但钥匙本身还能再登录。设备丢了：在别的设备上删掉它的钥匙，
-  或在服务器上运行 `mintyx reset-password -remove-login-keys`，重置密码的同时删除全部登录钥匙。
+  或在服务器上运行 `mintyx reset-password -remove-login-keys`，重置密码的同时删除全部登录钥匙。两者在同一个
+  事务里写入，失败时密码和钥匙都不变。重置不撤销 API 令牌：丢失的设备或拿到它会话的人建过的令牌要在面板里撤销。
 - 这些接口（`exchange` 除外）只接受登录会话，用 API 令牌调用一律 403。
 
 ### 面板证书

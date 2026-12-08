@@ -310,8 +310,8 @@ func TestLoginKeySessionsEndWithThePassword(t *testing.T) {
 	}
 	expectError(t, f.do("GET", "/api/lines", nil, withCookie(s)), http.StatusUnauthorized, codeUnauthorized, "")
 
-	if n, err := RemoveLoginKeys(t.Context(), f.st); err != nil || n != 1 {
-		t.Fatalf("RemoveLoginKeys = %d, %v", n, err)
+	if _, _, n, err := ResetAdminPasswordRemovingLoginKeys(t.Context(), f.st); err != nil || n != 1 {
+		t.Fatalf("ResetAdminPasswordRemovingLoginKeys removed %d, %v", n, err)
 	}
 	ch := f.keyChallenge()
 	w := f.do("POST", "/api/login/key", map[string]string{"publicKey": k.pub, "challenge": ch, "signature": k.sign(t, ch)})

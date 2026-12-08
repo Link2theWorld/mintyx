@@ -80,16 +80,17 @@ func resetPassword(args []string) error {
 	}
 	defer st.Close()
 	ctx := context.Background()
-	// The keys go first: if they cannot, the old password stays rather than a new one nobody saw.
+	var user, password string
 	if *noKeys {
-		if n, err := panel.RemoveLoginKeys(ctx, st); err != nil {
-			return fmt.Errorf("the login keys could not be removed, so the password was not reset: %w", err)
+		// One transaction: a failure leaves both the keys and the old password, never a new
+		// password nobody saw, and a session of the old one cannot add a key in between.
+		var n int64
+		if user, password, n, err = panel.ResetAdminPasswordRemovingLoginKeys(ctx, st); err != nil {
+			return fmt.Errorf("the password was not reset and no login key was removed: %w", err)
 		} else if n > 0 {
 			fmt.Fprintf(os.Stderr, "Removed %d login keys; devices that used them need the password again.\n", n)
 		}
-	}
-	user, password, err := panel.ResetAdminPassword(ctx, st)
-	if err != nil {
+	} else if user, password, err = panel.ResetAdminPassword(ctx, st); err != nil {
 		return err
 	}
 	fmt.Fprintln(os.Stderr, "The admin password was reset. Everyone signed in with the old one is signed out.")

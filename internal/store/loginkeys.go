@@ -138,13 +138,31 @@ func (s *Store) DeleteLoginKey(ctx context.Context, id int64) error {
 	return expectOneRow(s.db.ExecContext(ctx, `DELETE FROM login_keys WHERE id = ?`, id))
 }
 
-// DeleteLoginKeys removes every login key and says how many there were.
-func (s *Store) DeleteLoginKeys(ctx context.Context) (int64, error) {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM login_keys`)
+// DeleteLoginKeysAndSetSetting removes every login key and sets key to value in one
+// transaction, and says how many keys there were: either both happen or neither does.
+func (s *Store) DeleteLoginKeysAndSetSetting(ctx context.Context, key, value string) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
 	}
-	return res.RowsAffected()
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, `DELETE FROM login_keys`)
+	if err != nil {
+		return 0, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+		key, value); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return n, nil
 }
 
 // TouchLoginKey records that key id signed in at.
