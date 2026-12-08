@@ -16,8 +16,8 @@ func (s *Store) CreateAPIToken(ctx context.Context, t *model.APIToken) error {
 		return fmt.Errorf("%w: token scope %q", ErrInvalid, t.Scope)
 	}
 	created := now()
-	res, err := s.db.ExecContext(ctx, `INSERT INTO api_tokens (name, hash, scope, created_at) VALUES (?, ?, ?, ?)`,
-		t.Name, t.Hash, string(t.Scope), formatTime(created))
+	res, err := s.db.ExecContext(ctx, `INSERT INTO api_tokens (name, hash, scope, pairing, created_at) VALUES (?, ?, ?, ?, ?)`,
+		t.Name, t.Hash, string(t.Scope), t.Pairing, formatTime(created))
 	if err != nil {
 		return mapErr(err)
 	}
@@ -29,13 +29,13 @@ func (s *Store) CreateAPIToken(ctx context.Context, t *model.APIToken) error {
 	return nil
 }
 
-const tokenCols = `id, name, hash, scope, created_at, last_used_at`
+const tokenCols = `id, name, hash, scope, pairing, created_at, last_used_at`
 
 func scanToken(row interface{ Scan(...any) error }) (model.APIToken, error) {
 	var t model.APIToken
 	var scope, created string
 	var used sql.NullString
-	if err := row.Scan(&t.ID, &t.Name, &t.Hash, &scope, &created, &used); err != nil {
+	if err := row.Scan(&t.ID, &t.Name, &t.Hash, &scope, &t.Pairing, &created, &used); err != nil {
 		return model.APIToken{}, err
 	}
 	t.Scope = model.TokenScope(scope)

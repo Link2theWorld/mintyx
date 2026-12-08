@@ -55,8 +55,9 @@ func resetPassword(args []string) error {
 	set := flag.NewFlagSet("reset-password", flag.ExitOnError)
 	dataDir := set.String("data", "data", "the panel's data directory (the deployer uses /var/lib/mintyx)")
 	noTOTP := set.Bool("disable-totp", false, "also turn two-step sign-in off, for when the phone with the authenticator app is lost")
+	noKeys := set.Bool("remove-login-keys", false, "also remove every login key, for when a device that signs in with one is lost")
 	set.Usage = func() {
-		fmt.Fprintln(set.Output(), "Usage: mintyx reset-password [-data DIR] [-disable-totp]")
+		fmt.Fprintln(set.Output(), "Usage: mintyx reset-password [-data DIR] [-disable-totp] [-remove-login-keys]")
 		fmt.Fprintln(set.Output(), "Gives the admin account a new random password and signs out every session that used the old one.")
 		set.PrintDefaults()
 	}
@@ -79,8 +80,17 @@ func resetPassword(args []string) error {
 	}
 	defer st.Close()
 	ctx := context.Background()
-	user, password, err := panel.ResetAdminPassword(ctx, st)
-	if err != nil {
+	var user, password string
+	if *noKeys {
+		// One transaction: a failure leaves both the keys and the old password, never a new
+		// password nobody saw, and a session of the old one cannot add a key in between.
+		var n int64
+		if user, password, n, err = panel.ResetAdminPasswordRemovingLoginKeys(ctx, st); err != nil {
+			return fmt.Errorf("the password was not reset and no login key was removed: %w", err)
+		} else if n > 0 {
+			fmt.Fprintf(os.Stderr, "Removed %d login keys; devices that used them need the password again.\n", n)
+		}
+	} else if user, password, err = panel.ResetAdminPassword(ctx, st); err != nil {
 		return err
 	}
 	fmt.Fprintln(os.Stderr, "The admin password was reset. Everyone signed in with the old one is signed out.")
@@ -132,10 +142,10 @@ func run() error {
 		out := flag.CommandLine.Output()
 		fmt.Fprintln(out, "Usage:")
 		fmt.Fprintln(out, "  mintyx [flags]                       run the panel")
-		fmt.Fprintln(out, "  mintyx reset-password [-data DIR] [-disable-totp]")
+		fmt.Fprintln(out, "  mintyx reset-password [-data DIR] [-disable-totp] [-remove-login-keys]")
 		fmt.Fprintln(out, "                                       give the admin account a new password")
 		fmt.Fprintln(out, "  mintyx token create [-data DIR] [-name NAME] [-scope read|write] [-json]")
-		fmt.Fprintln(out, "                                       create an API token directly in the panel database")
+		fmt.Fprintln(out, "                                       create a pairing token for a device, such as Myntra")
 		fmt.Fprintln(out, "  mintyx token revoke [-data DIR] (-id ID | -sha256 HEX)")
 		fmt.Fprintln(out, "                                       revoke an API token directly in the panel database")
 		fmt.Fprintln(out, "  mintyx import-3xui [-db FILE] [-data DIR] [-apply]")

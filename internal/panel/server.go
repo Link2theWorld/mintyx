@@ -5,6 +5,7 @@ package panel
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
 	"io/fs"
 	"log/slog"
@@ -192,10 +193,17 @@ type Server struct {
 
 	authMu   sync.Mutex
 	sessions map[[32]byte]session
+	// sessionsOpened counts the sessions opened so far, numbering them (session.opened).
+	sessionsOpened uint64
 	// challenges are sign-ins waiting for their two-step code; totpPending is a key shown
 	// for setup and not yet confirmed.
 	challenges  map[[32]byte]loginChallenge
 	totpPending totpSetup
+	// keyChallengeKey authenticates the challenges login keys sign, so they are not stored;
+	// usedKeyChallenges are those that signed someone in, by tokenKey, each for
+	// keySignInWindow after it did.
+	keyChallengeKey   [32]byte
+	usedKeyChallenges map[[32]byte]usedKeyChallenge
 	// totpMu serialises checking a code with storing its step, so a code is accepted once.
 	totpMu sync.Mutex
 
@@ -265,6 +273,8 @@ func New(cfg Config) (*Server, error) {
 		challenges: map[[32]byte]loginChallenge{},
 		limiter:    newLoginLimiter(),
 	}
+	s.usedKeyChallenges = map[[32]byte]usedKeyChallenge{}
+	_, _ = rand.Read(s.keyChallengeKey[:])
 	if s.attacks = cfg.Attacks; s.attacks == nil {
 		s.attacks = attack.NewCollector()
 	}
@@ -341,6 +351,8 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/setup", s.postSetup)
 	m.HandleFunc("POST /api/login", s.postLogin)
 	m.HandleFunc("POST /api/login/totp", s.postLoginTOTP)
+	m.HandleFunc("POST /api/login/key/challenge", s.postLoginKeyChallenge)
+	m.HandleFunc("POST /api/login/key", s.postLoginWithKey)
 	m.HandleFunc("POST /api/logout", s.postLogout)
 	m.HandleFunc("PUT /api/password", s.sessionOnly(s.putPassword))
 	m.HandleFunc("GET /api/totp", s.sessionOnly(s.getTOTP))
@@ -350,6 +362,11 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/tokens", s.sessionOnly(s.listTokens))
 	m.HandleFunc("POST /api/tokens", s.sessionOnly(s.createToken))
 	m.HandleFunc("DELETE /api/tokens/{id}", s.sessionOnly(s.deleteToken))
+	m.HandleFunc("GET /api/login-keys", s.sessionOnly(s.listLoginKeys))
+	m.HandleFunc("POST /api/login-keys", s.sessionOnly(s.createLoginKey))
+	m.HandleFunc("POST /api/login-keys/exchange", s.authed(s.exchangeLoginKeys))
+	m.HandleFunc("PUT /api/login-keys/{id}", s.sessionOnly(s.putLoginKey))
+	m.HandleFunc("DELETE /api/login-keys/{id}", s.sessionOnly(s.deleteLoginKey))
 
 	m.HandleFunc("GET /api/lines", s.authed(s.listLines))
 	m.HandleFunc("POST /api/lines/draft", s.authed(s.draftLine))

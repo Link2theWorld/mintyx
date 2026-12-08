@@ -211,6 +211,34 @@ CREATE TABLE firewall_rules (
 	`
 ALTER TABLE exits ADD COLUMN sockopt TEXT NOT NULL DEFAULT '';
 `,
+	// Keys that sign the admin in from a device, kept as public keys.
+	`
+CREATE TABLE login_keys (
+	id           INTEGER PRIMARY KEY AUTOINCREMENT,
+	name         TEXT    NOT NULL,
+	algorithm    TEXT    NOT NULL CHECK (algorithm IN ('ed25519', 'p256')),
+	hardware     INTEGER NOT NULL,
+	scope        TEXT    NOT NULL CHECK (scope IN ('read', 'write')),
+	public_key   TEXT    NOT NULL UNIQUE,
+	created_at   TEXT    NOT NULL,
+	last_used_at TEXT
+);
+`,
+	// Pairing tokens, the only ones that can be exchanged for login keys, are those that paired
+	// a device. Of the tokens made before, these are the CLI's, by who the audit log says made
+	// the last token of the name, and the read-write tokens named "Myntra" or "Myntra <n>",
+	// n from 2: the names the settings page's Myntra card and Myntra's "connect another
+	// device" give the tokens they make in a session, logged with no actor. POST /api/tokens
+	// keeps to the same names (panel.myntraTokenName) when "pairing" is left out.
+	`
+ALTER TABLE api_tokens ADD COLUMN pairing INTEGER NOT NULL DEFAULT 0;
+UPDATE api_tokens SET pairing = 1 WHERE (
+	SELECT actor FROM audit_log WHERE action = 'token.create' AND target = api_tokens.name ORDER BY id DESC LIMIT 1
+) = 'cli' OR (scope = 'write' AND (
+	name = 'Myntra'
+	OR (name GLOB 'Myntra [1-9]*' AND substr(name, 8) NOT GLOB '*[^0-9]*' AND name <> 'Myntra 1')
+));
+`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {

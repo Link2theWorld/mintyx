@@ -336,11 +336,35 @@ const (
 )
 
 // APIToken lets a script call the API without signing in. Only the SHA-256 of the token is kept.
+// A pairing token pairs a device, and may be exchanged for its login keys.
 type APIToken struct {
 	ID         int64
 	Name       string
 	Hash       string // hex SHA-256 of the token
 	Scope      TokenScope
+	Pairing    bool
+	CreatedAt  time.Time
+	LastUsedAt *time.Time
+}
+
+// LoginKeyAlgorithm is how a login key signs: Ed25519, or ECDSA on P-256 with SHA-256.
+type LoginKeyAlgorithm string
+
+const (
+	LoginKeyEd25519 LoginKeyAlgorithm = "ed25519"
+	LoginKeyP256    LoginKeyAlgorithm = "p256"
+)
+
+// LoginKey signs the admin in from one device without the password. PublicKey is base64:
+// 32 raw bytes for Ed25519, the 65-byte uncompressed point for P-256. Hardware is what the
+// device said when the key was added: a key it cannot export and that asks for its owner.
+type LoginKey struct {
+	ID         int64
+	Name       string
+	Algorithm  LoginKeyAlgorithm
+	Hardware   bool
+	Scope      TokenScope
+	PublicKey  string
 	CreatedAt  time.Time
 	LastUsedAt *time.Time
 }

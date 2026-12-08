@@ -5,7 +5,7 @@
 
 ## 通用规则
 
-- 管理接口都在 `/api/` 下，除 `setup`、`login`、`login/totp` 外都需要登录。
+- 管理接口都在 `/api/` 下，除 `setup`、`login`、`login/totp`、`login/key/challenge`、`login/key` 外都需要登录。
 - 登录态是一个 `HttpOnly`、`SameSite=Strict` 的 cookie；HTTPS 下带 `Secure`。
 - 脚本可以不登录，改用 API 令牌：请求头 `Authorization: Bearer <令牌>`（见下文「API 令牌」）。
   带了这个请求头就只看令牌，令牌无效时 401，不会退回去看 cookie。别的认证方式（比如反向代理
@@ -42,7 +42,7 @@
 | POST | `/api/login` | `{"username","password"}` | 204。失败 401；同一 IP 连续失败过多 429。开了两步验证时密码对了返回 200 `{"totpRequired": true, "challenge": "..."}`，还没有登录 |
 | POST | `/api/login/totp` | `{"challenge","code"}` | 204，登录。验证码错 401（`field` 为 `code`）；`challenge` 过期或用完 401（`field` 为 `challenge`，要重新输密码）；429 同上 |
 | POST | `/api/logout` | | 204 |
-| PUT | `/api/password` | `{"current","new"}` | 204，其余会话全部失效 |
+| PUT | `/api/password` | `{"current","new"}` | 204，其余会话全部失效；用登录钥匙登录的会话改的，它自己也失效 |
 
 密码至少 10 个字符。
 
@@ -61,26 +61,81 @@
   一起计入同一 IP 的失败次数（连续 5 次锁 15 分钟），密码对了也不清零，要两步都通过才清零。
 - 改密码、关闭两步验证或在服务器上重置密码后，没走完的两步登录作废。
 - 手机丢了：在服务器上运行 `mintyx reset-password -disable-totp`，重置密码的同时关闭两步验证。
+- 登录钥匙登录（见下文「登录钥匙」）不要验证码。
 - 以上接口和 `PUT /api/password` 只接受登录会话，用 API 令牌调用一律 403。
 
 ### API 令牌
 
 | 方法 | 路径 | 请求 | 响应 |
 |---|---|---|---|
-| GET | `/api/tokens` | | `[{"id","name","scope","createdAt","lastUsedAt"}]` |
-| POST | `/api/tokens` | `{"name","scope"}` | 201，同上并多一个 `"token": "mtx_..."`。令牌只在这里出现一次 |
+| GET | `/api/tokens` | | `[{"id","name","scope","pairing","createdAt","lastUsedAt"}]` |
+| POST | `/api/tokens` | `{"name","scope","pairing"}` | 201，同上并多一个 `"token": "mtx_..."`。令牌只在这里出现一次。`pairing` 可省略，规则见下 |
 | DELETE | `/api/tokens/{id}` | | 204，撤销，之后用它的请求 401 |
 
 - `scope` 为 `read`（只读：只能发 GET）或 `write`（读写：和登录后一样）。只读令牌发改动请求返回 403。
 - 面板只存令牌的 SHA-256。名称不能重复（409，`field` 为 `name`），最多 50 个。
-- 令牌不能管理令牌、两步验证和密码（403）。
+- `pairing` 为 `true` 的是配对令牌：给一台设备配对用，可以换成登录钥匙（见下文「登录钥匙」）。
+  省略 `pairing` 时为 `false`，例外是名称正好为 `Myntra` 或 `Myntra N`（规则同下面的升级）的读写令牌，算配对令牌：
+  不认识这个字段的旧版 Myntra（「连接其他设备」）和升级前就打开的设置页（「Myntra 客户端」）建令牌时不带它，
+  这样它们配对的设备也能换成登录钥匙。面板自己的设置页总是带上 `pairing`；用接口给脚本建令牌时请明确写
+  `"pairing": false`。
+- 令牌不能管理令牌、两步验证和密码（403）。例外是配对令牌：它能换成登录钥匙，用读写钥匙登录的会话可以做这些。
 - 用令牌发起的改动都记进审计日志，`actor` 为 `token:名称`；接口本身不记日志的改动记一条 `api.call`
   （`target` 为 `方法 路径`，`detail` 为状态码）；被拒绝的调用记 `token.refused`。只读的调用不记日志，
   只更新 `lastUsedAt`（最多每分钟写一次）。
 - 也可以在服务器上以 root 运行 `mintyx token create [-data DIR] [-name NAME] [-scope read|write] [-json]`
-  直接建令牌（重名自动追加 ` 2`、` 3`…），记进审计日志的 `actor` 为 `cli`。
+  直接建令牌（重名自动追加 ` 2`、` 3`…），记进审计日志的 `actor` 为 `cli`。它建的都是配对令牌（部署器用它给
+  Myntra 配对）：拿到它的人可以换成登录钥匙，用钥匙登录后能管理整个面板，包括令牌、两步验证和登录钥匙。
+  所以它只用来给设备配对，给脚本用的令牌请在面板设置页的「API 令牌」里建。
 - 撤销同理：`mintyx token revoke [-data DIR] -id ID`，也可以用 `-sha256 HEX` 按令牌的 SHA-256 指定
   （部署器收回同一台电脑上次配对的令牌时用它），审计记录的操作者是 `cli`。
+- 升级前建的令牌，下面两种算配对令牌，其余都不是：
+  - 审计日志里同名的最后一次 `token.create` 由 `cli` 记下的；
+  - 名称正好是 `Myntra` 或 `Myntra N`（N 是不小于 2 的十进制数，不带前导 0）的读写令牌。设置页「Myntra 客户端」
+    和 Myntra 的「连接其他设备」建令牌固定用这些名字，审计记录的 `actor` 为空，单看审计日志认不出来。
+    代价是管理员自己恰好起了这些名字的读写令牌也会成为配对令牌，泄露后可以换成登录钥匙；
+    不想这样就撤销它，换个名字重建。升级后不带 `pairing` 建的同名令牌按上面的例外处理，代价相同。
+
+### 登录钥匙
+
+一台设备可以用自己的密钥对代替密码登录：面板只存公钥，私钥不离开设备。Myntra 客户端用它在
+「公私钥登录」下登录，不用记密码。
+
+| 方法 | 路径 | 请求 | 响应 |
+|---|---|---|---|
+| POST | `/api/login/key/challenge` | | `{"challenge": "..."}`，5 分钟内有效，只能登录一次。同一 IP 被登录限流锁住时 429。面板不保存发出的挑战，没有总数上限，有人大量领取也不影响别人登录 |
+| POST | `/api/login/key` | `{"publicKey","challenge","signature"}` | 200 `{"scope": "read"\|"write", "expiresAt": "..."}`，同时登录。挑战不是这个面板发的、过期或已经登录过 401（`field` 为 `challenge`，要重新取）；不认识的公钥或签名不对 401，计入登录限流，挑战还能再用；429 同上，另外这把钥匙 5 分钟内已经登录过 20 次也 429（带 `Retry-After`，挑战没过期就还能用） |
+| GET | `/api/login-keys` | | `[{"id","name","algorithm","hardware","scope","publicKey","createdAt","lastUsedAt"}]` |
+| POST | `/api/login-keys` | `{"name","algorithm","hardware","scope","publicKey"}` | 201，同上的一项 |
+| POST | `/api/login-keys/exchange` | `{"keys": [同上, ...]}` | 201，同上的列表。只接受读写的配对令牌：登记这些钥匙并作废调用它的令牌。不是配对令牌 403（`field` 为 `pairing`） |
+| PUT | `/api/login-keys/{id}` | `{"scope"}` | 200，同上的一项；这把钥匙已登录的会话全部失效 |
+| DELETE | `/api/login-keys/{id}` | | 204，删除；这把钥匙已登录的会话全部失效 |
+
+- 签名的内容是 `mintyx login key\n` 后面接挑战原文（UTF-8）。`signature` 是签名的标准 base64。
+- 钥匙登录成功不清零这个 IP 的登录失败次数（见「两步验证」），只读的钥匙也就不能用来抹掉猜错的密码。
+- `algorithm`：`ed25519`（`publicKey` 是 32 字节公钥的标准 base64，签名 64 字节）或 `p256`（ECDSA P-256 +
+  SHA-256，`publicKey` 是 65 字节非压缩点，签名是 ASN.1 DER），比如 Mac 安全芯片里的密钥。
+- 返回的 `publicKey` 是面板存下的样子：把登记时解码出的字节重新编码成带 `=` 填充的标准 base64。
+  设备按它认出哪些钥匙是自己的。
+- `hardware`：设备登记时自报的「私钥导不出来、每次签名要本人确认」。面板无法验证，只用来决定会话时长：
+  硬件钥匙登录的会话 5 分钟后失效，其他钥匙 24 小时。
+- 一把钥匙同时最多留 8 个会话：再登录一次，它最早的会话就结束，别的钥匙和密码的会话不受影响。
+- 一把钥匙 5 分钟内最多登录成功 20 次，再登录返回 429，`Retry-After` 是要等的秒数。这不算登录失败，不计入这个 IP 的
+  登录限流，也不影响别的钥匙和密码登录。Myntra 每个会话只登录一次，钥匙的权限改动结束会话后再登录一次，
+  碰不到这个上限；被盗的钥匙反复登录时，每把钥匙每 5 分钟最多写 20 条 `login.ok` 审计。
+- `scope`：`read` 的钥匙登录后只能发 GET，改动一律 403（`field` 为 `scope`）；`write` 和密码登录一样，
+  也能管理令牌和登录钥匙。改密码、关闭两步验证仍要密码。
+- 一台设备可以登记两把：无感登录用的 `read` 钥匙，加一把需要指纹的 `write` 硬件钥匙。这样查看不打扰，
+  改动要按指纹。
+- 登记要已登录（`POST /api/login-keys`，读写会话），或者用配对令牌换（`exchange`，最多 4 把）。
+  换成功后那个令牌立刻失效；换失败时什么都不变，令牌照常可用。
+- 公钥不能重复（409，`field` 为 `publicKey`），最多 20 把。名称规则同令牌，但可以重名。
+- 审计日志：登录记 `login.ok`（`detail` 为 `login key: 名称`），失败记 `login.fail`；登记、交换、改权限、删除分别记
+  `loginkey.add`、`loginkey.exchange`、`loginkey.update`、`loginkey.revoke`。
+- 改密码或在服务器上重置密码后，钥匙登录的会话也全部失效，但钥匙本身还能再登录。设备丢了：在别的设备上删掉它的钥匙，
+  或在服务器上运行 `mintyx reset-password -remove-login-keys`，重置密码的同时删除全部登录钥匙。两者在同一个
+  事务里写入，失败时密码和钥匙都不变。重置不撤销 API 令牌：丢失的设备或拿到它会话的人建过的令牌要在面板里撤销。
+- 这些接口（`exchange` 除外）只接受登录会话，用 API 令牌调用一律 403。
 
 ### 面板证书
 
@@ -108,8 +163,9 @@ myntra://panel?url=<面板地址>&token=<mtx_...>&name=<服务器名>[&fp=<证�
 
 - 每个值都按 `encodeURIComponent` 做百分号编码（空格是 `%20`，不用 `+`）。
 - `url`：浏览器当前访问面板用的地址，即 origin 加前端所在的路径前缀，不带末尾的 `/`。客户端在它后面接 `/api/...`。
-- `token`：为此新建的读写（`write`）API 令牌，名称是 `Myntra`，已被占用时依次用 `Myntra 2`、`Myntra 3`……
-  它和别的令牌一样只出现这一次；撤销它（`DELETE /api/tokens/{id}`）后客户端就连不上了。
+- `token`：为此新建的读写（`write`）配对令牌（`"pairing": true`），客户端可以拿它换成登录钥匙。名称是 `Myntra`，
+  已被占用时依次用 `Myntra 2`、`Myntra 3`……它和别的令牌一样只出现这一次；撤销它（`DELETE /api/tokens/{id}`）
+  后客户端就连不上了。设置页「API 令牌」里建的令牌不是配对令牌。
 - `name`：设置里的 `publicHost`，为空时用浏览器地址栏里的主机名。
 - `fp`：只在 `GET /api/tls` 给出指纹时才有，值与它相同。
 
