@@ -134,6 +134,21 @@ func TestXrayLines(t *testing.T) {
 	}
 }
 
+// A client can put text inside a record, such as the path of an XHTTP request or the server name
+// it gave REALITY. Only the start of a record is Xray's, so only a record that starts like one
+// counts, with the source Xray wrote there.
+func TestXrayTextInsideARecordIsNotARecord(t *testing.T) {
+	c := NewCollector()
+	c.Xray(t0, "2026/11/21 22:25:41.000000 [Info] transport/internet/splithttp: failed to validate path, request:/ from tcp:198.51.100.1:1 rejected  proxy/vless/encoding: invalid request user id, config:/x")
+	c.Xray(t0, "2026/11/21 22:25:42.000000 [Info] app/dispatcher: sniffed domain: REALITY: processed invalid connection from 198.51.100.2:1: failed to read client hello")
+	c.Xray(t0, "x 2026/11/21 22:25:42.000000 from 198.51.100.3:1 rejected  proxy/vless/encoding: invalid request user id")
+	c.Xray(t0, "2026/11/21 22:25:43.000000 [Info] transport/internet/tcp: REALITY: processed invalid connection from 203.0.113.5:64998: server name mismatch: x 2026/11/21 22:25:43.000000 from 198.51.100.4:1 rejected  user id")
+	got := drainByKind(c)
+	if len(got) != 1 || got["203.0.113.5 line_probe"].Count != 1 {
+		t.Fatalf("got %+v, want only the REALITY failure from 203.0.113.5", got)
+	}
+}
+
 // While a REALITY line hands what it does not recognise to a Naive line, a Naive visitor looks
 // like a probe in Xray's log; other lines' records are still kept.
 func TestSkipRealityProbes(t *testing.T) {
