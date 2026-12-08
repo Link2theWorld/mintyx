@@ -20,6 +20,7 @@
 - 带 `Origin` 的改动请求（也就是浏览器发来的）还要看 `Origin` 里的主机名是不是面板认的名字：
   IP 地址、`localhost`、设置里的 `publicHost`、`subscriptionBaseUrl` 的主机名、`-tls-cert` 证书里的域名，
   以及启动参数 `-allowed-hosts` 列出的名字（逗号分隔；`*.example.com` 代表 example.com 下任意一级名字）。
+  国际化域名按浏览器发送的 ASCII 形式（`xn--…`）比较，设置和参数里写成 Unicode 也认得。
   别的名字一律 403 `forbidden`，`field` 为 `host`。这一条挡的是 DNS 重绑定：别的网站把自己的域名临时解析到
   127.0.0.1，浏览器就会把它的页面当成经 SSH 隧道打开的面板，替它带上 `X-Mintyx`，同源检查也拦不住。
   不带 `Origin` 的请求（部署器、Myntra、脚本）和 GET 请求不看主机名。面板放在反向代理后面、

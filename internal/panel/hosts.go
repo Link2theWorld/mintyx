@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+	"unicode/utf8"
 )
 
 // A page of another site can point a name of its own at this server, or at 127.0.0.1 while the
@@ -16,14 +17,126 @@ import (
 // nor under a name that leads to this server, so a browser may only change things through the
 // panel under those. Programs other than browsers send no Origin and are not asked.
 
-// normalHost lowercases a host name and drops IPv6 brackets and a final dot, so that the
-// spellings of one name compare equal.
+// normalHost writes a host name the way browsers send it in Host and Origin, so that the
+// spellings of one name compare equal: in lower case, without IPv6 brackets or a final dot,
+// and an internationalised name in its ASCII form (xn--…). The settings may hold such a name
+// as typed, in Unicode, so it is converted where names are compared, not where they are saved.
 func normalHost(h string) string {
-	h = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(h)), ".")
+	h = strings.ToLower(strings.TrimSpace(h))
 	if strings.HasPrefix(h, "[") && strings.HasSuffix(h, "]") {
-		h = h[1 : len(h)-1]
+		return h[1 : len(h)-1]
 	}
-	return h
+	return asciiName(strings.TrimSuffix(fullStops.Replace(h), "."))
+}
+
+// fullStops are the ideographic, fullwidth and halfwidth full stops, which IDNA takes for the
+// dot between labels.
+var fullStops = strings.NewReplacer("\u3002", ".", "\uff0e", ".", "\uff61", ".")
+
+// asciiName writes each label of a lowercased host name that is not ASCII as "xn--" and its
+// Punycode, as IDNA does. Browsers also normalise a typed name to NFC first; a name stored
+// in another form keeps characters no browser sends, so it matches nothing rather than too
+// much. A label that cannot be written so stays as it is, with the same effect.
+func asciiName(h string) string {
+	if isASCII(h) {
+		return h
+	}
+	labels := strings.Split(h, ".")
+	for i, l := range labels {
+		if isASCII(l) {
+			continue
+		}
+		if p, ok := punycode(l); ok {
+			labels[i] = "xn--" + p
+		}
+	}
+	return strings.Join(labels, ".")
+}
+
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
+}
+
+// punycode is label in Punycode (RFC 3492, section 6.3). It refuses labels of more than 63
+// characters, which DNS has no room for anyway; that also keeps the sums far from overflowing.
+func punycode(label string) (string, bool) {
+	const base, tmin, tmax, skew, damp = 36, 1, 26, 38, 700
+	runes := []rune(label)
+	if len(runes) > 63 {
+		return "", false
+	}
+	digit := func(d int) byte {
+		if d < 26 {
+			return byte('a' + d)
+		}
+		return byte('0' + d - 26)
+	}
+	adapt := func(delta, points int, first bool) int {
+		if first {
+			delta /= damp
+		} else {
+			delta /= 2
+		}
+		delta += delta / points
+		k := 0
+		for delta > (base-tmin)*tmax/2 {
+			delta /= base - tmin
+			k += base
+		}
+		return k + (base-tmin+1)*delta/(delta+skew)
+	}
+
+	out := make([]byte, 0, 2*len(label))
+	for _, r := range runes {
+		if r < utf8.RuneSelf {
+			out = append(out, byte(r))
+		}
+	}
+	basic := len(out)
+	if basic > 0 {
+		out = append(out, '-')
+	}
+	n, delta, bias := utf8.RuneSelf, 0, 72
+	for h := basic; h < len(runes); {
+		next := int(utf8.MaxRune) + 1
+		for _, r := range runes {
+			if c := int(r); c >= n && c < next {
+				next = c
+			}
+		}
+		delta += (next - n) * (h + 1)
+		n = next
+		for _, r := range runes {
+			c := int(r)
+			if c < n {
+				delta++
+			}
+			if c != n {
+				continue
+			}
+			q := delta
+			for k := base; ; k += base {
+				t := min(max(k-bias, tmin), tmax)
+				if q < t {
+					break
+				}
+				out = append(out, digit(t+(q-t)%(base-t)))
+				q = (q - t) / (base - t)
+			}
+			out = append(out, digit(q))
+			bias = adapt(delta, h+1, h == basic)
+			delta = 0
+			h++
+		}
+		delta++
+		n++
+	}
+	return string(out), true
 }
 
 // hostMatches is whether host, normalised, is the name pattern gives: the name itself, or with
