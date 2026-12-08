@@ -171,9 +171,12 @@ func TestTurningTwoStepOnTakesThePassword(t *testing.T) {
 	f := newFixture(t, nil)
 	c := f.setup()
 	setup := decodeBody[totpSetupResp](t, f.do("POST", "/api/totp/setup", nil, withCookie(c)))
-	expectError(t, f.do("POST", "/api/totp/enable", map[string]string{"code": f.code(setup.Secret)}, withCookie(c)),
-		http.StatusBadRequest, codeInvalid, "password")
-	for range loginMaxFailures - 1 {
+	// No password, as older clients send, can never be right, so it does not count.
+	for range loginMaxFailures {
+		expectError(t, f.do("POST", "/api/totp/enable", map[string]string{"code": f.code(setup.Secret)}, withCookie(c)),
+			http.StatusBadRequest, codeInvalid, "password")
+	}
+	for range loginMaxFailures {
 		expectError(t, f.do("POST", "/api/totp/enable", map[string]string{"password": "not it", "code": f.code(setup.Secret)}, withCookie(c)),
 			http.StatusBadRequest, codeInvalid, "password")
 	}
