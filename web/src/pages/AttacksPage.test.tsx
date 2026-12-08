@@ -1,7 +1,7 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Attacker, AttackSummary } from "../api/schemas";
 import { LANG_KEY } from "../i18n/I18nProvider";
 import { fakeApi } from "../test/fakeApi";
@@ -77,6 +77,29 @@ describe("AttacksPage", () => {
     expect(screen.getByText("198.51.100.9")).toBeInTheDocument();
     expect(legend).toHaveAttribute("aria-pressed", "true");
     expect(calls.some((c) => c.path.endsWith("kind=line_probe"))).toBe(true);
+  });
+
+  it("refreshes the source list while the dashboard stays open", async () => {
+    vi.useFakeTimers();
+    try {
+      let updated = false;
+      const newSource = attacker({ ip: "192.0.2.11" });
+      const calls = renderPage({
+        "GET /api/attacks/summary": () => ({ body: updated ? summary({ sources: 2 }) : summary({ sources: 1 }) }),
+        "GET /api/attacks?limit=50&offset=0": () => updated ? list(probe, newSource) : list(probe),
+      });
+      await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+      expect(screen.getByText(probe.ip)).toBeInTheDocument();
+      expect(screen.queryByText(newSource.ip)).not.toBeInTheDocument();
+
+      updated = true;
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_100); });
+
+      expect(calls.filter((c) => c.path === "/api/attacks/summary")).toHaveLength(2);
+      expect(screen.queryByText(newSource.ip)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("drafts a report addressed to the network's abuse contact, for the owner to send", async () => {

@@ -85,7 +85,8 @@ export const useExitLatency = () =>
 export const useRules = () => useQuery({ queryKey: keys.rules, queryFn: api.rules });
 export const useGraphLayout = () => useQuery({ queryKey: keys.graphLayout, queryFn: api.graphLayout, staleTime: Infinity });
 export const ATTACK_PAGE = 50;
-export const useAttackSummary = () => useQuery({ queryKey: keys.attackSummary, queryFn: api.attackSummary, refetchInterval: 30_000 });
+const ATTACK_POLL_INTERVAL = 30_000;
+export const useAttackSummary = () => useQuery({ queryKey: keys.attackSummary, queryFn: api.attackSummary, refetchInterval: ATTACK_POLL_INTERVAL });
 export const useAttackConfig = () => useQuery({ queryKey: keys.attackConfig, queryFn: api.attackConfig });
 export const useAttackReport = (ip: string | null) =>
   useQuery({ queryKey: keys.attackReport(ip ?? ""), queryFn: () => api.attackReport(ip ?? ""), enabled: ip !== null, gcTime: 0 });
@@ -94,6 +95,7 @@ export const useAttackers = (kind: string, country: string) =>
     queryKey: keys.attackList(kind, country),
     queryFn: ({ pageParam }) => api.attacks({ kind, country, limit: ATTACK_PAGE, offset: pageParam }),
     initialPageParam: 0,
+    refetchInterval: ATTACK_POLL_INTERVAL,
     getNextPageParam: (last, pages) => {
       const loaded = pages.reduce((n, p) => n + p.attackers.length, 0);
       return last.attackers.length < ATTACK_PAGE || loaded >= last.total ? undefined : loaded;
