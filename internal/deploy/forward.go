@@ -12,6 +12,7 @@ type Forwarder struct {
 	ln     net.Listener
 	client *Client
 	remote string
+	cancel context.CancelFunc
 
 	mu     sync.Mutex
 	conns  map[net.Conn]bool
@@ -25,14 +26,16 @@ func (c *Client) Forward(remote string) (*Forwarder, error) {
 	if err != nil {
 		return nil, err
 	}
-	f := &Forwarder{ln: ln, client: c, remote: remote, conns: map[net.Conn]bool{}}
-	f.wg.Go(f.accept)
+	ctx, cancel := context.WithCancel(context.Background())
+	f := &Forwarder{ln: ln, client: c, remote: remote, cancel: cancel, conns: map[net.Conn]bool{}}
+	f.wg.Go(func() { f.accept(ctx) })
 	return f, nil
 }
 
 func (f *Forwarder) Addr() string { return f.ln.Addr().String() }
 
 func (f *Forwarder) Close() {
+	f.cancel()
 	f.mu.Lock()
 	f.closed = true
 	for c := range f.conns {
@@ -59,23 +62,23 @@ func (f *Forwarder) untrack(c net.Conn) {
 	f.mu.Unlock()
 }
 
-func (f *Forwarder) accept() {
+func (f *Forwarder) accept(ctx context.Context) {
 	for {
 		local, err := f.ln.Accept()
 		if err != nil {
 			return
 		}
-		f.wg.Go(func() { f.relay(local) })
+		f.wg.Go(func() { f.relay(ctx, local) })
 	}
 }
 
-func (f *Forwarder) relay(local net.Conn) {
+func (f *Forwarder) relay(ctx context.Context, local net.Conn) {
 	defer local.Close()
 	if !f.track(local) {
 		return
 	}
 	defer f.untrack(local)
-	remote, err := f.client.DialRemote(context.Background(), f.remote)
+	remote, err := f.client.DialRemote(ctx, f.remote)
 	if err != nil {
 		return
 	}
