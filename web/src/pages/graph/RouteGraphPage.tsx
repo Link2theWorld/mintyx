@@ -1,7 +1,7 @@
 import "@xyflow/react/dist/style.css";
 import "./graph.css";
 import { PlusOutlined, ReloadOutlined, UndoOutlined } from "@ant-design/icons";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Background, BackgroundVariant, Controls, MiniMap, Panel, ReactFlow, ReactFlowProvider, useReactFlow,
   type Connection, type Edge, type EdgeChange, type Node, type NodeChange, type NodeSelectionChange,
@@ -100,13 +100,17 @@ function Graph() {
   );
   const pos = useCallback((id: string): Position => placed[id] ?? auto[id] ?? { x: 0, y: 0 }, [placed, auto]);
 
+  const { mutate: saveLayout } = useMutation({
+    mutationFn: api.saveGraphLayout,
+    scope: { id: "graph-layout" },
+    onSuccess: (_, positions) => qc.setQueryData(keys.graphLayout, positions),
+    onError: (e) => void message.error(errorText(e, t)),
+  });
   const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const persistPositions = useCallback((all: Record<string, Position>) => {
+  const persistPositions = useCallback((all: GraphPositions) => {
     clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => {
-      void api.saveGraphLayout(all as GraphPositions).then(() => qc.setQueryData(keys.graphLayout, all));
-    }, 600);
-  }, [qc]);
+    saveTimer.current = setTimeout(() => saveLayout(all), 600);
+  }, [saveLayout]);
 
   const [hover, setHover] = useState<string | null>(null);
   // Nodes and edges are controlled, so selection has to be kept here for Delete to find it.
