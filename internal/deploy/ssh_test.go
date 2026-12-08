@@ -362,3 +362,43 @@ func TestForwarderReachesTheRemoteLoopback(t *testing.T) {
 		t.Fatalf("GET /api/session through the forwarder = %q, want %q", body, want)
 	}
 }
+
+func TestForwarderCloseDoesNotWaitForPendingRemoteDial(t *testing.T) {
+	v := deploytest.New(t)
+	dialStarted := make(chan struct{})
+	releaseDial := make(chan struct{})
+	defer close(releaseDial)
+	v.SSH.Forward(func(string) (net.Conn, error) {
+		close(dialStarted)
+		<-releaseDial
+		return nil, errors.New("fixture: remote address unavailable")
+	})
+	c := dialVPS(t, v, testKnownHosts(t))
+	f, err := c.Forward(PanelAddr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(f.Close)
+	conn, err := net.DialTimeout("tcp", f.Addr(), time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	select {
+	case <-dialStarted:
+	case <-testContext(t).Done():
+		t.Fatal("the SSH server never received the forwarding request")
+	}
+
+	closed := make(chan struct{})
+	go func() {
+		f.Close()
+		close(closed)
+	}()
+	select {
+	case <-closed:
+		t.Log("forwarder closed before the pending remote dial replied")
+	case <-time.After(time.Second):
+		t.Fatal("forwarder Close is still blocked on the pending remote dial")
+	}
+}
