@@ -101,7 +101,7 @@
 |---|---|---|---|
 | POST | `/api/login/key/challenge` | | `{"challenge": "..."}`，5 分钟内有效，只能登录一次。同一 IP 被登录限流锁住时 429。面板不保存发出的挑战，没有总数上限，有人大量领取也不影响别人登录 |
 | POST | `/api/login/key` | `{"publicKey","challenge","signature"}` | 200 `{"scope": "read"\|"write", "expiresAt": "..."}`，同时登录。挑战不是这个面板发的、过期或已经登录过 401（`field` 为 `challenge`，要重新取）；不认识的公钥或签名不对 401，计入登录限流，挑战还能再用；429 同上 |
-| GET | `/api/login-keys` | | `[{"id","name","algorithm","hardware","scope","createdAt","lastUsedAt"}]` |
+| GET | `/api/login-keys` | | `[{"id","name","algorithm","hardware","scope","publicKey","createdAt","lastUsedAt"}]` |
 | POST | `/api/login-keys` | `{"name","algorithm","hardware","scope","publicKey"}` | 201，同上的一项 |
 | POST | `/api/login-keys/exchange` | `{"keys": [同上, ...]}` | 201，同上的列表。只接受读写的配对令牌：登记这些钥匙并作废调用它的令牌。不是配对令牌 403（`field` 为 `pairing`） |
 | PUT | `/api/login-keys/{id}` | `{"scope"}` | 200，同上的一项；这把钥匙已登录的会话全部失效 |
@@ -111,6 +111,8 @@
 - 钥匙登录成功不清零这个 IP 的登录失败次数（见「两步验证」），只读的钥匙也就不能用来抹掉猜错的密码。
 - `algorithm`：`ed25519`（`publicKey` 是 32 字节公钥的标准 base64，签名 64 字节）或 `p256`（ECDSA P-256 +
   SHA-256，`publicKey` 是 65 字节非压缩点，签名是 ASN.1 DER），比如 Mac 安全芯片里的密钥。
+- 返回的 `publicKey` 是面板存下的样子：把登记时解码出的字节重新编码成带 `=` 填充的标准 base64。
+  设备按它认出哪些钥匙是自己的。
 - `hardware`：设备登记时自报的「私钥导不出来、每次签名要本人确认」。面板无法验证，只用来决定会话时长：
   硬件钥匙登录的会话 5 分钟后失效，其他钥匙 24 小时。
 - 一把钥匙同时最多留 8 个会话：再登录一次，它最早的会话就结束，别的钥匙和密码的会话不受影响。钥匙登录成功的次数

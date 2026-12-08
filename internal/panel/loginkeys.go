@@ -45,18 +45,21 @@ const (
 var errTooManyLoginKeys = errors.New("there are already 20 login keys; remove some first")
 
 type loginKeyDTO struct {
-	ID         int64                   `json:"id"`
-	Name       string                  `json:"name"`
-	Algorithm  model.LoginKeyAlgorithm `json:"algorithm"`
-	Hardware   bool                    `json:"hardware"`
-	Scope      model.TokenScope        `json:"scope"`
-	CreatedAt  time.Time               `json:"createdAt"`
-	LastUsedAt *time.Time              `json:"lastUsedAt"`
+	ID        int64                   `json:"id"`
+	Name      string                  `json:"name"`
+	Algorithm model.LoginKeyAlgorithm `json:"algorithm"`
+	Hardware  bool                    `json:"hardware"`
+	Scope     model.TokenScope        `json:"scope"`
+	// PublicKey is the key as stored: standard base64, padded, of the bytes it was sent as. A
+	// device finds its own keys by it.
+	PublicKey  string     `json:"publicKey"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	LastUsedAt *time.Time `json:"lastUsedAt"`
 }
 
 func toLoginKeyDTO(k model.LoginKey) loginKeyDTO {
 	return loginKeyDTO{ID: k.ID, Name: k.Name, Algorithm: k.Algorithm, Hardware: k.Hardware, Scope: k.Scope,
-		CreatedAt: k.CreatedAt, LastUsedAt: k.LastUsedAt}
+		PublicKey: k.PublicKey, CreatedAt: k.CreatedAt, LastUsedAt: k.LastUsedAt}
 }
 
 type loginKeyInput struct {

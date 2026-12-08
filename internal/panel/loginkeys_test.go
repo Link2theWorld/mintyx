@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -106,6 +107,41 @@ func TestExchangeTokenForLoginKeys(t *testing.T) {
 	keys := decodeBody[[]loginKeyDTO](t, f.do("GET", "/api/login-keys", nil, withCookie(c)))
 	if len(keys) != 2 {
 		t.Fatalf("login keys after exchange = %+v", keys)
+	}
+}
+
+// A device finds its own keys by their public key, as the panel stores it.
+func TestLoginKeysShowTheirPublicKey(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	soft, hard := newEd25519LoginKey(t), newP256LoginKey(t)
+	// Standard base64 decoding skips a line break; the key comes back as stored, without it.
+	in := soft.input("Mac", "read")
+	in["publicKey"] = soft.pub[:20] + "\n" + soft.pub[20:]
+	w := f.do("POST", "/api/login-keys", in, withCookie(c))
+	expectStatus(t, w, http.StatusCreated)
+	if got := decodeBody[loginKeyDTO](t, w).PublicKey; got != soft.pub {
+		t.Fatalf("added key's publicKey = %q, want %q", got, soft.pub)
+	}
+	tok := f.writeToken(c, "Myntra", true)
+	w = f.do("POST", "/api/login-keys/exchange", map[string]any{"keys": []any{hard.input("Mac hardware", "write")}},
+		bearer(tok.Token), noMintyx())
+	expectStatus(t, w, http.StatusCreated)
+	if got := decodeBody[[]loginKeyDTO](t, w); len(got) != 1 || got[0].PublicKey != hard.pub {
+		t.Fatalf("exchanged keys = %+v, want publicKey %q", got, hard.pub)
+	}
+
+	w = f.do("GET", "/api/login-keys", nil, withCookie(c))
+	expectStatus(t, w, http.StatusOK)
+	if !strings.Contains(w.Body.String(), `"publicKey":"`+soft.pub+`"`) {
+		t.Fatalf("login keys = %s, want %q among them", w.Body.String(), soft.pub)
+	}
+	var got []string
+	for _, k := range decodeBody[[]loginKeyDTO](t, w) {
+		got = append(got, k.PublicKey)
+	}
+	if want := []string{soft.pub, hard.pub}; !slices.Equal(got, want) {
+		t.Fatalf("login keys' publicKey = %q, want %q", got, want)
 	}
 }
 
