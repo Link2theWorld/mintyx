@@ -226,7 +226,7 @@ export MINTYX_SSH_PASSWORD='服务商给的密码'
 mintyx-deploy check  -host 203.0.113.7 -json                        # 只检查，不改动服务器
 mintyx-deploy deploy -host 203.0.113.7 -region jp -myntra -json     # 部署并配对到本机 Myntra
 mintyx-deploy myntra -host 203.0.113.7 -name 东京 -json             # 把已部署的服务器配对到本机 Myntra
-mintyx-deploy myntra -host 203.0.113.7 -name 东京 -no-client -json  # 重新配对，名称照旧，不碰访客、不导入链接
+mintyx-deploy myntra -host 203.0.113.7 -name 东京 -no-client -json  # 重新配对，地址和名称照旧，不碰访客、不导入链接
 ```
 
 | 命令 | 做什么 |
@@ -270,7 +270,9 @@ mintyx-deploy myntra -host 203.0.113.7 -name 东京 -no-client -json  # 重新�
 - `-client-name 名称`：复用或新建哪位访客的分享链接（默认 `Myntra`）。
 - `-no-client`：只配对。照常建 SSH 通道（`mintyx-link`）和面板令牌、验证隧道后交给 Myntra，但不复用也不新建访客，也不导入链接，`-client-name` 用不上。
   给节点本来就从别的订阅来的服务器用：用它重新配对，面板的访客列表和 Myntra 的订阅列表都不变。
-  Myntra 里显示的名称则换成这次的 `-name`，所以重新配对时要带上原来的 `-name`，否则会变成 `-host` 的值。也可以写成 `--no-client`。
+  Myntra 里显示的名称则换成这次的 `-name`，所以重新配对时要带上原来的 `-name`，否则会变成 `-host` 的值。
+  `-host`、`-port` 也要和上次配对时写得一样：Myntra 按 SSH 地址和端口认出是同一台服务器，写法不同（比如上次用 IP、这次用域名）就会当成另一台再添加一台，
+  原来那一台不会更新，部署器这次也收不回上次配对留下的令牌和公钥。也可以写成 `--no-client`。
 - `-name 名称`：在 Myntra 里显示的服务器名称（默认用 `-host`）。
 - `-timeout 时长`：超时时间（默认 3 分钟）。
 

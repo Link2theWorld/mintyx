@@ -826,7 +826,8 @@ func TestMyntraCommand(t *testing.T) {
 
 // -no-client pairs the server alone: the panel's visitors stay as they were, Myntra is handed an
 // empty links array, and the output names no visitor. -client-name goes unused, so it is not checked.
-// The name handed to Myntra is still -name, or the -host value without it.
+// The name handed to Myntra is still -name, or the -host value without it, and the server is still
+// known by its -host and -port.
 func TestMyntraWithoutClient(t *testing.T) {
 	h := newHarness(t)
 	if r := h.run(withPassword, "", h.cmd("deploy", "-json")...); r.code != 0 {
@@ -915,6 +916,32 @@ func TestMyntraWithoutClient(t *testing.T) {
 	r3 := h.run(withPassword, "", h.cmd("myntra", "-json", "-no-client")...)
 	if out3 := decodeLine[myntraOut](t, r3); r3.code != 0 || out3.Name != "127.0.0.1" || bundle3.Name != "127.0.0.1" {
 		t.Fatalf("myntra -no-client without -name: exit %d (error %+v), name %q, bundle name %q; want the -host value", r3.code, out3.Error, out3.Name, bundle3.Name)
+	}
+
+	// The same server under another -host is another server: Myntra tells servers apart by the SSH
+	// host it is handed and the port, and so do this computer's pairing records. The bundle carries
+	// the new -host and the earlier pairing's token and key stay on the server, which is why
+	// docs/deployer.md says to repeat -host and -port too.
+	tokens := h.vps.APITokenNames()
+	var bundle4 deploy.PairingBundle
+	h.myntraOpts = pairing(func(b deploy.PairingBundle) { bundle4 = b })
+	r4 := h.run(withPassword, "", "myntra", "-host", "localhost", "-port", strconv.Itoa(h.vps.SSH.Port()), "-user", deploytest.User, "-json", "-no-client", "-name", "东京")
+	if out4 := decodeLine[myntraOut](t, r4); r4.code != 0 || out4.Previous != nil {
+		t.Fatalf("myntra -host localhost: exit %d (error %+v), previous %+v; want nothing taken back", r4.code, out4.Error, out4.Previous)
+	}
+	if bundle3.SSH.Host != "127.0.0.1" || bundle4.SSH.Host != "localhost" || bundle4.SSH.Port != bundle3.SSH.Port {
+		t.Fatalf("bundle SSH addresses = %s:%d then %s:%d, want each pairing's -host on the same port", bundle3.SSH.Host, bundle3.SSH.Port, bundle4.SSH.Host, bundle4.SSH.Port)
+	}
+	if got := h.vps.APITokenNames(); len(tokens) != 1 || len(got) != 2 || got[0] != tokens[0] {
+		t.Fatalf("tokens = %v, want the earlier pairing's %v kept beside the new one", got, tokens)
+	}
+	earlier, err := ssh.ParsePrivateKey([]byte(bundle3.SSH.PrivateKey))
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, _ := h.vps.File(deploy.MyntraLinkHome + "/.ssh/authorized_keys")
+	if !strings.Contains(string(keys), strings.TrimSpace(string(ssh.MarshalAuthorizedKey(earlier.PublicKey())))) {
+		t.Fatalf("the earlier pairing's key left authorized_keys:\n%s", keys)
 	}
 
 	// The display name is still checked.
