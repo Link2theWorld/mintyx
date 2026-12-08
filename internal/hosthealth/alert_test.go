@@ -229,11 +229,16 @@ func TestAlertMail(t *testing.T) {
 	memDanger := Change{Kind: KindMemory, Danger: true, Free: 60 * mib, Total: 2 * gib}
 	diskBack := Change{Kind: KindDisk, Target: "/srv", Free: 30 * gib, Total: 100 * gib}
 	memBack := Change{Kind: KindMemory, Free: 1536 * mib, Total: 2 * gib}
+	rootBack := Change{Kind: KindDisk, Target: "/", Free: 10 * gib, Total: 20 * gib}
+	// Out of danger, though still flagged as a warning.
+	rootLow := Change{Kind: KindDisk, Target: "/", Free: 5 * gib / 2, Total: 20 * gib}
+	memLow := Change{Kind: KindMemory, Free: 200 * mib, Total: 2 * gib}
 	for _, tc := range []struct {
 		name    string
 		changes []Change
 		subject string
 		body    []string
+		notBody []string
 	}{
 		{"disk", []Change{diskDanger}, "Mintyx：vps.example.com 的磁盘快满了 / vps.example.com: disk almost full", []string{
 			"服务器：vps.example.com",
@@ -241,23 +246,38 @@ func TestAlertMail(t *testing.T) {
 			"journalctl --vacuum-size=200M", "apt-get clean",
 			"Server: vps.example.com",
 			"- Disk /: only 820 MB (4%) left of 20 GB.",
-		}},
+		}, nil},
 		{"memory", []Change{memDanger}, "Mintyx：vps.example.com 的内存快用完了 / vps.example.com: memory running out", []string{
 			"- 内存：可用内存只剩 60 MB（2%），共 2 GB。", "「应用」里装上 htop", "交换分区（swap）",
 			"- Memory: only 60 MB (2%) available of 2 GB.", "htop under Apps", "add swap",
-		}},
+		}, nil},
 		{"both", []Change{diskDanger, memDanger}, "Mintyx：vps.example.com 的磁盘和内存都快用完了 / vps.example.com: disk and memory running out", []string{
 			"- 磁盘 /：", "- 内存：",
-		}},
+		}, nil},
 		{"an alert outweighs a recovery in the subject", []Change{diskBack, memDanger}, "Mintyx：vps.example.com 的内存快用完了 / vps.example.com: memory running out", []string{
 			"- 磁盘 /srv：已恢复，剩余 30 GB（30%），共 100 GB。",
 			"- Disk /srv: recovered, 30 GB (30%) free of 100 GB.",
-		}},
-		{"recoveries only", []Change{diskBack, memBack}, "Mintyx：vps.example.com 已恢复正常 / vps.example.com: back to normal", []string{
+		}, nil},
+		{"recoveries only", []Change{diskBack, memBack}, "Mintyx：vps.example.com 的磁盘和内存都已恢复 / vps.example.com: disk and memory recovered", []string{
 			"- 内存：已恢复，可用 1.5 GB（75%），共 2 GB。",
 			"- Memory: recovered, 1.5 GB (75%) available of 2 GB.",
 			"这封邮件由你自己的 Mintyx 面板通过你填写的 SMTP 服务器发出。",
-		}},
+		}, []string{"偏少", "still low"}},
+		// Another item alerted before may still be in danger: a recovery speaks for itself only.
+		{"a disk recovery", []Change{diskBack}, "Mintyx：vps.example.com 的磁盘已恢复 / vps.example.com: disk recovered", nil, nil},
+		{"a memory recovery", []Change{memBack}, "Mintyx：vps.example.com 的内存已恢复 / vps.example.com: memory recovered", nil, nil},
+		{"recovered only down to a warning", []Change{rootLow, memLow}, "Mintyx：vps.example.com 的磁盘和内存都已恢复 / vps.example.com: disk and memory recovered", []string{
+			"- 磁盘 /：已恢复，剩余 2.5 GB（12%），共 20 GB，仍然偏少。",
+			"- Disk /: recovered, 2.5 GB (12%) free of 20 GB, still low.",
+			"- 内存：已恢复，可用 200 MB（9%），共 2 GB，仍然偏少。",
+			"- Memory: recovered, 200 MB (9%) available of 2 GB, still low.",
+		}, nil},
+		// After mail failed for a while: the subject goes by where each item ended up.
+		{"an alert and then its recovery", []Change{diskDanger, rootBack}, "Mintyx：vps.example.com 的磁盘已恢复 / vps.example.com: disk recovered", []string{
+			"- 磁盘 /：只剩 820 MB（4%），共 20 GB。请尽快清理：journalctl --vacuum-size=200M 清理系统日志，apt-get clean 清理软件包缓存。\n" +
+				"- 磁盘 /：已恢复，剩余 10 GB（50%），共 20 GB。\n",
+		}, nil},
+		{"a recovery and then a new alert", []Change{rootBack, diskDanger}, "Mintyx：vps.example.com 的磁盘快满了 / vps.example.com: disk almost full", nil, nil},
 	} {
 		subject, body := AlertMail(tc.changes, "vps.example.com")
 		if subject != tc.subject {
@@ -266,6 +286,11 @@ func TestAlertMail(t *testing.T) {
 		for _, want := range tc.body {
 			if !strings.Contains(body, want) {
 				t.Errorf("%s: body lacks %q:\n%s", tc.name, want, body)
+			}
+		}
+		for _, unwanted := range tc.notBody {
+			if strings.Contains(body, unwanted) {
+				t.Errorf("%s: body has %q:\n%s", tc.name, unwanted, body)
 			}
 		}
 		diskAdvice := slices.ContainsFunc(tc.changes, func(c Change) bool { return c.Kind == KindDisk && c.Danger })

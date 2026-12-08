@@ -27,6 +27,14 @@ type Change struct {
 	Total uint64 `json:"total"`
 }
 
+// level judges the numbers the change was confirmed with, as that check did.
+func (c Change) level() Level {
+	if c.Kind == KindDisk {
+		return diskLevel(Disk{Total: c.Total, Free: c.Free})
+	}
+	return memoryLevel(c.Total, c.Free)
+}
+
 // AlertState is persisted as one JSON value, so a restart neither repeats an alert nor loses a
 // recovery.
 type AlertState struct {

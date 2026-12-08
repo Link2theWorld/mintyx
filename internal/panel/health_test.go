@@ -253,7 +253,7 @@ func TestHostAlertMailsOnceAndOnceOnRecovery(t *testing.T) {
 	f.check()
 	f.expectMails(2)
 	subject, body = f.mail(1)
-	if subject != "Mintyx：vpn.example.com 已恢复正常 / vpn.example.com: back to normal" || !strings.Contains(body, "- 磁盘 /：已恢复，剩余 2.5 GB（12%），共 20 GB。") {
+	if subject != "Mintyx：vpn.example.com 的磁盘已恢复 / vpn.example.com: disk recovered" || !strings.Contains(body, "- 磁盘 /：已恢复，剩余 2.5 GB（12%），共 20 GB，仍然偏少。") {
 		t.Errorf("recovery mail: %q\n%s", subject, body)
 	}
 	for range 3 {
@@ -306,6 +306,16 @@ func TestHostAlertDiskAndMemoryInOneMail(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("body lacks %q:\n%s", want, body)
 		}
+	}
+
+	// The disk is cleaned up while memory stays short: the recovery is the disk's alone.
+	f.host.rootFree(10 * hostGiB)
+	f.check()
+	f.check()
+	f.expectMails(2)
+	subject, body = f.mail(1)
+	if subject != "Mintyx：vpn.example.com 的磁盘已恢复 / vpn.example.com: disk recovered" || strings.Contains(body, "- 内存") {
+		t.Errorf("recovery mail: %q\n%s", subject, body)
 	}
 }
 
