@@ -315,13 +315,20 @@ func (s *Server) writeLoginKeyFail(w http.ResponseWriter, err error) {
 }
 
 func (s *Server) createLoginKey(w http.ResponseWriter, r *http.Request) {
-	var in loginKeyInput
+	var in struct {
+		loginKeyInput
+		// Password is the admin's; see confirmPassword.
+		Password string `json:"password"`
+	}
 	if !decodeJSON(w, r, &in) {
 		return
 	}
 	k, err := in.key()
 	if err != nil {
 		s.writeFail(w, err)
+		return
+	}
+	if !s.confirmPassword(w, r, in.Password) {
 		return
 	}
 	s.mu.Lock()

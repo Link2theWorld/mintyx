@@ -9,7 +9,7 @@ import { useI18n } from "../i18n/I18nProvider";
 import { errorText } from "../lib/errors";
 import { formatDateTime } from "../lib/format";
 
-interface TokenValues { name: string; scope: TokenScope }
+interface TokenValues { name: string; scope: TokenScope; password: string }
 
 /** API tokens for scripts: made and revoked here, each shown once when it is made. */
 export function ApiTokensCard() {
@@ -24,11 +24,13 @@ export function ApiTokensCard() {
   const create = async (v: TokenValues) => {
     setBusy(true);
     try {
-      setCreated(await api.createToken(v.name.trim(), v.scope));
+      setCreated(await api.createToken(v.name.trim(), v.scope, v.password));
       form.resetFields();
       await qc.invalidateQueries({ queryKey: keys.tokens });
     } catch (e) {
-      if (e instanceof ApiError && (e.code === "conflict" || e.code === "invalid") && e.field === "name") {
+      if (e instanceof ApiError && e.code === "invalid" && e.field === "password") {
+        form.setFields([{ name: "password", errors: [t("settings.wrongPassword")] }]);
+      } else if (e instanceof ApiError && (e.code === "conflict" || e.code === "invalid") && e.field === "name") {
         form.setFields([{ name: "name", errors: [e.code === "conflict" ? t("tokens.nameTaken") : e.message || t("err.invalid")] }]);
       } else {
         void message.error(errorText(e, t));
@@ -103,7 +105,7 @@ export function ApiTokensCard() {
           ))}
         </ul>
       )}
-      <Form<TokenValues> form={form} layout="vertical" initialValues={{ name: "", scope: "read" }} onFinish={(v) => void create(v)} requiredMark={false} style={{ maxWidth: 420 }}>
+      <Form<TokenValues> form={form} name="api-token" layout="vertical" initialValues={{ name: "", scope: "read", password: "" }} onFinish={(v) => void create(v)} requiredMark={false} style={{ maxWidth: 420 }}>
         <Form.Item name="name" label={t("tokens.name")} extra={t("tokens.nameHelp")} rules={[{ required: true, whitespace: true, message: t("auth.required") }]}>
           <Input maxLength={64} />
         </Form.Item>
@@ -114,6 +116,9 @@ export function ApiTokensCard() {
               { value: "write", label: t("tokens.scope.write") },
             ]}
           />
+        </Form.Item>
+        <Form.Item name="password" label={t("settings.currentPassword")} extra={t("tokens.passwordHelp")} rules={[{ required: true, message: t("auth.required") }]}>
+          <Input.Password autoComplete="current-password" />
         </Form.Item>
         <Button type="primary" htmlType="submit" loading={busy}>{t("tokens.create")}</Button>
       </Form>

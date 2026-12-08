@@ -23,7 +23,7 @@ func TestVisitorLastActiveFollowsTraffic(t *testing.T) {
 		t.Fatalf("a new visitor was last active at %v, want never", created.LastActiveAt)
 	}
 	path := "/api/clients/" + itoa(created.ID)
-	w := f.do("POST", "/api/tokens", map[string]string{"name": "monitor", "scope": "read"}, withCookie(c))
+	w := f.do("POST", "/api/tokens", map[string]string{"name": "monitor", "scope": "read", "password": testPassword}, withCookie(c))
 	expectStatus(t, w, http.StatusCreated)
 	reader := bearer(decodeBody[tokenDTO](t, w).Token)
 	// lastActive is the visitor's lastActiveAt in the list a read-only token gets, as raw JSON.

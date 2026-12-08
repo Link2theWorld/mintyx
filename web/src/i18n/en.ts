@@ -790,6 +790,7 @@ export const en: Record<MessageKey, string> = {
   "tokens.scope.read": "Read only",
   "tokens.scope.write": "Read and write",
   "tokens.create": "Make token",
+  "tokens.passwordHelp": "A token lasts, so making one takes the current password: nobody can use a sign-in left open to make one.",
   "tokens.createdTitle": "Token “{name}” made",
   "tokens.createdOnce": "This is the only time the token is shown; the panel keeps only its hash. Copy it somewhere safe now. Lost it? Revoke it and make another.",
   "tokens.token": "Token",

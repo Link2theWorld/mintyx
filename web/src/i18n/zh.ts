@@ -789,6 +789,7 @@ export const zh = {
   "tokens.scope.read": "只读",
   "tokens.scope.write": "读写",
   "tokens.create": "生成令牌",
+  "tokens.passwordHelp": "令牌能长期使用，所以生成时要输入当前密码，免得别人借一个没退出的登录生成。",
   "tokens.createdTitle": "已生成令牌“{name}”",
   "tokens.createdOnce": "令牌只显示这一次，面板只保存它的哈希。现在复制保存好，丢了只能撤销再生成一个。",
   "tokens.token": "令牌",

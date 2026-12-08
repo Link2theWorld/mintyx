@@ -16,12 +16,10 @@ var (
 	rightLogin = map[string]string{"username": testUser, "password": testPassword}
 )
 
-// addLoginKey adds k from session c, with the password adding a key takes.
+// addLoginKey adds k from session c.
 func (f *fixture) addLoginKey(c *http.Cookie, k testLoginKey, name, scope string) loginKeyDTO {
 	f.t.Helper()
-	in := k.input(name, scope)
-	in["password"] = testPassword
-	w := f.do("POST", "/api/login-keys", in, withCookie(c))
+	w := f.do("POST", "/api/login-keys", k.input(name, scope), withCookie(c))
 	expectStatus(f.t, w, http.StatusCreated)
 	return decodeBody[loginKeyDTO](f.t, w)
 }
@@ -40,6 +38,22 @@ func (f *fixture) timesLogged(action string) int {
 		}
 	}
 	return n
+}
+
+// loggedTargets are the targets of the entries logged with action.
+func (f *fixture) loggedTargets(action string) []string {
+	f.t.Helper()
+	entries, err := f.st.ListAudit(f.t.Context(), 100000, 0)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	var out []string
+	for _, e := range entries {
+		if e.Action == action {
+			out = append(out, e.Target)
+		}
+	}
+	return out
 }
 
 // deviceCookieOf is the cookie a browser that signed in with the password is known by.
@@ -295,7 +309,7 @@ func TestForwardedForFromNamedProxies(t *testing.T) {
 func TestRefusedTokenCallsAreLoggedWithinABudget(t *testing.T) {
 	f := newFixture(t, nil)
 	c := f.setup()
-	w := f.do("POST", "/api/tokens", map[string]any{"name": "reader", "scope": "read"}, withCookie(c))
+	w := f.do("POST", "/api/tokens", map[string]any{"name": "reader", "scope": "read", "password": testPassword}, withCookie(c))
 	expectStatus(t, w, http.StatusCreated)
 	tok := decodeBody[tokenDTO](t, w).Token
 	refuse := func(method, path string) {
@@ -342,4 +356,44 @@ func TestRefusedTokenCallsAreLoggedWithinABudget(t *testing.T) {
 	if e := got.Entries[0]; e.Action != "token.refused" || e.Count != 4 || e.LastAt.Before(e.At) {
 		t.Errorf("newest entry = %+v; want token.refused 4 times", e)
 	}
+}
+
+// Making a lasting credential takes the password, so a session left open, or one a lost
+// device's key opened, cannot make one of its own. A missing password is never counted, as
+// clients from before send none; a wrong one counts like a failed sign-in.
+func TestNewCredentialsTakeThePassword(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	lost := newEd25519LoginKey(t)
+	f.addLoginKey(c, lost, "lost phone", "write")
+	s := f.loginWithKey(lost)
+	other := newEd25519LoginKey(t)
+	token := func(password string) map[string]any {
+		return map[string]any{"name": "mine", "scope": "write", "password": password}
+	}
+	key := func(password string) map[string]any {
+		in := other.input("mine", "write")
+		in["password"] = password
+		return in
+	}
+	for _, tc := range []struct {
+		path string
+		body func(string) map[string]any
+	}{{"/api/tokens", token}, {"/api/login-keys", key}} {
+		for range loginMaxFailures + 1 {
+			expectError(t, f.do("POST", tc.path, tc.body(""), withCookie(s)), http.StatusBadRequest, codeInvalid, "password")
+		}
+		expectError(t, f.do("POST", tc.path, tc.body("not the password"), withCookie(s)), http.StatusBadRequest, codeInvalid, "password")
+	}
+	for range loginMaxFailures - 2 {
+		expectError(t, f.do("POST", "/api/tokens", token("not the password"), withCookie(s)), http.StatusBadRequest, codeInvalid, "password")
+	}
+	expectError(t, f.do("POST", "/api/tokens", token(testPassword), withCookie(s)), http.StatusTooManyRequests, codeRateLimited, "")
+	if n := len(f.loggedTargets("token.create")) + len(f.loggedTargets("loginkey.add")); n != 1 {
+		t.Fatalf("%d credentials made, want only the lost phone's key", n)
+	}
+
+	elsewhere := fromAddr("192.0.2.200:1")
+	expectStatus(t, f.do("POST", "/api/tokens", token(testPassword), withCookie(s), elsewhere), http.StatusCreated)
+	expectStatus(t, f.do("POST", "/api/login-keys", key(testPassword), withCookie(s), elsewhere), http.StatusCreated)
 }

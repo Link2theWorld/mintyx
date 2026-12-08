@@ -737,6 +737,35 @@ func (l *loginLimiter) expireLocked(now time.Time) {
 	l.shared = l.shared[i:]
 }
 
+// confirmPassword checks the password a change that makes lasting credentials came with, so a
+// session left open, or one a lost device's key opened, cannot make credentials of its own. It
+// answers and returns false when the change must not go ahead. A missing password can never be
+// right and is not counted, so trying with a client from before, which sends none, locks nobody
+// out; a wrong one counts like a failed sign-in.
+func (s *Server) confirmPassword(w http.ResponseWriter, r *http.Request, password string) bool {
+	if password == "" {
+		s.writeFail(w, invalid("password", "password is required"))
+		return false
+	}
+	at := s.admit(w, r)
+	if at == nil {
+		return false
+	}
+	defer at.finish()
+	_, hash, _, err := s.admin(r.Context())
+	if err != nil {
+		s.writeFail(w, err)
+		return false
+	}
+	if !s.checkPassword(hash, password) {
+		at.failed()
+		s.writeFail(w, invalid("password", "password is wrong"))
+		return false
+	}
+	at.passed()
+	return true
+}
+
 // attempt is a password check the limiter let go ahead. The handler marks how it went, and
 // finish, deferred, tells the limiter.
 type attempt struct {

@@ -335,8 +335,13 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request) {
 		// pages loaded before the upgrade. The read-write tokens they name as Myntra does are
 		// for pairing, as the migration took the ones made before.
 		Pairing *bool `json:"pairing"`
+		// Password is the admin's; see confirmPassword.
+		Password string `json:"password"`
 	}
 	if !decodeJSON(w, r, &in) {
+		return
+	}
+	if !s.confirmPassword(w, r, in.Password) {
 		return
 	}
 	pairing := in.Scope == model.TokenWrite && myntraTokenName(strings.TrimSpace(in.Name))

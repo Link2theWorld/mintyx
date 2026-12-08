@@ -238,7 +238,7 @@ func TestAPITokens(t *testing.T) {
 	c := f.setup()
 	create := func(name, scope string) tokenDTO {
 		t.Helper()
-		w := f.do("POST", "/api/tokens", map[string]string{"name": name, "scope": scope}, withCookie(c))
+		w := f.do("POST", "/api/tokens", map[string]string{"name": name, "scope": scope, "password": testPassword}, withCookie(c))
 		expectStatus(t, w, http.StatusCreated)
 		return decodeBody[tokenDTO](t, w)
 	}
@@ -250,9 +250,9 @@ func TestAPITokens(t *testing.T) {
 	if a := f.lastAudit(); a.Action != "token.create" || a.Target != "deploy" || a.Detail != "write" {
 		t.Fatalf("audit = %+v", a)
 	}
-	expectError(t, f.do("POST", "/api/tokens", map[string]string{"name": "deploy", "scope": "read"}, withCookie(c)), http.StatusConflict, codeConflict, "name")
-	expectError(t, f.do("POST", "/api/tokens", map[string]string{"name": "x", "scope": "admin"}, withCookie(c)), http.StatusBadRequest, codeInvalid, "scope")
-	expectError(t, f.do("POST", "/api/tokens", map[string]string{"name": " ", "scope": "read"}, withCookie(c)), http.StatusBadRequest, codeInvalid, "name")
+	expectError(t, f.do("POST", "/api/tokens", map[string]string{"name": "deploy", "scope": "read", "password": testPassword}, withCookie(c)), http.StatusConflict, codeConflict, "name")
+	expectError(t, f.do("POST", "/api/tokens", map[string]string{"name": "x", "scope": "admin", "password": testPassword}, withCookie(c)), http.StatusBadRequest, codeInvalid, "scope")
+	expectError(t, f.do("POST", "/api/tokens", map[string]string{"name": " ", "scope": "read", "password": testPassword}, withCookie(c)), http.StatusBadRequest, codeInvalid, "name")
 
 	// Only the hash is kept, and the list never shows the token again.
 	stored, err := f.st.ListAPITokens(t.Context())

@@ -106,7 +106,7 @@ func TestLineToggleByToken(t *testing.T) {
 	path := "/api/lines/" + itoa(line.ID)
 	token := func(name, scope string) string {
 		t.Helper()
-		w := f.do("POST", "/api/tokens", map[string]string{"name": name, "scope": scope}, withCookie(c))
+		w := f.do("POST", "/api/tokens", map[string]string{"name": name, "scope": scope, "password": testPassword}, withCookie(c))
 		expectStatus(t, w, http.StatusCreated)
 		return decodeBody[tokenDTO](t, w).Token
 	}
