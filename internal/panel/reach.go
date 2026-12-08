@@ -269,6 +269,13 @@ func (s *Server) putReachConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var alertsOff bool
+	// Runs once s.mu is let go: a host check holds its own lock while it takes s.mu.
+	defer func() {
+		if alertsOff {
+			s.forgetHostAlerts(context.WithoutCancel(r.Context()))
+		}
+	}()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	prev, stored, err := s.loadReachConfig(r.Context())
@@ -316,6 +323,7 @@ func (s *Server) putReachConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.audit(r, "reach.configure", "reach", strings.Join(changed, ", "))
+	alertsOff = !hostAlertsOn(in)
 	in.SMTP.PasswordSet = password != ""
 	writeJSON(w, http.StatusOK, in)
 }
