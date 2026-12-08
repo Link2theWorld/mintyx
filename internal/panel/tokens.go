@@ -110,6 +110,7 @@ type tokenDTO struct {
 	ID         int64            `json:"id"`
 	Name       string           `json:"name"`
 	Scope      model.TokenScope `json:"scope"`
+	Pairing    bool             `json:"pairing"`
 	CreatedAt  time.Time        `json:"createdAt"`
 	LastUsedAt *time.Time       `json:"lastUsedAt"`
 	// Token is the secret itself, sent once when the token is made and never again.
@@ -117,7 +118,7 @@ type tokenDTO struct {
 }
 
 func toTokenDTO(t model.APIToken) tokenDTO {
-	return tokenDTO{ID: t.ID, Name: t.Name, Scope: t.Scope, CreatedAt: t.CreatedAt, LastUsedAt: t.LastUsedAt}
+	return tokenDTO{ID: t.ID, Name: t.Name, Scope: t.Scope, Pairing: t.Pairing, CreatedAt: t.CreatedAt, LastUsedAt: t.LastUsedAt}
 }
 
 func (s *Server) listTokens(w http.ResponseWriter, r *http.Request) {
@@ -156,7 +157,7 @@ func pickUniqueTokenName(base string, taken map[string]bool) string {
 	}
 }
 
-func createAPIToken(ctx context.Context, st *store.Store, name string, scope model.TokenScope, uniqueName bool) (model.APIToken, string, error) {
+func createAPIToken(ctx context.Context, st *store.Store, name string, scope model.TokenScope, pairing, uniqueName bool) (model.APIToken, string, error) {
 	name = strings.TrimSpace(name)
 	if err := validateName("name", name); err != nil {
 		return model.APIToken{}, "", err
@@ -182,7 +183,7 @@ func createAPIToken(ctx context.Context, st *store.Store, name string, scope mod
 		return model.APIToken{}, "", errTokenNameConflict
 	}
 	secret := tokenPrefix + newToken()
-	t := model.APIToken{Name: name, Scope: scope, Hash: tokenHash(secret)}
+	t := model.APIToken{Name: name, Scope: scope, Pairing: pairing, Hash: tokenHash(secret)}
 	if err := st.CreateAPIToken(ctx, &t); err != nil {
 		return model.APIToken{}, "", err
 	}
@@ -191,14 +192,15 @@ func createAPIToken(ctx context.Context, st *store.Store, name string, scope mod
 
 // CreateAPIToken creates a new API token directly in st, backing `mintyx token create`.
 // If name is already taken, it appends " 2", " 3", … until free. The token takes effect
-// immediately in a panel process already running against st.
+// immediately in a panel process already running against st. It is a pairing token: the
+// deployer pairs Myntra with it.
 func CreateAPIToken(ctx context.Context, st *store.Store, name string, scope model.TokenScope) (model.APIToken, string, error) {
 	if _, found, err := st.GetSetting(ctx, settingAdminHash); err != nil {
 		return model.APIToken{}, "", err
 	} else if !found {
 		return model.APIToken{}, "", ErrNoAdmin
 	}
-	t, secret, err := createAPIToken(ctx, st, name, scope, true)
+	t, secret, err := createAPIToken(ctx, st, name, scope, true, true)
 	if err != nil {
 		return model.APIToken{}, "", err
 	}
@@ -257,15 +259,16 @@ func RevokeAPITokenByHash(ctx context.Context, st *store.Store, sum string) (str
 
 func (s *Server) createToken(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Name  string           `json:"name"`
-		Scope model.TokenScope `json:"scope"`
+		Name    string           `json:"name"`
+		Scope   model.TokenScope `json:"scope"`
+		Pairing bool             `json:"pairing"`
 	}
 	if !decodeJSON(w, r, &in) {
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	t, secret, err := createAPIToken(r.Context(), s.st, in.Name, in.Scope, false)
+	t, secret, err := createAPIToken(r.Context(), s.st, in.Name, in.Scope, in.Pairing, false)
 	switch {
 	case errors.Is(err, ErrTooManyTokens):
 		s.writeFail(w, invalid("name", ErrTooManyTokens.Error()))

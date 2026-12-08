@@ -224,6 +224,14 @@ CREATE TABLE login_keys (
 	last_used_at TEXT
 );
 `,
+	// Pairing tokens, the only ones that can be exchanged for login keys, are the CLI's. For a
+	// token made before, the audit log says who made the last token of its name.
+	`
+ALTER TABLE api_tokens ADD COLUMN pairing INTEGER NOT NULL DEFAULT 0;
+UPDATE api_tokens SET pairing = 1 WHERE (
+	SELECT actor FROM audit_log WHERE action = 'token.create' AND target = api_tokens.name ORDER BY id DESC LIMIT 1
+) = 'cli';
+`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {

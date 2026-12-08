@@ -267,12 +267,17 @@ func loginKeyDetail(k model.LoginKey) string {
 	return kind + ", " + string(k.Scope)
 }
 
-// exchangeLoginKeys turns the write token that calls it into login keys. A device paired with
-// a token moves to keys without the password, and the token stops working.
+// exchangeLoginKeys turns the write pairing token that calls it into login keys. A device
+// paired with a token moves to keys without the password, and the token stops working.
 func (s *Server) exchangeLoginKeys(w http.ResponseWriter, r *http.Request) {
 	c := callerOf(r.Context())
 	if c == nil || c.token == nil {
 		writeErr(w, http.StatusForbidden, codeForbidden, "only an API token can be exchanged; signed in, add a key instead", "")
+		return
+	}
+	// A script's token would become a session's powers, which tokens do not have.
+	if !c.token.Pairing {
+		writeErr(w, http.StatusForbidden, codeForbidden, "only a pairing token can be exchanged for login keys", "pairing")
 		return
 	}
 	var in struct {

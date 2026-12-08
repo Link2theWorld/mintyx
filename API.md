@@ -68,18 +68,20 @@
 
 | 方法 | 路径 | 请求 | 响应 |
 |---|---|---|---|
-| GET | `/api/tokens` | | `[{"id","name","scope","createdAt","lastUsedAt"}]` |
-| POST | `/api/tokens` | `{"name","scope"}` | 201，同上并多一个 `"token": "mtx_..."`。令牌只在这里出现一次 |
+| GET | `/api/tokens` | | `[{"id","name","scope","pairing","createdAt","lastUsedAt"}]` |
+| POST | `/api/tokens` | `{"name","scope","pairing"}` | 201，同上并多一个 `"token": "mtx_..."`。令牌只在这里出现一次。`pairing` 可省略，默认 `false` |
 | DELETE | `/api/tokens/{id}` | | 204，撤销，之后用它的请求 401 |
 
 - `scope` 为 `read`（只读：只能发 GET）或 `write`（读写：和登录后一样）。只读令牌发改动请求返回 403。
 - 面板只存令牌的 SHA-256。名称不能重复（409，`field` 为 `name`），最多 50 个。
-- 令牌不能管理令牌、两步验证和密码（403）。
+- `pairing` 为 `true` 的是配对令牌：给一台设备配对用，可以换成登录钥匙（见下文「登录钥匙」）。
+- 令牌不能管理令牌、两步验证和密码（403）。例外是配对令牌：它能换成登录钥匙，用读写钥匙登录的会话可以做这些。
 - 用令牌发起的改动都记进审计日志，`actor` 为 `token:名称`；接口本身不记日志的改动记一条 `api.call`
   （`target` 为 `方法 路径`，`detail` 为状态码）；被拒绝的调用记 `token.refused`。只读的调用不记日志，
   只更新 `lastUsedAt`（最多每分钟写一次）。
 - 也可以在服务器上以 root 运行 `mintyx token create [-data DIR] [-name NAME] [-scope read|write] [-json]`
-  直接建令牌（重名自动追加 ` 2`、` 3`…），记进审计日志的 `actor` 为 `cli`。
+  直接建令牌（重名自动追加 ` 2`、` 3`…），建的都是配对令牌（部署器用它给 Myntra 配对），记进审计日志的
+  `actor` 为 `cli`。升级前建的令牌，审计日志里同名的最后一次 `token.create` 由 `cli` 记下的算配对令牌。
 - 撤销同理：`mintyx token revoke [-data DIR] -id ID`，也可以用 `-sha256 HEX` 按令牌的 SHA-256 指定
   （部署器收回同一台电脑上次配对的令牌时用它），审计记录的操作者是 `cli`。
 
@@ -94,7 +96,7 @@
 | POST | `/api/login/key` | `{"publicKey","challenge","signature"}` | 200 `{"scope": "read"\|"write", "expiresAt": "..."}`，同时登录。挑战过期或用过 401（`field` 为 `challenge`，要重新取）；不认识的公钥或签名不对 401，计入登录限流；429 同上 |
 | GET | `/api/login-keys` | | `[{"id","name","algorithm","hardware","scope","createdAt","lastUsedAt"}]` |
 | POST | `/api/login-keys` | `{"name","algorithm","hardware","scope","publicKey"}` | 201，同上的一项 |
-| POST | `/api/login-keys/exchange` | `{"keys": [同上, ...]}` | 201，同上的列表。只接受读写 API 令牌：登记这些钥匙并作废调用它的令牌 |
+| POST | `/api/login-keys/exchange` | `{"keys": [同上, ...]}` | 201，同上的列表。只接受读写的配对令牌：登记这些钥匙并作废调用它的令牌。不是配对令牌 403（`field` 为 `pairing`） |
 | PUT | `/api/login-keys/{id}` | `{"scope"}` | 200，同上的一项；这把钥匙已登录的会话全部失效 |
 | DELETE | `/api/login-keys/{id}` | | 204，删除；这把钥匙已登录的会话全部失效 |
 
@@ -107,7 +109,7 @@
   也能管理令牌和登录钥匙。改密码、关闭两步验证仍要密码。
 - 一台设备可以登记两把：无感登录用的 `read` 钥匙，加一把需要指纹的 `write` 硬件钥匙。这样查看不打扰，
   改动要按指纹。
-- 登记要已登录（`POST /api/login-keys`，读写会话），或者用配对时拿到的读写令牌换（`exchange`，最多 4 把）。
+- 登记要已登录（`POST /api/login-keys`，读写会话），或者用配对令牌换（`exchange`，最多 4 把）。
   换成功后那个令牌立刻失效；换失败时什么都不变，令牌照常可用。
 - 公钥不能重复（409，`field` 为 `publicKey`），最多 20 把。名称规则同令牌，但可以重名。
 - 审计日志：登录记 `login.ok`（`detail` 为 `login key: 名称`），失败记 `login.fail`；登记、交换、改权限、删除分别记

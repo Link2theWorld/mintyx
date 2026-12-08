@@ -336,11 +336,13 @@ const (
 )
 
 // APIToken lets a script call the API without signing in. Only the SHA-256 of the token is kept.
+// A pairing token pairs a device, and may be exchanged for its login keys.
 type APIToken struct {
 	ID         int64
 	Name       string
 	Hash       string // hex SHA-256 of the token
 	Scope      TokenScope
+	Pairing    bool
 	CreatedAt  time.Time
 	LastUsedAt *time.Time
 }

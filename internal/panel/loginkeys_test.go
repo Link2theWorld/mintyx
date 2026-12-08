@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -80,9 +81,9 @@ func (f *fixture) loginWithKey(k testLoginKey) *http.Cookie {
 	return sessionCookieOf(f.t, w)
 }
 
-func (f *fixture) writeToken(c *http.Cookie) tokenDTO {
+func (f *fixture) writeToken(c *http.Cookie, name string, pairing bool) tokenDTO {
 	f.t.Helper()
-	w := f.do("POST", "/api/tokens", map[string]string{"name": "Myntra", "scope": "write"}, withCookie(c))
+	w := f.do("POST", "/api/tokens", map[string]any{"name": name, "scope": "write", "pairing": pairing}, withCookie(c))
 	expectStatus(f.t, w, http.StatusCreated)
 	return decodeBody[tokenDTO](f.t, w)
 }
@@ -90,7 +91,7 @@ func (f *fixture) writeToken(c *http.Cookie) tokenDTO {
 func TestExchangeTokenForLoginKeys(t *testing.T) {
 	f := newFixture(t, nil)
 	c := f.setup()
-	tok := f.writeToken(c)
+	tok := f.writeToken(c, "Myntra", true)
 	soft, hard := newEd25519LoginKey(t), newP256LoginKey(t)
 
 	w := f.do("POST", "/api/login-keys/exchange", map[string]any{"keys": []any{soft.input("Mac", "read"), hard.input("Mac hardware", "write")}},
@@ -119,13 +120,37 @@ func TestExchangeRefusesSessionsAndReadTokens(t *testing.T) {
 	ro := decodeBody[tokenDTO](t, w)
 	expectError(t, f.do("POST", "/api/login-keys/exchange", body, bearer(ro.Token), noMintyx()), http.StatusForbidden, codeForbidden, "")
 
-	tok := f.writeToken(c)
+	tok := f.writeToken(c, "Myntra", true)
 	bad := k.input("Mac", "write")
 	bad["publicKey"] = base64.StdEncoding.EncodeToString([]byte("short"))
 	expectError(t, f.do("POST", "/api/login-keys/exchange", map[string]any{"keys": []any{bad}}, bearer(tok.Token), noMintyx()),
 		http.StatusBadRequest, codeInvalid, "publicKey")
 	// A refused exchange leaves the token working.
 	expectStatus(t, f.do("GET", "/api/lines", nil, bearer(tok.Token)), http.StatusOK)
+}
+
+func TestOnlyPairingTokensAreExchanged(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	exchange := func(tok string) *httptest.ResponseRecorder {
+		body := map[string]any{"keys": []any{newEd25519LoginKey(t).input("Mac", "write")}}
+		return f.do("POST", "/api/login-keys/exchange", body, bearer(tok), noMintyx())
+	}
+	script := f.writeToken(c, "backup script", false)
+	// What `mintyx token create` makes, for the deployer to pair Myntra with.
+	_, cli, err := CreateAPIToken(t.Context(), f.st, "Myntra", model.TokenWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := decodeBody[[]tokenDTO](t, f.do("GET", "/api/tokens", nil, withCookie(c)))
+	if len(ts) != 2 || ts[0].Pairing || !ts[1].Pairing {
+		t.Fatalf("tokens = %+v", ts)
+	}
+
+	expectError(t, exchange(script.Token), http.StatusForbidden, codeForbidden, "pairing")
+	expectStatus(t, f.do("GET", "/api/lines", nil, bearer(script.Token)), http.StatusOK)
+	expectStatus(t, exchange(cli), http.StatusCreated)
+	expectStatus(t, exchange(f.writeToken(c, "Myntra on the phone", true).Token), http.StatusCreated)
 }
 
 func TestLoginKeyScopes(t *testing.T) {
