@@ -221,11 +221,14 @@ func TestHostAlertMailsOnceAndOnceOnRecovery(t *testing.T) {
 		t.Fatal("want one check at once and none again within 5 minutes")
 	}
 	f.host.rootFree(800 * hostMiB) // 3.9%
-	*f.clock = f.clock.Add(healthCheckEvery - time.Second)
+	*f.clock = f.clock.Add(healthCheckEvery - time.Minute)
 	if f.tick() {
-		t.Fatal("checked before 5 minutes were up")
+		t.Fatal("checked at the wake-up before 5 minutes were up")
 	}
-	f.check()
+	*f.clock = f.clock.Add(time.Minute)
+	if !f.tick() {
+		t.Fatal("did not check once 5 minutes were up")
+	}
 	f.expectMails(0) // one check alone does not tell
 	f.check()
 	f.expectMails(1)
@@ -260,6 +263,25 @@ func TestHostAlertMailsOnceAndOnceOnRecovery(t *testing.T) {
 		f.check()
 	}
 	f.expectMails(2)
+}
+
+// The runner wakes once a minute and reads the clock a moment later, at times a little sooner
+// after the wake-up than at the last check. Checks still come every fifth wake-up, as the
+// documentation says, not every sixth.
+func TestHostChecksEveryFifthWakeUp(t *testing.T) {
+	f := newHealthFixture(t)
+	start := *f.clock
+	var checked []int
+	for i := range 21 {
+		// 2, 1.3 or 0.6 ms after the wake-up: sooner than at the last check, or later.
+		*f.clock = start.Add(time.Duration(i)*time.Minute + 2*time.Millisecond - time.Duration(i%3)*700*time.Microsecond)
+		if f.tick() {
+			checked = append(checked, i)
+		}
+	}
+	if want := []int{0, 5, 10, 15, 20}; !reflect.DeepEqual(checked, want) {
+		t.Errorf("checked at wake-ups %v, want %v", checked, want)
+	}
 }
 
 func TestHostAlertSurvivesRestart(t *testing.T) {

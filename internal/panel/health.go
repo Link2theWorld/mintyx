@@ -140,6 +140,10 @@ func (s *Server) NewHealthRunner(wake time.Duration) *HealthRunner {
 // Tick checks the server if host alerts are on and the last check is healthCheckEvery old, and
 // mails what the check confirms; ran reports whether it checked. With host alerts off it
 // forgets what earlier checks saw.
+//
+// A check counts as due from half a wake-up before healthCheckEvery is up. Each check reads the
+// clock a moment after its wake-up, at times a little sooner than the last check did; held to the
+// full healthCheckEvery, about every other check would wait for one more wake-up.
 func (r *HealthRunner) Tick(ctx context.Context) (ran bool, err error) {
 	s := r.s
 	s.health.round.Lock()
@@ -160,7 +164,7 @@ func (r *HealthRunner) Tick(ctx context.Context) (ran bool, err error) {
 		return false, s.saveHealthRecord(ctx, healthRecord{})
 	}
 	now := s.now()
-	if since := now.Sub(rec.LastCheckAt); !rec.LastCheckAt.IsZero() && since >= 0 && since < healthCheckEvery {
+	if since := now.Sub(rec.LastCheckAt); !rec.LastCheckAt.IsZero() && since >= 0 && since < healthCheckEvery-r.wake/2 {
 		return false, nil
 	}
 
