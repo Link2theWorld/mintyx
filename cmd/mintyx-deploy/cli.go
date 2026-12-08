@@ -49,7 +49,7 @@ const helpText = `Usage:
 Commands:
   check           log in and report whether Mintyx can be deployed to the server
   deploy          install Mintyx and create the first line (not with -no-line); safe to run again
-  myntra          pair an already deployed server with Myntra on this computer
+  myntra          pair a deployed server with Myntra on this computer (-no-client: no visitor)
   reset-password  give the panel's admin account a new password
   tunnel          forward a local port to the panel until stopped
   forget-host     forget a server's remembered host key, after the server was reinstalled
@@ -919,14 +919,17 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 
 type myntraOut struct {
 	status
-	Server        *serverOut   `json:"server,omitempty"`
-	Name          string       `json:"name,omitempty"`
-	ServerID      string       `json:"serverId,omitempty"`
-	ImportedLinks *int         `json:"importedLinks,omitempty"`
-	PanelAddress  string       `json:"panelAddress,omitempty"`
-	TokenName     string       `json:"tokenName,omitempty"`
-	VisitorName   string       `json:"visitorName,omitempty"`
-	Previous      *previousOut `json:"previous,omitempty"`
+	Server        *serverOut `json:"server,omitempty"`
+	Name          string     `json:"name,omitempty"`
+	ServerID      string     `json:"serverId,omitempty"`
+	ImportedLinks *int       `json:"importedLinks,omitempty"`
+	PanelAddress  string     `json:"panelAddress,omitempty"`
+	TokenName     string     `json:"tokenName,omitempty"`
+	VisitorName   string     `json:"visitorName,omitempty"`
+	// VisitorSkipped means -no-client paired the server alone: no visitor was created or reused,
+	// and Myntra was handed no links.
+	VisitorSkipped bool         `json:"visitorSkipped,omitempty"`
+	Previous       *previousOut `json:"previous,omitempty"`
 }
 
 func cmdMyntra(ctx context.Context, args []string, env cliEnv) int {
@@ -935,10 +938,15 @@ func cmdMyntra(ctx context.Context, args []string, env cliEnv) int {
 		"Pairs an already deployed Mintyx server with Myntra on this computer. Sets up a restricted\n"+
 			"SSH account (mintyx-link) that can only forward to the panel, creates an API token without\n"+
 			"needing the admin password, verifies the tunnel end to end, and hands the bundle to Myntra\n"+
-			"through the local pairing inbox. Private keys and tokens are never printed or logged.")
+			"through the local pairing inbox. Private keys and tokens are never printed or logged.\n"+
+			"Myntra imports the share links of the panel visitor named by -client-name, which is reused,\n"+
+			"or created when there is none. With -no-client only the pairing is done: no visitor is created\n"+
+			"or reused and Myntra gets no links, so the panel's visitors and Myntra's subscriptions stay as\n"+
+			"they are. That is for a server whose nodes Myntra already gets from another subscription.")
 	var l loginFlags
 	l.register(fs)
 	clientName := fs.String("client-name", deploy.DefaultMyntraClientName, "panel visitor to reuse or create for Myntra's links")
+	noClient := fs.Bool("no-client", false, "pair only: no visitor is created or reused and no links are imported, for a server whose nodes Myntra gets from another subscription; -client-name goes unused")
 	displayName := fs.String("name", "", "display name for this server in Myntra (default: the -host value)")
 	timeout := fs.Duration("timeout", myntraTimeout, "give up after this long")
 	if exit, ok := r.parse(fs, args); !ok {
@@ -947,12 +955,16 @@ func cmdMyntra(ctx context.Context, args []string, env cliEnv) int {
 	if _, _, e := l.address(); e != nil {
 		return r.fail(e)
 	}
-	visitor, e := validateLabel("client-name", *clientName)
-	if e != nil {
-		return r.fail(e)
-	}
-	if visitor == "" {
-		visitor = deploy.DefaultMyntraClientName
+	// With -no-client no visitor is named, so -client-name goes unused and unchecked.
+	var visitor string
+	if !*noClient {
+		var e *cliError
+		if visitor, e = validateLabel("client-name", *clientName); e != nil {
+			return r.fail(e)
+		}
+		if visitor == "" {
+			visitor = deploy.DefaultMyntraClientName
+		}
 	}
 	pairName, e := validateLabel("name", *displayName)
 	if e != nil {
@@ -991,6 +1003,7 @@ func cmdMyntra(ctx context.Context, args []string, env cliEnv) int {
 
 	opt.Name = pairName
 	opt.ClientName = visitor
+	opt.SkipVisitor = *noClient
 	opt.Report = func(stage string) { r.progress("myntra: %s", stage) }
 	res, err := client.PairMyntra(ctx, opt)
 	if err != nil {
@@ -1005,10 +1018,16 @@ func cmdMyntra(ctx context.Context, args []string, env cliEnv) int {
 	out.PanelAddress = res.PanelAddress
 	out.TokenName = res.TokenName
 	out.VisitorName = res.VisitorName
+	out.VisitorSkipped = opt.SkipVisitor
 	out.Previous = newPreviousOut(res.Previous)
 	return r.emit(out, func(w io.Writer) {
 		fmt.Fprintf(w, "Myntra    added %q (serverId %s, %d link(s) imported)\n", out.Name, out.ServerID, *out.ImportedLinks)
-		fmt.Fprintf(w, "Panel     %s (token %q, visitor %q)\n", out.PanelAddress, out.TokenName, out.VisitorName)
+		if out.VisitorSkipped {
+			fmt.Fprintf(w, "Panel     %s (token %q)\n", out.PanelAddress, out.TokenName)
+			fmt.Fprintln(w, "Visitor   none, as -no-client asked; Myntra was handed no links")
+		} else {
+			fmt.Fprintf(w, "Panel     %s (token %q, visitor %q)\n", out.PanelAddress, out.TokenName, out.VisitorName)
+		}
 		printPrevious(w, out.Previous)
 	})
 }

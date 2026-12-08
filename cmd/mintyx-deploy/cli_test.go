@@ -824,6 +824,90 @@ func TestMyntraCommand(t *testing.T) {
 	}
 }
 
+// -no-client pairs the server alone: the panel's visitors stay as they were, Myntra is handed an
+// empty links array, and the output names no visitor. -client-name goes unused, so it is not checked.
+func TestMyntraWithoutClient(t *testing.T) {
+	h := newHarness(t)
+	if r := h.run(withPassword, "", h.cmd("deploy", "-json")...); r.code != 0 {
+		t.Fatalf("deploy: exit %d, %s", r.code, r.stdout)
+	}
+	visitors := h.vps.ClientNames()
+	if !slices.Equal(visitors, []string{"Device 1"}) {
+		t.Fatalf("visitors after deploy = %v", visitors)
+	}
+
+	records := filepath.Join(t.TempDir(), "myntra_pairings.json")
+	pairing := func(capture func(deploy.PairingBundle)) func() deploy.PairMyntraOptions {
+		opts := fakeMyntraPair(t, capture)
+		return func() deploy.PairMyntraOptions {
+			o := opts()
+			o.RecordsPath = records
+			return o
+		}
+	}
+
+	var bundle deploy.PairingBundle
+	h.myntraOpts = pairing(func(b deploy.PairingBundle) { bundle = b })
+	r := h.run(withPassword, "", h.cmd("myntra", "-json", "-no-client", "-name", "东京")...)
+	out := decodeLine[myntraOut](t, r)
+	if r.code != 0 || !out.OK || out.Error != nil {
+		t.Fatalf("myntra -no-client: exit %d, %+v (stderr %q)", r.code, out.Error, r.stderr)
+	}
+	if out.Name != "东京" || out.ServerID == "" || out.ImportedLinks == nil || *out.ImportedLinks != 0 || out.PanelAddress != deploy.PanelAddr || out.TokenName != "Myntra" || !out.VisitorSkipped || out.Previous != nil {
+		t.Fatalf("out = %+v", out)
+	}
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(r.stdout), &top); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := top["visitorName"]; ok || string(top["visitorSkipped"]) != "true" || string(top["importedLinks"]) != "0" {
+		t.Fatalf("stdout = %s, want visitorSkipped and importedLinks 0, and no visitorName", r.stdout)
+	}
+	if bundle.Links == nil || len(bundle.Links) != 0 {
+		t.Fatalf("bundle links = %#v, want an empty array", bundle.Links)
+	}
+	if got := h.vps.ClientNames(); !slices.Equal(got, visitors) {
+		t.Fatalf("visitors = %v, want %v as they were", got, visitors)
+	}
+	assertNoBundleSecrets(t, r, bundle)
+	noSecrets(t, r.stderr, deploytest.Password)
+
+	// For people, pairing again, with a -client-name too long to be a visitor's name.
+	var bundle2 deploy.PairingBundle
+	h.myntraOpts = pairing(func(b deploy.PairingBundle) { bundle2 = b })
+	r2 := h.run(withPassword, "", h.cmd("myntra", "--no-client", "-client-name", strings.Repeat("x", maxClientName+1), "-name", "Tokyo")...)
+	if r2.code != 0 {
+		t.Fatalf("plain myntra --no-client: exit %d, stdout %q, stderr %q", r2.code, r2.stdout, r2.stderr)
+	}
+	for _, want := range []string{
+		`Myntra    added "Tokyo"`, "0 link(s) imported",
+		fmt.Sprintf("Panel     %s (token %q)\n", deploy.PanelAddr, "Myntra 2"),
+		"Visitor   none, as -no-client asked; Myntra was handed no links\n",
+		`Previous  revoked token "Myntra" of this computer's earlier pairing`,
+	} {
+		if !strings.Contains(r2.stdout, want) {
+			t.Fatalf("stdout lacks %q:\n%s", want, r2.stdout)
+		}
+	}
+	if strings.Contains(r2.stdout, `visitor "`) {
+		t.Fatalf("stdout names a visitor:\n%s", r2.stdout)
+	}
+	if bundle2.Links == nil || len(bundle2.Links) != 0 {
+		t.Fatalf("bundle links = %#v, want an empty array", bundle2.Links)
+	}
+	if got := h.vps.ClientNames(); !slices.Equal(got, visitors) {
+		t.Fatalf("visitors = %v, want %v as they were", got, visitors)
+	}
+	if names := h.vps.APITokenNames(); !slices.Equal(names, []string{"Myntra 2"}) {
+		t.Fatalf("tokens = %v, want only the latest pairing's", names)
+	}
+	assertNoBundleSecrets(t, r2, bundle2)
+	noSecrets(t, r2.stderr, deploytest.Password)
+
+	// The display name is still checked.
+	expectFailure(t, h.run(withPassword, "", h.cmd("myntra", "-json", "-no-client", "-name", strings.Repeat("x", maxClientName+1))...), exitUsage, "usage")
+}
+
 func TestDeployWithMyntraFlag(t *testing.T) {
 	t.Run("deploy and pair in one step without leaking private key or token", func(t *testing.T) {
 		h := newHarness(t)

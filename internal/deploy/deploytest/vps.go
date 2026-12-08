@@ -235,7 +235,6 @@ func (v *VPS) Ran() []Ran {
 	return append([]Ran(nil), v.ran...)
 }
 
-// RanNames is Ran reduced to script names.
 // APITokenNames lists the names of the API tokens in the panel's database.
 func (v *VPS) APITokenNames() []string {
 	ts, err := v.st.ListAPITokens(context.Background())
@@ -249,6 +248,20 @@ func (v *VPS) APITokenNames() []string {
 	return names
 }
 
+// ClientNames lists the names of the visitors in the panel's database, oldest first.
+func (v *VPS) ClientNames() []string {
+	cs, err := v.st.ListClients(context.Background())
+	if err != nil {
+		return nil
+	}
+	names := make([]string, 0, len(cs))
+	for _, c := range cs {
+		names = append(names, c.Name)
+	}
+	return names
+}
+
+// RanNames is Ran reduced to script names.
 func (v *VPS) RanNames() []string {
 	var names []string
 	for _, r := range v.Ran() {
