@@ -38,6 +38,13 @@ function TurnOn() {
   const [setup, setSetup] = useState<TotpSetup | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // The form outlives the setup it was filled in for: drop the password with the setup, or the
+  // next person at this browser could show it again.
+  const close = () => {
+    form.resetFields();
+    setSetup(null);
+  };
+
   const start = async () => {
     setBusy(true);
     try {
@@ -55,7 +62,7 @@ function TurnOn() {
     try {
       await api.totpEnable(v.password, digitsOnly(v.code));
       void message.success(t("totp.enabled"));
-      setSetup(null);
+      close();
       await qc.invalidateQueries({ queryKey: keys.totp });
     } catch (e) {
       if (e instanceof ApiError && e.code === "invalid" && e.field === "password") {
@@ -65,7 +72,7 @@ function TurnOn() {
       } else if (e instanceof ApiError && e.code === "conflict") {
         // The key expired before it was confirmed, or another tab turned it on.
         void message.error(t("totp.setupExpired"));
-        setSetup(null);
+        close();
         await qc.invalidateQueries({ queryKey: keys.totp });
       } else {
         void message.error(errorText(e, t));
@@ -109,7 +116,7 @@ function TurnOn() {
         </Form.Item>
         <Space>
           <Button type="primary" htmlType="submit" loading={busy}>{t("totp.confirm")}</Button>
-          <Button onClick={() => setSetup(null)}>{t("common.cancel")}</Button>
+          <Button onClick={close}>{t("common.cancel")}</Button>
         </Space>
       </Form>
     </Flex>

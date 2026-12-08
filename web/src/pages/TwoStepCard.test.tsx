@@ -51,6 +51,20 @@ describe("TwoStepCard", () => {
     ]);
   });
 
+  it("forgets the typed password when the setup is cancelled", async () => {
+    localStorage.setItem(LANG_KEY, "en");
+    fakeApi({
+      "GET /api/totp": { body: { enabled: false } },
+      "POST /api/totp/setup": { body: { secret, uri: `otpauth://totp/Mintyx:admin?secret=${secret}&issuer=Mintyx` } },
+    });
+    renderWithProviders(<TwoStepCard />);
+    await userEvent.click(await screen.findByRole("button", { name: "Turn on two-step sign-in" }));
+    await userEvent.type(await screen.findByLabelText("Current password"), "correct horse battery");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Turn on two-step sign-in" }));
+    expect(await screen.findByLabelText("Current password")).toHaveValue("");
+  });
+
   it("takes the password and a code to turn it off", async () => {
     localStorage.setItem(LANG_KEY, "en");
     let enabled = true;
