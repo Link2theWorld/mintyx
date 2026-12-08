@@ -598,10 +598,11 @@ store 回到原样，返回 400 `invalid`（规则为 `field: rule`，顺序为 
     "password": "",          // 只写：响应里没有这个字段
     "passwordSet": false,    // 只读：是否已存有密码
     "from": "", "to": ""     // to 可用逗号分隔多个地址
-  }
+  },
+  "hostAlerts": false      // 主机资源提醒，见「主机检查」；与 enabled 互不影响
 }
 ```
-`smtp.host` 为空表示不发邮件，此时 `from`、`to` 可以留空。
+`smtp.host` 为空表示不发邮件，此时 `from`、`to` 可以留空。两种提醒共用这份 SMTP 设置。
 
 ```jsonc
 // ReachStatus
@@ -631,7 +632,7 @@ store 回到原样，返回 400 `invalid`（规则为 `field: rule`，顺序为 
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/reach/config` | ReachConfig |
-| PUT | `/api/reach/config` | 整体更新，返回 ReachConfig。`smtp.password` 为空表示保留已存的密码；`username` 为空则清除密码；改了 `host` 或 `username` 必须重新填写密码，否则 400 `invalid`（`field` 为 `smtp.password`）。出错字段形如 `intervalMinutes`、`smtp.host` |
+| PUT | `/api/reach/config` | 整体更新，返回 ReachConfig。省略 `hostAlerts` 表示保留已存的值（不认识它的旧客户端只发其余字段）；`smtp.password` 为空表示保留已存的密码；`username` 为空则清除密码；改了 `host` 或 `username` 必须重新填写密码，否则 400 `invalid`（`field` 为 `smtp.password`）。出错字段形如 `intervalMinutes`、`smtp.host` |
 | GET | `/api/reach/status` | ReachStatus |
 | POST | `/api/reach/check` | 立即检测一轮，结束后返回 ReachStatus（可能要等几十秒）。未开启、没有可测线路或已有一轮在进行时 409 `conflict`；距上一轮不足 1 分钟或 Globalping 的限流尚未重置时 429 `rate_limited`，并带 `Retry-After`（秒） |
 | POST | `/api/reach/test-email` | 请求为 ReachConfig 里的 `smtp` 对象，用它发一封测试邮件，不保存。密码规则同上。返回 `{"sent": bool, "error": "SMTP 报错原文，成功时为空"}`，发信失败也是 200 |
@@ -658,7 +659,7 @@ Globalping 对匿名调用按来源 IP 限制每小时 250 次测试，一次测
 100 次测试，间隔太短时自动拉长到满足这个预算为止，其余额度留给手动检测。
 收到限流响应后，下一轮不早于接口给出的重置时间。
 
-`action` 取值：`reach.configure`（`detail` 是改动的字段名，如 `enabled, smtp.password`）、
+`action` 取值：`reach.configure`（`detail` 是改动的字段名，如 `enabled, smtp.password`；开关主机资源提醒时有 `hostAlerts`）、
 `reach.check`、`reach.test_email`。
 
 ## 攻击记录
@@ -784,6 +785,54 @@ Xray 不接受新规则时（例如缺 geo 文件）不保存，400 `invalid`，
 `PasswordAuthentication` 为 yes，或 `KbdInteractiveAuthentication` 为 yes 且启用了 PAM，
 即为 `on`。不是 Linux、找不到 sshd、无权执行或输出无法识别时为 `unknown`。
 结果缓存一分钟；sshd 的原始输出不会返回给前端。前端只在 `on` 时提醒改用密钥登录。
+
+`GET /api/host/health` → HostHealth
+
+```jsonc
+// HostHealth
+{
+  "uptimeSec": 1234567,              // 开机以来的秒数
+  "load": [0.12, 0.08, 0.05],        // 1、5、15 分钟平均负载
+  "cpus": 2,                         // 面板进程能用的 CPU 数
+  "memTotal": 2062204928,            // 字节，下同
+  "memAvailable": 915570688,         // 内核估算的可用内存（/proc/meminfo 的 MemAvailable）
+  "swapTotal": 0, "swapFree": 0,     // 没有交换分区时都是 0
+  "disks": [{"mount": "/", "total": 21474836480, "free": 2684354560}],
+  "level": "warn",                   // "ok" | "warn" | "danger"：issues 里最差的一项，没有 issue 时为 "ok"
+  "issues": [
+    {"kind": "disk", "level": "warn", "target": "/"} // kind: "disk" | "memory" | "load"；只有 disk 有 target，是挂载点
+  ],
+  "alertError": "…"                  // 可选：主机资源提醒开着时，最近一次提醒邮件的 SMTP 错误
+}
+```
+
+面板所在服务器的运行时长、负载、内存和磁盘。数据来自 `/proc/uptime`、`/proc/loadavg`、`/proc/meminfo`，
+磁盘用 `statfs` 读；不联网，也不运行别的程序，每次请求都重新读。
+
+- `disks` 列根分区 `/`；面板数据目录（`-data`）在另一个文件系统上时再列一项，`mount` 是那个文件系统的挂载点，
+  在同一个文件系统上时只列一项。`free` 是普通程序还能写的空间，不含留给 root 的部分。
+- 读不到的字段没有这个字段，例如容器里没有 `/proc/meminfo` 时没有 `memTotal` 等四项，内核早于 3.14 时
+  没有 `memAvailable`；读到的 0 照样给出。`issues` 总是数组。接口总是返回 200，带上读得到的部分。
+- 判定（阈值固定，没有设置项；单位是 1024 进制；都是严格小于或大于）：
+  - 磁盘：剩余不到 15% 或不到 2 GiB 为 `warn`，不到 5% 或不到 500 MiB 为 `danger`。
+  - 内存：`memAvailable` 不到 `memTotal` 的 15% 为 `warn`，不到 5% 为 `danger`。没有 `memAvailable` 时不判定内存。
+  - 负载：15 分钟平均负载超过 `cpus` 的 2 倍为 `warn`，不会到 `danger`。
+  - 交换分区只显示，不判定。
+
+需要登录，只读令牌也能调用。
+
+主机资源提醒（ReachConfig 的 `hostAlerts`，默认关闭）在打开且填了 `smtp.host` 时，用所填的 SMTP 服务器发邮件，
+不连接其他任何地方：
+
+- 面板每 5 分钟检查一次。每个磁盘（按挂载点）和内存各自计数：连续 2 次 `danger` 发一封告警，之后一直 `danger`
+  不再发；告警过的项连续 2 次不是 `danger`（降到 `warn` 也算）发一封恢复邮件。负载不发邮件。
+- 两次检查相隔超过 15 分钟（例如面板停过）时不算连续，重新计数。
+- 同一次检查里的变化合成一封中英双语邮件，主题写明是哪台服务器（`publicHost`，没填时用主机名）。
+  告警里附处理办法：磁盘写清理系统日志（`journalctl --vacuum-size=200M`）和软件包缓存（`apt-get clean`），
+  内存写用「应用」里的 htop 找占用大的进程、考虑加交换分区。
+- 提醒的状态存在设置表（键 `health.state`），重启面板不会重发。磁盘满了写不进时以内存里的状态为准，同样不重发。
+- 发信失败时保留没发出的变化，下次检查重发，错误见 `alertError`。关掉 `hostAlerts` 或清空 `smtp.host` 时清空状态，
+  再打开时重新计数。
 
 ## 应用
 

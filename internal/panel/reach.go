@@ -59,6 +59,16 @@ type reachConfigDTO struct {
 	IntervalMinutes int          `json:"intervalMinutes"`
 	ConfirmRounds   int          `json:"confirmRounds"`
 	SMTP            reachSMTPDTO `json:"smtp"`
+	// HostAlerts mails when this server's disk or memory runs out, whether or not Enabled
+	// checks the lines. It shares the SMTP settings.
+	HostAlerts bool `json:"hostAlerts"`
+}
+
+// reachConfigInput is what PUT /api/reach/config takes. A client that predates hostAlerts leaves
+// it out, which keeps the stored value rather than turning host alerts off.
+type reachConfigInput struct {
+	reachConfigDTO
+	HostAlerts *bool `json:"hostAlerts"`
 }
 
 // reachRecord is the persisted checker state plus what the last round ran into.
@@ -240,10 +250,11 @@ func (s *Server) getReachConfig(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) putReachConfig(w http.ResponseWriter, r *http.Request) {
-	var in reachConfigDTO
-	if !decodeJSON(w, r, &in) {
+	var body reachConfigInput
+	if !decodeJSON(w, r, &body) {
 		return
 	}
+	in := body.reachConfigDTO
 	normalizeSMTP(&in.SMTP)
 	switch {
 	case in.IntervalMinutes < reachMinInterval || in.IntervalMinutes > reachMaxInterval:
@@ -271,6 +282,10 @@ func (s *Server) putReachConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.SMTP.Password, prev.SMTP.PasswordSet = "", false
+	in.HostAlerts = prev.HostAlerts
+	if body.HostAlerts != nil {
+		in.HostAlerts = *body.HostAlerts
+	}
 
 	var changed []string
 	for _, f := range []struct {
@@ -280,6 +295,7 @@ func (s *Server) putReachConfig(w http.ResponseWriter, r *http.Request) {
 		{"enabled", prev.Enabled != in.Enabled},
 		{"intervalMinutes", prev.IntervalMinutes != in.IntervalMinutes},
 		{"confirmRounds", prev.ConfirmRounds != in.ConfirmRounds},
+		{"hostAlerts", prev.HostAlerts != in.HostAlerts},
 		{"smtp", prev.SMTP != in.SMTP},
 		{"smtp.password", password != stored},
 	} {
@@ -308,6 +324,10 @@ const reachTestBody = "这是一封测试邮件：Mintyx 面板可以通过你�
 	"This is a test message: your Mintyx panel can send mail through the SMTP server you configured. " +
 	"You will be notified here when a line becomes unreachable from mainland China, and when it recovers.\n"
 
+// hostAlertsTestNote ends the test message: host alerts go out through the same mail server.
+const hostAlertsTestNote = "\n打开主机资源提醒后，服务器的磁盘或内存快用完、或者恢复正常时，也会发到这个邮箱。\n" +
+	"With host resource alerts on, you will also be notified here when the server's disk or memory runs out, and when it recovers.\n"
+
 // postReachTestEmail tries the SMTP settings in the request, so they can be checked before saving.
 func (s *Server) postReachTestEmail(w http.ResponseWriter, r *http.Request) {
 	var in reachSMTPDTO
@@ -333,7 +353,7 @@ func (s *Server) postReachTestEmail(w http.ResponseWriter, r *http.Request) {
 		s.writeFail(w, err)
 		return
 	}
-	msg := notify.Message{From: in.From, To: in.To, Subject: "Mintyx 测试邮件 / test message", Body: reachTestBody}
+	msg := notify.Message{From: in.From, To: in.To, Subject: "Mintyx 测试邮件 / test message", Body: reachTestBody + hostAlertsTestNote}
 	sendErr := notify.Send(r.Context(), in.server(password), msg)
 	out := map[string]any{"sent": sendErr == nil, "error": ""}
 	detail := "sent"
