@@ -14,6 +14,11 @@
   必须与 `Host` 同源（协议、主机、端口都一致），否则 403。面板放在终结 TLS 的反向
   代理后面时，必须加 `-trust-proxy` 启动，并让代理传 `X-Forwarded-Proto: https`；
   否则面板认为自己是 HTTP，浏览器发来的 `https://` Origin 会被判为跨源。
+- `-trust-proxy` 只认从本机回环地址（`127.0.0.0/8`、`::1`）直接连进来的请求带的 `X-Forwarded-*`，
+  也就是和面板装在同一台机器上的代理。代理在别的机器或容器里时，用
+  `-trusted-proxies 10.0.0.2,172.17.0.0/16` 写明它连过来的地址（地址或网段，逗号分隔；给了它就不用再加
+  `-trust-proxy`）。别的来源带的这些请求头一律不看，第一次遇到时记一条日志。请求的来源 IP 取
+  `X-Forwarded-For` 最右边的一项，也就是代理自己加上的那一项。
   面板也可以自己提供 HTTPS：`-tls-cert`、`-tls-key` 给出证书（完整链）和私钥文件，这时不需要
   `-trust-proxy`。证书文件续签后一分钟内自动换上，收到 SIGHUP（`systemctl reload mintyx`）时立即换；
   新文件读不出来就继续用旧证书并记日志。换证书不重启面板，也不重启 Xray。
@@ -39,12 +44,30 @@
 |---|---|---|---|
 | GET | `/api/session` | | `{"needsSetup": bool, "username": string \| null}` |
 | POST | `/api/setup` | `{"username","password"}` | 204，同时登录。已有管理员时 409 |
-| POST | `/api/login` | `{"username","password"}` | 204。失败 401；同一 IP 连续失败过多 429。开了两步验证时密码对了返回 200 `{"totpRequired": true, "challenge": "..."}`，还没有登录 |
+| POST | `/api/login` | `{"username","password"}` | 204。失败 401；失败过多 429（见「登录限流」）。开了两步验证时密码对了返回 200 `{"totpRequired": true, "challenge": "..."}`，还没有登录 |
 | POST | `/api/login/totp` | `{"challenge","code"}` | 204，登录。验证码错 401（`field` 为 `code`）；`challenge` 过期或用完 401（`field` 为 `challenge`，要重新输密码）；429 同上 |
 | POST | `/api/logout` | | 204 |
 | PUT | `/api/password` | `{"current","new"}` | 204，其余会话全部失效；用登录钥匙登录的会话改的，它自己也失效 |
 
 密码至少 10 个字符。
+
+### 登录限流
+
+- 输错密码都算一次登录失败：登录、两步登录的验证码、改密码、关闭两步验证，以及建 API 令牌、登记登录钥匙时
+  确认的密码。请求里干脆没有密码（不认识这个字段的老客户端）返回 400，不算失败。
+- 一个来源失败 5 次（相邻两次相隔不超过 15 分钟）后锁 15 分钟，期间这些接口返回 429，带 `Retry-After`（秒）。
+  IPv4 按单个地址算；IPv6 按所在的 `/64` 算，因为拿到一个 `/64` 的人通常能用其中所有地址；IPv4 映射的
+  IPv6 地址按 IPv4 算。密码对了清零这个来源的失败次数。
+- 所有来源合起来 15 分钟内最多失败 50 次，到了之后新的尝试一律 429，直到最早的那次失败过了 15 分钟。
+  所以每次换一个地址也猜不了更多次。
+- 同时发出的尝试从开始检查起就算作失败，检查出是对的再退回，所以并发发送也不能多试。
+- 用密码登录成功（包括初始化）的浏览器会收到 cookie `mintyx_device`（`HttpOnly`、`SameSite=Strict`，
+  HTTPS 下带 `Secure`，一年有效），内容是随机编号加面板的 HMAC，伪造的不算数。带着它的尝试只按这个浏览器
+  自己的失败次数算（同样 5 次锁 15 分钟），不受上面的总数和同一地址上别人的失败影响：有人在别处大量试密码，
+  或经 SSH 隧道和你共用 127.0.0.1、经同机代理伪造你的 `X-Forwarded-For` 时，用惯的浏览器仍然能登录。
+  它不是登录凭据，只决定失败记在谁头上。代价是被攻击期间，没有这个 cookie 的新浏览器和用密码登录的
+  Myntra 可能要等最多 15 分钟；登录钥匙不受影响。
+- 登录钥匙的失败另有一套计数，规则相同，见「登录钥匙」。
 
 ### 两步验证（TOTP）
 
@@ -58,7 +81,7 @@
 - 验证码是 6 位、30 秒一换的标准 TOTP（SHA-1），兼容常见验证器 App；前后各容许一个时间段的时钟误差。
   同一个验证码（以及更早的）只能用一次。
 - 登录分两步：`/api/login` 给出 `challenge`，5 分钟内有效，最多试 3 次验证码。验证码错误和密码错误
-  一起计入同一 IP 的失败次数（连续 5 次锁 15 分钟），密码对了也不清零，要两步都通过才清零。
+  一起计入同一来源的失败次数（见「登录限流」），密码对了也不清零，要两步都通过才清零。
 - 改密码、关闭两步验证或在服务器上重置密码后，没走完的两步登录作废。
 - 手机丢了：在服务器上运行 `mintyx reset-password -disable-totp`，重置密码的同时关闭两步验证。
 - 登录钥匙登录（见下文「登录钥匙」）不要验证码。
@@ -69,10 +92,12 @@
 | 方法 | 路径 | 请求 | 响应 |
 |---|---|---|---|
 | GET | `/api/tokens` | | `[{"id","name","scope","pairing","createdAt","lastUsedAt"}]` |
-| POST | `/api/tokens` | `{"name","scope","pairing"}` | 201，同上并多一个 `"token": "mtx_..."`。令牌只在这里出现一次。`pairing` 可省略，规则见下 |
+| POST | `/api/tokens` | `{"name","scope","pairing","password"}` | 201，同上并多一个 `"token": "mtx_..."`。令牌只在这里出现一次。`pairing` 可省略，规则见下。没有 `password` 400（`field` 为 `password`），不计入限流；密码错 400（同上），按登录失败计入限流 |
 | DELETE | `/api/tokens/{id}` | | 204，撤销，之后用它的请求 401 |
 
 - `scope` 为 `read`（只读：只能发 GET）或 `write`（读写：和登录后一样）。只读令牌发改动请求返回 403。
+- 建令牌要管理员当前的密码（`password`）：令牌可以长期用，开着没退出的浏览器、丢失设备上的读写登录钥匙
+  不能拿它的会话给自己建一个。
 - 面板只存令牌的 SHA-256。名称不能重复（409，`field` 为 `name`），最多 50 个。
 - `pairing` 为 `true` 的是配对令牌：给一台设备配对用，可以换成登录钥匙（见下文「登录钥匙」）。
   省略 `pairing` 时为 `false`，例外是名称正好为 `Myntra` 或 `Myntra N`（规则同下面的升级）的读写令牌，算配对令牌：
@@ -81,7 +106,8 @@
   `"pairing": false`。
 - 令牌不能管理令牌、两步验证和密码（403）。例外是配对令牌：它能换成登录钥匙，用读写钥匙登录的会话可以做这些。
 - 用令牌发起的改动都记进审计日志，`actor` 为 `token:名称`；接口本身不记日志的改动记一条 `api.call`
-  （`target` 为 `方法 路径`，`detail` 为状态码）；被拒绝的调用记 `token.refused`。只读的调用不记日志，
+  （`target` 为 `方法 路径`，`detail` 为状态码）；被拒绝的调用记 `token.refused`，`target` 是路由
+  （如 `PUT /api/clients/{id}`），每个令牌 15 分钟内最多记 20 条，之后照样拒绝，只是不再记。只读的调用不记日志，
   只更新 `lastUsedAt`（最多每分钟写一次）。
 - 也可以在服务器上以 root 运行 `mintyx token create [-data DIR] [-name NAME] [-scope read|write] [-json]`
   直接建令牌（重名自动追加 ` 2`、` 3`…），记进审计日志的 `actor` 为 `cli`。它建的都是配对令牌（部署器用它给
@@ -103,16 +129,16 @@
 
 | 方法 | 路径 | 请求 | 响应 |
 |---|---|---|---|
-| POST | `/api/login/key/challenge` | | `{"challenge": "..."}`，5 分钟内有效，只能登录一次。同一 IP 被登录限流锁住时 429。面板不保存发出的挑战，没有总数上限，有人大量领取也不影响别人登录 |
-| POST | `/api/login/key` | `{"publicKey","challenge","signature"}` | 200 `{"scope": "read"\|"write", "expiresAt": "..."}`，同时登录。挑战不是这个面板发的、过期或已经登录过 401（`field` 为 `challenge`，要重新取）；不认识的公钥或签名不对 401，计入登录限流，挑战还能再用；429 同上，另外这把钥匙 5 分钟内已经登录过 20 次也 429（带 `Retry-After`，挑战没过期就还能用） |
+| POST | `/api/login/key/challenge` | | `{"challenge": "..."}`，5 分钟内有效，只能登录一次。不限流：面板不保存发出的挑战，没有总数上限，有人大量领取也不影响别人登录 |
+| POST | `/api/login/key` | `{"publicKey","challenge","signature"}` | 200 `{"scope": "read"\|"write", "expiresAt": "..."}`，同时登录。挑战不是这个面板发的、过期或已经登录过 401（`field` 为 `challenge`，要重新取）；不认识的公钥或签名不对 401，挑战还能再用。这种失败单独计数，规则同「登录限流」：超过后同样的失败 429、不再记审计，但签名对的钥匙照常登录，密码输错也不影响钥匙登录。这把钥匙 5 分钟内已经登录过 20 次时也 429（带 `Retry-After`，挑战没过期就还能用） |
 | GET | `/api/login-keys` | | `[{"id","name","algorithm","hardware","scope","publicKey","createdAt","lastUsedAt"}]` |
-| POST | `/api/login-keys` | `{"name","algorithm","hardware","scope","publicKey"}` | 201，同上的一项 |
+| POST | `/api/login-keys` | `{"name","algorithm","hardware","scope","publicKey","password"}` | 201，同上的一项。`password` 是管理员当前的密码，规则同建 API 令牌 |
 | POST | `/api/login-keys/exchange` | `{"keys": [同上, ...]}` | 201，同上的列表。只接受读写的配对令牌：登记这些钥匙并作废调用它的令牌。不是配对令牌 403（`field` 为 `pairing`） |
 | PUT | `/api/login-keys/{id}` | `{"scope"}` | 200，同上的一项；这把钥匙已登录的会话全部失效 |
 | DELETE | `/api/login-keys/{id}` | | 204，删除；这把钥匙已登录的会话全部失效 |
 
 - 签名的内容是 `mintyx login key\n` 后面接挑战原文（UTF-8）。`signature` 是签名的标准 base64。
-- 钥匙登录成功不清零这个 IP 的登录失败次数（见「两步验证」），只读的钥匙也就不能用来抹掉猜错的密码。
+- 钥匙登录成功不清零密码的失败次数（见「登录限流」），只读的钥匙也就不能用来抹掉猜错的密码。
 - `algorithm`：`ed25519`（`publicKey` 是 32 字节公钥的标准 base64，签名 64 字节）或 `p256`（ECDSA P-256 +
   SHA-256，`publicKey` 是 65 字节非压缩点，签名是 ASN.1 DER），比如 Mac 安全芯片里的密钥。
 - 返回的 `publicKey` 是面板存下的样子：把登记时解码出的字节重新编码成带 `=` 填充的标准 base64。
@@ -120,18 +146,20 @@
 - `hardware`：设备登记时自报的「私钥导不出来、每次签名要本人确认」。面板无法验证，只用来决定会话时长：
   硬件钥匙登录的会话 5 分钟后失效，其他钥匙 24 小时。
 - 一把钥匙同时最多留 8 个会话：再登录一次，它最早的会话就结束，别的钥匙和密码的会话不受影响。
-- 一把钥匙 5 分钟内最多登录成功 20 次，再登录返回 429，`Retry-After` 是要等的秒数。这不算登录失败，不计入这个 IP 的
+- 一把钥匙 5 分钟内最多登录成功 20 次，再登录返回 429，`Retry-After` 是要等的秒数。这不算登录失败，不计入
   登录限流，也不影响别的钥匙和密码登录。Myntra 每个会话只登录一次，钥匙的权限改动结束会话后再登录一次，
-  碰不到这个上限；被盗的钥匙反复登录时，每把钥匙每 5 分钟最多写 20 条 `login.ok` 审计。
+  碰不到这个上限；被盗的钥匙反复登录时，每把钥匙每 5 分钟最多记 20 次 `login.ok`。
 - `scope`：`read` 的钥匙登录后只能发 GET，改动一律 403（`field` 为 `scope`）；`write` 和密码登录一样，
-  也能管理令牌和登录钥匙。改密码、关闭两步验证仍要密码。
+  也能管理令牌和登录钥匙。建令牌、登记钥匙、改密码、关闭两步验证仍要密码。
 - 一台设备可以登记两把：无感登录用的 `read` 钥匙，加一把需要指纹的 `write` 硬件钥匙。这样查看不打扰，
   改动要按指纹。
-- 登记要已登录（`POST /api/login-keys`，读写会话），或者用配对令牌换（`exchange`，最多 4 把）。
+- 登记要已登录并输入密码（`POST /api/login-keys`，读写会话），或者用配对令牌换（`exchange`，最多 4 把；
+  配对令牌是输入密码后建的，换的时候不再要密码）。
   换成功后那个令牌立刻失效；换失败时什么都不变，令牌照常可用。
 - 公钥不能重复（409，`field` 为 `publicKey`），最多 20 把。名称规则同令牌，但可以重名。
 - 审计日志：登录记 `login.ok`（`detail` 为 `login key: 名称`），失败记 `login.fail`；登记、交换、改权限、删除分别记
-  `loginkey.add`、`loginkey.exchange`、`loginkey.update`、`loginkey.revoke`。
+  `loginkey.add`、`loginkey.exchange`、`loginkey.update`、`loginkey.revoke`。钥匙的登录、退出和用它的会话做的改动，
+  `actor` 都是 `key:名称`，和用密码登录的管理员（`actor` 为空）分得开。
 - 改密码或在服务器上重置密码后，钥匙登录的会话也全部失效，但钥匙本身还能再登录。设备丢了：在别的设备上删掉它的钥匙，
   或在服务器上运行 `mintyx reset-password -remove-login-keys`，重置密码的同时删除全部登录钥匙。两者在同一个
   事务里写入，失败时密码和钥匙都不变。重置不撤销 API 令牌：丢失的设备或拿到它会话的人建过的令牌要在面板里撤销。
@@ -155,7 +183,7 @@
 
 ### Myntra 客户端连接码
 
-设置页「Myntra 客户端」一键生成连接码，粘贴到 Myntra 客户端（Link2theWorld/Myntra）里即可添加这台服务器：
+设置页「Myntra 客户端」输入当前密码后生成连接码，粘贴到 Myntra 客户端（Link2theWorld/Myntra）里即可添加这台服务器：
 
 ```
 myntra://panel?url=<面板地址>&token=<mtx_...>&name=<服务器名>[&fp=<证书指纹>]
@@ -674,7 +702,8 @@ Globalping 对匿名调用按来源 IP 限制每小时 250 次测试，一次测
 
 面板从本机日志里认出针对服务器的攻击，按来源 IP 汇总：sshd 的日志（经 systemd journal
 读取）和 Xray 的输出。只读本机日志，不联网。通过密钥登录成功过的 IP 视为管理员自己，
-不记录。来源在最后一次出现 30 天后删除。
+不记录。来源在最后一次出现 30 天后删除；另外最多保留最近出现的 10000 个来源（管理员自己的地址不算在内），
+超出时删掉最久没出现的，不让轮换地址的扫描把数据库撑大。每天的次数统计（`daily`）不受影响。
 
 攻击类型 `kind`：`ssh_login`（对存在的账号尝试登录）、`ssh_invalid_user`（用不存在的
 用户名尝试登录）、`ssh_scan`（连上 SSH 端口但没到登录这一步）、`line_probe`（连到线路
@@ -723,8 +752,15 @@ Globalping 对匿名调用按来源 IP 限制每小时 250 次测试，一次测
 
 ## 审计日志
 
-`GET /api/audit?limit=50&before=<id>` → `{"entries": [{"id","at","action","target","detail","remoteIp","actor"}]}`，新的在前。
-`actor` 是谁做的：`""` 为登录面板的管理员，`token:名称` 为用这个 API 令牌的脚本。
+`GET /api/audit?limit=50&before=<id>` → `{"entries": [{"id","at","action","target","detail","remoteIp","actor","count","lastAt"}]}`，新的在前。
+`actor` 是谁做的：`""` 为用密码登录面板的管理员，`key:名称` 为用这把登录钥匙登录的会话，`token:名称` 为用这个
+API 令牌的脚本。
+
+- 连续几条一模一样的记录（`action`、`target`、`detail`、`remoteIp`、`actor` 都相同）只存一条：`count` 是次数，
+  `at` 是第一次，`lastAt` 是最后一次。从第一次起超过 1 小时再出现就另起一条。只出现一次的 `count` 为 1，
+  `lastAt` 等于 `at`。
+- 日志有上限：登录失败和被拒绝的令牌调用（`login.fail`、`token.refused`）保留最新的 10000 条，其余记录另外
+  保留最新的 100000 条，超出时删掉最旧的。两者分开算，外人大量试密码也挤不掉管理员做过的改动。
 
 每个改动状态的管理请求、每次登录成功与失败都记一条。`action` 是稳定的英文标识
 （如 `line.create`、`line.enable`、`line.disable`、`client.rotate`、`login.fail`、`exit.create`、`routing.update`、`settings.traffic`、
