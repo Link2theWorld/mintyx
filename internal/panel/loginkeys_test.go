@@ -8,8 +8,11 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/Link2theWorld/mintyx/internal/model"
 )
 
 type testLoginKey struct {
@@ -202,6 +205,36 @@ func TestRevokingOrNarrowingALoginKeyEndsItsSessions(t *testing.T) {
 	expectError(t, f.do("GET", "/api/lines", nil, withCookie(s)), http.StatusUnauthorized, codeUnauthorized, "")
 	// The password's own session is not the key's and stays.
 	expectStatus(t, f.do("GET", "/api/lines", nil, withCookie(c)), http.StatusOK)
+}
+
+// A sign-in racing the change, or `mintyx reset-password` in another process, changes the key
+// without ending its sessions here; the stored key still decides.
+func TestLoginKeySessionsFollowTheStoredKey(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	k := newEd25519LoginKey(t)
+	id := decodeBody[loginKeyDTO](t, f.do("POST", "/api/login-keys", k.input("Mac", "write"), withCookie(c))).ID
+	s := f.loginWithKey(k)
+
+	if err := f.st.SetLoginKeyScope(t.Context(), id, model.TokenRead); err != nil {
+		t.Fatal(err)
+	}
+	expectStatus(t, f.do("GET", "/api/lines", nil, withCookie(s)), http.StatusOK)
+	expectError(t, f.do("POST", "/api/lines", realityLine("r", 443), withCookie(s)), http.StatusForbidden, codeForbidden, "scope")
+
+	if err := f.st.DeleteLoginKey(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	expectError(t, f.do("GET", "/api/lines", nil, withCookie(s)), http.StatusUnauthorized, codeUnauthorized, "")
+	if got := strings.TrimSpace(f.do("GET", "/api/session", nil, withCookie(s)).Body.String()); got != `{"needsSetup":false,"username":null}` {
+		t.Fatalf("session after the key went = %s", got)
+	}
+	f.srv.authMu.Lock()
+	n := len(f.srv.sessions)
+	f.srv.authMu.Unlock()
+	if n != 1 {
+		t.Fatalf("%d sessions left, want only the password's", n)
+	}
 }
 
 func TestLoginKeySessionsEndWithThePassword(t *testing.T) {

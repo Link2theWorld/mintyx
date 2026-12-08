@@ -19,6 +19,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/Link2theWorld/mintyx/internal/model"
+	"github.com/Link2theWorld/mintyx/internal/store"
 )
 
 const (
@@ -34,8 +35,8 @@ type session struct {
 	expires time.Time
 	// cred is credTag of the password hash the session was opened under.
 	cred [32]byte
-	// scope is model.TokenRead for a login key that may only read, otherwise "". keyID is the
-	// login key the session was opened with, 0 for the password.
+	// keyID is the login key the session was opened with, 0 for the password. scope is
+	// model.TokenRead while that key may only read, otherwise ""; currentSession sets it.
 	scope model.TokenScope
 	keyID int64
 }
@@ -104,7 +105,8 @@ func (s *Server) openSession(w http.ResponseWriter, r *http.Request, ttl time.Du
 }
 
 // currentSession finds the request's session. It is valid while unexpired and opened under
-// the password that is stored now.
+// the password that is stored now; a login key's session also while the key is stored, with
+// the scope stored for it now.
 func (s *Server) currentSession(r *http.Request) ([32]byte, session, bool, error) {
 	c, err := r.Cookie(sessionCookie)
 	if err != nil || c.Value == "" {
@@ -116,19 +118,34 @@ func (s *Server) currentSession(r *http.Request) ([32]byte, session, bool, error
 	}
 	k := tokenKey(c.Value)
 	s.authMu.Lock()
-	defer s.authMu.Unlock()
 	se, ok := s.sessions[k]
-	if !ok {
-		return k, session{}, false, nil
-	}
-	if !s.now().Before(se.expires) {
+	if ok && !s.now().Before(se.expires) {
 		delete(s.sessions, k)
-		return k, session{}, false, nil
+		ok = false
 	}
+	s.authMu.Unlock()
 	// Not deleted on a mismatch: putPassword may have stored the new hash and not yet
 	// re-tagged the session that made the change.
-	if !exists || se.cred != credTag(hash) {
+	if !ok || !exists || se.cred != credTag(hash) {
 		return k, session{}, false, nil
+	}
+	if se.keyID == 0 {
+		return k, se, true, nil
+	}
+	// Asked every time: a sign-in can store its session just after its key was deleted or
+	// narrowed, and `mintyx reset-password` removes keys from another process.
+	key, err := s.st.LoginKeyByID(r.Context(), se.keyID)
+	if errors.Is(err, store.ErrNotFound) {
+		s.authMu.Lock()
+		delete(s.sessions, k)
+		s.authMu.Unlock()
+		return k, session{}, false, nil
+	}
+	if err != nil {
+		return k, session{}, false, err
+	}
+	if key.Scope == model.TokenRead {
+		se.scope = model.TokenRead
 	}
 	return k, se, true, nil
 }

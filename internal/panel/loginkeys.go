@@ -182,11 +182,7 @@ func (s *Server) postLoginWithKey(w http.ResponseWriter, r *http.Request) {
 	if key.Hardware {
 		ttl = hardwareSessionTTL
 	}
-	se := session{cred: credTag(hash), keyID: key.ID}
-	if key.Scope == model.TokenRead {
-		se.scope = model.TokenRead
-	}
-	until := s.openSession(w, r, ttl, se)
+	until := s.openSession(w, r, ttl, session{cred: credTag(hash), keyID: key.ID})
 	if err := s.st.TouchLoginKey(context.WithoutCancel(r.Context()), key.ID, s.now()); err != nil {
 		s.log.Error("panel: touch login key", "key", key.Name, "err", err)
 	}
@@ -322,19 +318,6 @@ func (s *Server) exchangeLoginKeys(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, out)
 }
 
-func (s *Server) loginKeyByID(ctx context.Context, id int64) (model.LoginKey, error) {
-	ks, err := s.st.ListLoginKeys(ctx)
-	if err != nil {
-		return model.LoginKey{}, err
-	}
-	for _, k := range ks {
-		if k.ID == id {
-			return k, nil
-		}
-	}
-	return model.LoginKey{}, store.ErrNotFound
-}
-
 // putLoginKey changes what a key may do. Its sessions end, so the change takes hold at once.
 func (s *Server) putLoginKey(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
@@ -353,7 +336,7 @@ func (s *Server) putLoginKey(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	k, err := s.loginKeyByID(r.Context(), id)
+	k, err := s.st.LoginKeyByID(r.Context(), id)
 	if err != nil {
 		s.writeFail(w, err)
 		return
@@ -375,7 +358,7 @@ func (s *Server) deleteLoginKey(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	k, err := s.loginKeyByID(r.Context(), id)
+	k, err := s.st.LoginKeyByID(r.Context(), id)
 	if err != nil {
 		s.writeFail(w, err)
 		return

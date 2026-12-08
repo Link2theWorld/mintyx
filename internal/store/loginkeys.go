@@ -100,6 +100,15 @@ func (s *Store) LoginKeyByPublicKey(ctx context.Context, pub string) (model.Logi
 	return k, err
 }
 
+// LoginKeyByID finds key id.
+func (s *Store) LoginKeyByID(ctx context.Context, id int64) (model.LoginKey, error) {
+	k, err := scanLoginKey(s.rdb.QueryRowContext(ctx, `SELECT `+loginKeyCols+` FROM login_keys WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return model.LoginKey{}, ErrNotFound
+	}
+	return k, err
+}
+
 // ListLoginKeys returns every login key, oldest first.
 func (s *Store) ListLoginKeys(ctx context.Context) ([]model.LoginKey, error) {
 	rows, err := s.rdb.QueryContext(ctx, `SELECT `+loginKeyCols+` FROM login_keys ORDER BY id`)
