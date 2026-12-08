@@ -41,7 +41,7 @@ func TestHTTPSLoginPassesSameOriginCheck(t *testing.T) {
 		return resp
 	}
 
-	if resp := post("/api/setup", creds, ts.URL); resp.StatusCode != http.StatusNoContent {
+	if resp := post("/api/setup", f.setupBody(testUser, testPassword), ts.URL); resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("setup over https: %d", resp.StatusCode)
 	}
 	if resp := post("/api/logout", nil, ts.URL); resp.StatusCode != http.StatusNoContent {

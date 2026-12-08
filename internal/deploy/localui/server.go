@@ -537,6 +537,8 @@ func deployError(err error) *apiError {
 		e.Code = "no_cover_site"
 	case errors.Is(err, deploy.ErrPanelNotAnswering):
 		e.Code = "panel_not_answering"
+	case errors.Is(err, deploy.ErrPanelTaken):
+		e.Code = "panel_taken"
 	case errors.Is(err, deploy.ErrUploadCorrupt):
 		e.Code = "upload_corrupt"
 	case errors.As(err, &needsRoot):

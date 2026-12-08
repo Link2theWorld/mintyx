@@ -524,6 +524,37 @@ func TestFailuresHaveCodes(t *testing.T) {
 	})
 }
 
+// A new panel that someone else set up before the deployer could is a failure of its own,
+// not a server deployed earlier.
+func TestDeployReportsAPanelSomeoneElseSetUp(t *testing.T) {
+	h := newHarness(t)
+	h.vps.Set(func(v *deploytest.VPS) {
+		v.OnFirstStart = func(panelURL string) {
+			raw, _ := json.Marshal(map[string]string{"username": "first", "password": "set before the deployer", "setupKey": v.SetupKey()})
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, panelURL+"/api/setup", bytes.NewReader(raw))
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("X-Mintyx", "1")
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			resp.Body.Close()
+			if resp.StatusCode != http.StatusNoContent {
+				t.Errorf("the test's own setup: status %d", resp.StatusCode)
+			}
+		}
+	})
+	e := expectFailure(t, h.run(withPassword, "", h.cmd("deploy", "-json")...), exitFailed, "panel_taken")
+	if !strings.Contains(e.Hint, "reinstall") {
+		t.Fatalf("hint = %q", e.Hint)
+	}
+}
+
 func TestCheckChangesNothing(t *testing.T) {
 	h := newHarness(t)
 	r := h.run(withPassword, "", h.cmd("check", "-json")...)

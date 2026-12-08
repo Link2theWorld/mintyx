@@ -17,6 +17,14 @@
   面板也可以自己提供 HTTPS：`-tls-cert`、`-tls-key` 给出证书（完整链）和私钥文件，这时不需要
   `-trust-proxy`。证书文件续签后一分钟内自动换上，收到 SIGHUP（`systemctl reload mintyx`）时立即换；
   新文件读不出来就继续用旧证书并记日志。换证书不重启面板，也不重启 Xray。
+- 带 `Origin` 的改动请求（也就是浏览器发来的）还要看 `Origin` 里的主机名是不是面板认的名字：
+  IP 地址、`localhost`、设置里的 `publicHost`、`subscriptionBaseUrl` 的主机名、`-tls-cert` 证书里的域名，
+  以及启动参数 `-allowed-hosts` 列出的名字（逗号分隔；`*.example.com` 代表 example.com 下任意一级名字）。
+  国际化域名按浏览器发送的 ASCII 形式（`xn--…`）比较，设置和参数里写成 Unicode 也认得。
+  别的名字一律 403 `forbidden`，`field` 为 `host`。这一条挡的是 DNS 重绑定：别的网站把自己的域名临时解析到
+  127.0.0.1，浏览器就会把它的页面当成经 SSH 隧道打开的面板，替它带上 `X-Mintyx`，同源检查也拦不住。
+  不带 `Origin` 的请求（部署器、Myntra、脚本）和 GET 请求不看主机名。面板放在反向代理后面、
+  用的域名又不在上面这些里时，启动时要用 `-allowed-hosts` 加上这个域名，否则浏览器里只能看、不能改，也登录不了。
 - 错误响应：`{"error": {"code": "<机器可读>", "message": "<英文说明>", "field": "<可选>"}}`。
   code 取值：`unauthorized`(401) `forbidden`(403) `not_found`(404) `conflict`(409，
   `field` 为 `port`/`name`/`secret`/`subToken`，应用接口另有 `job`/`state`/`host`) `invalid`(400，`field` 为出错字段)
@@ -38,13 +46,21 @@
 | 方法 | 路径 | 请求 | 响应 |
 |---|---|---|---|
 | GET | `/api/session` | | `{"needsSetup": bool, "username": string \| null}` |
-| POST | `/api/setup` | `{"username","password"}` | 204，同时登录。已有管理员时 409 |
+| POST | `/api/setup` | `{"username","password","setupKey"}` | 204，同时登录。`setupKey` 缺失或不对时 400 `invalid`（`field` 为 `setupKey`，先于其他字段检查）；已有管理员时 409 |
 | POST | `/api/login` | `{"username","password"}` | 204。失败 401；同一 IP 连续失败过多 429。开了两步验证时密码对了返回 200 `{"totpRequired": true, "challenge": "..."}`，还没有登录 |
 | POST | `/api/login/totp` | `{"challenge","code"}` | 204，登录。验证码错 401（`field` 为 `code`）；`challenge` 过期或用完 401（`field` 为 `challenge`，要重新输密码）；429 同上 |
 | POST | `/api/logout` | | 204 |
 | PUT | `/api/password` | `{"current","new"}` | 204，其余会话全部失效；用登录钥匙登录的会话改的，它自己也失效 |
 
 密码至少 10 个字符。
+
+设置密钥：面板启动时如果还没有管理员，会生成一把一次性的设置密钥（26 位以上，由大写字母和数字 2–7 组成），
+写进数据目录里的 `setup-key` 文件（权限 0600，面板以 root 运行，所以只有 root 能读），并在日志里写出文件位置。
+`POST /api/setup` 必须带上它，这样第一个摸到面板的人（面板开在公网时的任何人、和部署器抢 127.0.0.1 的
+服务器其他用户、浏览器里的恶意网页）都设置不了。重启面板不换密钥；设置成功后文件删除，之后面板也不再生成。
+比较时忽略首尾空白和大小写。密钥不对不限流：部署器和服务器上的其他用户共用 127.0.0.1，限流会让别人把部署器
+挡在外面；密钥有 128 位以上，猜不中。部署器以 root 读这个文件；手动安装的人用
+`sudo cat /var/lib/mintyx/setup-key`（数据目录不同就换成自己的）查看后填进设置页。
 
 ### 两步验证（TOTP）
 

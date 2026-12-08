@@ -5,6 +5,7 @@ package certfile
 import (
 	"crypto/sha256"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/hex"
 	"fmt"
 	"os"
@@ -99,6 +100,19 @@ func (r *Reloader) Fingerprint() string {
 	c, _ := r.GetCertificate(nil)
 	sum := sha256.Sum256(c.Certificate[0])
 	return hex.EncodeToString(sum[:])
+}
+
+// DNSNames are the host names of the certificate a new connection would be served.
+func (r *Reloader) DNSNames() []string {
+	c, _ := r.GetCertificate(nil)
+	leaf := c.Leaf
+	if leaf == nil {
+		var err error
+		if leaf, err = x509.ParseCertificate(c.Certificate[0]); err != nil {
+			return nil
+		}
+	}
+	return leaf.DNSNames
 }
 
 // Config is a server TLS config serving the reloaded certificate.

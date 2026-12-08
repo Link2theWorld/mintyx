@@ -304,6 +304,8 @@ func newFixture(t *testing.T, mod func(*Config)) *fixture {
 	fw := &fakeFirewall{}
 	host := newFakeHost(t)
 	cfg := Config{Store: st, Engine: eng, Keys: &fakeKeys{}, Static: testStatic, ReservedPorts: []int{2096},
+		// The name the tests' requests come under; servesHost decides what else browsers may use.
+		AllowedHosts: []string{testHost},
 		// Nor read this machine's disks and memory.
 		HostHealth: host.reader(),
 		// No test may reach the real package manager, nor stop anything on the real host, nor
@@ -390,10 +392,22 @@ func sessionCookieOf(t *testing.T, w *httptest.ResponseRecorder) *http.Cookie {
 	return nil
 }
 
+// setupKey is the key setup asks for, as the server's root would read it; "" once set up.
+func (f *fixture) setupKey() string {
+	f.srv.mu.Lock()
+	defer f.srv.mu.Unlock()
+	return f.srv.setupKey
+}
+
+// setupBody is a setup request for user and password that carries the setup key.
+func (f *fixture) setupBody(user, password string) map[string]string {
+	return map[string]string{"username": user, "password": password, "setupKey": f.setupKey()}
+}
+
 // setup creates the admin and returns its session cookie.
 func (f *fixture) setup() *http.Cookie {
 	f.t.Helper()
-	w := f.do("POST", "/api/setup", map[string]string{"username": testUser, "password": testPassword})
+	w := f.do("POST", "/api/setup", f.setupBody(testUser, testPassword))
 	if w.Code != http.StatusNoContent {
 		f.t.Fatalf("setup: %d %s", w.Code, w.Body)
 	}

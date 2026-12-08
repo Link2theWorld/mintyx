@@ -128,6 +128,17 @@ func checkGeoDir(dir string) error {
 	return nil
 }
 
+// splitList splits a comma-separated flag value, dropping empty items.
+func splitList(v string) []string {
+	var out []string
+	for item := range strings.SplitSeq(v, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
 // defaultCaddy is where the deployer puts Caddy: beside Xray. A bare Xray name means both are
 // looked up on PATH.
 func defaultCaddy(xrayBin string) string {
@@ -164,6 +175,7 @@ func run() error {
 		tick       = flag.Duration("tick", 30*time.Second, "how often traffic is collected and quotas are enforced")
 		tlsCert    = flag.String("tls-cert", "", "certificate file (PEM, full chain) for serving the panel over HTTPS itself; with -tls-key. A renewed file is picked up within a minute, or at once on SIGHUP")
 		tlsKey     = flag.String("tls-key", "", "private key file (PEM) for -tls-cert")
+		hosts      = flag.String("allowed-hosts", "", "comma-separated further host names browsers may reach the panel under, such as the one a reverse proxy serves it at; *.example.com stands for any one name under example.com. Without them browsers may only use IP addresses, localhost, the public host and the subscription address's host from the settings, and the names in -tls-cert")
 	)
 	flag.Parse()
 	if (*tlsCert == "") != (*tlsKey == "") {
@@ -249,6 +261,8 @@ func run() error {
 		Covers:        &probe.Prober{},
 		Attacks:       attacks,
 		TLS:           panelCert,
+		AllowedHosts:  splitList(*hosts),
+		SetupKeyFile:  filepath.Join(dataAbs, panel.SetupKeyFileName),
 		Logger:        logger,
 	})
 	if err != nil {
