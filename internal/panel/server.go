@@ -196,6 +196,8 @@ type Server struct {
 	// for setup and not yet confirmed.
 	challenges  map[[32]byte]loginChallenge
 	totpPending totpSetup
+	// keyChallenges are what a login key is asked to sign, each until it expires.
+	keyChallenges map[[32]byte]time.Time
 	// totpMu serialises checking a code with storing its step, so a code is accepted once.
 	totpMu sync.Mutex
 
@@ -246,24 +248,25 @@ func New(cfg Config) (*Server, error) {
 		return nil, errors.New("panel: Store, Engine and Keys are required")
 	}
 	s := &Server{
-		st:         cfg.Store,
-		eng:        cfg.Engine,
-		keys:       cfg.Keys,
-		static:     cfg.Static,
-		trustProxy: cfg.TrustProxy,
-		reserved:   map[int]bool{},
-		coverSite:  cfg.CoverSite,
-		hostCheck:  cfg.HostCheck,
-		apps:       cfg.Apps,
-		ports:      cfg.Ports,
-		fw:         cfg.Firewall,
-		cert:       cfg.TLS,
-		log:        cfg.Logger,
-		now:        func() time.Time { return time.Now().UTC() },
-		bcryptCost: bcrypt.DefaultCost,
-		sessions:   map[[32]byte]session{},
-		challenges: map[[32]byte]loginChallenge{},
-		limiter:    newLoginLimiter(),
+		st:            cfg.Store,
+		eng:           cfg.Engine,
+		keys:          cfg.Keys,
+		static:        cfg.Static,
+		trustProxy:    cfg.TrustProxy,
+		reserved:      map[int]bool{},
+		coverSite:     cfg.CoverSite,
+		hostCheck:     cfg.HostCheck,
+		apps:          cfg.Apps,
+		ports:         cfg.Ports,
+		fw:            cfg.Firewall,
+		cert:          cfg.TLS,
+		log:           cfg.Logger,
+		now:           func() time.Time { return time.Now().UTC() },
+		bcryptCost:    bcrypt.DefaultCost,
+		sessions:      map[[32]byte]session{},
+		challenges:    map[[32]byte]loginChallenge{},
+		keyChallenges: map[[32]byte]time.Time{},
+		limiter:       newLoginLimiter(),
 	}
 	if s.attacks = cfg.Attacks; s.attacks == nil {
 		s.attacks = attack.NewCollector()
@@ -341,6 +344,8 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/setup", s.postSetup)
 	m.HandleFunc("POST /api/login", s.postLogin)
 	m.HandleFunc("POST /api/login/totp", s.postLoginTOTP)
+	m.HandleFunc("POST /api/login/key/challenge", s.postLoginKeyChallenge)
+	m.HandleFunc("POST /api/login/key", s.postLoginWithKey)
 	m.HandleFunc("POST /api/logout", s.postLogout)
 	m.HandleFunc("PUT /api/password", s.sessionOnly(s.putPassword))
 	m.HandleFunc("GET /api/totp", s.sessionOnly(s.getTOTP))
@@ -350,6 +355,11 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/tokens", s.sessionOnly(s.listTokens))
 	m.HandleFunc("POST /api/tokens", s.sessionOnly(s.createToken))
 	m.HandleFunc("DELETE /api/tokens/{id}", s.sessionOnly(s.deleteToken))
+	m.HandleFunc("GET /api/login-keys", s.sessionOnly(s.listLoginKeys))
+	m.HandleFunc("POST /api/login-keys", s.sessionOnly(s.createLoginKey))
+	m.HandleFunc("POST /api/login-keys/exchange", s.authed(s.exchangeLoginKeys))
+	m.HandleFunc("PUT /api/login-keys/{id}", s.sessionOnly(s.putLoginKey))
+	m.HandleFunc("DELETE /api/login-keys/{id}", s.sessionOnly(s.deleteLoginKey))
 
 	m.HandleFunc("GET /api/lines", s.authed(s.listLines))
 	m.HandleFunc("POST /api/lines/draft", s.authed(s.draftLine))

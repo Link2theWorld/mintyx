@@ -34,6 +34,10 @@ type session struct {
 	expires time.Time
 	// cred is credTag of the password hash the session was opened under.
 	cred [32]byte
+	// scope is model.TokenRead for a login key that may only read, otherwise "". keyID is the
+	// login key the session was opened with, 0 for the password.
+	scope model.TokenScope
+	keyID int64
 }
 
 // credTag identifies a stored password hash. Sessions live in this process's memory, but the
@@ -76,50 +80,57 @@ func tokenKey(tok string) [32]byte { return sha256.Sum256([]byte(tok)) }
 
 // startSession signs the request's sender in; hash is the password hash they just proved.
 func (s *Server) startSession(w http.ResponseWriter, r *http.Request, hash []byte) {
+	s.openSession(w, r, sessionTTL, session{cred: credTag(hash)})
+}
+
+// openSession stores se, valid for ttl from now, and sets its cookie; it returns when it expires.
+func (s *Server) openSession(w http.ResponseWriter, r *http.Request, ttl time.Duration, se session) time.Time {
 	tok := newToken()
 	now := s.now()
+	se.expires = now.Add(ttl)
 	s.authMu.Lock()
-	for k, se := range s.sessions {
-		if !now.Before(se.expires) {
+	for k, old := range s.sessions {
+		if !now.Before(old.expires) {
 			delete(s.sessions, k)
 		}
 	}
-	s.sessions[tokenKey(tok)] = session{expires: now.Add(sessionTTL), cred: credTag(hash)}
+	s.sessions[tokenKey(tok)] = se
 	s.authMu.Unlock()
 	http.SetCookie(w, &http.Cookie{
-		Name: sessionCookie, Value: tok, Path: "/", MaxAge: int(sessionTTL / time.Second),
+		Name: sessionCookie, Value: tok, Path: "/", MaxAge: int(ttl / time.Second),
 		HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: s.isHTTPS(r),
 	})
+	return se.expires
 }
 
 // currentSession finds the request's session. It is valid while unexpired and opened under
 // the password that is stored now.
-func (s *Server) currentSession(r *http.Request) ([32]byte, bool, error) {
+func (s *Server) currentSession(r *http.Request) ([32]byte, session, bool, error) {
 	c, err := r.Cookie(sessionCookie)
 	if err != nil || c.Value == "" {
-		return [32]byte{}, false, nil
+		return [32]byte{}, session{}, false, nil
 	}
 	_, hash, exists, err := s.admin(r.Context())
 	if err != nil {
-		return [32]byte{}, false, err
+		return [32]byte{}, session{}, false, err
 	}
 	k := tokenKey(c.Value)
 	s.authMu.Lock()
 	defer s.authMu.Unlock()
 	se, ok := s.sessions[k]
 	if !ok {
-		return k, false, nil
+		return k, session{}, false, nil
 	}
 	if !s.now().Before(se.expires) {
 		delete(s.sessions, k)
-		return k, false, nil
+		return k, session{}, false, nil
 	}
 	// Not deleted on a mismatch: putPassword may have stored the new hash and not yet
 	// re-tagged the session that made the change.
 	if !exists || se.cred != credTag(hash) {
-		return k, false, nil
+		return k, session{}, false, nil
 	}
-	return k, true, nil
+	return k, se, true, nil
 }
 
 // authed lets in the admin's session and API tokens; a read-only token only for reads.
@@ -136,13 +147,17 @@ func (s *Server) auth(h http.HandlerFunc, tokens bool) http.HandlerFunc {
 			s.tokenCall(w, r, tok, tokens, h)
 			return
 		}
-		k, ok, err := s.currentSession(r)
+		k, se, ok, err := s.currentSession(r)
 		if err != nil {
 			s.writeFail(w, err)
 			return
 		}
 		if !ok {
 			writeErr(w, http.StatusUnauthorized, codeUnauthorized, "login required", "")
+			return
+		}
+		if se.scope == model.TokenRead && !safeMethod(r.Method) {
+			writeErr(w, http.StatusForbidden, codeForbidden, "this sign-in may only read; sign in with a key that may write", "scope")
 			return
 		}
 		h(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, &caller{session: k})))
@@ -167,7 +182,7 @@ func (s *Server) getSession(w http.ResponseWriter, r *http.Request) {
 		s.writeFail(w, err)
 		return
 	}
-	_, ok, err := s.currentSession(r)
+	_, _, ok, err := s.currentSession(r)
 	if err != nil {
 		s.writeFail(w, err)
 		return
@@ -395,7 +410,7 @@ func (s *Server) postLoginTOTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) postLogout(w http.ResponseWriter, r *http.Request) {
-	if k, ok, _ := s.currentSession(r); ok {
+	if k, _, ok, _ := s.currentSession(r); ok {
 		s.authMu.Lock()
 		delete(s.sessions, k)
 		s.authMu.Unlock()

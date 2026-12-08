@@ -1,0 +1,240 @@
+package panel
+
+import (
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"net/http"
+	"testing"
+	"time"
+)
+
+type testLoginKey struct {
+	ed  ed25519.PrivateKey
+	p   *ecdsa.PrivateKey
+	pub string
+}
+
+func newEd25519LoginKey(t *testing.T) testLoginKey {
+	t.Helper()
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return testLoginKey{ed: priv, pub: base64.StdEncoding.EncodeToString(pub)}
+}
+
+func newP256LoginKey(t *testing.T) testLoginKey {
+	t.Helper()
+	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, err := priv.PublicKey.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return testLoginKey{p: priv, pub: base64.StdEncoding.EncodeToString(pub)}
+}
+
+func (k testLoginKey) sign(t *testing.T, challenge string) string {
+	t.Helper()
+	msg := []byte(loginKeyMessage + challenge)
+	if k.ed != nil {
+		return base64.StdEncoding.EncodeToString(ed25519.Sign(k.ed, msg))
+	}
+	digest := sha256.Sum256(msg)
+	sig, err := ecdsa.SignASN1(rand.Reader, k.p, digest[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return base64.StdEncoding.EncodeToString(sig)
+}
+
+func (k testLoginKey) input(name, scope string) map[string]any {
+	algorithm, hardware := "ed25519", false
+	if k.p != nil {
+		algorithm, hardware = "p256", true
+	}
+	return map[string]any{"name": name, "algorithm": algorithm, "hardware": hardware, "scope": scope, "publicKey": k.pub}
+}
+
+func (f *fixture) keyChallenge() string {
+	f.t.Helper()
+	w := f.do("POST", "/api/login/key/challenge", nil)
+	expectStatus(f.t, w, http.StatusOK)
+	return decodeBody[map[string]string](f.t, w)["challenge"]
+}
+
+func (f *fixture) loginWithKey(k testLoginKey) *http.Cookie {
+	f.t.Helper()
+	ch := f.keyChallenge()
+	w := f.do("POST", "/api/login/key", map[string]string{"publicKey": k.pub, "challenge": ch, "signature": k.sign(f.t, ch)})
+	expectStatus(f.t, w, http.StatusOK)
+	return sessionCookieOf(f.t, w)
+}
+
+func (f *fixture) writeToken(c *http.Cookie) tokenDTO {
+	f.t.Helper()
+	w := f.do("POST", "/api/tokens", map[string]string{"name": "Myntra", "scope": "write"}, withCookie(c))
+	expectStatus(f.t, w, http.StatusCreated)
+	return decodeBody[tokenDTO](f.t, w)
+}
+
+func TestExchangeTokenForLoginKeys(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	tok := f.writeToken(c)
+	soft, hard := newEd25519LoginKey(t), newP256LoginKey(t)
+
+	w := f.do("POST", "/api/login-keys/exchange", map[string]any{"keys": []any{soft.input("Mac", "read"), hard.input("Mac hardware", "write")}},
+		bearer(tok.Token), noMintyx())
+	expectStatus(t, w, http.StatusCreated)
+	got := decodeBody[[]loginKeyDTO](t, w)
+	if len(got) != 2 || got[0].Scope != "read" || got[0].Hardware || !got[1].Hardware || got[1].Algorithm != "p256" {
+		t.Fatalf("exchanged keys = %+v", got)
+	}
+	expectError(t, f.do("GET", "/api/lines", nil, bearer(tok.Token)), http.StatusUnauthorized, codeUnauthorized, "")
+
+	keys := decodeBody[[]loginKeyDTO](t, f.do("GET", "/api/login-keys", nil, withCookie(c)))
+	if len(keys) != 2 {
+		t.Fatalf("login keys after exchange = %+v", keys)
+	}
+}
+
+func TestExchangeRefusesSessionsAndReadTokens(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	k := newEd25519LoginKey(t)
+	body := map[string]any{"keys": []any{k.input("Mac", "write")}}
+	expectError(t, f.do("POST", "/api/login-keys/exchange", body, withCookie(c)), http.StatusForbidden, codeForbidden, "")
+
+	w := f.do("POST", "/api/tokens", map[string]string{"name": "watch", "scope": "read"}, withCookie(c))
+	ro := decodeBody[tokenDTO](t, w)
+	expectError(t, f.do("POST", "/api/login-keys/exchange", body, bearer(ro.Token), noMintyx()), http.StatusForbidden, codeForbidden, "")
+
+	tok := f.writeToken(c)
+	bad := k.input("Mac", "write")
+	bad["publicKey"] = base64.StdEncoding.EncodeToString([]byte("short"))
+	expectError(t, f.do("POST", "/api/login-keys/exchange", map[string]any{"keys": []any{bad}}, bearer(tok.Token), noMintyx()),
+		http.StatusBadRequest, codeInvalid, "publicKey")
+	// A refused exchange leaves the token working.
+	expectStatus(t, f.do("GET", "/api/lines", nil, bearer(tok.Token)), http.StatusOK)
+}
+
+func TestLoginKeyScopes(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	soft, hard := newEd25519LoginKey(t), newP256LoginKey(t)
+	expectStatus(t, f.do("POST", "/api/login-keys", soft.input("Mac", "read"), withCookie(c)), http.StatusCreated)
+	expectStatus(t, f.do("POST", "/api/login-keys", hard.input("Mac hardware", "write"), withCookie(c)), http.StatusCreated)
+
+	ro := f.loginWithKey(soft)
+	expectStatus(t, f.do("GET", "/api/lines", nil, withCookie(ro)), http.StatusOK)
+	expectStatus(t, f.do("GET", "/api/login-keys", nil, withCookie(ro)), http.StatusOK)
+	expectError(t, f.do("POST", "/api/lines", realityLine("r", 443), withCookie(ro)), http.StatusForbidden, codeForbidden, "scope")
+	expectError(t, f.do("POST", "/api/tokens", map[string]string{"name": "x", "scope": "write"}, withCookie(ro)),
+		http.StatusForbidden, codeForbidden, "scope")
+
+	rw := f.loginWithKey(hard)
+	expectStatus(t, f.do("POST", "/api/lines", realityLine("r", 443), withCookie(rw)), http.StatusCreated)
+
+	// A hardware key's session lasts minutes; the everyday key's lasts a day.
+	*f.clock = f.clock.Add(hardwareSessionTTL + time.Second)
+	expectError(t, f.do("GET", "/api/lines", nil, withCookie(rw)), http.StatusUnauthorized, codeUnauthorized, "")
+	expectStatus(t, f.do("GET", "/api/lines", nil, withCookie(ro)), http.StatusOK)
+}
+
+func TestLoginKeyChallengeIsUsedOnce(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	k, other := newEd25519LoginKey(t), newEd25519LoginKey(t)
+	expectStatus(t, f.do("POST", "/api/login-keys", k.input("Mac", "write"), withCookie(c)), http.StatusCreated)
+
+	ch := f.keyChallenge()
+	w := f.do("POST", "/api/login/key", map[string]string{"publicKey": k.pub, "challenge": ch, "signature": other.sign(t, ch)})
+	expectError(t, w, http.StatusUnauthorized, codeUnauthorized, "")
+	w = f.do("POST", "/api/login/key", map[string]string{"publicKey": k.pub, "challenge": ch, "signature": k.sign(t, ch)})
+	expectError(t, w, http.StatusUnauthorized, codeUnauthorized, "challenge")
+
+	ch = f.keyChallenge()
+	*f.clock = f.clock.Add(keyChallengeTTL)
+	w = f.do("POST", "/api/login/key", map[string]string{"publicKey": k.pub, "challenge": ch, "signature": k.sign(t, ch)})
+	expectError(t, w, http.StatusUnauthorized, codeUnauthorized, "challenge")
+
+	// A key nobody added signs in to nothing, however good its signature.
+	ch = f.keyChallenge()
+	w = f.do("POST", "/api/login/key", map[string]string{"publicKey": other.pub, "challenge": ch, "signature": other.sign(t, ch)})
+	expectError(t, w, http.StatusUnauthorized, codeUnauthorized, "")
+}
+
+func TestLoginKeyFailuresAreRateLimited(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	k := newEd25519LoginKey(t)
+	expectStatus(t, f.do("POST", "/api/login-keys", k.input("Mac", "write"), withCookie(c)), http.StatusCreated)
+	for range loginMaxFailures {
+		ch := f.keyChallenge()
+		f.do("POST", "/api/login/key", map[string]string{"publicKey": k.pub, "challenge": ch, "signature": "AAAA"})
+	}
+	expectError(t, f.do("POST", "/api/login/key/challenge", nil), http.StatusTooManyRequests, codeRateLimited, "")
+}
+
+func TestRevokingOrNarrowingALoginKeyEndsItsSessions(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	k := newEd25519LoginKey(t)
+	w := f.do("POST", "/api/login-keys", k.input("Mac", "write"), withCookie(c))
+	id := decodeBody[loginKeyDTO](t, w).ID
+	path := "/api/login-keys/" + itoa(id)
+
+	s := f.loginWithKey(k)
+	w = f.do("PUT", path, map[string]string{"scope": "read"}, withCookie(c))
+	expectStatus(t, w, http.StatusOK)
+	expectError(t, f.do("GET", "/api/lines", nil, withCookie(s)), http.StatusUnauthorized, codeUnauthorized, "")
+	s = f.loginWithKey(k)
+	expectError(t, f.do("POST", "/api/lines", realityLine("r", 443), withCookie(s)), http.StatusForbidden, codeForbidden, "scope")
+
+	expectStatus(t, f.do("DELETE", path, nil, withCookie(c)), http.StatusNoContent)
+	expectError(t, f.do("GET", "/api/lines", nil, withCookie(s)), http.StatusUnauthorized, codeUnauthorized, "")
+	// The password's own session is not the key's and stays.
+	expectStatus(t, f.do("GET", "/api/lines", nil, withCookie(c)), http.StatusOK)
+}
+
+func TestLoginKeySessionsEndWithThePassword(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	k := newEd25519LoginKey(t)
+	expectStatus(t, f.do("POST", "/api/login-keys", k.input("Mac", "write"), withCookie(c)), http.StatusCreated)
+	s := f.loginWithKey(k)
+	if _, _, err := ResetAdminPassword(t.Context(), f.st); err != nil {
+		t.Fatal(err)
+	}
+	expectError(t, f.do("GET", "/api/lines", nil, withCookie(s)), http.StatusUnauthorized, codeUnauthorized, "")
+
+	if n, err := RemoveLoginKeys(t.Context(), f.st); err != nil || n != 1 {
+		t.Fatalf("RemoveLoginKeys = %d, %v", n, err)
+	}
+	ch := f.keyChallenge()
+	w := f.do("POST", "/api/login/key", map[string]string{"publicKey": k.pub, "challenge": ch, "signature": k.sign(t, ch)})
+	expectError(t, w, http.StatusUnauthorized, codeUnauthorized, "")
+}
+
+func TestLoginKeyRejectsDuplicatesAndBadInput(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	k := newEd25519LoginKey(t)
+	expectStatus(t, f.do("POST", "/api/login-keys", k.input("Mac", "write"), withCookie(c)), http.StatusCreated)
+	expectError(t, f.do("POST", "/api/login-keys", k.input("Other", "write"), withCookie(c)), http.StatusConflict, codeConflict, "publicKey")
+
+	in := newP256LoginKey(t).input("Mac", "write")
+	in["algorithm"] = "ed25519"
+	expectError(t, f.do("POST", "/api/login-keys", in, withCookie(c)), http.StatusBadRequest, codeInvalid, "publicKey")
+	in = newEd25519LoginKey(t).input("Mac", "admin")
+	expectError(t, f.do("POST", "/api/login-keys", in, withCookie(c)), http.StatusBadRequest, codeInvalid, "scope")
+	in = newEd25519LoginKey(t).input("", "read")
+	expectError(t, f.do("POST", "/api/login-keys", in, withCookie(c)), http.StatusBadRequest, codeInvalid, "name")
+}

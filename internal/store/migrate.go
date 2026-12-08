@@ -211,6 +211,19 @@ CREATE TABLE firewall_rules (
 	`
 ALTER TABLE exits ADD COLUMN sockopt TEXT NOT NULL DEFAULT '';
 `,
+	// Keys that sign the admin in from a device, kept as public keys.
+	`
+CREATE TABLE login_keys (
+	id           INTEGER PRIMARY KEY AUTOINCREMENT,
+	name         TEXT    NOT NULL,
+	algorithm    TEXT    NOT NULL CHECK (algorithm IN ('ed25519', 'p256')),
+	hardware     INTEGER NOT NULL,
+	scope        TEXT    NOT NULL CHECK (scope IN ('read', 'write')),
+	public_key   TEXT    NOT NULL UNIQUE,
+	created_at   TEXT    NOT NULL,
+	last_used_at TEXT
+);
+`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {

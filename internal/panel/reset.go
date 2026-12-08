@@ -43,6 +43,17 @@ func ResetAdminPassword(ctx context.Context, st *store.Store) (user, password st
 	return user, password, nil
 }
 
+// RemoveLoginKeys removes every login key, for `mintyx reset-password -remove-login-keys` when a
+// device that held one is lost. It reports how many there were.
+func RemoveLoginKeys(ctx context.Context, st *store.Store) (int64, error) {
+	n, err := st.DeleteLoginKeys(ctx)
+	if err != nil || n == 0 {
+		return n, err
+	}
+	_ = st.AppendAudit(ctx, &model.AuditEntry{Action: "loginkey.revoke", Target: "all", Detail: "reset-password"})
+	return n, nil
+}
+
 // TOTPEnabled says whether the admin signs in with a two-step code as well as the password.
 func TOTPEnabled(ctx context.Context, st *store.Store) (bool, error) {
 	v, _, err := st.GetSetting(ctx, settingTOTPSecret)

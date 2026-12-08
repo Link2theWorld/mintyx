@@ -5,7 +5,7 @@
 
 ## 通用规则
 
-- 管理接口都在 `/api/` 下，除 `setup`、`login`、`login/totp` 外都需要登录。
+- 管理接口都在 `/api/` 下，除 `setup`、`login`、`login/totp`、`login/key/challenge`、`login/key` 外都需要登录。
 - 登录态是一个 `HttpOnly`、`SameSite=Strict` 的 cookie；HTTPS 下带 `Secure`。
 - 脚本可以不登录，改用 API 令牌：请求头 `Authorization: Bearer <令牌>`（见下文「API 令牌」）。
   带了这个请求头就只看令牌，令牌无效时 401，不会退回去看 cookie。别的认证方式（比如反向代理
@@ -61,6 +61,7 @@
   一起计入同一 IP 的失败次数（连续 5 次锁 15 分钟），密码对了也不清零，要两步都通过才清零。
 - 改密码、关闭两步验证或在服务器上重置密码后，没走完的两步登录作废。
 - 手机丢了：在服务器上运行 `mintyx reset-password -disable-totp`，重置密码的同时关闭两步验证。
+- 登录钥匙登录（见下文「登录钥匙」）不要验证码。
 - 以上接口和 `PUT /api/password` 只接受登录会话，用 API 令牌调用一律 403。
 
 ### API 令牌
@@ -81,6 +82,39 @@
   直接建令牌（重名自动追加 ` 2`、` 3`…），记进审计日志的 `actor` 为 `cli`。
 - 撤销同理：`mintyx token revoke [-data DIR] -id ID`，也可以用 `-sha256 HEX` 按令牌的 SHA-256 指定
   （部署器收回同一台电脑上次配对的令牌时用它），审计记录的操作者是 `cli`。
+
+### 登录钥匙
+
+一台设备可以用自己的密钥对代替密码登录：面板只存公钥，私钥不离开设备。Myntra 客户端用它在
+「公私钥登录」下登录，不用记密码。
+
+| 方法 | 路径 | 请求 | 响应 |
+|---|---|---|---|
+| POST | `/api/login/key/challenge` | | `{"challenge": "..."}`，1 分钟内有效，只能用一次。同一 IP 被登录限流锁住时 429；同时待用的挑战超过 256 个也 429 |
+| POST | `/api/login/key` | `{"publicKey","challenge","signature"}` | 200 `{"scope": "read"\|"write", "expiresAt": "..."}`，同时登录。挑战过期或用过 401（`field` 为 `challenge`，要重新取）；不认识的公钥或签名不对 401，计入登录限流；429 同上 |
+| GET | `/api/login-keys` | | `[{"id","name","algorithm","hardware","scope","createdAt","lastUsedAt"}]` |
+| POST | `/api/login-keys` | `{"name","algorithm","hardware","scope","publicKey"}` | 201，同上的一项 |
+| POST | `/api/login-keys/exchange` | `{"keys": [同上, ...]}` | 201，同上的列表。只接受读写 API 令牌：登记这些钥匙并作废调用它的令牌 |
+| PUT | `/api/login-keys/{id}` | `{"scope"}` | 200，同上的一项；这把钥匙已登录的会话全部失效 |
+| DELETE | `/api/login-keys/{id}` | | 204，删除；这把钥匙已登录的会话全部失效 |
+
+- 签名的内容是 `mintyx login key\n` 后面接挑战原文（UTF-8）。`signature` 是签名的标准 base64。
+- `algorithm`：`ed25519`（`publicKey` 是 32 字节公钥的标准 base64，签名 64 字节）或 `p256`（ECDSA P-256 +
+  SHA-256，`publicKey` 是 65 字节非压缩点，签名是 ASN.1 DER），比如 Mac 安全芯片里的密钥。
+- `hardware`：设备登记时自报的「私钥导不出来、每次签名要本人确认」。面板无法验证，只用来决定会话时长：
+  硬件钥匙登录的会话 5 分钟后失效，其他钥匙 24 小时。
+- `scope`：`read` 的钥匙登录后只能发 GET，改动一律 403（`field` 为 `scope`）；`write` 和密码登录一样，
+  也能管理令牌和登录钥匙。改密码、关闭两步验证仍要密码。
+- 一台设备可以登记两把：无感登录用的 `read` 钥匙，加一把需要指纹的 `write` 硬件钥匙。这样查看不打扰，
+  改动要按指纹。
+- 登记要已登录（`POST /api/login-keys`，读写会话），或者用配对时拿到的读写令牌换（`exchange`，最多 4 把）。
+  换成功后那个令牌立刻失效；换失败时什么都不变，令牌照常可用。
+- 公钥不能重复（409，`field` 为 `publicKey`），最多 20 把。名称规则同令牌，但可以重名。
+- 审计日志：登录记 `login.ok`（`detail` 为 `login key: 名称`），失败记 `login.fail`；登记、交换、改权限、删除分别记
+  `loginkey.add`、`loginkey.exchange`、`loginkey.update`、`loginkey.revoke`。
+- 改密码或在服务器上重置密码后，钥匙登录的会话也全部失效，但钥匙本身还能再登录。设备丢了：在别的设备上删掉它的钥匙，
+  或在服务器上运行 `mintyx reset-password -remove-login-keys`，重置密码的同时删除全部登录钥匙。
+- 这些接口（`exchange` 除外）只接受登录会话，用 API 令牌调用一律 403。
 
 ### 面板证书
 

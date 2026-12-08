@@ -55,8 +55,9 @@ func resetPassword(args []string) error {
 	set := flag.NewFlagSet("reset-password", flag.ExitOnError)
 	dataDir := set.String("data", "data", "the panel's data directory (the deployer uses /var/lib/mintyx)")
 	noTOTP := set.Bool("disable-totp", false, "also turn two-step sign-in off, for when the phone with the authenticator app is lost")
+	noKeys := set.Bool("remove-login-keys", false, "also remove every login key, for when a device that signs in with one is lost")
 	set.Usage = func() {
-		fmt.Fprintln(set.Output(), "Usage: mintyx reset-password [-data DIR] [-disable-totp]")
+		fmt.Fprintln(set.Output(), "Usage: mintyx reset-password [-data DIR] [-disable-totp] [-remove-login-keys]")
 		fmt.Fprintln(set.Output(), "Gives the admin account a new random password and signs out every session that used the old one.")
 		set.PrintDefaults()
 	}
@@ -92,6 +93,13 @@ func resetPassword(args []string) error {
 		}
 	} else if on, err := panel.TOTPEnabled(ctx, st); err == nil && on {
 		fmt.Fprintln(os.Stderr, "Two-step sign-in is still on. Lost the phone? Run this again with -disable-totp.")
+	}
+	if *noKeys {
+		if n, err := panel.RemoveLoginKeys(ctx, st); err != nil {
+			return fmt.Errorf("the password was reset, but the login keys could not be removed: %w", err)
+		} else if n > 0 {
+			fmt.Fprintf(os.Stderr, "Removed %d login keys; devices that used them need the password again.\n", n)
+		}
 	}
 	fmt.Printf("username: %s\npassword: %s\n", user, password)
 	return nil
@@ -132,7 +140,7 @@ func run() error {
 		out := flag.CommandLine.Output()
 		fmt.Fprintln(out, "Usage:")
 		fmt.Fprintln(out, "  mintyx [flags]                       run the panel")
-		fmt.Fprintln(out, "  mintyx reset-password [-data DIR] [-disable-totp]")
+		fmt.Fprintln(out, "  mintyx reset-password [-data DIR] [-disable-totp] [-remove-login-keys]")
 		fmt.Fprintln(out, "                                       give the admin account a new password")
 		fmt.Fprintln(out, "  mintyx token create [-data DIR] [-name NAME] [-scope read|write] [-json]")
 		fmt.Fprintln(out, "                                       create an API token directly in the panel database")

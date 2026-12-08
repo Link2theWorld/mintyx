@@ -345,6 +345,28 @@ type APIToken struct {
 	LastUsedAt *time.Time
 }
 
+// LoginKeyAlgorithm is how a login key signs: Ed25519, or ECDSA on P-256 with SHA-256.
+type LoginKeyAlgorithm string
+
+const (
+	LoginKeyEd25519 LoginKeyAlgorithm = "ed25519"
+	LoginKeyP256    LoginKeyAlgorithm = "p256"
+)
+
+// LoginKey signs the admin in from one device without the password. PublicKey is base64:
+// 32 raw bytes for Ed25519, the 65-byte uncompressed point for P-256. Hardware is what the
+// device said when the key was added: a key it cannot export and that asks for its owner.
+type LoginKey struct {
+	ID         int64
+	Name       string
+	Algorithm  LoginKeyAlgorithm
+	Hardware   bool
+	Scope      TokenScope
+	PublicKey  string
+	CreatedAt  time.Time
+	LastUsedAt *time.Time
+}
+
 // AttackSample is one log line kept as evidence of what a source did.
 type AttackSample struct {
 	At   time.Time `json:"at"`
