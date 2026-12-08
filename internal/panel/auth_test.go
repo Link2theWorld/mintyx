@@ -29,19 +29,19 @@ func TestSetupOnlyOnceAndLogsIn(t *testing.T) {
 		t.Fatalf("session after setup = %s", got)
 	}
 
-	w = f.do("POST", "/api/setup", map[string]string{"username": "other", "password": "another long password"})
+	w = f.do("POST", "/api/setup", f.setupBody("other", "another long password"))
 	expectError(t, w, http.StatusConflict, codeConflict, "")
 }
 
 func TestSetupRejectsShortPassword(t *testing.T) {
 	f := newFixture(t, nil)
-	w := f.do("POST", "/api/setup", map[string]string{"username": "admin", "password": "123456789"})
+	w := f.do("POST", "/api/setup", f.setupBody("admin", "123456789"))
 	expectError(t, w, http.StatusBadRequest, codeInvalid, "password")
 }
 
 func TestSecureCookieBehindTrustedTLSProxy(t *testing.T) {
 	f := newFixture(t, func(c *Config) { c.TrustProxy = true })
-	w := f.do("POST", "/api/setup", map[string]string{"username": testUser, "password": testPassword},
+	w := f.do("POST", "/api/setup", f.setupBody(testUser, testPassword),
 		fromAddr("127.0.0.1:40000"), withHeader("X-Forwarded-Proto", "https"))
 	if c := sessionCookieOf(t, w); !c.Secure {
 		t.Fatal("cookie lacks Secure although the proxy reports HTTPS")

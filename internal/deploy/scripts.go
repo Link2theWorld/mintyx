@@ -183,6 +183,13 @@ fi
 const serviceBody = `
 mkdir -p "$DATA"
 chmod 700 "$DATA"
+# Looked at before the panel starts, which creates the database: a new panel has no admin but
+# the one the deployer is about to make.
+if [ -f "$DATA/mintyx.db" ]; then
+  echo "database=existing"
+else
+  echo "database=new"
+fi
 pending="$UNIT_PATH.pending"
 restart_unit=0
 if [ ! -f "$UNIT_PATH" ] || [ "$(cat "$UNIT_PATH")" != "$UNIT" ]; then
@@ -212,6 +219,13 @@ else
   systemctl start mintyx.service
   echo "service=started"
 fi
+`
+
+// A panel without an admin keeps the key its setup asks for in this file (mode 0600 in the
+// 0700 data directory), named by panel.SetupKeyFileName, and removes it once set up.
+const setupKeyBody = `
+key=$(head -n 1 "$DATA/setup-key" 2>/dev/null || true)
+printf 'key=%s\n' "$key"
 `
 
 const serviceLogBody = `

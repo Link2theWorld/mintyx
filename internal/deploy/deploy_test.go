@@ -3,6 +3,7 @@ package deploy
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -84,6 +85,16 @@ func TestDeployEndToEnd(t *testing.T) {
 	if v.XrayVersion() != XrayVersion {
 		t.Fatalf("installed Xray %q, want %q", v.XrayVersion(), XrayVersion)
 	}
+	readKey := false
+	for _, r := range v.Ran() {
+		readKey = readKey || r.Name == "setup-key" && r.AsRoot && r.Vars["DATA"] == DataDir
+	}
+	if !readKey {
+		t.Fatalf("scripts run = %v, want the setup key read as root from %s", v.RanNames(), DataDir)
+	}
+	if key := v.SetupKey(); key != "" {
+		t.Fatalf("the panel still keeps setup key %q once set up", key)
+	}
 	if got := v.OpenedPorts(); !slices.Equal(got, []string{"443/tcp"}) {
 		t.Fatalf("firewall opened %v, want only the line's port 443/tcp", got)
 	}
@@ -119,6 +130,81 @@ func TestDeployEndToEnd(t *testing.T) {
 			t.Fatalf("firewall rules after the second run: %v, want still one", got)
 		}
 	})
+}
+
+// postSetup sets the panel at panelURL up the way anyone who reaches it could, and reports
+// whether the panel took it.
+func postSetup(t *testing.T, panelURL string, body map[string]string) bool {
+	t.Helper()
+	raw, _ := json.Marshal(body)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, panelURL+"/api/setup", bytes.NewReader(raw))
+	if err != nil {
+		t.Error(err)
+		return false
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Mintyx", "1")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Error(err)
+		return false
+	}
+	resp.Body.Close()
+	return resp.StatusCode == http.StatusNoContent
+}
+
+// A panel the deployer has just installed has no admin until the deployer makes one. If one
+// is there anyway, someone else on the server got to the panel first; the deployer must say
+// so instead of reporting a server that was deployed earlier.
+func TestDeployDoesNotHandOverAPanelSomeoneElseSetUp(t *testing.T) {
+	v := deploytest.New(t)
+	tookIt := false
+	v.OnFirstStart = func(panelURL string) {
+		// Someone who can read what root can: the setup key does not stop them.
+		tookIt = postSetup(t, panelURL, map[string]string{"username": "first", "password": "set before the deployer", "setupKey": v.SetupKey()})
+	}
+	c := dialVPS(t, v, testKnownHosts(t))
+	var log stepLog
+	res, err := c.Deploy(testContext(t), Request{PanelBinary: fakePayload, Report: log.report})
+	if !tookIt {
+		t.Fatal("the test's setup did not reach the panel")
+	}
+	if !errors.Is(err, ErrPanelTaken) || res.AlreadyDeployed || res.AdminPassword != "" {
+		t.Fatalf("Deploy = %+v, %v; want ErrPanelTaken, not a server deployed earlier (progress %v)", res, err, log.events)
+	}
+	if n := len(log.events); n < 2 || !slices.Equal(log.events[n-2:], []string{"setup:running", "setup:failed"}) {
+		t.Fatalf("progress = %v, want it to end with the setup failing", log.events)
+	}
+
+	// A later run does not take the panel for its own either: its database is no longer new,
+	// and with no password to sign in with, the panel stays someone else's.
+	again, err := c.Deploy(testContext(t), Request{PanelBinary: fakePayload})
+	if err != nil || !again.AlreadyDeployed {
+		t.Fatalf("second Deploy = %+v, %v; want only AlreadyDeployed", again, err)
+	}
+}
+
+// Whoever reaches a new panel without its setup key, such as another user of the server, gets
+// nowhere, and the deployer sets it up as usual.
+func TestDeployOutrunsWhoeverLacksTheSetupKey(t *testing.T) {
+	v := deploytest.New(t)
+	refused := false
+	v.OnFirstStart = func(panelURL string) {
+		refused = !postSetup(t, panelURL, map[string]string{"username": "first", "password": "set before the deployer"})
+	}
+	c := dialVPS(t, v, testKnownHosts(t))
+	res, err := c.Deploy(testContext(t), Request{PanelBinary: fakePayload})
+	if !refused {
+		t.Fatal("the panel was set up without its setup key")
+	}
+	if err != nil || res.AlreadyDeployed || res.AdminUser != AdminUser || res.AdminPassword == "" {
+		t.Fatalf("Deploy = %+v, %v; want the deployer's own admin", res, err)
+	}
+	p := c.panel()
+	defer p.close()
+	if err := p.do(testContext(t), http.MethodPost, "/api/login", map[string]string{"username": res.AdminUser, "password": res.AdminPassword}, nil); err != nil {
+		t.Fatalf("login with the returned password: %v", err)
+	}
 }
 
 func TestDeployStopsEarlyOnAnUnsuitableServer(t *testing.T) {

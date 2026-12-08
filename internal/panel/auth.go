@@ -279,16 +279,16 @@ func validatePassword(field, pw string) error {
 	return nil
 }
 
+// postSetup creates the admin, for whoever gives the setup key (see setupkey.go).
 func (s *Server) postSetup(w http.ResponseWriter, r *http.Request) {
-	var in credentials
+	var in struct {
+		credentials
+		SetupKey string `json:"setupKey"`
+	}
 	if !decodeJSON(w, r, &in) {
 		return
 	}
 	in.Username = strings.TrimSpace(in.Username)
-	if err := errors.Join(validateName("username", in.Username), validatePassword("password", in.Password)); err != nil {
-		s.writeFail(w, err)
-		return
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	_, _, exists, err := s.admin(r.Context())
@@ -298,6 +298,16 @@ func (s *Server) postSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	if exists {
 		writeErr(w, http.StatusConflict, codeConflict, "the admin account already exists", "")
+		return
+	}
+	// Not counted against the address like a wrong password: nobody guesses 130 random bits,
+	// and other users of the server share 127.0.0.1 with the deployer.
+	if !s.setupKeyMatches(in.SetupKey) {
+		s.writeFail(w, invalid("setupKey", "the setup key is missing or wrong; it is in the file "+SetupKeyFileName+" in the panel's data directory"))
+		return
+	}
+	if err := errors.Join(validateName("username", in.Username), validatePassword("password", in.Password)); err != nil {
+		s.writeFail(w, err)
 		return
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), s.bcryptCost)
@@ -314,6 +324,7 @@ func (s *Server) postSetup(w http.ResponseWriter, r *http.Request) {
 		s.writeFail(w, err)
 		return
 	}
+	s.dropSetupKey()
 	s.startSession(w, r, hash)
 	s.vouch(w, r)
 	s.audit(r, "setup", in.Username, "")

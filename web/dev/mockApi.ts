@@ -46,6 +46,7 @@ function withCredentials(b: Json, prev?: Json): Json {
 }
 
 const state = {
+  // First-time setup; the mock takes ABCDEFGHIJKLMNOPQRSTUVWXYZ as the setup key.
   needsSetup: process.env.MINTYX_MOCK_SETUP === "1",
   username: null as string | null,
   // Two-step sign-in; the mock takes 123456 as the right code.
@@ -235,6 +236,9 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (path === "/api/setup" && method === "POST") {
     if (!state.needsSetup) return fail(res, 409, "conflict", "admin exists");
     const b = await readBody(req);
+    if (typeof b.setupKey !== "string" || b.setupKey.trim().toUpperCase() !== "ABCDEFGHIJKLMNOPQRSTUVWXYZ") {
+      return fail(res, 400, "invalid", "the setup key is missing or wrong", "setupKey");
+    }
     state.needsSetup = false;
     state.username = String(b.username);
     return send(res, 204);

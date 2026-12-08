@@ -18,7 +18,8 @@ export function errorText(err: unknown, t: Translate): string {
   switch (err.code) {
     case "network": return t("err.network");
     case "unauthorized": return t("err.unauthorized");
-    case "forbidden": return t("err.forbidden");
+    // A browser that reached the panel under a name it does not answer to.
+    case "forbidden": return err.field === "host" ? t("err.forbiddenHost") : t("err.forbidden");
     case "not_found": return t("err.notFound");
     case "conflict": {
       const key = err.field === undefined ? undefined : conflictKeys[err.field];

@@ -171,7 +171,9 @@ async function request(method: Method, path: string, schema: z.ZodType | null, b
 // ignore the body and callers refetch the list instead.
 export const api = {
   session: () => request("GET", "/api/session", sessionSchema),
-  setup: (username: string, password: string) => request("POST", "/api/setup", null, { username, password }),
+  /** setupKey is the one-time key the panel keeps in the setup-key file of its data directory until it has an admin. */
+  setup: (username: string, password: string, setupKey: string) =>
+    request("POST", "/api/setup", null, { username, password, setupKey }),
   /** Resolves to null once signed in, or to a challenge when a two-step code is still due. */
   login: (username: string, password: string) => request("POST", "/api/login", loginResultSchema, { username, password }),
   loginTotp: (challenge: string, code: string) => request("POST", "/api/login/totp", null, { challenge, code }),
