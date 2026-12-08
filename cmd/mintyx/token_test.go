@@ -86,6 +86,15 @@ func TestTokenCreateCLI(t *testing.T) {
 		t.Fatalf("missing db err = %v, want no panel database", err)
 	}
 
+	// Whoever reads the help learns the token is not one for scripts.
+	errBuf.Reset()
+	if err := tokenCmd([]string{"create", "-h"}, &out, &errBuf); err != nil {
+		t.Fatalf("token create -h: %v", err)
+	}
+	if help := errBuf.String(); !strings.Contains(help, "Creates a pairing token") || !strings.Contains(help, "tokens for scripts") {
+		t.Fatalf("token create -h = %q", help)
+	}
+
 	// Unknown or missing subcommand fails cleanly.
 	if err := tokenCmd(nil, &out, &errBuf); err == nil {
 		t.Fatal("missing subcommand succeeded")

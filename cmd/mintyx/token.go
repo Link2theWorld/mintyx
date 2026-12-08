@@ -25,6 +25,7 @@ func tokenCmd(args []string, stdout, stderr io.Writer) error {
 		fmt.Fprintln(stderr, "Usage: mintyx token create [-data DIR] [-name NAME] [-scope read|write] [-json]")
 		fmt.Fprintln(stderr, "       mintyx token revoke [-data DIR] (-id ID | -sha256 HEX)")
 		fmt.Fprintln(stderr, "Creates or revokes an API token directly in the panel database; a new token is printed once.")
+		fmt.Fprintln(stderr, "A created token is a pairing token, for pairing a device such as Myntra; see `mintyx token create -h`.")
 		if len(args) == 0 {
 			return errors.New("token: missing subcommand (expected \"create\" or \"revoke\")")
 		}
@@ -56,7 +57,10 @@ func tokenCreate(args []string, stdout, stderr io.Writer) error {
 	asJSON := set.Bool("json", false, "print the created token as one line of JSON")
 	set.Usage = func() {
 		fmt.Fprintln(set.Output(), "Usage: mintyx token create [-data DIR] [-name NAME] [-scope read|write] [-json]")
-		fmt.Fprintln(set.Output(), "Creates an API token directly in the panel database without needing the admin password.")
+		fmt.Fprintln(set.Output(), "Creates a pairing token directly in the panel database without needing the admin password.")
+		fmt.Fprintln(set.Output(), "A device can exchange a pairing token for login keys that manage the whole panel, its tokens,")
+		fmt.Fprintln(set.Output(), "two-step sign-in and login keys included, so it is for pairing a device such as Myntra.")
+		fmt.Fprintln(set.Output(), "Make tokens for scripts in the panel instead, under Settings > API tokens.")
 		set.PrintDefaults()
 	}
 	if err := set.Parse(args); err != nil {
