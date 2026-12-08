@@ -134,6 +134,9 @@ func (s *Server) postTOTPEnable(w http.ResponseWriter, r *http.Request) {
 		s.writeFail(w, invalid("password", "password is required"))
 		return
 	}
+	if !s.stillAllowed(w, ip) {
+		return
+	}
 	if !s.checkPassword(hash, in.Password) {
 		s.limiter.fail(ip, s.now())
 		s.writeFail(w, invalid("password", "password is wrong"))
@@ -195,6 +198,9 @@ func (s *Server) postTOTPDisable(w http.ResponseWriter, r *http.Request) {
 	}
 	if secret == "" {
 		writeErr(w, http.StatusConflict, codeConflict, "two-step sign-in is already off", "")
+		return
+	}
+	if !s.stillAllowed(w, ip) {
 		return
 	}
 	if !s.checkPassword(hash, in.Password) {

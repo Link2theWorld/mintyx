@@ -320,6 +320,17 @@ func (s *Server) writeRateLimited(w http.ResponseWriter, wait time.Duration) {
 	writeErr(w, http.StatusTooManyRequests, codeRateLimited, "too many failed attempts, try again later", "")
 }
 
+// stillAllowed looks at the limiter again for a handler that holds s.mu and is about to check a
+// password. Requests that passed the first look while another one's password was being checked
+// wait for the lock, and would otherwise each get a guess past the limit.
+func (s *Server) stillAllowed(w http.ResponseWriter, ip string) bool {
+	if wait := s.limiter.blocked(ip, s.now()); wait > 0 {
+		s.writeRateLimited(w, wait)
+		return false
+	}
+	return true
+}
+
 func (s *Server) postLogin(w http.ResponseWriter, r *http.Request) {
 	ip := s.remoteIP(r)
 	if wait := s.limiter.blocked(ip, s.now()); wait > 0 {
@@ -482,6 +493,9 @@ func (s *Server) putPassword(w http.ResponseWriter, r *http.Request) {
 	user, hash, _, err := s.admin(r.Context())
 	if err != nil {
 		s.writeFail(w, err)
+		return
+	}
+	if !s.stillAllowed(w, ip) {
 		return
 	}
 	if !s.checkPassword(hash, in.Current) {

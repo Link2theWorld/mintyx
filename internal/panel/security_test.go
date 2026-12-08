@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -188,6 +189,95 @@ func TestTurningTwoStepOnTakesThePassword(t *testing.T) {
 	}
 	expectStatus(t, f.do("POST", "/api/totp/enable", map[string]string{"password": testPassword, "code": f.code(setup.Secret)}, withCookie(c), fromAddr("203.0.113.9:5000")),
 		http.StatusNoContent)
+}
+
+// A request that passed the limiter while another one held the lock looks again once it has the
+// lock, so a burst of them gets no more password guesses than the limit.
+func TestQueuedPasswordChecksLookAtTheLimiterAgain(t *testing.T) {
+	queued := func(t *testing.T, f *fixture, c *http.Cookie, method, path string, body any) int {
+		t.Helper()
+		pr, pw := io.Pipe()
+		r := httptest.NewRequest(method, path, pr)
+		r.Host = testHost
+		r.RemoteAddr = "198.51.100.7:40000"
+		r.Header.Set("X-Mintyx", "1")
+		r.AddCookie(c)
+		ip := f.srv.remoteIP(r)
+		w := httptest.NewRecorder()
+		f.srv.mu.Lock()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			f.srv.ServeHTTP(w, r)
+		}()
+		// The handler reads its body only after its first look at the limiter. The write returns
+		// once the handler has read it all, so nothing may follow the object.
+		raw, err := json.Marshal(body)
+		if err != nil {
+			f.srv.mu.Unlock()
+			t.Fatal(err)
+		}
+		wrote := make(chan error, 1)
+		go func() {
+			_, err := pw.Write(raw)
+			_ = pw.Close()
+			wrote <- err
+		}()
+		select {
+		case err := <-wrote:
+			if err != nil {
+				f.srv.mu.Unlock()
+				t.Fatal(err)
+			}
+		case <-done:
+			_ = pr.Close()
+			f.srv.mu.Unlock()
+			t.Fatalf("answered %d before reading the body", w.Code)
+		}
+		for range loginMaxFailures {
+			f.srv.limiter.fail(ip, f.srv.now())
+		}
+		f.srv.mu.Unlock()
+		<-done
+		return w.Code
+	}
+	totpOn := func(f *fixture, c *http.Cookie) bool {
+		return strings.Contains(f.do("GET", "/api/totp", nil, withCookie(c)).Body.String(), `"enabled":true`)
+	}
+
+	t.Run("turning two-step sign-in on", func(t *testing.T) {
+		f := newFixture(t, nil)
+		c := f.setup()
+		setup := decodeBody[totpSetupResp](t, f.do("POST", "/api/totp/setup", nil, withCookie(c)))
+		in := map[string]string{"password": testPassword, "code": f.code(setup.Secret)}
+		if got := queued(t, f, c, "POST", "/api/totp/enable", in); got != http.StatusTooManyRequests {
+			t.Fatalf("status = %d, want 429", got)
+		}
+		if totpOn(f, c) {
+			t.Fatal("two-step sign-in was turned on")
+		}
+	})
+	t.Run("turning it off", func(t *testing.T) {
+		f := newFixture(t, nil)
+		c := f.setup()
+		secret := f.enableTOTP(c)
+		in := map[string]string{"password": testPassword, "code": f.code(secret)}
+		if got := queued(t, f, c, "POST", "/api/totp/disable", in); got != http.StatusTooManyRequests {
+			t.Fatalf("status = %d, want 429", got)
+		}
+		if !totpOn(f, c) {
+			t.Fatal("two-step sign-in was turned off")
+		}
+	})
+	t.Run("changing the password", func(t *testing.T) {
+		f := newFixture(t, nil)
+		c := f.setup()
+		in := map[string]string{"current": testPassword, "new": "a brand new password"}
+		if got := queued(t, f, c, "PUT", "/api/password", in); got != http.StatusTooManyRequests {
+			t.Fatalf("status = %d, want 429", got)
+		}
+		expectStatus(t, f.do("GET", "/api/totp", nil, withCookie(c)), http.StatusOK)
+	})
 }
 
 // A failed sign-in keeps what was typed as the user name only when it is the admin's: anything
