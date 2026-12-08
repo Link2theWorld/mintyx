@@ -111,6 +111,45 @@ func loadPayload(path string) (panelPayload, error) {
 type commandFunc func(ctx context.Context, args []string, env cliEnv) int
 
 func lookupCommand(name string) (commandFunc, bool) {
+	cmd, ok := commandNamed(name)
+	if !ok {
+		return nil, false
+	}
+	return func(ctx context.Context, args []string, env cliEnv) int {
+		env.stdout, env.stderr = terminalText{env.stdout}, terminalText{env.stderr}
+		return cmd(ctx, args, env)
+	}, true
+}
+
+// terminalText writes control characters other than line breaks and tabs as \u escapes. Much
+// of what a command prints comes from the server, and a compromised one could otherwise retitle
+// the terminal, move its cursor or wipe what was printed before. encoding/json escapes C0
+// controls itself; the C1 ones it leaves can only be inside its strings, where \u means the same.
+type terminalText struct{ w io.Writer }
+
+func (t terminalText) Write(p []byte) (int, error) {
+	out := make([]byte, 0, len(p))
+	for i := 0; i < len(p); {
+		r, n := utf8.DecodeRune(p[i:])
+		switch {
+		case r == utf8.RuneError && n == 1:
+			out = fmt.Appendf(out, `\x%02x`, p[i])
+		case r == '\n' || r == '\t':
+			out = append(out, p[i])
+		case r < 0x20 || r >= 0x7f && r <= 0x9f:
+			out = fmt.Appendf(out, `\u%04x`, r)
+		default:
+			out = append(out, p[i:i+n]...)
+		}
+		i += n
+	}
+	if _, err := t.w.Write(out); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
+
+func commandNamed(name string) (commandFunc, bool) {
 	switch name {
 	case "check":
 		return cmdCheck, true

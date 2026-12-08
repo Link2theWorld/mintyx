@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -89,7 +90,7 @@ func (f *fixture) code(secret string) string {
 func (f *fixture) enableTOTP(c *http.Cookie) string {
 	f.t.Helper()
 	setup := decodeBody[totpSetupResp](f.t, f.do("POST", "/api/totp/setup", nil, withCookie(c)))
-	expectStatus(f.t, f.do("POST", "/api/totp/enable", map[string]string{"code": f.code(setup.Secret)}, withCookie(c)), http.StatusNoContent)
+	expectStatus(f.t, f.do("POST", "/api/totp/enable", map[string]string{"password": testPassword, "code": f.code(setup.Secret)}, withCookie(c)), http.StatusNoContent)
 	// The code that confirmed the key is spent; sign-ins in the tests use the next step's.
 	*f.clock = f.clock.Add(totp.Period)
 	return setup.Secret
@@ -124,15 +125,15 @@ func TestTwoStepSignIn(t *testing.T) {
 	if body := f.do("GET", "/api/totp", nil, withCookie(c)).Body.String(); !strings.Contains(body, `"enabled":false`) {
 		t.Fatalf("totp before setup = %s", body)
 	}
-	expectStatus(t, f.do("POST", "/api/totp/enable", map[string]string{"code": "123456"}, withCookie(c)), http.StatusConflict)
+	expectStatus(t, f.do("POST", "/api/totp/enable", map[string]string{"password": testPassword, "code": "123456"}, withCookie(c)), http.StatusConflict)
 	setup := decodeBody[totpSetupResp](t, f.do("POST", "/api/totp/setup", nil, withCookie(c)))
 	if !totp.Valid(setup.Secret) || !strings.HasPrefix(setup.URI, "otpauth://totp/Mintyx:admin@panel.test?") || !strings.Contains(setup.URI, "secret="+setup.Secret) {
 		t.Fatalf("setup = %+v", setup)
 	}
 	// Setting up alone changes nothing: the password still signs in by itself.
 	other := sessionCookieOf(t, f.do("POST", "/api/login", map[string]string{"username": testUser, "password": testPassword}))
-	expectError(t, f.do("POST", "/api/totp/enable", map[string]string{"code": "000000"}, withCookie(c)), http.StatusBadRequest, codeInvalid, "code")
-	expectStatus(t, f.do("POST", "/api/totp/enable", map[string]string{"code": f.code(setup.Secret)}, withCookie(c)), http.StatusNoContent)
+	expectError(t, f.do("POST", "/api/totp/enable", map[string]string{"password": testPassword, "code": "000000"}, withCookie(c)), http.StatusBadRequest, codeInvalid, "code")
+	expectStatus(t, f.do("POST", "/api/totp/enable", map[string]string{"password": testPassword, "code": f.code(setup.Secret)}, withCookie(c)), http.StatusNoContent)
 	if a := f.lastAudit(); a.Action != "totp.enable" {
 		t.Fatalf("audit = %+v", a)
 	}
@@ -163,6 +164,138 @@ func TestTwoStepSignIn(t *testing.T) {
 	ch = f.passwordStep()
 	*f.clock = f.clock.Add(challengeTTL + 2*totp.Period)
 	expectError(t, f.do("POST", "/api/login/totp", map[string]string{"challenge": ch.Challenge, "code": f.code(setup.Secret)}), http.StatusUnauthorized, codeUnauthorized, "challenge")
+}
+
+// A session alone cannot turn two-step sign-in on: with a key of its own it would lock the admin
+// out, so it takes the password too, and wrong ones count like failed sign-ins.
+func TestTurningTwoStepOnTakesThePassword(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	setup := decodeBody[totpSetupResp](t, f.do("POST", "/api/totp/setup", nil, withCookie(c)))
+	// No password, as older clients send, can never be right, so it does not count.
+	for range loginMaxFailures {
+		expectError(t, f.do("POST", "/api/totp/enable", map[string]string{"code": f.code(setup.Secret)}, withCookie(c)),
+			http.StatusBadRequest, codeInvalid, "password")
+	}
+	for range loginMaxFailures {
+		expectError(t, f.do("POST", "/api/totp/enable", map[string]string{"password": "not it", "code": f.code(setup.Secret)}, withCookie(c)),
+			http.StatusBadRequest, codeInvalid, "password")
+	}
+	expectStatus(t, f.do("POST", "/api/totp/enable", map[string]string{"password": testPassword, "code": f.code(setup.Secret)}, withCookie(c)),
+		http.StatusTooManyRequests)
+	expectStatus(t, f.do("POST", "/api/login", map[string]string{"username": testUser, "password": testPassword}), http.StatusTooManyRequests)
+	if body := f.do("GET", "/api/totp", nil, withCookie(c)).Body.String(); !strings.Contains(body, `"enabled":false`) {
+		t.Fatalf("totp = %s, want still off", body)
+	}
+	expectStatus(t, f.do("POST", "/api/totp/enable", map[string]string{"password": testPassword, "code": f.code(setup.Secret)}, withCookie(c), fromAddr("203.0.113.9:5000")),
+		http.StatusNoContent)
+}
+
+// A request that passed the limiter while another one held the lock looks again once it has the
+// lock, so a burst of them gets no more password guesses than the limit.
+func TestQueuedPasswordChecksLookAtTheLimiterAgain(t *testing.T) {
+	queued := func(t *testing.T, f *fixture, c *http.Cookie, method, path string, body any) int {
+		t.Helper()
+		pr, pw := io.Pipe()
+		r := httptest.NewRequest(method, path, pr)
+		r.Host = testHost
+		r.RemoteAddr = "198.51.100.7:40000"
+		r.Header.Set("X-Mintyx", "1")
+		r.AddCookie(c)
+		ip := f.srv.remoteIP(r)
+		w := httptest.NewRecorder()
+		f.srv.mu.Lock()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			f.srv.ServeHTTP(w, r)
+		}()
+		// The handler reads its body only after its first look at the limiter. The write returns
+		// once the handler has read it all, so nothing may follow the object.
+		raw, err := json.Marshal(body)
+		if err != nil {
+			f.srv.mu.Unlock()
+			t.Fatal(err)
+		}
+		wrote := make(chan error, 1)
+		go func() {
+			_, err := pw.Write(raw)
+			_ = pw.Close()
+			wrote <- err
+		}()
+		select {
+		case err := <-wrote:
+			if err != nil {
+				f.srv.mu.Unlock()
+				t.Fatal(err)
+			}
+		case <-done:
+			_ = pr.Close()
+			f.srv.mu.Unlock()
+			t.Fatalf("answered %d before reading the body", w.Code)
+		}
+		for range loginMaxFailures {
+			f.srv.limiter.fail(ip, f.srv.now())
+		}
+		f.srv.mu.Unlock()
+		<-done
+		return w.Code
+	}
+	totpOn := func(f *fixture, c *http.Cookie) bool {
+		return strings.Contains(f.do("GET", "/api/totp", nil, withCookie(c)).Body.String(), `"enabled":true`)
+	}
+
+	t.Run("turning two-step sign-in on", func(t *testing.T) {
+		f := newFixture(t, nil)
+		c := f.setup()
+		setup := decodeBody[totpSetupResp](t, f.do("POST", "/api/totp/setup", nil, withCookie(c)))
+		in := map[string]string{"password": testPassword, "code": f.code(setup.Secret)}
+		if got := queued(t, f, c, "POST", "/api/totp/enable", in); got != http.StatusTooManyRequests {
+			t.Fatalf("status = %d, want 429", got)
+		}
+		if totpOn(f, c) {
+			t.Fatal("two-step sign-in was turned on")
+		}
+	})
+	t.Run("turning it off", func(t *testing.T) {
+		f := newFixture(t, nil)
+		c := f.setup()
+		secret := f.enableTOTP(c)
+		in := map[string]string{"password": testPassword, "code": f.code(secret)}
+		if got := queued(t, f, c, "POST", "/api/totp/disable", in); got != http.StatusTooManyRequests {
+			t.Fatalf("status = %d, want 429", got)
+		}
+		if !totpOn(f, c) {
+			t.Fatal("two-step sign-in was turned off")
+		}
+	})
+	t.Run("changing the password", func(t *testing.T) {
+		f := newFixture(t, nil)
+		c := f.setup()
+		in := map[string]string{"current": testPassword, "new": "a brand new password"}
+		if got := queued(t, f, c, "PUT", "/api/password", in); got != http.StatusTooManyRequests {
+			t.Fatalf("status = %d, want 429", got)
+		}
+		expectStatus(t, f.do("GET", "/api/totp", nil, withCookie(c)), http.StatusOK)
+	})
+}
+
+// A failed sign-in keeps what was typed as the user name only when it is the admin's: anything
+// else may be the password, typed into the wrong box.
+func TestFailedSignInKeepsOnlyTheAdminsName(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	f.do("POST", "/api/login", map[string]string{"username": "correct horse battery", "password": ""})
+	if a := f.lastAudit(); a.Action != "login.fail" || a.Target != "" || a.Detail != "unknown user name" {
+		t.Fatalf("audit = %+v", a)
+	}
+	if body := f.do("GET", "/api/audit?limit=10", nil, withCookie(c)).Body.String(); strings.Contains(body, "horse") {
+		t.Fatalf("audit keeps the typed name: %s", body)
+	}
+	f.do("POST", "/api/login", map[string]string{"username": testUser, "password": "wrong"})
+	if a := f.lastAudit(); a.Action != "login.fail" || a.Target != testUser || a.Detail != "" {
+		t.Fatalf("audit = %+v", a)
+	}
 }
 
 func TestTwoStepCodesCountAsFailedSignIns(t *testing.T) {

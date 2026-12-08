@@ -586,6 +586,49 @@ func TestCheckChangesNothing(t *testing.T) {
 	expectFailure(t, h.run(withPassword, "", h.cmd("check", "-json")...), exitFailed, "no_payload")
 }
 
+// What the server says reaches the terminal as text: uname's answer, a script's error and the
+// panel's replies are all a compromised server's to choose.
+func TestServerTextCannotControlTheTerminal(t *testing.T) {
+	h := newHarness(t)
+	const osName = "Linux\x1b]0;owned\x07\x1b[2J\u009b31m"
+	h.vps.Set(func(v *deploytest.VPS) { v.OS = osName })
+
+	r := h.run(withPassword, "", h.cmd("check")...)
+	if r.code != exitFailed {
+		t.Fatalf("exit %d, want %d; stderr %q", r.code, exitFailed, r.stderr)
+	}
+	if strings.ContainsAny(r.stdout+r.stderr, "\x1b\x07\u009b") {
+		t.Fatalf("control characters reached the terminal:\nstdout %q\nstderr %q", r.stdout, r.stderr)
+	}
+	if want := `Linux\u001b]0;owned\u0007\u001b[2J\u009b31m`; !strings.Contains(r.stdout, want) || !strings.Contains(r.stderr, want) {
+		t.Fatalf("the server's answer is not shown escaped:\nstdout %q\nstderr %q", r.stdout, r.stderr)
+	}
+
+	r = h.run(withPassword, "", h.cmd("check", "-json")...)
+	if strings.ContainsAny(r.stdout, "\x1b\x07\u009b") {
+		t.Fatalf("control characters in the JSON: %q", r.stdout)
+	}
+	if c := decodeLine[checkOut](t, r); c.OS != osName {
+		t.Fatalf("JSON os = %q, want %q", c.OS, osName)
+	}
+}
+
+func TestTerminalTextWrites(t *testing.T) {
+	for in, want := range map[string]string{
+		"plain text, tabs\tand lines\n": "plain text, tabs\tand lines\n",
+		"ünïcode ✓ �":                   "ünïcode ✓ �",
+		"bell\a cr\r del\x7f":           `bell\u0007 cr\u000d del\u007f`,
+		"c1 \u0085\u009b":               `c1 \u0085\u009b`,
+		"bad \xff\xc2 byte":             `bad \xff\xc2 byte`,
+	} {
+		var b bytes.Buffer
+		n, err := terminalText{&b}.Write([]byte(in))
+		if err != nil || n != len(in) || b.String() != want {
+			t.Errorf("Write(%q) = %d, %v, wrote %q; want %d, nil, %q", in, n, err, b.String(), len(in), want)
+		}
+	}
+}
+
 func TestOtherWaysToLogIn(t *testing.T) {
 	h := newHarness(t)
 	t.Run("password on stdin", func(t *testing.T) {
