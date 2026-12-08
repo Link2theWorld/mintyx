@@ -993,14 +993,18 @@ function render() {
 
 async function refresh() {
   const res = await api("GET", "/api/state");
-  if (!res.ok) {
-    if (res.error.code === "unauthorized" || res.error.code === "forbidden") { $("app").hidden = true; $("noToken").hidden = false; }
-    return;
-  }
-  state = res.data;
-  render();
   clearTimeout(pollTimer);
-  if (state.deploy && state.deploy.running) pollTimer = setTimeout(refresh, 800);
+  if (!res.ok) {
+    if (res.error.code === "unauthorized" || res.error.code === "forbidden") {
+      $("app").hidden = true;
+      $("noToken").hidden = false;
+      return;
+    }
+  } else {
+    state = res.data;
+    render();
+  }
+  if (state && state.deploy && state.deploy.running) pollTimer = setTimeout(refresh, 800);
 }
 
 async function copyText(text, button) {
