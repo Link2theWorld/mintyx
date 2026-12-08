@@ -1,6 +1,7 @@
 package panel
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -154,36 +155,176 @@ func TestKeySignInsAndPasswordsAreLimitedApart(t *testing.T) {
 	expectStatus(t, f.do("POST", "/api/login", rightLogin, other), http.StatusNoContent)
 }
 
-// A wrong password counts from the moment it is being checked, so sending many at once gets no
-// more of them checked than sending them one by one.
-func TestWrongPasswordsSentAtOnceCountAsTheyStart(t *testing.T) {
-	f := newFixture(t, nil)
-	f.setup()
-	const n = 40
-	codes := make([]int, n)
+// sendAtOnce sends n requests together and returns the answers.
+func sendAtOnce(n int, send func(i int) *httptest.ResponseRecorder) []*httptest.ResponseRecorder {
+	out := make([]*httptest.ResponseRecorder, n)
 	start := make(chan struct{})
 	var wg sync.WaitGroup
 	for i := range n {
 		wg.Go(func() {
 			<-start
-			codes[i] = f.do("POST", "/api/login", wrongLogin).Code
+			out[i] = send(i)
 		})
 	}
 	close(start)
 	wg.Wait()
-	checked := 0
-	for _, code := range codes {
-		switch code {
-		case http.StatusUnauthorized:
-			checked++
-		case http.StatusTooManyRequests:
+	return out
+}
+
+// errorField is the field an error answer names.
+func errorField(t *testing.T, w *httptest.ResponseRecorder) string {
+	t.Helper()
+	var body struct {
+		Error struct {
+			Field string `json:"field"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatalf("status %d, body %s: %v", w.Code, w.Body, err)
+	}
+	return body.Error.Field
+}
+
+// wrongCode is a two-step code that is not right for secret now.
+func (f *fixture) wrongCode(secret string) string {
+	if f.code(secret) == "000000" {
+		return "111111"
+	}
+	return "000000"
+}
+
+// A wrong password or two-step code counts from the moment it is being checked, wherever it is
+// checked, so sending many at once gets no more of them checked than sending them one by one.
+func TestGuessesSentAtOnceCountAsTheyStart(t *testing.T) {
+	const n = 40
+	cases := []struct {
+		name string
+		// guess readies f and returns what sends wrong guess i, and the field the answer to a
+		// guess that was checked names ("" when it names none).
+		guess func(t *testing.T, f *fixture, c *http.Cookie) (func(i int) *httptest.ResponseRecorder, string)
+	}{
+		{"signing in", func(t *testing.T, f *fixture, c *http.Cookie) (func(int) *httptest.ResponseRecorder, string) {
+			return func(int) *httptest.ResponseRecorder { return f.do("POST", "/api/login", wrongLogin) }, ""
+		}},
+		{"the two-step code", func(t *testing.T, f *fixture, c *http.Cookie) (func(int) *httptest.ResponseRecorder, string) {
+			secret := f.enableTOTP(c)
+			challenges := make([]string, n)
+			for i := range challenges {
+				challenges[i] = f.passwordStep().Challenge
+			}
+			bad := f.wrongCode(secret)
+			return func(i int) *httptest.ResponseRecorder {
+				return f.do("POST", "/api/login/totp", map[string]string{"challenge": challenges[i], "code": bad})
+			}, "code"
+		}},
+		{"changing the password", func(t *testing.T, f *fixture, c *http.Cookie) (func(int) *httptest.ResponseRecorder, string) {
+			return func(int) *httptest.ResponseRecorder {
+				return f.do("PUT", "/api/password", map[string]string{"current": "not it", "new": "a brand new password"}, withCookie(c))
+			}, "current"
+		}},
+		{"turning two-step sign-in off", func(t *testing.T, f *fixture, c *http.Cookie) (func(int) *httptest.ResponseRecorder, string) {
+			secret := f.enableTOTP(c)
+			return func(int) *httptest.ResponseRecorder {
+				return f.do("POST", "/api/totp/disable", map[string]string{"password": "not it", "code": f.code(secret)}, withCookie(c))
+			}, "password"
+		}},
+		{"making a token", func(t *testing.T, f *fixture, c *http.Cookie) (func(int) *httptest.ResponseRecorder, string) {
+			return func(i int) *httptest.ResponseRecorder {
+				return f.do("POST", "/api/tokens", map[string]any{"name": fmt.Sprintf("t%d", i), "scope": "read", "password": "not it"}, withCookie(c))
+			}, "password"
+		}},
+		{"adding a login key", func(t *testing.T, f *fixture, c *http.Cookie) (func(int) *httptest.ResponseRecorder, string) {
+			keys := make([]map[string]any, n)
+			for i := range keys {
+				keys[i] = newEd25519LoginKey(t).input(fmt.Sprintf("k%d", i), "read")
+				keys[i]["password"] = "not it"
+			}
+			return func(i int) *httptest.ResponseRecorder {
+				return f.do("POST", "/api/login-keys", keys[i], withCookie(c))
+			}, "password"
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t, nil)
+			send, field := tc.guess(t, f, f.setup())
+			checked := 0
+			for _, w := range sendAtOnce(n, send) {
+				switch {
+				case w.Code == http.StatusTooManyRequests:
+				case (w.Code == http.StatusUnauthorized || w.Code == http.StatusBadRequest) && errorField(t, w) == field:
+					checked++
+				default:
+					t.Fatalf("status %d, body %s", w.Code, w.Body)
+				}
+			}
+			if checked > loginMaxFailures {
+				t.Fatalf("%d wrong guesses sent at once were checked, want at most %d", checked, loginMaxFailures)
+			}
+		})
+	}
+}
+
+// A sign-in's two-step challenge takes challengeTries codes, however many are sent at once and
+// from wherever they come.
+func TestTwoStepCodesSentAtOnceGetTheChallengesTriesOnly(t *testing.T) {
+	f := newFixture(t, nil)
+	secret := f.enableTOTP(f.setup())
+	ch := f.passwordStep().Challenge
+	bad := f.wrongCode(secret)
+	const n = 40
+	tried := 0
+	for _, w := range sendAtOnce(n, func(i int) *httptest.ResponseRecorder {
+		return f.do("POST", "/api/login/totp", map[string]string{"challenge": ch, "code": bad}, fromAddr(fmt.Sprintf("198.51.100.%d:1", i+1)))
+	}) {
+		if w.Code != http.StatusUnauthorized {
+			t.Fatalf("status %d, body %s", w.Code, w.Body)
+		}
+		switch errorField(t, w) {
+		case "code":
+			tried++
+		case "challenge":
 		default:
-			t.Fatalf("status %d", code)
+			t.Fatalf("body %s", w.Body)
 		}
 	}
-	if checked > loginMaxFailures {
-		t.Fatalf("%d wrong passwords sent at once were checked, want at most %d", checked, loginMaxFailures)
+	if tried > challengeTries {
+		t.Fatalf("%d codes were tried against one challenge, want at most %d", tried, challengeTries)
 	}
+}
+
+// Failed key sign-ins sent at once are answered and logged no more than failures sent one by
+// one, and a key that signs right still gets in after them.
+func TestFailedKeySignInsSentAtOnceAreLimited(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	k := newEd25519LoginKey(t)
+	f.addLoginKey(c, k, "Mac", "write")
+	stranger := newEd25519LoginKey(t)
+	const n = 40
+	forged := make([]map[string]string, n)
+	for i := range forged {
+		ch := f.keyChallenge()
+		forged[i] = map[string]string{"publicKey": stranger.pub, "challenge": ch, "signature": stranger.sign(t, ch)}
+	}
+	before := f.timesLogged("login.fail")
+	answered := 0
+	for _, w := range sendAtOnce(n, func(i int) *httptest.ResponseRecorder { return f.do("POST", "/api/login/key", forged[i]) }) {
+		switch w.Code {
+		case http.StatusUnauthorized:
+			answered++
+		case http.StatusTooManyRequests:
+		default:
+			t.Fatalf("status %d, body %s", w.Code, w.Body)
+		}
+	}
+	if answered > loginMaxFailures {
+		t.Fatalf("%d failed key sign-ins sent at once were answered 401, want at most %d", answered, loginMaxFailures)
+	}
+	if logged := f.timesLogged("login.fail") - before; logged != answered {
+		t.Fatalf("%d failed key sign-ins logged, want %d", logged, answered)
+	}
+	f.loginWithKey(k)
 }
 
 // A browser that has signed in with the password is known by its device cookie, and counted on

@@ -426,6 +426,14 @@ func (s *Server) postLoginTOTP(w http.ResponseWriter, r *http.Request) {
 		delete(s.challenges, k)
 		ok = false
 	}
+	// A try counts from when it starts, as wrong passwords do, so codes sent at once get no more
+	// tries than codes sent in turn.
+	if ok && ch.tries >= challengeTries {
+		ok = false
+	} else if ok {
+		ch.tries++
+		s.challenges[k] = ch
+	}
 	s.authMu.Unlock()
 	if !ok {
 		writeErr(w, http.StatusUnauthorized, codeUnauthorized, "the sign-in has expired; enter the password again", "challenge")
@@ -433,15 +441,11 @@ func (s *Server) postLoginTOTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if !s.useTOTPCode(r.Context(), secret, in.Code) {
 		at.failed()
-		s.authMu.Lock()
-		if ch, ok := s.challenges[k]; ok {
-			if ch.tries++; ch.tries >= challengeTries {
-				delete(s.challenges, k)
-			} else {
-				s.challenges[k] = ch
-			}
+		if ch.tries >= challengeTries {
+			s.authMu.Lock()
+			delete(s.challenges, k)
+			s.authMu.Unlock()
 		}
-		s.authMu.Unlock()
 		s.audit(r, "login.fail", user, "wrong two-step code")
 		writeErr(w, http.StatusUnauthorized, codeUnauthorized, "wrong code", "code")
 		return
