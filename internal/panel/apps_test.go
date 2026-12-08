@@ -109,6 +109,52 @@ func TestAppsInstall(t *testing.T) {
 	}
 }
 
+func TestAppsPollKeepsJobRunningIfInstallFinishesWhileListing(t *testing.T) {
+	apt := &fakeApt{installed: map[string]bool{}}
+	install := make(chan struct{})
+	release := sync.OnceFunc(func() { close(install) })
+	t.Cleanup(release)
+	var m *hostapps.Manager
+	m = hostapps.New(hostapps.Options{
+		Unsupported: func() string { return "" },
+		PortFree:    func(int) bool { return true },
+		Exec: func(ctx context.Context, name string, args ...string) ([]byte, error) {
+			if name == "apt-get" && slices.Contains(args, "install") {
+				<-install
+			}
+			if name == "dpkg-query" && args[len(args)-1] == "caddy" {
+				// The nginx status was already read; finish installing it before the list returns.
+				release()
+				m.Wait()
+			}
+			return apt.exec(ctx, name, args...)
+		},
+	})
+	f := newFixture(t, func(c *Config) { c.Apps = m })
+	c := f.setup()
+	expectStatus(t, f.do("POST", "/api/apps/nginx/install", nil, withCookie(c)), http.StatusAccepted)
+
+	during := decodeBody[appsBody](t, f.do("GET", "/api/apps", nil, withCookie(c)))
+	nginx := appByID(t, during, "nginx")
+	if during.Job == nil {
+		t.Fatal("poll did not report the install job")
+	}
+	t.Logf("poll during install: job=%s nginx installed=%t", during.Job.State, nginx.Installed)
+	if during.Job.State != hostapps.JobRunning || nginx.Installed {
+		t.Error("the poll with pre-install inventory must keep the job running")
+	}
+
+	after := decodeBody[appsBody](t, f.do("GET", "/api/apps", nil, withCookie(c)))
+	nginx = appByID(t, after, "nginx")
+	if after.Job == nil {
+		t.Fatal("next poll did not report the install job")
+	}
+	t.Logf("next poll: job=%s nginx installed=%t", after.Job.State, nginx.Installed)
+	if after.Job.State != hostapps.JobDone || !nginx.Installed {
+		t.Error("the next poll must show the completed job and installed package")
+	}
+}
+
 func TestAppsFailedInstallIsAudited(t *testing.T) {
 	f, m, c := appsFixture(t, &fakeApt{installed: map[string]bool{}, failInstall: true})
 	expectStatus(t, f.do("POST", "/api/apps/htop/install", nil, withCookie(c)), http.StatusAccepted)
