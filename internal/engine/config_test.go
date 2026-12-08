@@ -219,7 +219,7 @@ func TestBuildConfigNaive(t *testing.T) {
 
 func TestBuildConfigStatsAPIAndRouting(t *testing.T) {
 	cfg := buildJSON(t, []model.Line{realityLine(1, 443)}, testClients)
-	assertEqual(t, "api", cfg["api"], jsonObj{"tag": "api", "services": []any{"HandlerService", "StatsService"}})
+	assertEqual(t, "api", cfg["api"], jsonObj{"tag": "api", "services": []any{"StatsService"}})
 	assertEqual(t, "stats", cfg["stats"], jsonObj{})
 	assertEqual(t, "policy", cfg["policy"], jsonObj{"levels": jsonObj{"0": jsonObj{
 		"connIdle": float64(180), "statsUserUplink": true, "statsUserDownlink": true,
@@ -228,13 +228,14 @@ func TestBuildConfigStatsAPIAndRouting(t *testing.T) {
 		"tag": "api", "listen": "127.0.0.1", "port": float64(10085),
 		"protocol": "tunnel", "settings": jsonObj{"rewriteAddress": "127.0.0.1"},
 	})
-	assertEqual(t, "outbounds", cfg["outbounds"], []any{
-		jsonObj{"tag": "direct", "protocol": "freedom"},
-		jsonObj{"tag": "block", "protocol": "blackhole"},
-	})
 	assertEqual(t, "rule 0", at(t, cfg, "routing", "rules", 0), jsonObj{"inboundTag": []any{"api"}, "outboundTag": "api"})
 	blockRule := at(t, cfg, "routing", "rules", 1).(jsonObj)
 	assertEqual(t, "rule 1 outbound", blockRule["outboundTag"], "block")
+	// direct will not connect where the rule blocks, whatever name led there.
+	assertEqual(t, "outbounds", cfg["outbounds"], []any{
+		jsonObj{"tag": "direct", "protocol": "freedom", "settings": refusing(blockRule["ip"].([]any)...)},
+		jsonObj{"tag": "block", "protocol": "blackhole"},
+	})
 	ips := map[any]bool{}
 	for _, ip := range blockRule["ip"].([]any) {
 		ips[ip] = true
@@ -563,6 +564,15 @@ func TestBuildConfigHandshake(t *testing.T) {
 	}
 }
 
+// refusing is the settings of a freedom outbound that will not connect to ips, as decoded JSON.
+func refusing[S any](ips ...S) jsonObj {
+	list := make([]any, len(ips))
+	for i, ip := range ips {
+		list[i] = ip
+	}
+	return jsonObj{"finalRules": []any{jsonObj{"action": "block", "ip": list}}}
+}
+
 func forwardLine(id int64, port int, network model.Network, sources ...string) model.Line {
 	return model.Line{ID: id, Protocol: model.Forward, Port: port, Enabled: true, Forward: &model.ForwardParams{
 		Host: "198.51.100.7", Port: 3389, Network: network, Sources: sources,
@@ -587,13 +597,21 @@ func TestBuildConfigForward(t *testing.T) {
 	// the server's own network. Only the sources a line lets in get through.
 	rules := at(t, cfg, "routing", "rules").([]any)
 	assertEqual(t, "forward rules", rules[1:4], []any{
-		jsonObj{"inboundTag": []any{"line-2"}, "outboundTag": "direct"},
-		jsonObj{"inboundTag": []any{"line-3"}, "source": []any{"203.0.113.0/24", "2001:db8::1"}, "outboundTag": "direct"},
+		jsonObj{"inboundTag": []any{"line-2"}, "outboundTag": "forward"},
+		jsonObj{"inboundTag": []any{"line-3"}, "source": []any{"203.0.113.0/24", "2001:db8::1"}, "outboundTag": "forward"},
 		jsonObj{"inboundTag": []any{"line-3"}, "outboundTag": "block"},
 	})
 	assertEqual(t, "then private block", rules[4].(jsonObj)["outboundTag"], "block")
 	if _, ok := rules[4].(jsonObj)["ip"]; !ok {
 		t.Fatalf("rule 4 = %v, want the private-address block", rules[4])
+	}
+	// Their own outbound will not connect to this server itself, wherever the target's name
+	// leads: what listens on loopback alone must stay there.
+	assertEqual(t, "forward outbound", outboundByTag(t, cfg, "forward"), jsonObj{
+		"tag": "forward", "protocol": "freedom", "settings": refusing("0.0.0.0/8", "127.0.0.0/8", "::/128", "::1/128"),
+	})
+	if first := at(t, cfg, "outbounds", 0, "tag"); first != "direct" {
+		t.Errorf("first outbound = %v; unmatched traffic goes to the first, which must stay direct", first)
 	}
 
 	// A line never routed through an exit stays out of the exit rules too.

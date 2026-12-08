@@ -179,7 +179,7 @@ export const api = {
   changePassword: (current: string, next: string) => request("PUT", "/api/password", null, { current, new: next }),
   totp: () => request("GET", "/api/totp", totpStatusSchema),
   totpSetup: () => request("POST", "/api/totp/setup", totpSetupSchema),
-  totpEnable: (code: string) => request("POST", "/api/totp/enable", null, { code }),
+  totpEnable: (password: string, code: string) => request("POST", "/api/totp/enable", null, { password, code }),
   totpDisable: (password: string, code: string) => request("POST", "/api/totp/disable", null, { password, code }),
   tokens: () => request("GET", "/api/tokens", apiTokensSchema),
   /**

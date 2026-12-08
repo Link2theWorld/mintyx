@@ -467,6 +467,18 @@ func TestWireGuardAndFreedomOutbounds(t *testing.T) {
 	}
 }
 
+// A freedom exit that visitors leave through refuses private destinations as direct does; one
+// that only carries the next exit's connection, or rides another exit's, does not.
+func TestFreedomExitsRefusePrivateDestinations(t *testing.T) {
+	alone, first, behind := realityLine(1, 443), realityLine(2, 8443), realityLine(3, 9443)
+	alone.ExitID, first.ExitID, behind.ExitID = 5, 6, 8
+	exits := []model.Exit{freedomExit(5, 0), freedomExit(6, 7), ssExit(7, 0), ssExit(8, 9), freedomExit(9, 0)}
+	cfg := buildWithPolicy(t, []model.Line{alone, first, behind}, exits, model.TrafficPolicy{})
+	assertEqual(t, "visitors leave through it", outboundByTag(t, cfg, "via-5")["settings"], refusing(privateDestinations...))
+	assertEqual(t, "carries the next exit", outboundByTag(t, cfg, "via-6")["settings"], jsonObj{})
+	assertEqual(t, "behind another exit", outboundByTag(t, cfg, "via-8-9")["settings"], jsonObj{})
+}
+
 func TestWireGuardAndFreedomRejectBadParams(t *testing.T) {
 	for _, tc := range []struct {
 		name  string

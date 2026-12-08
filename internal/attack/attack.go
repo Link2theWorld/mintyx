@@ -64,9 +64,15 @@ var sshPatterns = []struct {
 // Only a key login vouches for an address: a password that was accepted may be one that was guessed.
 var sshAccepted = regexp.MustCompile(`^Accepted publickey for .* from (\S+) port \d+ ssh2`)
 
+// Xray starts every log record with the date and time; an error record goes on with its level and
+// where it comes from, an access record with "from" and the source. Only that start is Xray's own:
+// further on a record can hold what a client sent, such as the server name it gave REALITY, and
+// that may read " from 192.0.2.1:1 rejected" as well as anything else.
+const xrayStamp = `^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d(?:\.\d+)? `
+
 var (
-	xrayReality  = regexp.MustCompile(`REALITY: processed invalid connection from (\S+): `)
-	xrayRejected = regexp.MustCompile(` from (?:tcp:|udp:)?(\S+) rejected +(.*)$`)
+	xrayReality  = regexp.MustCompile(xrayStamp + `\[\w+\] (?:\[\d+\] )?transport/internet/[\w/]+: (REALITY: processed invalid connection from (\S+): .*)$`)
+	xrayRejected = regexp.MustCompile(xrayStamp + `from (?:tcp:|udp:)?(\S+) rejected +(.*)$`)
 )
 
 // sourceAddr accepts only addresses a report could be about: nothing private, loopback or link-local.
@@ -122,8 +128,8 @@ func parseXray(line string) (event, bool) {
 	var addr, text string
 	kind := LineProbe
 	reality := false
-	if m := xrayReality.FindStringSubmatchIndex(line); m != nil {
-		addr, text, reality = line[m[2]:m[3]], line[m[0]:], true
+	if m := xrayReality.FindStringSubmatch(line); m != nil {
+		addr, text, reality = m[2], m[1], true
 	} else if m := xrayRejected.FindStringSubmatch(line); m != nil {
 		addr, text = m[1], "rejected: "+m[2]
 		// The credential that was tried may be a former visitor's; it has no place in a report.
@@ -185,7 +191,9 @@ func (c *Collector) SSH(at time.Time, msg string) {
 	}
 }
 
-// Xray takes one line of Xray's output.
+// Xray takes the first line of one of Xray's log records. A line after the first can be text a
+// client sent that reads like a record of its own, so it must not come here; see
+// engine.SupervisorOptions.OnLine.
 func (c *Collector) Xray(at time.Time, line string) {
 	if ev, ok := parseXray(line); ok {
 		c.add(ev, "", at)

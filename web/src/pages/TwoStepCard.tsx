@@ -34,9 +34,16 @@ function TurnOn() {
   const { t } = useI18n();
   const { message } = App.useApp();
   const qc = useQueryClient();
-  const [form] = Form.useForm<{ code: string }>();
+  const [form] = Form.useForm<{ password: string; code: string }>();
   const [setup, setSetup] = useState<TotpSetup | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // The form outlives the setup it was filled in for: drop the password with the setup, or the
+  // next person at this browser could show it again.
+  const close = () => {
+    form.resetFields();
+    setSetup(null);
+  };
 
   const start = async () => {
     setBusy(true);
@@ -50,20 +57,22 @@ function TurnOn() {
     }
   };
 
-  const confirm = async (v: { code: string }) => {
+  const confirm = async (v: { password: string; code: string }) => {
     setBusy(true);
     try {
-      await api.totpEnable(digitsOnly(v.code));
+      await api.totpEnable(v.password, digitsOnly(v.code));
       void message.success(t("totp.enabled"));
-      setSetup(null);
+      close();
       await qc.invalidateQueries({ queryKey: keys.totp });
     } catch (e) {
-      if (e instanceof ApiError && e.code === "invalid" && e.field === "code") {
+      if (e instanceof ApiError && e.code === "invalid" && e.field === "password") {
+        form.setFields([{ name: "password", errors: [t("settings.wrongPassword")] }]);
+      } else if (e instanceof ApiError && e.code === "invalid" && e.field === "code") {
         form.setFields([{ name: "code", errors: [t("totp.wrongCode")] }]);
       } else if (e instanceof ApiError && e.code === "conflict") {
         // The key expired before it was confirmed, or another tab turned it on.
         void message.error(t("totp.setupExpired"));
-        setSetup(null);
+        close();
         await qc.invalidateQueries({ queryKey: keys.totp });
       } else {
         void message.error(errorText(e, t));
@@ -93,7 +102,10 @@ function TurnOn() {
           <Typography.Text code copyable={{ text: setup.secret }} style={{ wordBreak: "break-all" }}>{setup.secret}</Typography.Text>
         </div>
       </div>
-      <Form<{ code: string }> form={form} layout="vertical" onFinish={(v) => void confirm(v)} requiredMark={false}>
+      <Form<{ password: string; code: string }> form={form} layout="vertical" onFinish={(v) => void confirm(v)} requiredMark={false}>
+        <Form.Item name="password" label={t("settings.currentPassword")} rules={[{ required: true, message: t("auth.required") }]}>
+          <Input.Password autoComplete="current-password" />
+        </Form.Item>
         <Form.Item
           name="code"
           label={t("totp.code")}
@@ -104,7 +116,7 @@ function TurnOn() {
         </Form.Item>
         <Space>
           <Button type="primary" htmlType="submit" loading={busy}>{t("totp.confirm")}</Button>
-          <Button onClick={() => setSetup(null)}>{t("common.cancel")}</Button>
+          <Button onClick={close}>{t("common.cancel")}</Button>
         </Space>
       </Form>
     </Flex>

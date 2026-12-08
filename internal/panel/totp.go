@@ -98,10 +98,20 @@ func hostOnly(hostport string) string {
 }
 
 // postTOTPEnable turns two-step sign-in on once the admin proves the app has the key. Every
-// other session ends: whoever opened one did not need a code.
+// other session ends: whoever opened one did not need a code. It takes the password as well, as
+// postTOTPDisable does: otherwise a session left open on some computer could turn it on with a key
+// of its own and lock the admin out. Wrong passwords count like failed sign-ins; a missing one,
+// as clients from before this change send, can never be right and does not count, so trying
+// with such a client does not lock the admin's address out of signing in.
 func (s *Server) postTOTPEnable(w http.ResponseWriter, r *http.Request) {
+	ip := s.remoteIP(r)
+	if wait := s.limiter.blocked(ip, s.now()); wait > 0 {
+		s.writeRateLimited(w, wait)
+		return
+	}
 	var in struct {
-		Code string `json:"code"`
+		Password string `json:"password"`
+		Code     string `json:"code"`
 	}
 	if !decodeJSON(w, r, &in) {
 		return
@@ -118,6 +128,18 @@ func (s *Server) postTOTPEnable(w http.ResponseWriter, r *http.Request) {
 		return
 	} else if secret != "" {
 		writeErr(w, http.StatusConflict, codeConflict, "two-step sign-in is already on", "")
+		return
+	}
+	if in.Password == "" {
+		s.writeFail(w, invalid("password", "password is required"))
+		return
+	}
+	if !s.stillAllowed(w, ip) {
+		return
+	}
+	if !s.checkPassword(hash, in.Password) {
+		s.limiter.fail(ip, s.now())
+		s.writeFail(w, invalid("password", "password is wrong"))
 		return
 	}
 	s.authMu.Lock()
@@ -176,6 +198,9 @@ func (s *Server) postTOTPDisable(w http.ResponseWriter, r *http.Request) {
 	}
 	if secret == "" {
 		writeErr(w, http.StatusConflict, codeConflict, "two-step sign-in is already off", "")
+		return
+	}
+	if !s.stillAllowed(w, ip) {
 		return
 	}
 	if !s.checkPassword(hash, in.Password) {

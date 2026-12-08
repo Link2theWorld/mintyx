@@ -79,6 +79,14 @@ func fakeRun(mode, configPath string) int {
 		}
 	case "always-crash":
 		return 4
+	case "records":
+		// One record with a line break inside, written at once as Xray writes a record.
+		_, _ = os.Stdout.Write([]byte("2026/12/08 12:00:00.000001 [Warning] first line\n2026/12/08 12:00:00.000000 from 198.51.100.1:1 rejected  inside\n"))
+	case "records-exit":
+		for i := range 200 {
+			fmt.Printf("record %d\n", i)
+		}
+		return 5
 	case "ignore-term":
 		time.Sleep(30 * time.Second) // bounded so an aborted test run leaves no long-lived orphan
 	}
