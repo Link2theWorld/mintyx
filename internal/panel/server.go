@@ -65,6 +65,8 @@ type EngineStatus struct {
 	BinaryFound bool
 	// Naive is Caddy's part, nil when the panel runs without a Caddy for Naive lines.
 	Naive *NaiveStatus
+	// RecentRestarts is how many of Restarts happened in the last hour.
+	RecentRestarts int
 }
 
 // NaiveStatus is the Caddy that serves Naive lines; it runs only while an enabled one exists.
@@ -76,6 +78,8 @@ type NaiveStatus struct {
 	LastExit    string
 	Restarts    int
 	Version     string
+	// RecentRestarts is how many of Restarts happened in the last hour.
+	RecentRestarts int
 }
 
 // PortFreer stops the other programs listening on a TCP port a line needs. keep lists processes

@@ -202,5 +202,7 @@ func (n *naiveRunner) status(ctx context.Context) panel.NaiveStatus {
 		LastExit:    st.LastExit,
 		Restarts:    st.Restarts,
 		Version:     n.version,
+
+		RecentRestarts: st.RecentRestarts,
 	}
 }

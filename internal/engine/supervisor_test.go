@@ -72,6 +72,48 @@ func TestSupervisorRestartsAfterCrash(t *testing.T) {
 	}
 }
 
+// lockedClock is a fake clock the supervisor's loop may read while the test moves it.
+type lockedClock struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+func (c *lockedClock) now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.t
+}
+
+func (c *lockedClock) advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.t = c.t.Add(d)
+}
+
+func TestSupervisorCountsRecentRestarts(t *testing.T) {
+	s, _ := newFakeSupervisor(t, "crash-once", SupervisorOptions{})
+	clock := &lockedClock{t: time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)}
+	s.now = clock.now
+	if got := s.Status().RecentRestarts; got != 0 {
+		t.Fatalf("RecentRestarts before starting = %d", got)
+	}
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "restart after crash", func() bool { st := s.Status(); return st.Restarts == 1 && st.Running })
+	if got := s.Status().RecentRestarts; got != 1 {
+		t.Errorf("RecentRestarts right after a restart = %d, want 1", got)
+	}
+	clock.advance(59 * time.Minute)
+	if got := s.Status().RecentRestarts; got != 1 {
+		t.Errorf("RecentRestarts 59 minutes on = %d, want 1", got)
+	}
+	clock.advance(time.Minute)
+	if got := s.Status(); got.RecentRestarts != 0 || got.Restarts != 1 {
+		t.Errorf("an hour on: RecentRestarts = %d, Restarts = %d; want 0 and 1", got.RecentRestarts, got.Restarts)
+	}
+}
+
 func TestSupervisorStopEndsProcessWithoutRestart(t *testing.T) {
 	before := runtime.NumGoroutine()
 	s, _ := newFakeSupervisor(t, "serve", SupervisorOptions{})
@@ -137,6 +179,9 @@ func TestSupervisorStopInterruptsCrashLoop(t *testing.T) {
 	time.Sleep(150 * time.Millisecond)
 	if got := s.Status(); got.Restarts != n || got.Running {
 		t.Errorf("restarts continued after Stop: %d then %+v", n, got)
+	}
+	if got := s.Status().RecentRestarts; got != n {
+		t.Errorf("RecentRestarts = %d, want all %d restarts of the last few moments", got, n)
 	}
 }
 

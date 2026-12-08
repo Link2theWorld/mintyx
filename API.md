@@ -571,10 +571,14 @@ store 回到原样，返回 400 `invalid`（规则为 `field: rule`，顺序为 
 
 | 方法 | 路径 | 响应 |
 |---|---|---|
-| GET | `/api/engine` | `{"running": bool, "pid": int, "startedAt": string \| null, "lastExit": string, "restarts": int, "version": string, "binaryFound": bool, "naive": Naive \| null}`。`naive` 是承接 Naive 线路的 Caddy，字段与外层相同（不含 `naive`）；它只在有启用的 Naive 线路时运行，所以 `running: false` 是常态。面板不带 Caddy 运行时为 null |
+| GET | `/api/engine` | `{"running": bool, "pid": int, "startedAt": string \| null, "lastExit": string, "restarts": int, "recentRestarts": int, "version": string, "binaryFound": bool, "naive": Naive \| null}`。`naive` 是承接 Naive 线路的 Caddy，字段与外层相同（不含 `naive`）；它只在有启用的 Naive 线路时运行，所以 `running: false` 是常态。面板不带 Caddy 运行时为 null |
 | POST | `/api/engine/restart` | 204 |
 | GET | `/api/engine/logs` | `{"lines": [string]}`，最近若干行 |
 | GET | `/api/status` | `{"panelStartedAt", "lineCount", "clientCount", "activeClientCount", "totalUp", "totalDown"}` |
+
+`restarts` 是面板启动以来意外退出后自动重启的次数，手动重启和改配置引起的重启不算；`recentRestarts` 是其中
+最近 60 分钟内的次数，`naive` 里两个字段的含义相同。进程一直起不来时 `restarts` 会越积越多，`recentRestarts`
+能分清是正在反复崩溃还是很久以前出过事：Myntra 客户端在它达到 3 时显示为「频繁重启」。服务器本身的资源见「主机检查」。
 
 ## 连通性检测与告警
 

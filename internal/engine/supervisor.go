@@ -42,7 +42,17 @@ type Status struct {
 	LastExit string
 	// Restarts counts automatic restarts after unexpected exits; Apply does not count.
 	Restarts int
+	// RecentRestarts counts those of the last RecentRestartWindow. Several mean the process keeps
+	// dying, which a lifetime count cannot tell from a few crashes long ago.
+	RecentRestarts int
 }
+
+// RecentRestartWindow is how far back Status.RecentRestarts looks.
+const RecentRestartWindow = time.Hour
+
+// maxRestartTimes bounds the restart times kept. With the default backoff restarts come about
+// twice a minute at most, so the bound only matters with options tuned for tests.
+const maxRestartTimes = 1024
 
 // Supervisor owns a child process, Xray or Caddy: it restarts it after crashes until Stop is called.
 type Supervisor struct {
@@ -58,6 +68,10 @@ type Supervisor struct {
 
 	mu     sync.Mutex
 	status Status
+	// restartedAt holds the times of the restarts that Status.RecentRestarts may still count,
+	// oldest first.
+	restartedAt []time.Time
+	now         func() time.Time
 }
 
 // NewSupervisor runs binPath with opt.Args and configPath, `run -c configPath` by default. It
@@ -78,7 +92,7 @@ func NewSupervisor(binPath, configPath string, opt SupervisorOptions) *Superviso
 	if opt.Args == nil {
 		opt.Args = []string{"run", "-c"}
 	}
-	return &Supervisor{bin: binPath, configPath: configPath, opt: opt, logs: newRingLog(opt.LogLines)}
+	return &Supervisor{bin: binPath, configPath: configPath, opt: opt, logs: newRingLog(opt.LogLines), now: time.Now}
 }
 
 // Start launches Xray and the restart loop. It returns the error if the first launch fails.
@@ -139,7 +153,21 @@ func (s *Supervisor) Store(config []byte) error {
 func (s *Supervisor) Status() Status {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.status
+	st := s.status
+	st.RecentRestarts = len(s.recentRestartsLocked())
+	return st
+}
+
+// recentRestartsLocked drops the restart times that fell out of the window and returns the rest.
+// s.mu must be held.
+func (s *Supervisor) recentRestartsLocked() []time.Time {
+	since := s.now().Add(-RecentRestartWindow)
+	i := 0
+	for i < len(s.restartedAt) && !s.restartedAt[i].After(since) {
+		i++
+	}
+	s.restartedAt = s.restartedAt[i:]
+	return s.restartedAt
 }
 
 // Logs returns the most recent output lines, oldest first.
@@ -271,6 +299,10 @@ func (s *Supervisor) loop(p *proc, stop <-chan struct{}, restart <-chan chan err
 			}
 			s.mu.Lock()
 			s.status.Restarts++
+			s.restartedAt = append(s.recentRestartsLocked(), s.now())
+			if over := len(s.restartedAt) - maxRestartTimes; over > 0 {
+				s.restartedAt = s.restartedAt[over:]
+			}
 			s.mu.Unlock()
 		}
 	}
