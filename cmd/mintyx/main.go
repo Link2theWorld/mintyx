@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -109,6 +110,26 @@ func resetPassword(args []string) error {
 
 // checkGeoDir says whether dir ("" for none) holds both geo files; otherwise Xray would only
 // say which rule it could not load.
+// parseProxies reads -trusted-proxies: addresses and CIDR ranges, separated by commas.
+func parseProxies(v string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for f := range strings.SplitSeq(v, ",") {
+		if f = strings.TrimSpace(f); f == "" {
+			continue
+		}
+		if p, err := netip.ParsePrefix(f); err == nil {
+			out = append(out, p)
+			continue
+		}
+		a, err := netip.ParseAddr(f)
+		if err != nil {
+			return nil, fmt.Errorf("%q is neither an address nor a CIDR range", f)
+		}
+		out = append(out, netip.PrefixFrom(a, a.BitLen()))
+	}
+	return out, nil
+}
+
 func checkGeoDir(dir string) error {
 	if dir == "" {
 		return nil
@@ -160,7 +181,8 @@ func run() error {
 		caddyBin   = flag.String("caddy", "", "path to Caddy built with the forwardproxy plugin, which serves Naive lines (default: caddy-naive next to the Xray binary)")
 		apiPort    = flag.Int("xray-api-port", 10085, "loopback port for Xray's stats API")
 		geoDir     = flag.String("geo-dir", "", "directory holding the geoip.dat and geosite.dat Xray reads, passed to it as "+engine.AssetEnvVar+" (default: beside the Xray binary)")
-		trustProxy = flag.Bool("trust-proxy", false, "trust X-Forwarded-* headers from a reverse proxy in front of the panel; required when the proxy terminates TLS, or browser requests fail the same-origin check")
+		trustProxy = flag.Bool("trust-proxy", false, "trust X-Forwarded-* headers from a reverse proxy in front of the panel, connecting over loopback unless -trusted-proxies names it; required when the proxy terminates TLS, or browser requests fail the same-origin check")
+		proxiesArg = flag.String("trusted-proxies", "", "comma-separated addresses or CIDR ranges the reverse proxy connects from, when not loopback; implies -trust-proxy")
 		tick       = flag.Duration("tick", 30*time.Second, "how often traffic is collected and quotas are enforced")
 		tlsCert    = flag.String("tls-cert", "", "certificate file (PEM, full chain) for serving the panel over HTTPS itself; with -tls-key. A renewed file is picked up within a minute, or at once on SIGHUP")
 		tlsKey     = flag.String("tls-key", "", "private key file (PEM) for -tls-cert")
@@ -168,6 +190,10 @@ func run() error {
 	flag.Parse()
 	if (*tlsCert == "") != (*tlsKey == "") {
 		return errors.New("-tls-cert and -tls-key go together")
+	}
+	proxies, err := parseProxies(*proxiesArg)
+	if err != nil {
+		return fmt.Errorf("-trusted-proxies: %w", err)
 	}
 
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
@@ -239,17 +265,18 @@ func run() error {
 	}
 
 	srv, err := panel.New(panel.Config{
-		Store:         st,
-		Engine:        eng,
-		Keys:          app.Keys{},
-		Static:        web.Dist(),
-		TrustProxy:    *trustProxy,
-		ReservedPorts: []int{panelPort, *apiPort},
-		DataDir:       dataAbs,
-		Covers:        &probe.Prober{},
-		Attacks:       attacks,
-		TLS:           panelCert,
-		Logger:        logger,
+		Store:          st,
+		Engine:         eng,
+		Keys:           app.Keys{},
+		Static:         web.Dist(),
+		TrustProxy:     *trustProxy || len(proxies) > 0,
+		TrustedProxies: proxies,
+		ReservedPorts:  []int{panelPort, *apiPort},
+		DataDir:        dataAbs,
+		Covers:         &probe.Prober{},
+		Attacks:        attacks,
+		TLS:            panelCert,
+		Logger:         logger,
 	})
 	if err != nil {
 		return err

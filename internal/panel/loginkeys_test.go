@@ -311,16 +311,28 @@ func TestAskingForChallengesKeepsNobodyOut(t *testing.T) {
 	f.loginWithKey(k)
 }
 
+// Failed key sign-ins are throttled: past loginMaxFailures they get 429 and are not logged. The
+// challenge stays open, and a key that signs right still gets in.
 func TestLoginKeyFailuresAreRateLimited(t *testing.T) {
 	f := newFixture(t, nil)
 	c := f.setup()
 	k := newEd25519LoginKey(t)
 	expectStatus(t, f.do("POST", "/api/login-keys", k.input("Mac", "write"), withCookie(c)), http.StatusCreated)
-	for range loginMaxFailures {
-		ch := f.keyChallenge()
-		f.do("POST", "/api/login/key", map[string]string{"publicKey": k.pub, "challenge": ch, "signature": "AAAA"})
+	forged := map[string]string{"publicKey": k.pub, "signature": "AAAA"}
+	for i := range loginMaxFailures + 1 {
+		forged["challenge"] = f.keyChallenge()
+		w := f.do("POST", "/api/login/key", forged)
+		if i < loginMaxFailures {
+			expectError(t, w, http.StatusUnauthorized, codeUnauthorized, "")
+		} else {
+			expectError(t, w, http.StatusTooManyRequests, codeRateLimited, "")
+		}
 	}
-	expectError(t, f.do("POST", "/api/login/key/challenge", nil), http.StatusTooManyRequests, codeRateLimited, "")
+	if n := f.timesLogged("login.fail"); n != loginMaxFailures {
+		t.Errorf("%d failed key sign-ins logged, want %d", n, loginMaxFailures)
+	}
+	expectStatus(t, f.do("POST", "/api/login/key/challenge", nil), http.StatusOK)
+	f.loginWithKey(k)
 }
 
 // A key keeps only its newest sessions, so a stolen key cannot fill the panel's memory with them.

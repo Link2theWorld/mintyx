@@ -110,6 +110,9 @@ type Config struct {
 	Static fs.FS
 	// TrustProxy honours X-Forwarded-For / X-Forwarded-Proto from a reverse proxy in front of the panel.
 	TrustProxy bool
+	// TrustedProxies are the peers TrustProxy honours the headers from. None means loopback, where
+	// a proxy in front of a panel listening on 127.0.0.1 connects from.
+	TrustedProxies []netip.Prefix
 	// ReservedPorts cannot be used by lines, e.g. the panel's own port and the engine's API port.
 	ReservedPorts []int
 	// CoverSite suggests a REALITY cover site reachable from this server, given the region the admin
@@ -179,7 +182,7 @@ type Server struct {
 	eng        Engine
 	keys       KeyGen
 	static     fs.FS
-	trustProxy bool
+	proxyAddrs []netip.Prefix // the peers X-Forwarded-* headers count from; see fromProxy
 	reserved   map[int]bool
 	coverSite  func(context.Context, string) string
 	hostCheck  *hostcheck.Checker
@@ -221,7 +224,16 @@ type Server struct {
 	// totpMu serialises checking a code with storing its step, so a code is accepted once.
 	totpMu sync.Mutex
 
-	limiter *loginLimiter
+	// limiter throttles password checks; keyLimiter throttles failed key sign-ins, apart, so
+	// wrong passwords never keep the admin's keys out.
+	limiter    *loginLimiter
+	keyLimiter *loginLimiter
+	// deviceKey signs the cookies that tell a browser that signed in before from others at its
+	// address; see vouch.
+	deviceKey [32]byte
+	// proxyIgnored is set once a request from a peer that is no trusted proxy brought
+	// X-Forwarded-* headers, so that is logged once.
+	proxyIgnored atomic.Bool
 
 	dummyOnce sync.Once
 	dummyHash []byte
@@ -275,7 +287,6 @@ func New(cfg Config) (*Server, error) {
 		eng:        cfg.Engine,
 		keys:       cfg.Keys,
 		static:     cfg.Static,
-		trustProxy: cfg.TrustProxy,
 		reserved:   map[int]bool{},
 		coverSite:  cfg.CoverSite,
 		hostCheck:  cfg.HostCheck,
@@ -289,6 +300,10 @@ func New(cfg Config) (*Server, error) {
 		sessions:   map[[32]byte]session{},
 		challenges: map[[32]byte]loginChallenge{},
 		limiter:    newLoginLimiter(),
+		keyLimiter: newLoginLimiter(),
+	}
+	if cfg.TrustProxy {
+		s.proxyAddrs = trustedProxies(cfg.TrustedProxies)
 	}
 	s.usedKeyChallenges = map[[32]byte]usedKeyChallenge{}
 	_, _ = rand.Read(s.keyChallengeKey[:])
@@ -355,10 +370,31 @@ func New(cfg Config) (*Server, error) {
 	for _, p := range cfg.ReservedPorts {
 		s.reserved[p] = true
 	}
+	if err := s.loadDeviceKey(context.Background()); err != nil {
+		return nil, err
+	}
 	s.startedAt = s.now()
 	s.life, s.stopLife = context.WithCancel(context.Background())
 	s.routes()
 	return s, nil
+}
+
+// loopbackProxies are the proxies trusted when none are named.
+var loopbackProxies = []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("::1/128")}
+
+// trustedProxies are the named proxies in the form fromProxy compares peers with, or loopback.
+func trustedProxies(named []netip.Prefix) []netip.Prefix {
+	if len(named) == 0 {
+		return loopbackProxies
+	}
+	out := make([]netip.Prefix, 0, len(named))
+	for _, p := range named {
+		if a := p.Addr(); a.Is4In6() && p.Bits() >= 96 {
+			p = netip.PrefixFrom(a.Unmap(), p.Bits()-96)
+		}
+		out = append(out, p.Masked())
+	}
+	return out
 }
 
 // Close stops work that requests started but do not wait for, such as a manual reachability
@@ -528,9 +564,30 @@ func stripDefaultPort(hostport, scheme string) string {
 	return strings.TrimSuffix(hostport, ":80")
 }
 
-// remoteIP takes the rightmost X-Forwarded-For entry when proxied: that is the one our own proxy appended.
+// fromProxy is whether r came straight from a proxy whose X-Forwarded-* headers are honoured.
+func (s *Server) fromProxy(r *http.Request) bool {
+	if len(s.proxyAddrs) == 0 {
+		return false
+	}
+	if ap, err := netip.ParseAddrPort(r.RemoteAddr); err == nil {
+		peer := ap.Addr().Unmap().WithZone("")
+		for _, p := range s.proxyAddrs {
+			if p.Contains(peer) {
+				return true
+			}
+		}
+	}
+	if viaProxy(r) && s.proxyIgnored.CompareAndSwap(false, true) {
+		s.log.Warn("ignoring X-Forwarded-* headers from a peer that is no trusted proxy; name the proxy with -trusted-proxies",
+			"peer", r.RemoteAddr)
+	}
+	return false
+}
+
+// remoteIP is the address r came from. Through a trusted proxy it is the rightmost
+// X-Forwarded-For entry, the one the proxy appended: entries left of it are the client's word.
 func (s *Server) remoteIP(r *http.Request) string {
-	if s.trustProxy {
+	if s.fromProxy(r) {
 		if xff := r.Header.Values("X-Forwarded-For"); len(xff) > 0 {
 			parts := strings.Split(strings.Join(xff, ","), ",")
 			if ip := net.ParseIP(strings.TrimSpace(parts[len(parts)-1])); ip != nil {
@@ -549,7 +606,7 @@ func (s *Server) isHTTPS(r *http.Request) bool {
 	if r.TLS != nil {
 		return true
 	}
-	return s.trustProxy && strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+	return s.fromProxy(r) && strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
 }
 
 func (s *Server) serveStatic(w http.ResponseWriter, r *http.Request) {

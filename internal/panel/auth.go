@@ -3,12 +3,15 @@ package panel
 import (
 	"cmp"
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -299,6 +302,7 @@ func (s *Server) postSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.startSession(w, r, hash)
+	s.vouch(w, r)
 	s.audit(r, "setup", in.Username, "")
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -321,15 +325,15 @@ func (s *Server) writeRateLimited(w http.ResponseWriter, wait time.Duration) {
 }
 
 func (s *Server) postLogin(w http.ResponseWriter, r *http.Request) {
-	ip := s.remoteIP(r)
-	if wait := s.limiter.blocked(ip, s.now()); wait > 0 {
-		s.writeRateLimited(w, wait)
-		return
-	}
 	var in credentials
 	if !decodeJSON(w, r, &in) {
 		return
 	}
+	at := s.admit(w, r)
+	if at == nil {
+		return
+	}
+	defer at.finish()
 	user, hash, exists, err := s.admin(r.Context())
 	if err != nil {
 		s.writeFail(w, err)
@@ -338,7 +342,7 @@ func (s *Server) postLogin(w http.ResponseWriter, r *http.Request) {
 	userOK := subtle.ConstantTimeCompare([]byte(in.Username), []byte(user)) == 1
 	pwOK := s.checkPassword(hash, in.Password)
 	if !exists || !userOK || !pwOK {
-		s.limiter.fail(ip, s.now())
+		at.failed()
 		s.audit(r, "login.fail", truncateRunes(in.Username, maxNameRunes), "")
 		writeErr(w, http.StatusUnauthorized, codeUnauthorized, "wrong username or password", "")
 		return
@@ -349,13 +353,14 @@ func (s *Server) postLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if secret != "" {
-		// The limiter is left alone: a wrong code still counts against this address.
+		// Neither failed nor passed: a wrong code still counts against this source.
 		tok := s.newChallenge(hash)
 		writeJSON(w, http.StatusOK, map[string]any{"totpRequired": true, "challenge": tok})
 		return
 	}
-	s.limiter.reset(ip)
+	at.passed()
 	s.startSession(w, r, hash)
+	s.vouch(w, r)
 	s.audit(r, "login.ok", user, "")
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -376,11 +381,6 @@ func (s *Server) newChallenge(hash []byte) string {
 
 // postLoginTOTP is the second step of signing in: the code from the authenticator app.
 func (s *Server) postLoginTOTP(w http.ResponseWriter, r *http.Request) {
-	ip := s.remoteIP(r)
-	if wait := s.limiter.blocked(ip, s.now()); wait > 0 {
-		s.writeRateLimited(w, wait)
-		return
-	}
 	var in struct {
 		Challenge string `json:"challenge"`
 		Code      string `json:"code"`
@@ -388,6 +388,11 @@ func (s *Server) postLoginTOTP(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &in) {
 		return
 	}
+	at := s.admit(w, r)
+	if at == nil {
+		return
+	}
+	defer at.finish()
 	user, hash, exists, err := s.admin(r.Context())
 	if err != nil {
 		s.writeFail(w, err)
@@ -414,7 +419,7 @@ func (s *Server) postLoginTOTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.useTOTPCode(r.Context(), secret, in.Code) {
-		s.limiter.fail(ip, s.now())
+		at.failed()
 		s.authMu.Lock()
 		if ch, ok := s.challenges[k]; ok {
 			if ch.tries++; ch.tries >= challengeTries {
@@ -437,8 +442,9 @@ func (s *Server) postLoginTOTP(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnauthorized, codeUnauthorized, "the sign-in has expired; enter the password again", "challenge")
 		return
 	}
-	s.limiter.reset(ip)
+	at.passed()
 	s.startSession(w, r, hash)
+	s.vouch(w, r)
 	s.audit(r, "login.ok", user, "two-step")
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -459,11 +465,6 @@ func (s *Server) postLogout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) putPassword(w http.ResponseWriter, r *http.Request) {
-	ip := s.remoteIP(r)
-	if wait := s.limiter.blocked(ip, s.now()); wait > 0 {
-		s.writeRateLimited(w, wait)
-		return
-	}
 	var in struct {
 		Current string `json:"current"`
 		New     string `json:"new"`
@@ -471,6 +472,11 @@ func (s *Server) putPassword(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &in) {
 		return
 	}
+	at := s.admit(w, r)
+	if at == nil {
+		return
+	}
+	defer at.finish()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	user, hash, _, err := s.admin(r.Context())
@@ -479,7 +485,7 @@ func (s *Server) putPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.checkPassword(hash, in.Current) {
-		s.limiter.fail(ip, s.now())
+		at.failed()
 		s.writeFail(w, invalid("current", "current password is wrong"))
 		return
 	}
@@ -529,61 +535,183 @@ func truncateRunes(v string, n int) string {
 	return string([]rune(v)[:n])
 }
 
-// loginLimiter locks an IP out for loginLockout after loginMaxFailures failures within that window.
+// limitSource is what a sign-in attempt counts against: a browser the panel vouches for, or else
+// the address the attempt came from.
+type limitSource struct {
+	key string
+	// vouched is set for a browser that signed in with the password before; see loginLimiter.
+	vouched bool
+}
+
+// addrSource is the source an attempt from ip counts as: the address itself for IPv4, its /64
+// for IPv6, since whoever has one address of a /64 can usually send from all of them.
+func addrSource(ip string) limitSource {
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return limitSource{key: ip}
+	}
+	if a = a.Unmap().WithZone(""); a.Is4() {
+		return limitSource{key: a.String()}
+	}
+	return limitSource{key: netip.PrefixFrom(a, 64).Masked().String()}
+}
+
+// checkOutcome is how a check the limiter let go ahead ended.
+type checkOutcome int
+
+const (
+	// checkUndecided counts for nothing: the check could not be made, or the password was right
+	// and the two-step code is still due.
+	checkUndecided checkOutcome = iota
+	checkFailed
+	// checkPassed proved the password: the source's failures are forgotten.
+	checkPassed
+)
+
+const (
+	// loginMaxSharedFailures is how many failures the sources the panel does not vouch for may
+	// have between them in any loginLockout.
+	loginMaxSharedFailures = 50
+	// limiterBusyWait is what a source waits while its checks still running could use up what
+	// it may fail.
+	limiterBusyWait = time.Second
+	limiterSweepAt  = 4096
+)
+
+// loginLimiter throttles password checks; another one throttles failed key sign-ins.
+//
+// A source may fail loginMaxFailures times in a row, each within loginLockout of the one before,
+// and then waits out loginLockout. A check counts as failed from the moment it starts until it
+// is done, so sending many at once gets no more checked than sending them one by one. Sources
+// the panel does not vouch for also share one count: together they may fail
+// loginMaxSharedFailures times in any loginLockout, so a new address for every guess gains
+// nothing either. A browser the panel vouches for is held to its own count alone: neither a
+// flood from other addresses nor failures sent from its own address keep it out.
+//
+// The table stays small without a cap: an address is in it only for a failure in the shared
+// count or a check still running, and a vouched browser only after signing in with the password.
 type loginLimiter struct {
 	mu sync.Mutex
 	m  map[string]*attempts
+	// shared are the times unvouched sources failed in the last loginLockout, oldest first;
+	// sharedChecking counts their checks still running.
+	shared         []time.Time
+	sharedChecking int
 }
 
 type attempts struct {
-	fails int
-	last  time.Time
-	until time.Time
+	fails    int
+	checking int
+	last     time.Time
+	until    time.Time
 }
-
-const limiterSweepAt = 4096
 
 func newLoginLimiter() *loginLimiter { return &loginLimiter{m: map[string]*attempts{}} }
 
+// idle says whether a source has nothing left to remember.
+func (a *attempts) idle(now time.Time) bool {
+	return a.checking == 0 && !now.Before(a.until) && (a.fails == 0 || now.Sub(a.last) > loginLockout)
+}
+
+// take lets a check from src go ahead, counting it as failed until done is called for it, or
+// says how long src must wait.
+func (l *loginLimiter) take(src limitSource, now time.Time) time.Duration {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if wait := l.waitLocked(src, now); wait > 0 {
+		return wait
+	}
+	l.entryLocked(src, now).checking++
+	if !src.vouched {
+		l.sharedChecking++
+	}
+	return 0
+}
+
+// done ends a check take let go ahead.
+func (l *loginLimiter) done(src limitSource, now time.Time, outcome checkOutcome) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if !src.vouched && l.sharedChecking > 0 {
+		l.sharedChecking--
+	}
+	a := l.m[src.key]
+	if a != nil && a.checking > 0 {
+		a.checking--
+	}
+	switch {
+	case outcome == checkFailed:
+		l.failLocked(src, now)
+		return
+	case a == nil:
+		return
+	case outcome == checkPassed:
+		a.fails, a.until = 0, time.Time{}
+	}
+	if a.idle(now) {
+		delete(l.m, src.key)
+	}
+}
+
+// blocked and fail serve a check that asks the limiter only before it starts, and counts only
+// when it fails, against the address it came from.
 func (l *loginLimiter) blocked(ip string, now time.Time) time.Duration {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if a, tracked := l.m[ip]; tracked {
-		if now.Before(a.until) {
-			return a.until.Sub(now)
-		}
-		return 0
-	}
-	// Once the table is full further source addresses share the empty key rather than
-	// either growing memory without bound or bypassing the throttle untracked. An address
-	// that already has its own entry keeps it instead of inheriting the flood's lockout.
-	if a := l.m[""]; a != nil && now.Before(a.until) {
-		return a.until.Sub(now)
-	}
-	return 0
+	return l.waitLocked(addrSource(ip), now)
 }
 
 func (l *loginLimiter) fail(ip string, now time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if len(l.m) >= limiterSweepAt {
-		for k, a := range l.m {
-			if now.Sub(a.last) > loginLockout && !now.Before(a.until) {
-				delete(l.m, k)
-			}
+	l.failLocked(addrSource(ip), now)
+}
+
+func (l *loginLimiter) waitLocked(src limitSource, now time.Time) time.Duration {
+	if a := l.m[src.key]; a != nil {
+		if now.Before(a.until) {
+			return a.until.Sub(now)
+		}
+		if a.fails > 0 && now.Sub(a.last) > loginLockout {
+			a.fails = 0
+		}
+		if a.fails+a.checking >= loginMaxFailures {
+			return limiterBusyWait
 		}
 	}
-	a := l.m[ip]
-	if a == nil && len(l.m) >= limiterSweepAt-1 {
-		// Leave one slot for this shared bucket, keeping the table at the cap. A flood of
-		// spoofed or botnet addresses then throttles itself collectively instead of evicting
-		// the protection or allocating one entry per address.
-		ip = ""
-		a = l.m[ip]
+	if src.vouched {
+		return 0
 	}
-	if a == nil || now.Sub(a.last) > loginLockout {
+	l.expireLocked(now)
+	if len(l.shared)+l.sharedChecking < loginMaxSharedFailures {
+		return 0
+	}
+	if len(l.shared) == 0 {
+		return limiterBusyWait
+	}
+	return l.shared[0].Add(loginLockout).Sub(now)
+}
+
+func (l *loginLimiter) entryLocked(src limitSource, now time.Time) *attempts {
+	a := l.m[src.key]
+	if a == nil {
+		if len(l.m) >= limiterSweepAt {
+			for k, old := range l.m {
+				if old.idle(now) {
+					delete(l.m, k)
+				}
+			}
+		}
 		a = &attempts{}
-		l.m[ip] = a
+		l.m[src.key] = a
+	}
+	return a
+}
+
+func (l *loginLimiter) failLocked(src limitSource, now time.Time) {
+	a := l.entryLocked(src, now)
+	if now.Sub(a.last) > loginLockout {
+		a.fails = 0
 	}
 	a.fails++
 	a.last = now
@@ -591,10 +719,117 @@ func (l *loginLimiter) fail(ip string, now time.Time) {
 		a.fails = 0
 		a.until = now.Add(loginLockout)
 	}
+	if !src.vouched {
+		l.expireLocked(now)
+		l.shared = append(l.shared, now)
+		if extra := len(l.shared) - loginMaxSharedFailures; extra > 0 {
+			l.shared = l.shared[extra:]
+		}
+	}
 }
 
-func (l *loginLimiter) reset(ip string) {
-	l.mu.Lock()
-	delete(l.m, ip)
-	l.mu.Unlock()
+// expireLocked forgets the shared failures older than loginLockout.
+func (l *loginLimiter) expireLocked(now time.Time) {
+	i := 0
+	for i < len(l.shared) && !now.Before(l.shared[i].Add(loginLockout)) {
+		i++
+	}
+	l.shared = l.shared[i:]
+}
+
+// attempt is a password check the limiter let go ahead. The handler marks how it went, and
+// finish, deferred, tells the limiter.
+type attempt struct {
+	s       *Server
+	src     limitSource
+	outcome checkOutcome
+}
+
+// admit lets a password check from r go ahead, or answers 429 and returns nil.
+func (s *Server) admit(w http.ResponseWriter, r *http.Request) *attempt {
+	src := s.loginSource(r)
+	if wait := s.limiter.take(src, s.now()); wait > 0 {
+		s.writeRateLimited(w, wait)
+		return nil
+	}
+	return &attempt{s: s, src: src}
+}
+
+func (a *attempt) failed() { a.outcome = checkFailed }
+func (a *attempt) passed() { a.outcome = checkPassed }
+func (a *attempt) finish() { a.s.limiter.done(a.src, a.s.now(), a.outcome) }
+
+// loginSource is what a sign-in attempt from r counts against.
+func (s *Server) loginSource(r *http.Request) limitSource {
+	if id, ok := s.deviceOf(r); ok {
+		return limitSource{key: "device " + id, vouched: true}
+	}
+	return addrSource(s.remoteIP(r))
+}
+
+const (
+	deviceCookie = "mintyx_device"
+	// deviceTTL is how long a browser stays known after it last signed in with the password.
+	deviceTTL      = 365 * 24 * time.Hour
+	deviceIDBytes  = 16
+	deviceMACBytes = 16
+	// settingDeviceKey keeps the key device cookies are signed with, so they outlast a restart.
+	settingDeviceKey = "admin.deviceKey"
+)
+
+// loadDeviceKey reads the key device cookies are signed with, making it the first time.
+func (s *Server) loadDeviceKey(ctx context.Context) error {
+	v, found, err := s.st.GetSetting(ctx, settingDeviceKey)
+	if err != nil {
+		return err
+	}
+	if b, err := base64.StdEncoding.DecodeString(v); found && err == nil && len(b) == len(s.deviceKey) {
+		copy(s.deviceKey[:], b)
+		return nil
+	}
+	_, _ = rand.Read(s.deviceKey[:])
+	return s.st.SetSetting(ctx, settingDeviceKey, base64.StdEncoding.EncodeToString(s.deviceKey[:]))
+}
+
+func (s *Server) deviceMAC(id []byte) []byte {
+	m := hmac.New(sha256.New, s.deviceKey[:])
+	m.Write([]byte("mintyx device\n"))
+	m.Write(id)
+	return m.Sum(nil)[:deviceMACBytes]
+}
+
+// deviceID is the id in r's device cookie when the panel made the cookie.
+func (s *Server) deviceID(r *http.Request) ([]byte, bool) {
+	c, err := r.Cookie(deviceCookie)
+	if err != nil {
+		return nil, false
+	}
+	b, err := base64.RawURLEncoding.Strict().DecodeString(c.Value)
+	if err != nil || len(b) != deviceIDBytes+deviceMACBytes {
+		return nil, false
+	}
+	id := b[:deviceIDBytes]
+	return id, hmac.Equal(s.deviceMAC(id), b[deviceIDBytes:])
+}
+
+// deviceOf names the browser r came from, when it is one the panel vouches for.
+func (s *Server) deviceOf(r *http.Request) (string, bool) {
+	id, ok := s.deviceID(r)
+	return hex.EncodeToString(id), ok
+}
+
+// vouch gives the browser that just signed in with the password a cookie that tells it apart
+// from everyone else at its address the next time it signs in. It is no credential: it only
+// gives the browser its own count of failures. A browser vouched for already keeps its id.
+func (s *Server) vouch(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.deviceID(r)
+	if !ok {
+		id = make([]byte, deviceIDBytes)
+		_, _ = rand.Read(id)
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: deviceCookie, Value: base64.RawURLEncoding.EncodeToString(append(id[:deviceIDBytes:deviceIDBytes], s.deviceMAC(id)...)),
+		Path: "/", MaxAge: int(deviceTTL / time.Second),
+		HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: s.isHTTPS(r),
+	})
 }

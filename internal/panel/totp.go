@@ -150,11 +150,6 @@ func (s *Server) postTOTPEnable(w http.ResponseWriter, r *http.Request) {
 // postTOTPDisable turns two-step sign-in off. It takes the password and a code, so a session
 // left open on some computer cannot do it alone; failures count like failed sign-ins.
 func (s *Server) postTOTPDisable(w http.ResponseWriter, r *http.Request) {
-	ip := s.remoteIP(r)
-	if wait := s.limiter.blocked(ip, s.now()); wait > 0 {
-		s.writeRateLimited(w, wait)
-		return
-	}
 	var in struct {
 		Password string `json:"password"`
 		Code     string `json:"code"`
@@ -162,6 +157,11 @@ func (s *Server) postTOTPDisable(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &in) {
 		return
 	}
+	at := s.admit(w, r)
+	if at == nil {
+		return
+	}
+	defer at.finish()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	user, hash, _, err := s.admin(r.Context())
@@ -179,12 +179,12 @@ func (s *Server) postTOTPDisable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.checkPassword(hash, in.Password) {
-		s.limiter.fail(ip, s.now())
+		at.failed()
 		s.writeFail(w, invalid("password", "password is wrong"))
 		return
 	}
 	if !s.useTOTPCode(r.Context(), secret, in.Code) {
-		s.limiter.fail(ip, s.now())
+		at.failed()
 		s.writeFail(w, invalid("code", "wrong code"))
 		return
 	}
