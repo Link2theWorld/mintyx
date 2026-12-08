@@ -38,21 +38,7 @@ func TestAPIServesOnlyStatsWithRealXray(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(t.TempDir(), "config.json")
-	if err := os.WriteFile(path, cfg, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	var logs bytes.Buffer
-	xray := exec.Command(bin, "run", "-c", path)
-	xray.Stdout, xray.Stderr = &logs, &logs
-	if err := xray.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_ = xray.Process.Kill()
-		_ = xray.Wait()
-	})
-	waitForListener(t, apiAddr, &logs)
+	startXray(t, bin, cfg, apiAddr)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -69,6 +55,28 @@ func TestAPIServesOnlyStatsWithRealXray(t *testing.T) {
 		if err == nil || bytes.Contains(out, []byte(client.Secret)) {
 			t.Errorf("xray api %s answered without a credential:\n%s", call[0], out)
 		}
+	}
+}
+
+// startXray runs bin on config until the test ends and waits until it listens on every addr.
+func startXray(t *testing.T, bin string, config []byte, addrs ...string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(path, config, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var logs bytes.Buffer
+	xray := exec.Command(bin, "run", "-c", path)
+	xray.Stdout, xray.Stderr = &logs, &logs
+	if err := xray.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = xray.Process.Kill()
+		_ = xray.Wait()
+	})
+	for _, addr := range addrs {
+		waitForListener(t, addr, &logs)
 	}
 }
 
