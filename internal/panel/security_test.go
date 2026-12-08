@@ -187,6 +187,24 @@ func TestTurningTwoStepOnTakesThePassword(t *testing.T) {
 		http.StatusNoContent)
 }
 
+// A failed sign-in keeps what was typed as the user name only when it is the admin's: anything
+// else may be the password, typed into the wrong box.
+func TestFailedSignInKeepsOnlyTheAdminsName(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	f.do("POST", "/api/login", map[string]string{"username": "correct horse battery", "password": ""})
+	if a := f.lastAudit(); a.Action != "login.fail" || a.Target != "" || a.Detail != "unknown user name" {
+		t.Fatalf("audit = %+v", a)
+	}
+	if body := f.do("GET", "/api/audit?limit=10", nil, withCookie(c)).Body.String(); strings.Contains(body, "horse") {
+		t.Fatalf("audit keeps the typed name: %s", body)
+	}
+	f.do("POST", "/api/login", map[string]string{"username": testUser, "password": "wrong"})
+	if a := f.lastAudit(); a.Action != "login.fail" || a.Target != testUser || a.Detail != "" {
+		t.Fatalf("audit = %+v", a)
+	}
+}
+
 func TestTwoStepCodesCountAsFailedSignIns(t *testing.T) {
 	f := newFixture(t, nil)
 	secret := f.enableTOTP(f.setup())

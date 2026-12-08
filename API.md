@@ -733,7 +733,8 @@ Globalping 对匿名调用按来源 IP 限制每小时 250 次测试，一次测
 `token.create`、`token.revoke`、`token.refused`、`api.call`、`firewall.open`、`firewall.close`），`target` 是对象名称，
 面板自己做的改动来源 IP 为空，如 `line.cover-switch`（定期复查后自动更换 REALITY 伪装站，`detail` 形如 `旧站 → 新站: 原因`），
 
-前端负责把 `action` 翻译成界面语言。密码、密钥、令牌不得写入 `detail`。
+前端负责把 `action` 翻译成界面语言。密码、密钥、令牌不得写入 `detail`。`login.fail` 的 `target` 只在输入的用户名
+就是管理员的用户名时才是它，否则为空、`detail` 为 `unknown user name`：输错框的密码不会进日志。
 
 ## 设置
 

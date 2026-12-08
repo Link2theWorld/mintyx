@@ -339,7 +339,13 @@ func (s *Server) postLogin(w http.ResponseWriter, r *http.Request) {
 	pwOK := s.checkPassword(hash, in.Password)
 	if !exists || !userOK || !pwOK {
 		s.limiter.fail(ip, s.now())
-		s.audit(r, "login.fail", truncateRunes(in.Username, maxNameRunes), "")
+		// A user name that is not the admin's stays out of the log: it may be the password,
+		// typed into the wrong box.
+		target, detail := user, ""
+		if !userOK {
+			target, detail = "", "unknown user name"
+		}
+		s.audit(r, "login.fail", target, detail)
 		writeErr(w, http.StatusUnauthorized, codeUnauthorized, "wrong username or password", "")
 		return
 	}
