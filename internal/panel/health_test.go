@@ -149,9 +149,18 @@ type healthFixture struct {
 // vpn.example.com. The line check stays off.
 func newHealthFixture(t *testing.T) *healthFixture {
 	t.Helper()
+	return newHealthFixtureAt(t, "vpn.example.com")
+}
+
+// newHealthFixtureAt is newHealthFixture on a server with the given public host; with "" it has
+// none, as a server whose panel was installed by hand.
+func newHealthFixtureAt(t *testing.T, publicHost string) *healthFixture {
+	t.Helper()
 	f := newFixture(t, nil)
 	hf := &healthFixture{fixture: f, c: f.setup(), sink: newMailSink(t)}
-	expectStatus(t, f.do("PUT", "/api/settings", map[string]string{"publicHost": "vpn.example.com"}, withCookie(hf.c)), http.StatusOK)
+	if publicHost != "" {
+		expectStatus(t, f.do("PUT", "/api/settings", map[string]string{"publicHost": publicHost}, withCookie(hf.c)), http.StatusOK)
+	}
 	hf.alerts(true, hf.sink.smtp())
 	return hf
 }
@@ -281,6 +290,29 @@ func TestHostChecksEveryFifthWakeUp(t *testing.T) {
 	}
 	if want := []int{0, 5, 10, 15, 20}; !reflect.DeepEqual(checked, want) {
 		t.Errorf("checked at wake-ups %v, want %v", checked, want)
+	}
+}
+
+// Without a public host, as on a server whose panel was installed by hand, the mail names the
+// server by its hostname.
+func TestHostAlertNamesServerByHostname(t *testing.T) {
+	name, err := os.Hostname()
+	if err != nil || name == "" {
+		t.Skip("this machine has no hostname to name the server by")
+	}
+	f := newHealthFixtureAt(t, "")
+	f.host.rootFree(800 * hostMiB)
+	f.check()
+	f.check()
+	f.expectMails(1)
+	subject, body := f.mail(0)
+	if want := "Mintyx：" + name + " 的磁盘快满了 / " + name + ": disk almost full"; subject != want {
+		t.Errorf("subject = %q, want %q", subject, want)
+	}
+	for _, want := range []string{"服务器：" + name + "\n", "Server: " + name + "\n"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("body lacks %q:\n%s", want, body)
+		}
 	}
 }
 
