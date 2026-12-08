@@ -824,6 +824,130 @@ func TestMyntraCommand(t *testing.T) {
 	}
 }
 
+// -no-client pairs the server alone: the panel's visitors stay as they were, Myntra is handed an
+// empty links array, and the output names no visitor. -client-name goes unused, so it is not checked.
+// The name handed to Myntra is still -name, or the -host value without it, and the server is still
+// known by its -host and -port.
+func TestMyntraWithoutClient(t *testing.T) {
+	h := newHarness(t)
+	if r := h.run(withPassword, "", h.cmd("deploy", "-json")...); r.code != 0 {
+		t.Fatalf("deploy: exit %d, %s", r.code, r.stdout)
+	}
+	visitors := h.vps.ClientNames()
+	if !slices.Equal(visitors, []string{"Device 1"}) {
+		t.Fatalf("visitors after deploy = %v", visitors)
+	}
+
+	records := filepath.Join(t.TempDir(), "myntra_pairings.json")
+	pairing := func(capture func(deploy.PairingBundle)) func() deploy.PairMyntraOptions {
+		opts := fakeMyntraPair(t, capture)
+		return func() deploy.PairMyntraOptions {
+			o := opts()
+			o.RecordsPath = records
+			return o
+		}
+	}
+
+	var bundle deploy.PairingBundle
+	h.myntraOpts = pairing(func(b deploy.PairingBundle) { bundle = b })
+	r := h.run(withPassword, "", h.cmd("myntra", "-json", "-no-client", "-name", "东京")...)
+	out := decodeLine[myntraOut](t, r)
+	if r.code != 0 || !out.OK || out.Error != nil {
+		t.Fatalf("myntra -no-client: exit %d, %+v (stderr %q)", r.code, out.Error, r.stderr)
+	}
+	if out.Name != "东京" || out.ServerID == "" || out.ImportedLinks == nil || *out.ImportedLinks != 0 || out.PanelAddress != deploy.PanelAddr || out.TokenName != "Myntra" || !out.VisitorSkipped || out.Previous != nil {
+		t.Fatalf("out = %+v", out)
+	}
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(r.stdout), &top); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := top["visitorName"]; ok || string(top["visitorSkipped"]) != "true" || string(top["importedLinks"]) != "0" {
+		t.Fatalf("stdout = %s, want visitorSkipped and importedLinks 0, and no visitorName", r.stdout)
+	}
+	if bundle.Links == nil || len(bundle.Links) != 0 {
+		t.Fatalf("bundle links = %#v, want an empty array", bundle.Links)
+	}
+	if bundle.Name != "东京" {
+		t.Fatalf("bundle name = %q, want the -name value", bundle.Name)
+	}
+	if got := h.vps.ClientNames(); !slices.Equal(got, visitors) {
+		t.Fatalf("visitors = %v, want %v as they were", got, visitors)
+	}
+	assertNoBundleSecrets(t, r, bundle)
+	noSecrets(t, r.stderr, deploytest.Password)
+
+	// For people, pairing again, with a -client-name too long to be a visitor's name.
+	var bundle2 deploy.PairingBundle
+	h.myntraOpts = pairing(func(b deploy.PairingBundle) { bundle2 = b })
+	r2 := h.run(withPassword, "", h.cmd("myntra", "--no-client", "-client-name", strings.Repeat("x", maxClientName+1), "-name", "Tokyo")...)
+	if r2.code != 0 {
+		t.Fatalf("plain myntra --no-client: exit %d, stdout %q, stderr %q", r2.code, r2.stdout, r2.stderr)
+	}
+	for _, want := range []string{
+		`Myntra    added "Tokyo"`, "0 link(s) imported",
+		fmt.Sprintf("Panel     %s (token %q)\n", deploy.PanelAddr, "Myntra 2"),
+		"Visitor   none, as -no-client asked; Myntra was handed no links\n",
+		`Previous  revoked token "Myntra" of this computer's earlier pairing`,
+	} {
+		if !strings.Contains(r2.stdout, want) {
+			t.Fatalf("stdout lacks %q:\n%s", want, r2.stdout)
+		}
+	}
+	if strings.Contains(r2.stdout, `visitor "`) {
+		t.Fatalf("stdout names a visitor:\n%s", r2.stdout)
+	}
+	if bundle2.Links == nil || len(bundle2.Links) != 0 {
+		t.Fatalf("bundle links = %#v, want an empty array", bundle2.Links)
+	}
+	if got := h.vps.ClientNames(); !slices.Equal(got, visitors) {
+		t.Fatalf("visitors = %v, want %v as they were", got, visitors)
+	}
+	if names := h.vps.APITokenNames(); !slices.Equal(names, []string{"Myntra 2"}) {
+		t.Fatalf("tokens = %v, want only the latest pairing's", names)
+	}
+	assertNoBundleSecrets(t, r2, bundle2)
+	noSecrets(t, r2.stderr, deploytest.Password)
+
+	// Pairing again without -name hands Myntra the -host value as the name, and Myntra shows the
+	// latest pairing's name, which is why docs/deployer.md says to repeat the earlier -name.
+	var bundle3 deploy.PairingBundle
+	h.myntraOpts = pairing(func(b deploy.PairingBundle) { bundle3 = b })
+	r3 := h.run(withPassword, "", h.cmd("myntra", "-json", "-no-client")...)
+	if out3 := decodeLine[myntraOut](t, r3); r3.code != 0 || out3.Name != "127.0.0.1" || bundle3.Name != "127.0.0.1" {
+		t.Fatalf("myntra -no-client without -name: exit %d (error %+v), name %q, bundle name %q; want the -host value", r3.code, out3.Error, out3.Name, bundle3.Name)
+	}
+
+	// The same server under another -host is another server: Myntra tells servers apart by the SSH
+	// host it is handed and the port, and so do this computer's pairing records. The bundle carries
+	// the new -host and the earlier pairing's token and key stay on the server, which is why
+	// docs/deployer.md says to repeat -host and -port too.
+	tokens := h.vps.APITokenNames()
+	var bundle4 deploy.PairingBundle
+	h.myntraOpts = pairing(func(b deploy.PairingBundle) { bundle4 = b })
+	r4 := h.run(withPassword, "", "myntra", "-host", "localhost", "-port", strconv.Itoa(h.vps.SSH.Port()), "-user", deploytest.User, "-json", "-no-client", "-name", "东京")
+	if out4 := decodeLine[myntraOut](t, r4); r4.code != 0 || out4.Previous != nil {
+		t.Fatalf("myntra -host localhost: exit %d (error %+v), previous %+v; want nothing taken back", r4.code, out4.Error, out4.Previous)
+	}
+	if bundle3.SSH.Host != "127.0.0.1" || bundle4.SSH.Host != "localhost" || bundle4.SSH.Port != bundle3.SSH.Port {
+		t.Fatalf("bundle SSH addresses = %s:%d then %s:%d, want each pairing's -host on the same port", bundle3.SSH.Host, bundle3.SSH.Port, bundle4.SSH.Host, bundle4.SSH.Port)
+	}
+	if got := h.vps.APITokenNames(); len(tokens) != 1 || len(got) != 2 || got[0] != tokens[0] {
+		t.Fatalf("tokens = %v, want the earlier pairing's %v kept beside the new one", got, tokens)
+	}
+	earlier, err := ssh.ParsePrivateKey([]byte(bundle3.SSH.PrivateKey))
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, _ := h.vps.File(deploy.MyntraLinkHome + "/.ssh/authorized_keys")
+	if !strings.Contains(string(keys), strings.TrimSpace(string(ssh.MarshalAuthorizedKey(earlier.PublicKey())))) {
+		t.Fatalf("the earlier pairing's key left authorized_keys:\n%s", keys)
+	}
+
+	// The display name is still checked.
+	expectFailure(t, h.run(withPassword, "", h.cmd("myntra", "-json", "-no-client", "-name", strings.Repeat("x", maxClientName+1))...), exitUsage, "usage")
+}
+
 func TestDeployWithMyntraFlag(t *testing.T) {
 	t.Run("deploy and pair in one step without leaking private key or token", func(t *testing.T) {
 		h := newHarness(t)

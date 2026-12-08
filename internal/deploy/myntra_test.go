@@ -494,6 +494,81 @@ func TestPairMyntraEndToEnd(t *testing.T) {
 	}
 }
 
+// SkipVisitor pairs the server alone: a visitor named like Myntra's default, which a pairing would
+// otherwise reuse and hand off the link of, is left as it is, no visitor is added, and Myntra gets
+// an empty links array, while the tunnel is verified as on any pairing.
+func TestPairMyntraWithoutVisitor(t *testing.T) {
+	t.Run("leaves the visitors alone and hands off no links", func(t *testing.T) {
+		v := deploytest.New(t)
+		c := dialVPS(t, v, testKnownHosts(t))
+		ctx := testContext(t)
+		if _, err := c.Deploy(ctx, Request{PanelBinary: fakePayload, ClientName: DefaultMyntraClientName}); err != nil {
+			t.Fatalf("Deploy: %v", err)
+		}
+		visitors := v.ClientNames()
+		if !slices.Equal(visitors, []string{DefaultMyntraClientName}) {
+			t.Fatalf("visitors after deploy = %v", visitors)
+		}
+
+		var got PairingBundle
+		opt := fakeMyntraInbox(t, func(b PairingBundle) { got = b })
+		opt.SkipVisitor = true
+		opt.ClientName = "Laptop"
+		res, err := c.PairMyntra(ctx, opt)
+		if err != nil {
+			t.Fatalf("PairMyntra: %v", err)
+		}
+		if res.LinksCount != 0 || res.ImportedLinks != 0 || res.VisitorName != "" || res.TokenName != "Myntra" || res.ServerID == "" {
+			t.Fatalf("res = %+v, want a pairing without a visitor or links", res)
+		}
+		if got.Links == nil || len(got.Links) != 0 {
+			t.Fatalf("bundle links = %#v, want an empty array", got.Links)
+		}
+		if after := v.ClientNames(); !slices.Equal(after, visitors) {
+			t.Fatalf("visitors = %v, want %v as they were", after, visitors)
+		}
+		// The status check through the tunnel is the one call the token makes.
+		tokens, err := v.Tokens(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(tokens) != 1 || tokens[0].Name != "Myntra" || tokens[0].LastUsedAt == nil {
+			t.Fatalf("tokens = %+v, want one Myntra token, used through the tunnel", tokens)
+		}
+		if !linkKeyWorks(t, c, got) {
+			t.Fatal("the key handed to Myntra does not log in")
+		}
+	})
+
+	t.Run("still refuses a link that can run commands", func(t *testing.T) {
+		v := deploytest.New(t)
+		c := dialVPS(t, v, testKnownHosts(t))
+		ctx := testContext(t)
+		if _, err := c.Deploy(ctx, Request{PanelBinary: fakePayload}); err != nil {
+			t.Fatal(err)
+		}
+		v.Set(func(v *deploytest.VPS) { v.LinkAllowExec = true })
+
+		handedOff := false
+		opt := fakeMyntraInbox(t, func(PairingBundle) { handedOff = true })
+		opt.SkipVisitor = true
+		_, err := c.PairMyntra(ctx, opt)
+		var verifyErr *LinkVerifyError
+		if !errors.As(err, &verifyErr) || !strings.Contains(verifyErr.Reason, "execute") {
+			t.Fatalf("err = %v, want *LinkVerifyError about command execution", err)
+		}
+		if handedOff {
+			t.Fatal("bundle was handed off despite the failed exec check")
+		}
+		if ak, _ := v.File(MyntraLinkHome + "/.ssh/authorized_keys"); strings.TrimSpace(string(ak)) != "" {
+			t.Fatalf("unrestricted key was not removed: %q", ak)
+		}
+		if names := v.APITokenNames(); len(names) != 0 {
+			t.Fatalf("API tokens left after a failed pairing: %v", names)
+		}
+	})
+}
+
 func TestPairMyntraCustomPanelListenAddress(t *testing.T) {
 	v := deploytest.New(t)
 	c := dialVPS(t, v, testKnownHosts(t))

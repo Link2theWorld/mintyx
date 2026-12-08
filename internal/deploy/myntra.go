@@ -138,6 +138,12 @@ type PairMyntraOptions struct {
 	Name string
 	// ClientName is the panel visitor to reuse or create (defaults to "Myntra").
 	ClientName string
+	// SkipVisitor pairs the server and nothing more: the SSH link and the API token are set up
+	// and verified as always, but no visitor is reused or created, no links are fetched, and
+	// ClientName goes unused, so Myntra is handed an empty links array and imports nothing. It is
+	// for a server whose nodes Myntra already gets from another subscription, such as one paired
+	// again: the panel's visitors and Myntra's subscriptions stay as they are.
+	SkipVisitor bool
 	// InboxDir overrides the platform pairing inbox directory (for tests).
 	InboxDir string
 	// CheckAvailable overrides the platform availability check (for tests).
@@ -167,7 +173,8 @@ type PairMyntraResult struct {
 	PanelAddress  string
 	TokenName     string
 	TokenID       int64
-	VisitorName   string
+	// VisitorName is the visitor whose links Myntra was handed, "" with SkipVisitor.
+	VisitorName string
 	// Previous is what became of the token and key this computer's last pairing with the same
 	// server left there, nil when there was no such pairing.
 	Previous *PreviousPairing
@@ -232,8 +239,8 @@ func linkKeyVars(name, value string) []Var {
 }
 
 // PairMyntra configures the restricted mintyx-link account on the server, creates a write-scoped
-// API token, collects the visitor's share links, verifies the restricted SSH tunnel end to end,
-// and hands the v1 pairing bundle to local Myntra via the pairing inbox.
+// API token, verifies the restricted SSH tunnel end to end, collects the visitor's share links
+// unless opt.SkipVisitor, and hands the v1 pairing bundle to local Myntra via the pairing inbox.
 func (c *Client) PairMyntra(ctx context.Context, opt PairMyntraOptions) (*PairMyntraResult, error) {
 	if opt.CheckAvailable != nil {
 		if err := opt.CheckAvailable(); err != nil {
@@ -259,8 +266,12 @@ func (c *Client) PairMyntra(ctx context.Context, opt PairMyntraOptions) (*PairMy
 	if displayName == "" {
 		displayName = c.target.Host
 	}
+	// With no visitor named, verifyLinkAndFetchLinks touches none and Myntra is handed no links.
 	clientName := strings.TrimSpace(opt.ClientName)
-	if clientName == "" {
+	switch {
+	case opt.SkipVisitor:
+		clientName = ""
+	case clientName == "":
 		clientName = DefaultMyntraClientName
 	}
 	nowFn := opt.Now
@@ -753,8 +764,9 @@ func (c *Client) ensureLinkSSHDForwarding(ctx context.Context) (reloaded bool, e
 // verifyLinkAndFetchLinks connects from this computer as mintyx-link using the newly generated
 // key (host key pinned to c.hostKey), verifies GET /api/status through direct-tcpip with the API
 // token succeeds, verifies session command execution is refused, and fetches (or creates) the
-// visitor's share links over that same tunnel. Running the panel calls through mintyx-link means
-// pairing still works even when global sshd disables forwarding for all other accounts.
+// visitor's share links over that same tunnel. With clientName "" it verifies just the same but
+// leaves the visitors alone and returns no links. Running the panel calls through mintyx-link
+// means pairing still works even when global sshd disables forwarding for all other accounts.
 func (c *Client) verifyLinkAndFetchLinks(ctx context.Context, panelAddr, token, clientName string, signer ssh.Signer, reloadRetriable bool) ([]string, error) {
 	addr := c.target.Addr()
 	cfg := &ssh.ClientConfig{
@@ -853,6 +865,10 @@ func (c *Client) verifyLinkAndFetchLinks(ctx context.Context, panelAddr, token, 
 	}
 
 	// 3. Reuse or create the visitor and fetch share links using the verified tunnel and token.
+	if clientName == "" {
+		// An empty array, never null: Myntra refuses a bundle whose links are not an array.
+		return []string{}, nil
+	}
 	p := newPanelClient(panelAddr, token, func(dCtx context.Context, target string) (net.Conn, error) {
 		return linkConn.DialContext(dCtx, "tcp", target)
 	})

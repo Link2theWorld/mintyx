@@ -163,7 +163,7 @@ sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -apply && su
 | `/var/lib/mintyx-link/.ssh/authorized_keys` | 每台配对的 Myntra 追加一行受限公钥（权限 0600），格式 `restrict,port-forwarding,permitopen="<面板监听地址>" ssh-ed25519 … myntra <名称> <日期>` |
 | `/run/mintyx-link.lock` | 增删上面这些公钥的脚本轮流持有的锁（`flock`），免得两台电脑同时配对时，一边删旧公钥的改写冲掉另一边刚加的公钥；重启后自动消失 |
 | `/etc/ssh/sshd_config.d/05-mintyx-link.conf` | `/etc/ssh/sshd_config` 包含 `sshd_config.d` 时写入，用 `Match User mintyx-link` 把这个账户固定为 `AllowTcpForwarding local`：全局关了转发时为它打开本地转发，全局默认 `yes` 时把它收窄成只能本地转发（`permitopen` 只限制 `-L`，管不了 `-R` 在服务器上开监听）。写入前校验 `sshd -t` 且确认不影响其他账户，从不改动其他账户的 SSH 设置；没有 `sshd_config.d` 时，只要转发本来就开着，就不动 sshd |
-| 面板数据库 | 新建一个名为 `Myntra`（重名依次为 `Myntra 2`、`Myntra 3`…）的读写 API 令牌；复用名为 `Myntra`（或 `-client-name`）的访客，没有则新建（可用全部线路） |
+| 面板数据库 | 新建一个名为 `Myntra`（重名依次为 `Myntra 2`、`Myntra 3`…）的读写 API 令牌；复用名为 `Myntra`（或 `-client-name`）的访客，没有则新建（可用全部线路）。命令行加了 `-no-client` 时只建令牌，不复用也不新建访客 |
 
 ### 配对到本机 Myntra 的安全设计与撤销
 
@@ -183,7 +183,7 @@ sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -apply && su
 部署器与本机 Myntra 通过「配对收件箱」交接，不在 URL 里传递任何秘密：
 
 - **收件箱目录**：Windows 为 `%LOCALAPPDATA%\Myntra\pairing\`，macOS 为 `~/Library/Application Support/Myntra/pairing/`（仅当前用户可读写，macOS 目录 0700、文件 0600；Linux 暂不支持，返回 `myntra_unsupported_os`）。
-- **请求文件**：`<id>.json`（`id` 为 32 位小写十六进制随机数），先写成 `<id>.json.tmp` 再原子改名。内容为 v1 UTF-8 JSON，包含 `version`、`id`、`createdAt`、`name`、`ssh`（`host`、`port`、`user`、本次核验过的主机公钥 `hostKey`、新生成的未加密 OpenSSH ed25519 `privateKey`）、`panel`（`address`、`token`）与 `links`（可为空数组）。
+- **请求文件**：`<id>.json`（`id` 为 32 位小写十六进制随机数），先写成 `<id>.json.tmp` 再原子改名。内容为 v1 UTF-8 JSON，包含 `version`、`id`、`createdAt`、`name`、`ssh`（`host`、`port`、`user`、本次核验过的主机公钥 `hostKey`、新生成的未加密 OpenSSH ed25519 `privateKey`）、`panel`（`address`、`token`）与 `links`（可为空数组）。`links` 为空时（比如面板里还没有线路，或者命令行加了 `-no-client`），Myntra 只保存配对，不导入订阅。
 - **唤起**：写完后打开无参数的 `myntra://pair`（Windows 先检查注册表 `HKCU`/`HKCR` 下的 `myntra` URL 处理器再唤起，macOS 用 `open`）；本机未安装处理器时删除请求文件并返回 `myntra_not_installed`。
 - **结果与清理**：Myntra 读入并立即删除 `<id>.json`，将私钥和令牌存入系统凭据库（Windows 凭据管理器 / macOS 钥匙串），随后原子写入不含任何秘密的 `<id>.result.json`（成功含 `serverId`、`importedLinks`，失败含 `error.code` 与 `error.message`）。部署器最多等待 90 秒：读到结果后立即删除结果文件；超时则删除残留的请求文件并返回 `myntra_not_responding`。部署器的 JSON 输出和日志里绝不出现私钥或令牌。
 
@@ -223,16 +223,17 @@ mintyx-deploy -panel-binary ./mintyx-linux-amd64   # 改用指定的面板程序
 
 ```sh
 export MINTYX_SSH_PASSWORD='服务商给的密码'
-mintyx-deploy check  -host 203.0.113.7 -json                     # 只检查，不改动服务器
-mintyx-deploy deploy -host 203.0.113.7 -region jp -myntra -json  # 部署并配对到本机 Myntra
-mintyx-deploy myntra -host 203.0.113.7 -name 东京 -json          # 把已部署的服务器配对到本机 Myntra
+mintyx-deploy check  -host 203.0.113.7 -json                        # 只检查，不改动服务器
+mintyx-deploy deploy -host 203.0.113.7 -region jp -myntra -json     # 部署并配对到本机 Myntra
+mintyx-deploy myntra -host 203.0.113.7 -name 东京 -json             # 把已部署的服务器配对到本机 Myntra
+mintyx-deploy myntra -host 203.0.113.7 -name 东京 -no-client -json  # 重新配对，地址和名称照旧，不碰访客、不导入链接
 ```
 
 | 命令 | 做什么 |
 |---|---|
 | `check` | 登录，确认能以 root 身份操作，报告系统、CPU、是否用 systemd、sshd 是否接受密码登录。不改动服务器 |
 | `deploy` | 和页面上的“开始部署”一样。可以重复运行，已经初始化的面板只报告“已部署”，不动账号和线路；加 `-myntra` 在部署完成后直接配对到本机 Myntra |
-| `myntra` | 把一台已部署好的服务器配对到本机 Myntra（建受限账户 `mintyx-link`、创建令牌与访客、端到端验证隧道后通过本地收件箱交接，不需要面板管理员密码） |
+| `myntra` | 把一台已部署好的服务器配对到本机 Myntra（建受限账户 `mintyx-link`、创建令牌与访客、端到端验证隧道后通过本地收件箱交接，不需要面板管理员密码）；加 `-no-client` 时只配对，不碰访客 |
 | `reset-password` | 给面板管理员换一个新密码并打印出来 |
 | `tunnel` | 在本机 `127.0.0.1` 上开一个通到面板的端口，打印地址，一直运行到按 Ctrl+C 或收到退出信号 |
 | `forget-host` | 忘掉记住的主机指纹，服务器重装之后用 |
@@ -267,6 +268,11 @@ mintyx-deploy myntra -host 203.0.113.7 -name 东京 -json          # 把已部�
 `myntra` 命令支持登录参数以及：
 
 - `-client-name 名称`：复用或新建哪位访客的分享链接（默认 `Myntra`）。
+- `-no-client`：只配对。照常建 SSH 通道（`mintyx-link`）和面板令牌、验证隧道后交给 Myntra，但不复用也不新建访客，也不导入链接，`-client-name` 用不上。
+  给节点本来就从别的订阅来的服务器用：用它重新配对，面板的访客列表和 Myntra 的订阅列表都不变。
+  Myntra 里显示的名称则换成这次的 `-name`，所以重新配对时要带上原来的 `-name`，否则会变成 `-host` 的值。
+  `-host`、`-port` 也要和上次配对时写得一样：Myntra 按 SSH 地址和端口认出是同一台服务器，写法不同（比如上次用 IP、这次用域名）就会当成另一台再添加一台，
+  原来那一台不会更新，部署器这次也收不回上次配对留下的令牌和公钥。也可以写成 `--no-client`。
 - `-name 名称`：在 Myntra 里显示的服务器名称（默认用 `-host`）。
 - `-timeout 时长`：超时时间（默认 3 分钟）。
 
@@ -299,6 +305,8 @@ mintyx-deploy myntra -host 203.0.113.7 -name 东京 -json          # 把已部�
  "name":"东京","serverId":"…","importedLinks":1,"panelAddress":"127.0.0.1:8088",
  "tokenName":"Myntra","visitorName":"Myntra"}
 ```
+
+`myntra` 加了 `-no-client` 时，没有 `visitorName`，`importedLinks` 为 0，多一个 `"visitorSkipped":true`。
 
 `deploy -myntra -json` 会在原本的输出里多一个 `myntra` 对象（字段同上，同样绝不含私钥或令牌）和 `steps` 末尾的 `myntra` 步骤；如果部署成功但配对失败，`ok` 为 `false`，`adminPassword` 和 `link` 仍会完整输出，不会丢失。
 
