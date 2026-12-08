@@ -348,3 +348,28 @@ func TestKeySignInLeavesPasswordFailuresCounted(t *testing.T) {
 	expectError(t, f.do("POST", "/api/login", map[string]string{"username": testUser, "password": testPassword}),
 		http.StatusTooManyRequests, codeRateLimited, "")
 }
+
+func TestPasswordChangeEndsTheKeySessionThatMadeIt(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	k := newEd25519LoginKey(t)
+	expectStatus(t, f.do("POST", "/api/login-keys", k.input("Mac", "write"), withCookie(c)), http.StatusCreated)
+	s := f.loginWithKey(k)
+	const changed = "a brand new password"
+	expectStatus(t, f.do("PUT", "/api/password", map[string]string{"current": testPassword, "new": changed}, withCookie(s)),
+		http.StatusNoContent)
+	expectError(t, f.do("GET", "/api/lines", nil, withCookie(s)), http.StatusUnauthorized, codeUnauthorized, "")
+
+	// A password session that changes the password keeps going, as before.
+	w := f.do("POST", "/api/login", map[string]string{"username": testUser, "password": changed})
+	expectStatus(t, w, http.StatusNoContent)
+	pw := sessionCookieOf(t, w)
+	expectStatus(t, f.do("PUT", "/api/password", map[string]string{"current": changed, "new": testPassword}, withCookie(pw)),
+		http.StatusNoContent)
+	expectStatus(t, f.do("GET", "/api/lines", nil, withCookie(pw)), http.StatusOK)
+
+	// Turning two-step sign-in on keeps the session that did it, a key's too.
+	s = f.loginWithKey(k)
+	f.enableTOTP(s)
+	expectStatus(t, f.do("GET", "/api/lines", nil, withCookie(s)), http.StatusOK)
+}

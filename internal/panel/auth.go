@@ -485,7 +485,8 @@ func (s *Server) putPassword(w http.ResponseWriter, r *http.Request) {
 }
 
 // endOtherSessions signs out every session but the request's own, which is re-tagged with
-// hash, the password hash now stored. Unfinished two-step sign-ins end too.
+// hash, the password hash now stored. A login key's session ends with the password it was
+// opened under, its own too. Unfinished two-step sign-ins end as well.
 func (s *Server) endOtherSessions(r *http.Request, hash []byte) {
 	var keep [32]byte
 	if c := callerOf(r.Context()); c != nil {
@@ -494,7 +495,7 @@ func (s *Server) endOtherSessions(r *http.Request, hash []byte) {
 	s.authMu.Lock()
 	defer s.authMu.Unlock()
 	for k, se := range s.sessions {
-		if k != keep {
+		if k != keep || se.keyID != 0 && se.cred != credTag(hash) {
 			delete(s.sessions, k)
 			continue
 		}

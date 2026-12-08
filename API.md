@@ -42,7 +42,7 @@
 | POST | `/api/login` | `{"username","password"}` | 204。失败 401；同一 IP 连续失败过多 429。开了两步验证时密码对了返回 200 `{"totpRequired": true, "challenge": "..."}`，还没有登录 |
 | POST | `/api/login/totp` | `{"challenge","code"}` | 204，登录。验证码错 401（`field` 为 `code`）；`challenge` 过期或用完 401（`field` 为 `challenge`，要重新输密码）；429 同上 |
 | POST | `/api/logout` | | 204 |
-| PUT | `/api/password` | `{"current","new"}` | 204，其余会话全部失效 |
+| PUT | `/api/password` | `{"current","new"}` | 204，其余会话全部失效；用登录钥匙登录的会话改的，它自己也失效 |
 
 密码至少 10 个字符。
 
