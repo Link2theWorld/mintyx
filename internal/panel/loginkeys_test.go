@@ -65,7 +65,8 @@ func (k testLoginKey) input(name, scope string) map[string]any {
 	if k.p != nil {
 		algorithm, hardware = "p256", true
 	}
-	return map[string]any{"name": name, "algorithm": algorithm, "hardware": hardware, "scope": scope, "publicKey": k.pub}
+	return map[string]any{"name": name, "algorithm": algorithm, "hardware": hardware, "scope": scope, "publicKey": k.pub,
+		"password": testPassword}
 }
 
 func (f *fixture) keyChallenge() string {
@@ -85,7 +86,7 @@ func (f *fixture) loginWithKey(k testLoginKey) *http.Cookie {
 
 func (f *fixture) writeToken(c *http.Cookie, name string, pairing bool) tokenDTO {
 	f.t.Helper()
-	w := f.do("POST", "/api/tokens", map[string]any{"name": name, "scope": "write", "pairing": pairing}, withCookie(c))
+	w := f.do("POST", "/api/tokens", map[string]any{"name": name, "scope": "write", "pairing": pairing, "password": testPassword}, withCookie(c))
 	expectStatus(f.t, w, http.StatusCreated)
 	return decodeBody[tokenDTO](f.t, w)
 }
@@ -153,7 +154,7 @@ func TestExchangeRefusesSessionsAndReadTokens(t *testing.T) {
 	body := map[string]any{"keys": []any{k.input("Mac", "write")}}
 	expectError(t, f.do("POST", "/api/login-keys/exchange", body, withCookie(c)), http.StatusForbidden, codeForbidden, "")
 
-	w := f.do("POST", "/api/tokens", map[string]string{"name": "watch", "scope": "read"}, withCookie(c))
+	w := f.do("POST", "/api/tokens", map[string]string{"name": "watch", "scope": "read", "password": testPassword}, withCookie(c))
 	ro := decodeBody[tokenDTO](t, w)
 	expectError(t, f.do("POST", "/api/login-keys/exchange", body, bearer(ro.Token), noMintyx()), http.StatusForbidden, codeForbidden, "")
 
@@ -214,14 +215,18 @@ func TestMyntraTokensPairWhenPairingIsLeftOut(t *testing.T) {
 		{map[string]any{"name": "Myntra 7", "scope": "write", "pairing": false}, false},
 		{map[string]any{"name": "backup", "scope": "write", "pairing": true}, true},
 	} {
+		tc.body["password"] = testPassword
 		w := f.do("POST", "/api/tokens", tc.body, withCookie(c))
 		expectStatus(t, w, http.StatusCreated)
 		if got := decodeBody[tokenDTO](t, w); got.Pairing != tc.pairing {
 			t.Errorf("%v made pairing = %v, want %v", tc.body, got.Pairing, tc.pairing)
 		}
 	}
-	// What a released Myntra's "connect another device" sends.
-	w := f.do("POST", "/api/tokens", map[string]any{"name": "Myntra 8", "scope": "write"}, withCookie(c))
+	// What a released Myntra's "connect another device" sends has no password, and is refused
+	// without counting against anyone. With the password the token pairs the new device.
+	expectError(t, f.do("POST", "/api/tokens", map[string]any{"name": "Myntra 8", "scope": "write"}, withCookie(c)),
+		http.StatusBadRequest, codeInvalid, "password")
+	w := f.do("POST", "/api/tokens", map[string]any{"name": "Myntra 8", "scope": "write", "password": testPassword}, withCookie(c))
 	expectStatus(t, w, http.StatusCreated)
 	keys := map[string]any{"keys": []any{newEd25519LoginKey(t).input("Mac", "read")}}
 	expectStatus(t, f.do("POST", "/api/login-keys/exchange", keys, bearer(decodeBody[tokenDTO](t, w).Token), noMintyx()),
@@ -239,7 +244,7 @@ func TestLoginKeyScopes(t *testing.T) {
 	expectStatus(t, f.do("GET", "/api/lines", nil, withCookie(ro)), http.StatusOK)
 	expectStatus(t, f.do("GET", "/api/login-keys", nil, withCookie(ro)), http.StatusOK)
 	expectError(t, f.do("POST", "/api/lines", realityLine("r", 443), withCookie(ro)), http.StatusForbidden, codeForbidden, "scope")
-	expectError(t, f.do("POST", "/api/tokens", map[string]string{"name": "x", "scope": "write"}, withCookie(ro)),
+	expectError(t, f.do("POST", "/api/tokens", map[string]string{"name": "x", "scope": "write", "password": testPassword}, withCookie(ro)),
 		http.StatusForbidden, codeForbidden, "scope")
 
 	rw := f.loginWithKey(hard)
@@ -311,16 +316,28 @@ func TestAskingForChallengesKeepsNobodyOut(t *testing.T) {
 	f.loginWithKey(k)
 }
 
+// Failed key sign-ins are throttled: past loginMaxFailures they get 429 and are not logged. The
+// challenge stays open, and a key that signs right still gets in.
 func TestLoginKeyFailuresAreRateLimited(t *testing.T) {
 	f := newFixture(t, nil)
 	c := f.setup()
 	k := newEd25519LoginKey(t)
 	expectStatus(t, f.do("POST", "/api/login-keys", k.input("Mac", "write"), withCookie(c)), http.StatusCreated)
-	for range loginMaxFailures {
-		ch := f.keyChallenge()
-		f.do("POST", "/api/login/key", map[string]string{"publicKey": k.pub, "challenge": ch, "signature": "AAAA"})
+	forged := map[string]string{"publicKey": k.pub, "signature": "AAAA"}
+	for i := range loginMaxFailures + 1 {
+		forged["challenge"] = f.keyChallenge()
+		w := f.do("POST", "/api/login/key", forged)
+		if i < loginMaxFailures {
+			expectError(t, w, http.StatusUnauthorized, codeUnauthorized, "")
+		} else {
+			expectError(t, w, http.StatusTooManyRequests, codeRateLimited, "")
+		}
 	}
-	expectError(t, f.do("POST", "/api/login/key/challenge", nil), http.StatusTooManyRequests, codeRateLimited, "")
+	if n := f.timesLogged("login.fail"); n != loginMaxFailures {
+		t.Errorf("%d failed key sign-ins logged, want %d", n, loginMaxFailures)
+	}
+	expectStatus(t, f.do("POST", "/api/login/key/challenge", nil), http.StatusOK)
+	f.loginWithKey(k)
 }
 
 // A key keeps only its newest sessions, so a stolen key cannot fill the panel's memory with them.
@@ -372,7 +389,7 @@ func (f *fixture) loginOKs() int {
 	n := 0
 	for _, e := range entries {
 		if e.Action == "login.ok" {
-			n++
+			n += e.Count
 		}
 	}
 	return n

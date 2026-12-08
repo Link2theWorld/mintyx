@@ -129,7 +129,12 @@ func (s *Server) audit(r *http.Request, action, target, detail string) {
 	if c != nil {
 		c.audited.Store(true)
 	}
-	s.appendAudit(r.Context(), model.AuditEntry{At: s.now(), Action: action, Target: target, Detail: detail, RemoteIP: s.remoteIP(r), Actor: c.actor()})
+	s.auditAs(r, c.actor(), action, target, detail)
+}
+
+// auditAs is audit for a request whose caller is not known from its context, such as a sign-in.
+func (s *Server) auditAs(r *http.Request, actor, action, target, detail string) {
+	s.appendAudit(r.Context(), model.AuditEntry{At: s.now(), Action: action, Target: target, Detail: detail, RemoteIP: s.remoteIP(r), Actor: actor})
 }
 
 // auditSystem records something the panel did on its own, such as a monthly reset; it has no source IP.

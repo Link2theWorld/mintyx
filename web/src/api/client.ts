@@ -187,9 +187,10 @@ export const api = {
   /**
    * A pairing token can be exchanged for login keys; only a device's connection code asks for one.
    * `pairing` is always sent: left out, a read-write token named like Myntra's would be one.
+   * Making a token takes the admin's current password.
    */
-  createToken: (name: string, scope: TokenScope, pairing = false) =>
-    request("POST", "/api/tokens", createdTokenSchema, { name, scope, pairing }),
+  createToken: (name: string, scope: TokenScope, password: string, pairing = false) =>
+    request("POST", "/api/tokens", createdTokenSchema, { name, scope, pairing, password }),
   deleteToken: (id: number) => request("DELETE", `/api/tokens/${id}`, null),
 
   lines: async () => (await request("GET", "/api/lines", linesResponseSchema)).lines,

@@ -87,7 +87,7 @@ func TestProgramsReachThePanelUnderAnyName(t *testing.T) {
 	w := f.do("POST", "/api/login", map[string]string{"username": testUser, "password": testPassword}, viaSSH)
 	expectStatus(t, w, http.StatusNoContent)
 
-	w = f.do("POST", "/api/tokens", map[string]string{"name": "script", "scope": "write"}, withCookie(c))
+	w = f.do("POST", "/api/tokens", map[string]string{"name": "script", "scope": "write", "password": testPassword}, withCookie(c))
 	expectStatus(t, w, http.StatusCreated)
 	tok := decodeBody[tokenDTO](t, w).Token
 	w = f.do("POST", "/api/clients", map[string]any{"name": "phone"}, viaSSH, noMintyx(),

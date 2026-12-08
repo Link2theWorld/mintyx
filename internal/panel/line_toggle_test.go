@@ -106,14 +106,14 @@ func TestLineToggleByToken(t *testing.T) {
 	path := "/api/lines/" + itoa(line.ID)
 	token := func(name, scope string) string {
 		t.Helper()
-		w := f.do("POST", "/api/tokens", map[string]string{"name": name, "scope": scope}, withCookie(c))
+		w := f.do("POST", "/api/tokens", map[string]string{"name": name, "scope": scope, "password": testPassword}, withCookie(c))
 		expectStatus(t, w, http.StatusCreated)
 		return decodeBody[tokenDTO](t, w).Token
 	}
 	ro, rw := token("monitor", "read"), token("Myntra", "write")
 
 	expectError(t, f.do("POST", path+"/disable", nil, bearer(ro), noMintyx()), http.StatusForbidden, codeForbidden, "")
-	if a := f.lastAudit(); a.Action != "token.refused" || a.Target != "POST "+path+"/disable" || a.Actor != "token:monitor" {
+	if a := f.lastAudit(); a.Action != "token.refused" || a.Target != "POST /api/lines/{id}/disable" || a.Actor != "token:monitor" {
 		t.Fatalf("audit = %+v", a)
 	}
 	if l, _ := f.st.GetLine(t.Context(), line.ID); !l.Enabled {

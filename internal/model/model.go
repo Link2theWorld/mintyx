@@ -318,9 +318,13 @@ type AuditEntry struct {
 	Detail string
 	// RemoteIP is the address the admin's request came from.
 	RemoteIP string
-	// Actor is who made the change: "" for the admin signed in to the panel, "token:NAME" for a
-	// script using the API token NAME.
+	// Actor is who made the change: "" for the admin signed in to the panel with the password,
+	// "key:NAME" for a session the login key NAME opened, "token:NAME" for a script using the
+	// API token NAME.
 	Actor string
+	// Count is how many times in a row the entry happened, from At to LastAt.
+	Count  int
+	LastAt time.Time
 }
 
 // ConnPolicy is how long Xray keeps connections, in seconds; zero leaves the panel's default.

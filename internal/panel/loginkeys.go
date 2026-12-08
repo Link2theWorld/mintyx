@@ -194,23 +194,16 @@ func (s *Server) useKeyChallenge(ch string, expires time.Time, id int64) (ok boo
 	return true, 0
 }
 
+// postLoginKeyChallenge is not throttled: a challenge costs an HMAC and is stored nowhere, and
+// only a key the panel knows can sign in with it. Throttling it would let failures elsewhere
+// keep the admin's keys out.
 func (s *Server) postLoginKeyChallenge(w http.ResponseWriter, r *http.Request) {
-	now := s.now()
-	if wait := s.limiter.blocked(s.remoteIP(r), now); wait > 0 {
-		s.writeRateLimited(w, wait)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]string{"challenge": s.newKeyChallenge(now)})
+	writeJSON(w, http.StatusOK, map[string]string{"challenge": s.newKeyChallenge(s.now())})
 }
 
 // postLoginWithKey signs in with a challenge signed by a login key. A challenge signs in once;
 // only the challenges that did are remembered, so nobody without a key can add to them.
 func (s *Server) postLoginWithKey(w http.ResponseWriter, r *http.Request) {
-	ip := s.remoteIP(r)
-	if wait := s.limiter.blocked(ip, s.now()); wait > 0 {
-		s.writeRateLimited(w, wait)
-		return
-	}
 	var in struct {
 		PublicKey string `json:"publicKey"`
 		Challenge string `json:"challenge"`
@@ -235,9 +228,7 @@ func (s *Server) postLoginWithKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil || !exists || !verifyLoginKey(key, in.Challenge, in.Signature) {
-		s.limiter.fail(ip, s.now())
-		s.audit(r, "login.fail", user, "login key")
-		writeErr(w, http.StatusUnauthorized, codeUnauthorized, "unknown login key or wrong signature", "")
+		s.keySignInFailed(w, r, user)
 		return
 	}
 	ok, wait := s.useKeyChallenge(in.Challenge, expires, key.ID)
@@ -251,7 +242,7 @@ func (s *Server) postLoginWithKey(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnauthorized, codeUnauthorized, "the challenge has expired or was used already; ask for a new one", "challenge")
 		return
 	}
-	// The limiter is left alone: a key that may only read must not clear wrong passwords.
+	// The limiters are left alone: a key that may only read must not clear wrong passwords.
 	ttl := keySessionTTL
 	if key.Hardware {
 		ttl = hardwareSessionTTL
@@ -260,8 +251,22 @@ func (s *Server) postLoginWithKey(w http.ResponseWriter, r *http.Request) {
 	if err := s.st.TouchLoginKey(context.WithoutCancel(r.Context()), key.ID, s.now()); err != nil {
 		s.log.Error("panel: touch login key", "key", key.Name, "err", err)
 	}
-	s.audit(r, "login.ok", user, "login key: "+key.Name)
+	s.auditAs(r, keyActor(key.Name), "login.ok", user, "login key: "+key.Name)
 	writeJSON(w, http.StatusOK, map[string]any{"scope": key.Scope, "expiresAt": until})
+}
+
+// keySignInFailed answers a key sign-in that failed. Only failures are throttled, apart from
+// passwords and for what they cost to answer and log: no signature can be guessed, and a key
+// that signs right gets in whatever failed before it, so nobody can keep the admin's keys out.
+func (s *Server) keySignInFailed(w http.ResponseWriter, r *http.Request, user string) {
+	src, now := s.loginSource(r), s.now()
+	if wait := s.keyLimiter.take(src, now); wait > 0 {
+		s.writeRateLimited(w, wait)
+		return
+	}
+	s.keyLimiter.done(src, now, checkFailed)
+	s.audit(r, "login.fail", user, "login key")
+	writeErr(w, http.StatusUnauthorized, codeUnauthorized, "unknown login key or wrong signature", "")
 }
 
 // endKeySessions signs out every session opened with login key id.
@@ -310,7 +315,11 @@ func (s *Server) writeLoginKeyFail(w http.ResponseWriter, err error) {
 }
 
 func (s *Server) createLoginKey(w http.ResponseWriter, r *http.Request) {
-	var in loginKeyInput
+	var in struct {
+		loginKeyInput
+		// Password is the admin's; see confirmPassword.
+		Password string `json:"password"`
+	}
 	if !decodeJSON(w, r, &in) {
 		return
 	}
@@ -319,8 +328,12 @@ func (s *Server) createLoginKey(w http.ResponseWriter, r *http.Request) {
 		s.writeFail(w, err)
 		return
 	}
+	// Checked holding the lock, as createToken does.
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if !s.confirmPassword(w, r, in.Password) {
+		return
+	}
 	if err := s.roomForLoginKeys(r.Context(), 1); err != nil {
 		s.writeFail(w, err)
 		return

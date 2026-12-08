@@ -14,7 +14,8 @@ describe("ApiTokensCard", () => {
     const calls = fakeApi({
       "GET /api/tokens": () => ({ body: tokens }),
       "POST /api/tokens": (call) => {
-        const b = call.body as { name: string; scope: "read" | "write" };
+        const b = call.body as { name: string; scope: "read" | "write"; password: string };
+        if (b.password !== "the password") return { status: 400, body: { error: { code: "invalid", message: "password is wrong", field: "password" } } };
         if (tokens.some((t) => t.name === b.name)) return { status: 409, body: { error: { code: "conflict", message: "taken", field: "name" } } };
         const tok: ApiToken = { id: 2, name: b.name, scope: b.scope, pairing: false, createdAt: "2026-01-02T00:00:00Z", lastUsedAt: null };
         tokens.push(tok);
@@ -30,7 +31,16 @@ describe("ApiTokensCard", () => {
     expect(screen.getByText("Read only", { selector: ".ant-tag" })).toBeInTheDocument();
 
     const name = screen.getByLabelText("Name");
+    const password = screen.getByLabelText("Current password");
     await userEvent.type(name, "monitor");
+    // Making a token takes the password.
+    await userEvent.click(screen.getByRole("button", { name: "Make token" }));
+    expect(await screen.findByText("Please fill this in")).toBeInTheDocument();
+    await userEvent.type(password, "a guess");
+    await userEvent.click(screen.getByRole("button", { name: "Make token" }));
+    expect(await screen.findByText("The current password is wrong")).toBeInTheDocument();
+    await userEvent.clear(password);
+    await userEvent.type(password, "the password");
     await userEvent.click(screen.getByRole("button", { name: "Make token" }));
     expect(await screen.findByText("Another token has this name")).toBeInTheDocument();
 
@@ -42,9 +52,12 @@ describe("ApiTokensCard", () => {
     // Not pairing tokens: those are for the Myntra card alone. Said outright, since the panel takes
     // a read-write token named like Myntra's, sent without "pairing", for one.
     expect(calls.filter((c) => c.method === "POST").map((c) => c.body)).toStrictEqual([
-      { name: "monitor", scope: "read", pairing: false },
-      { name: "deploy", scope: "write", pairing: false },
+      { name: "monitor", scope: "read", pairing: false, password: "a guess" },
+      { name: "monitor", scope: "read", pairing: false, password: "the password" },
+      { name: "deploy", scope: "write", pairing: false, password: "the password" },
     ]);
+    // The password is not kept once the token is made.
+    expect(screen.getByLabelText("Current password")).toHaveValue("");
     expect(await screen.findByText("Read and write", { selector: ".ant-tag" })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Revoke deploy" }));

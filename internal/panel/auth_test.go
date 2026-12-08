@@ -42,7 +42,7 @@ func TestSetupRejectsShortPassword(t *testing.T) {
 func TestSecureCookieBehindTrustedTLSProxy(t *testing.T) {
 	f := newFixture(t, func(c *Config) { c.TrustProxy = true })
 	w := f.do("POST", "/api/setup", f.setupBody(testUser, testPassword),
-		withHeader("X-Forwarded-Proto", "https"))
+		fromAddr("127.0.0.1:40000"), withHeader("X-Forwarded-Proto", "https"))
 	if c := sessionCookieOf(t, w); !c.Secure {
 		t.Fatal("cookie lacks Secure although the proxy reports HTTPS")
 	}
@@ -102,20 +102,24 @@ func TestCSRFRules(t *testing.T) {
 }
 
 func TestCSRFOriginIncludesScheme(t *testing.T) {
+	// The proxy runs on the panel's host; the other peer reaches the panel's port past it.
+	const proxyPeer, otherPeer = "127.0.0.1:40000", "203.0.113.5:40000"
 	for _, tc := range []struct {
 		name, origin, host    string
 		tls, proxy, forwarded bool
+		peer                  string
 		want                  int
 	}{
-		{"http from https", "https://panel.test", "panel.test", false, false, false, http.StatusForbidden},
-		{"https from http", "http://panel.test", "panel.test", true, false, false, http.StatusForbidden},
-		{"https default port", "https://panel.test:443", "panel.test", true, false, false, http.StatusCreated},
-		{"http default port", "http://panel.test:80", "panel.test", false, false, false, http.StatusCreated},
-		{"trusted proxy https", "https://panel.test", "panel.test", false, true, true, http.StatusCreated},
-		{"trusted proxy rejects http", "http://panel.test", "panel.test", false, true, true, http.StatusForbidden},
-		{"untrusted forwarded https", "https://panel.test", "panel.test", false, false, true, http.StatusForbidden},
-		{"different port", "https://panel.test:8443", "panel.test", true, false, false, http.StatusForbidden},
-		{"missing origin", "", "panel.test", true, false, false, http.StatusCreated},
+		{"http from https", "https://panel.test", "panel.test", false, false, false, "", http.StatusForbidden},
+		{"https from http", "http://panel.test", "panel.test", true, false, false, "", http.StatusForbidden},
+		{"https default port", "https://panel.test:443", "panel.test", true, false, false, "", http.StatusCreated},
+		{"http default port", "http://panel.test:80", "panel.test", false, false, false, "", http.StatusCreated},
+		{"trusted proxy https", "https://panel.test", "panel.test", false, true, true, proxyPeer, http.StatusCreated},
+		{"trusted proxy rejects http", "http://panel.test", "panel.test", false, true, true, proxyPeer, http.StatusForbidden},
+		{"untrusted forwarded https", "https://panel.test", "panel.test", false, false, true, proxyPeer, http.StatusForbidden},
+		{"forwarded https past the proxy", "https://panel.test", "panel.test", false, true, true, otherPeer, http.StatusForbidden},
+		{"different port", "https://panel.test:8443", "panel.test", true, false, false, "", http.StatusForbidden},
+		{"missing origin", "", "panel.test", true, false, false, "", http.StatusCreated},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture(t, func(c *Config) { c.TrustProxy = tc.proxy })
@@ -123,6 +127,9 @@ func TestCSRFOriginIncludesScheme(t *testing.T) {
 			w := f.do("POST", "/api/clients", map[string]any{"name": tc.name}, withCookie(cookie),
 				withHeader("Origin", tc.origin), func(r *http.Request) {
 					r.Host = tc.host
+					if tc.peer != "" {
+						r.RemoteAddr = tc.peer
+					}
 					if tc.tls {
 						r.TLS = &tls.ConnectionState{}
 					}
@@ -163,33 +170,64 @@ func TestLoginThrottlingPerIP(t *testing.T) {
 	expectStatus(t, w, http.StatusNoContent)
 }
 
+// failOnce makes a check from src that fails, and says whether the limiter let it go ahead.
+func failOnce(l *loginLimiter, src limitSource, now time.Time) bool {
+	if l.take(src, now) > 0 {
+		return false
+	}
+	l.done(src, now, checkFailed)
+	return true
+}
+
+// A new address for every guess gets no more guesses checked than the shared count, and the
+// limiter remembers no more sources than that.
 func TestLoginLimiterFloodCannotGrowMemoryOrBypassThrottle(t *testing.T) {
 	l := newLoginLimiter()
 	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
-	for i := 0; i < limiterSweepAt+1000; i++ {
-		l.fail(fmt.Sprintf("2001:db8::%x", i), now)
+	checked := 0
+	for i := range limiterSweepAt + 1000 {
+		if failOnce(l, addrSource(fmt.Sprintf("2001:db8:%x::1", i)), now) {
+			checked++
+		}
 	}
-	if got := len(l.m); got > limiterSweepAt {
-		t.Fatalf("limiter tracks %d addresses after a flood, want at most %d", got, limiterSweepAt)
+	if checked != loginMaxSharedFailures {
+		t.Fatalf("%d guesses of the flood were checked, want %d", checked, loginMaxSharedFailures)
 	}
-	if d := l.blocked("2001:db8::ffff", now); d <= 0 {
-		t.Fatal("an untracked flood address bypasses the throttle")
+	if got := len(l.m); got > loginMaxSharedFailures {
+		t.Fatalf("limiter tracks %d sources after a flood, want at most %d", got, loginMaxSharedFailures)
+	}
+	if l.take(addrSource("2001:db8:ffff::1"), now) == 0 {
+		t.Fatal("a new address bypasses the throttle")
 	}
 }
 
-func TestLoginLimiterFloodDoesNotLockOutATrackedAddress(t *testing.T) {
+// A browser the panel vouches for keeps its own count through a flood from everywhere else, and
+// the flood's lockout ends after loginLockout.
+func TestLoginLimiterFloodDoesNotLockOutAVouchedBrowser(t *testing.T) {
 	l := newLoginLimiter()
 	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
-	const victim = "198.51.100.7"
-	l.fail(victim, now)
-	for i := 0; i < limiterSweepAt+1000; i++ {
-		l.fail(fmt.Sprintf("2001:db8::%x", i), now)
+	browser := limitSource{key: "device 01", vouched: true}
+	failOnce(l, browser, now)
+	for i := range limiterSweepAt + 1000 {
+		failOnce(l, addrSource(fmt.Sprintf("2001:db8:%x::1", i)), now)
 	}
-	if d := l.blocked("2001:db8::ffff", now); d <= 0 {
-		t.Fatal("the shared flood bucket is not locked")
+	if l.take(addrSource("198.51.100.7"), now) == 0 {
+		t.Fatal("the flood did not use up the shared count")
 	}
-	if d := l.blocked(victim, now); d != 0 {
-		t.Fatalf("an individually tracked address inherited the flood lockout: %v", d)
+	for i := 1; i < loginMaxFailures; i++ {
+		if !failOnce(l, browser, now) {
+			t.Fatalf("the vouched browser was turned away after %d failures of its own", i)
+		}
+	}
+	if l.take(browser, now) == 0 {
+		t.Fatal("the vouched browser was let in after failing loginMaxFailures times")
+	}
+	now = now.Add(loginLockout + time.Second)
+	for _, src := range []limitSource{browser, addrSource("198.51.100.7")} {
+		if wait := l.take(src, now); wait > 0 {
+			t.Fatalf("%s still waits %v after the lockout", src.key, wait)
+		}
+		l.done(src, now, checkUndecided)
 	}
 }
 
@@ -206,14 +244,14 @@ func TestForwardedForOnlyWhenTrusted(t *testing.T) {
 		trust bool
 		want  string
 	}{
-		{"untrusted ignores header", false, "198.51.100.7"},
+		{"untrusted ignores header", false, "127.0.0.1"},
 		{"trusted takes rightmost entry", true, "192.0.2.50"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture(t, func(c *Config) { c.TrustProxy = tc.trust })
 			f.setup()
 			f.do("POST", "/api/login", map[string]string{"username": testUser, "password": "nope nope nope"},
-				withHeader("X-Forwarded-For", "10.9.9.9, 192.0.2.50"))
+				fromAddr("127.0.0.1:40000"), withHeader("X-Forwarded-For", "10.9.9.9, 192.0.2.50"))
 			entries, err := f.st.ListAudit(t.Context(), 1, 0)
 			if err != nil {
 				t.Fatal(err)

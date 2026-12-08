@@ -42,7 +42,7 @@ func TestRebindingPageCannotSetUpThePanel(t *testing.T) {
 	w := f.do("POST", "/api/setup", map[string]string{"username": "rebound", "password": "chosen by the page"}, rebound)
 	if w.Code == http.StatusNoContent {
 		// What the page does next: a token keeps working once the tab is closed.
-		w = f.do("POST", "/api/tokens", map[string]string{"name": "rebound", "scope": "write"},
+		w = f.do("POST", "/api/tokens", map[string]string{"name": "rebound", "scope": "write", "password": "chosen by the page"},
 			withCookie(sessionCookieOf(t, w)), rebound)
 		t.Fatalf("a rebound page set the panel up, then asked for a token: %d %s", w.Code, w.Body)
 	}

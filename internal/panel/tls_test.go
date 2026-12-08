@@ -112,7 +112,7 @@ func TestTLSFingerprint(t *testing.T) {
 		}
 
 		// A read-only token may ask, as the Myntra client does; nobody else may.
-		w := f.do("POST", "/api/tokens", map[string]string{"name": "Myntra", "scope": "read"}, withCookie(c))
+		w := f.do("POST", "/api/tokens", map[string]string{"name": "Myntra", "scope": "read", "password": testPassword}, withCookie(c))
 		expectStatus(t, w, http.StatusCreated)
 		tok := decodeBody[tokenDTO](t, w).Token
 		if got := body(t, f, bearer(tok), overTLS()); got != `{"fingerprint":"`+renewed+`"}` {

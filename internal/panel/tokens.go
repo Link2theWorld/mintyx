@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -65,6 +66,64 @@ func (w *statusRecorder) Write(b []byte) (int, error) {
 	return w.ResponseWriter.Write(b)
 }
 
+const (
+	// refusedLogBudget is how many refused calls a token may have logged per refusedLogWindow.
+	// Past it a call is still refused, only not logged: a token refused over and over would
+	// otherwise fill the audit log.
+	refusedLogBudget = 20
+	refusedLogWindow = 15 * time.Minute
+)
+
+// logBudget counts the refused calls each token had logged in its current window.
+type logBudget struct {
+	mu   sync.Mutex
+	used map[int64]budgetUse
+}
+
+type budgetUse struct {
+	since time.Time
+	n     int
+}
+
+// allow says whether token id may have one more refused call logged now, and counts it if so.
+func (b *logBudget) allow(id int64, now time.Time) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.used == nil {
+		b.used = map[int64]budgetUse{}
+	}
+	u, ok := b.used[id]
+	if !ok || now.Sub(u.since) >= refusedLogWindow || now.Before(u.since) {
+		if !ok && len(b.used) >= 2*maxTokens {
+			for k, old := range b.used {
+				if now.Sub(old.since) >= refusedLogWindow {
+					delete(b.used, k)
+				}
+			}
+		}
+		u = budgetUse{since: now}
+	}
+	if u.n >= refusedLogBudget {
+		return false
+	}
+	u.n++
+	b.used[id] = u
+	return true
+}
+
+// auditRefused logs a call refused to token t, within the token's budget. The call is named by
+// its route, so calls that differ only in an id merge into one entry.
+func (s *Server) auditRefused(r *http.Request, t *model.APIToken, why string) {
+	if !s.refusedLog.allow(t.ID, s.now()) {
+		return
+	}
+	call := r.Pattern
+	if call == "" {
+		call = r.Method + " " + r.URL.Path
+	}
+	s.audit(r, "token.refused", call, why)
+}
+
 // tokenCall runs h for a request signed with an API token. Every call that changes something
 // lands in the audit log under the token's name; reads only update the token's last-used time.
 func (s *Server) tokenCall(w http.ResponseWriter, r *http.Request, tok string, allowed bool, h http.HandlerFunc) {
@@ -82,11 +141,11 @@ func (s *Server) tokenCall(w http.ResponseWriter, r *http.Request, tok string, a
 	call := r.Method + " " + r.URL.Path
 	switch {
 	case !allowed:
-		s.audit(r, "token.refused", call, "only the signed-in admin may do this")
+		s.auditRefused(r, &t, "only the signed-in admin may do this")
 		writeErr(w, http.StatusForbidden, codeForbidden, "API tokens cannot do this; sign in to the panel", "")
 		return
 	case !safeMethod(r.Method) && t.Scope != model.TokenWrite:
-		s.audit(r, "token.refused", call, "read-only token")
+		s.auditRefused(r, &t, "read-only token")
 		writeErr(w, http.StatusForbidden, codeForbidden, "this API token is read-only", "")
 		return
 	}
@@ -101,6 +160,13 @@ func (s *Server) tokenCall(w http.ResponseWriter, r *http.Request, tok string, a
 		status := rec.status
 		if status == 0 {
 			status = http.StatusOK
+		}
+		// A call turned down for what it asked changed nothing. It is logged as refused, with
+		// the failures and within the token's budget, so calls that fail cannot push out of
+		// the log what was done.
+		if status >= http.StatusBadRequest && status < http.StatusInternalServerError {
+			s.auditRefused(r, &t, strconv.Itoa(status))
+			return
 		}
 		s.audit(r, "api.call", call, strconv.Itoa(status))
 	}
@@ -276,16 +342,23 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request) {
 		// pages loaded before the upgrade. The read-write tokens they name as Myntra does are
 		// for pairing, as the migration took the ones made before.
 		Pairing *bool `json:"pairing"`
+		// Password is the admin's; see confirmPassword.
+		Password string `json:"password"`
 	}
 	if !decodeJSON(w, r, &in) {
+		return
+	}
+	// The password is checked holding the lock a password change holds, so a request that
+	// waited out a change is checked against the new password.
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.confirmPassword(w, r, in.Password) {
 		return
 	}
 	pairing := in.Scope == model.TokenWrite && myntraTokenName(strings.TrimSpace(in.Name))
 	if in.Pairing != nil {
 		pairing = *in.Pairing
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	t, secret, err := createAPIToken(r.Context(), s.st, in.Name, in.Scope, pairing, false)
 	switch {
 	case errors.Is(err, ErrTooManyTokens):

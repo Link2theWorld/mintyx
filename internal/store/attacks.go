@@ -13,6 +13,11 @@ import (
 
 const maxAttackSamples = 3
 
+// maxAttackers is how many sources the attack log keeps, those seen most recently. Each source
+// has a row, and a flood from rotating addresses would otherwise add rows without end until the
+// retention prune. The owner's own addresses do not count; the daily totals keep every hit.
+const maxAttackers = 10_000
+
 // visibleAttackers excludes the owner's own addresses, which keep a row only to stay excluded.
 const visibleAttackers = `trusted = 0 AND hits > 0`
 
@@ -98,6 +103,11 @@ func (s *Store) recordAttacks(ctx context.Context, hits []model.AttackHit, trust
 			return err
 		}
 	}
+	if len(hits) > 0 {
+		if err := trimAttackers(ctx, tx, s.maxAttackers); err != nil {
+			return err
+		}
+	}
 	if key != "" {
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
@@ -106,6 +116,16 @@ func (s *Store) recordAttacks(ctx context.Context, hits []model.AttackHit, trust
 		}
 	}
 	return tx.Commit()
+}
+
+// trimAttackers forgets the sources past the max seen most recently. The owner's own addresses
+// stay.
+func trimAttackers(ctx context.Context, tx *sql.Tx, max int) error {
+	_, err := tx.ExecContext(ctx,
+		`DELETE FROM attackers WHERE ip IN (
+			SELECT ip FROM attackers WHERE trusted = 0 ORDER BY last_at DESC, ip LIMIT -1 OFFSET ?)`,
+		max)
+	return err
 }
 
 // PruneAttacks forgets sources not seen since before, and daily totals older than beforeDay ("2006-01-02").

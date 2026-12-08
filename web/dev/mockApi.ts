@@ -292,6 +292,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (path === "/api/tokens" && method === "GET") return send(res, 200, state.tokens);
   if (path === "/api/tokens" && method === "POST") {
     const b = await readBody(req);
+    if (!b.password) return fail(res, 400, "invalid", "password is required", "password");
+    if (b.password !== "correct-horse") return fail(res, 400, "invalid", "password is wrong", "password");
     const name = typeof b.name === "string" ? b.name.trim() : "";
     if (!name) return fail(res, 400, "invalid", "name is required", "name");
     if (state.tokens.some((x) => x.name === name)) return fail(res, 409, "conflict", "another token has this name", "name");

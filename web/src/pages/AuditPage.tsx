@@ -15,9 +15,24 @@ export function AuditPage() {
   const audit = useAudit();
   const entries = audit.data?.pages.flat() ?? [];
   const isFail = (e: AuditEntry) => e.action.endsWith(".fail") || e.action === "token.refused";
-  // Calls made with an API token name it; the admin's own are left unmarked.
-  const actor = (e: AuditEntry) =>
-    e.actor.startsWith("token:") ? <Tag color="blue" style={{ marginInlineStart: 8 }}>{t("audit.byToken", { name: e.actor.slice("token:".length) })}</Tag> : null;
+  // Calls made with an API token or in a login key's session name it; the password's are left
+  // unmarked.
+  const actor = (e: AuditEntry) => {
+    if (e.actor.startsWith("token:")) {
+      return <Tag color="blue" style={{ marginInlineStart: 8 }}>{t("audit.byToken", { name: e.actor.slice("token:".length) })}</Tag>;
+    }
+    if (e.actor.startsWith("key:")) {
+      return <Tag color="purple" style={{ marginInlineStart: 8 }}>{t("audit.byKey", { name: e.actor.slice("key:".length) })}</Tag>;
+    }
+    return null;
+  };
+  // An entry repeated in a row is kept once, with how many times and when the last was.
+  const repeated = (e: AuditEntry) =>
+    e.count > 1 ? (
+      <Tag style={{ marginInlineStart: 8 }} title={t("audit.repeated", { count: e.count, last: formatDateTime(e.lastAt ?? e.at) })}>
+        ×{e.count}
+      </Tag>
+    ) : null;
 
   return (
     <>
@@ -34,6 +49,7 @@ export function AuditPage() {
                     <span>
                       <Typography.Text strong type={isFail(e) ? "danger" : undefined}>{auditActionLabel(e.action, t)}</Typography.Text>
                       {actor(e)}
+                      {repeated(e)}
                     </span>
                     <Typography.Text type="secondary" style={{ fontSize: 12, whiteSpace: "nowrap" }}>{formatDateTime(e.at)}</Typography.Text>
                   </Flex>
@@ -57,6 +73,7 @@ export function AuditPage() {
                     <>
                       <Typography.Text type={isFail(e) ? "danger" : undefined} title={e.action}>{auditActionLabel(e.action, t)}</Typography.Text>
                       {actor(e)}
+                      {repeated(e)}
                     </>
                   ),
                 },

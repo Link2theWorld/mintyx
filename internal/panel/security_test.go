@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -191,92 +190,56 @@ func TestTurningTwoStepOnTakesThePassword(t *testing.T) {
 		http.StatusNoContent)
 }
 
-// A request that passed the limiter while another one held the lock looks again once it has the
-// lock, so a burst of them gets no more password guesses than the limit.
-func TestQueuedPasswordChecksLookAtTheLimiterAgain(t *testing.T) {
-	queued := func(t *testing.T, f *fixture, c *http.Cookie, method, path string, body any) int {
+// Requests that wait for the lock while another password check holds it count from when they
+// started, so a burst of them gets no more password guesses than the limit.
+func TestQueuedPasswordChecksCountAsTheyStart(t *testing.T) {
+	burst := func(t *testing.T, f *fixture, c *http.Cookie, method, path string, body any) {
 		t.Helper()
-		pr, pw := io.Pipe()
-		r := httptest.NewRequest(method, path, pr)
-		r.Host = testHost
-		r.RemoteAddr = "198.51.100.7:40000"
-		r.Header.Set("X-Mintyx", "1")
-		r.AddCookie(c)
-		ip := f.srv.remoteIP(r)
-		w := httptest.NewRecorder()
+		// Holding the lock makes the requests queue for it, as they would behind a slow check.
 		f.srv.mu.Lock()
+		var answers []*httptest.ResponseRecorder
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			f.srv.ServeHTTP(w, r)
-		}()
-		// The handler reads its body only after its first look at the limiter. The write returns
-		// once the handler has read it all, so nothing may follow the object.
-		raw, err := json.Marshal(body)
-		if err != nil {
-			f.srv.mu.Unlock()
-			t.Fatal(err)
-		}
-		wrote := make(chan error, 1)
-		go func() {
-			_, err := pw.Write(raw)
-			_ = pw.Close()
-			wrote <- err
+			answers = sendAtOnce(40, func(int) *httptest.ResponseRecorder { return f.do(method, path, body, withCookie(c)) })
 		}()
 		select {
-		case err := <-wrote:
-			if err != nil {
-				f.srv.mu.Unlock()
-				t.Fatal(err)
-			}
 		case <-done:
-			_ = pr.Close()
-			f.srv.mu.Unlock()
-			t.Fatalf("answered %d before reading the body", w.Code)
-		}
-		for range loginMaxFailures {
-			f.srv.limiter.fail(ip, f.srv.now())
+		case <-time.After(100 * time.Millisecond):
 		}
 		f.srv.mu.Unlock()
 		<-done
-		return w.Code
-	}
-	totpOn := func(f *fixture, c *http.Cookie) bool {
-		return strings.Contains(f.do("GET", "/api/totp", nil, withCookie(c)).Body.String(), `"enabled":true`)
+		checked := 0
+		for _, w := range answers {
+			switch w.Code {
+			case http.StatusBadRequest:
+				checked++
+			case http.StatusTooManyRequests:
+			default:
+				t.Fatalf("status %d, body %s", w.Code, w.Body)
+			}
+		}
+		if checked > loginMaxFailures {
+			t.Fatalf("%d wrong passwords that queued for the lock were checked, want at most %d", checked, loginMaxFailures)
+		}
 	}
 
 	t.Run("turning two-step sign-in on", func(t *testing.T) {
 		f := newFixture(t, nil)
 		c := f.setup()
 		setup := decodeBody[totpSetupResp](t, f.do("POST", "/api/totp/setup", nil, withCookie(c)))
-		in := map[string]string{"password": testPassword, "code": f.code(setup.Secret)}
-		if got := queued(t, f, c, "POST", "/api/totp/enable", in); got != http.StatusTooManyRequests {
-			t.Fatalf("status = %d, want 429", got)
-		}
-		if totpOn(f, c) {
-			t.Fatal("two-step sign-in was turned on")
-		}
+		burst(t, f, c, "POST", "/api/totp/enable", map[string]string{"password": "not it", "code": f.code(setup.Secret)})
 	})
 	t.Run("turning it off", func(t *testing.T) {
 		f := newFixture(t, nil)
 		c := f.setup()
 		secret := f.enableTOTP(c)
-		in := map[string]string{"password": testPassword, "code": f.code(secret)}
-		if got := queued(t, f, c, "POST", "/api/totp/disable", in); got != http.StatusTooManyRequests {
-			t.Fatalf("status = %d, want 429", got)
-		}
-		if !totpOn(f, c) {
-			t.Fatal("two-step sign-in was turned off")
-		}
+		burst(t, f, c, "POST", "/api/totp/disable", map[string]string{"password": "not it", "code": f.code(secret)})
 	})
 	t.Run("changing the password", func(t *testing.T) {
 		f := newFixture(t, nil)
 		c := f.setup()
-		in := map[string]string{"current": testPassword, "new": "a brand new password"}
-		if got := queued(t, f, c, "PUT", "/api/password", in); got != http.StatusTooManyRequests {
-			t.Fatalf("status = %d, want 429", got)
-		}
-		expectStatus(t, f.do("GET", "/api/totp", nil, withCookie(c)), http.StatusOK)
+		burst(t, f, c, "PUT", "/api/password", map[string]string{"current": "not it", "new": "a brand new password"})
 	})
 }
 
@@ -371,7 +334,7 @@ func TestAPITokens(t *testing.T) {
 	c := f.setup()
 	create := func(name, scope string) tokenDTO {
 		t.Helper()
-		w := f.do("POST", "/api/tokens", map[string]string{"name": name, "scope": scope}, withCookie(c))
+		w := f.do("POST", "/api/tokens", map[string]string{"name": name, "scope": scope, "password": testPassword}, withCookie(c))
 		expectStatus(t, w, http.StatusCreated)
 		return decodeBody[tokenDTO](t, w)
 	}
@@ -383,9 +346,9 @@ func TestAPITokens(t *testing.T) {
 	if a := f.lastAudit(); a.Action != "token.create" || a.Target != "deploy" || a.Detail != "write" {
 		t.Fatalf("audit = %+v", a)
 	}
-	expectError(t, f.do("POST", "/api/tokens", map[string]string{"name": "deploy", "scope": "read"}, withCookie(c)), http.StatusConflict, codeConflict, "name")
-	expectError(t, f.do("POST", "/api/tokens", map[string]string{"name": "x", "scope": "admin"}, withCookie(c)), http.StatusBadRequest, codeInvalid, "scope")
-	expectError(t, f.do("POST", "/api/tokens", map[string]string{"name": " ", "scope": "read"}, withCookie(c)), http.StatusBadRequest, codeInvalid, "name")
+	expectError(t, f.do("POST", "/api/tokens", map[string]string{"name": "deploy", "scope": "read", "password": testPassword}, withCookie(c)), http.StatusConflict, codeConflict, "name")
+	expectError(t, f.do("POST", "/api/tokens", map[string]string{"name": "x", "scope": "admin", "password": testPassword}, withCookie(c)), http.StatusBadRequest, codeInvalid, "scope")
+	expectError(t, f.do("POST", "/api/tokens", map[string]string{"name": " ", "scope": "read", "password": testPassword}, withCookie(c)), http.StatusBadRequest, codeInvalid, "name")
 
 	// Only the hash is kept, and the list never shows the token again.
 	stored, err := f.st.ListAPITokens(t.Context())
