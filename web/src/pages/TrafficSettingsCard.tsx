@@ -35,6 +35,8 @@ export function TrafficSettingsCard() {
   const [form] = Form.useForm<TrafficValues>();
   const ipv4Only = Form.useWatch("ipv4Only", form);
   const [busy, setBusy] = useState(false);
+  const [dnsRejected, setDnsRejected] = useState(false);
+  const showDNS = ipv4Only || dnsRejected;
 
   const save = async (v: TrafficValues) => {
     setBusy(true);
@@ -45,9 +47,11 @@ export function TrafficSettingsCard() {
       });
       qc.setQueryData(keys.trafficPolicy, saved);
       form.setFieldsValue(toValues(saved));
+      setDnsRejected(false);
       void message.success(t("common.saved"));
     } catch (e) {
       if (e instanceof ApiError && e.code === "invalid" && e.field === "dnsServers") {
+        setDnsRejected(true);
         form.setFields([{ name: "dnsServers", errors: [fieldErrorText(e, t)] }]);
       } else {
         void message.error(errorText(e, t));
@@ -72,11 +76,11 @@ export function TrafficSettingsCard() {
             name="dnsServers"
             label={t("settings.traffic.dnsServers")}
             extra={t("settings.traffic.dnsServersHelp")}
-            hidden={!ipv4Only}
+            hidden={!showDNS}
           >
             <Input.TextArea autoSize={{ minRows: 2, maxRows: 8 }} spellCheck={false} style={{ maxWidth: 520, fontFamily: "monospace" }} />
           </Form.Item>
-          {ipv4Only && (
+          {showDNS && (
             <Form.Item>
               <Button onClick={() => form.setFieldsValue({ dnsServers: q.data.defaultDnsServers.join("\n") })}>
                 {t("settings.traffic.dnsDefault")}
