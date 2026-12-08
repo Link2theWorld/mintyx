@@ -181,6 +181,8 @@ export const clientSchema = z.object({
   hasHy2Secret: z.boolean().optional(),
   /** The lines this visitor may use; null or absent: every line. [] when they were all deleted. */
   lineIds: z.array(z.number().int()).nullable().optional(),
+  /** When a traffic collection last found this visitor's usage grown; null: never. Read-only. */
+  lastActiveAt: z.string().nullable().optional(),
 });
 export type Client = z.infer<typeof clientSchema>;
 export const clientsResponseSchema = z.object({ clients: z.array(clientSchema) });
