@@ -52,7 +52,7 @@
 |---|---|---|---|
 | GET | `/api/totp` | | `{"enabled": bool}` |
 | POST | `/api/totp/setup` | | `{"secret": "BASE32", "uri": "otpauth://totp/..."}`，新密钥，10 分钟内有效。已开启时 409 |
-| POST | `/api/totp/enable` | `{"code"}` | 204，开启；其余会话全部失效。验证码错 400（`field` 为 `code`）；没有待确认的密钥或已过期 409 |
+| POST | `/api/totp/enable` | `{"password","code"}` | 204，开启；其余会话全部失效。密码错 400（`field` 为 `password`），按登录失败计入限流；验证码错 400（`field` 为 `code`）；没有待确认的密钥或已过期 409 |
 | POST | `/api/totp/disable` | `{"password","code"}` | 204，关闭。密码错 400（`field` 为 `password`），验证码错 400（`field` 为 `code`），两者都按登录失败计入限流；已关闭 409 |
 
 - 验证码是 6 位、30 秒一换的标准 TOTP（SHA-1），兼容常见验证器 App；前后各容许一个时间段的时钟误差。

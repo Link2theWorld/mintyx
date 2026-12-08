@@ -10,14 +10,16 @@ const secret = "JBSWY3DPEHPK3PXP";
 const invalid = (field: string) => ({ status: 400, body: { error: { code: "invalid", message: "no", field } } });
 
 describe("TwoStepCard", () => {
-  it("shows the key as a QR code and turns on only with a right code", async () => {
+  it("shows the key as a QR code and turns on only with the password and a right code", async () => {
     localStorage.setItem(LANG_KEY, "en");
     let enabled = false;
     const calls = fakeApi({
       "GET /api/totp": () => ({ body: { enabled } }),
       "POST /api/totp/setup": { body: { secret, uri: `otpauth://totp/Mintyx:admin?secret=${secret}&issuer=Mintyx` } },
       "POST /api/totp/enable": (call) => {
-        if ((call.body as { code: string }).code !== "654321") return invalid("code");
+        const b = call.body as { password: string; code: string };
+        if (b.password !== "correct horse battery") return invalid("password");
+        if (b.code !== "654321") return invalid("code");
         enabled = true;
         return { status: 204 };
       },
@@ -28,15 +30,25 @@ describe("TwoStepCard", () => {
     expect(await screen.findByRole("img", { name: "QR code of the two-step key" })).toBeInTheDocument();
     expect(screen.getByText(secret)).toBeInTheDocument();
 
+    const password = screen.getByLabelText("Current password");
     const code = screen.getByLabelText("Code");
+    await userEvent.type(password, "wrong one!");
     await userEvent.type(code, "111111");
+    await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    expect(await screen.findByText("The current password is wrong")).toBeInTheDocument();
+    await userEvent.clear(password);
+    await userEvent.type(password, "correct horse battery");
     await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
     expect(await screen.findByText("Wrong code; check that the phone's clock is right")).toBeInTheDocument();
     await userEvent.clear(code);
     await userEvent.type(code, "654 321");
     await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
     expect(await screen.findByText("On")).toBeInTheDocument();
-    expect(calls.filter((c) => c.path === "/api/totp/enable").map((c) => c.body)).toEqual([{ code: "111111" }, { code: "654321" }]);
+    expect(calls.filter((c) => c.path === "/api/totp/enable").map((c) => c.body)).toEqual([
+      { password: "wrong one!", code: "111111" },
+      { password: "correct horse battery", code: "111111" },
+      { password: "correct horse battery", code: "654321" },
+    ]);
   });
 
   it("takes the password and a code to turn it off", async () => {
