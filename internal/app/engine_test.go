@@ -213,8 +213,15 @@ func TestRestartSavesTrafficAndStartsAgain(t *testing.T) {
 	if err := e.Sync(ctx); err != nil {
 		t.Fatal(err)
 	}
+	// The first look at the clock, as the counters are read, gives drained; every later look is a
+	// minute on, so recording the time they get stored instead shows.
 	drained := time.Date(2026, 12, 8, 3, 4, 5, 0, time.UTC)
-	e.now = func() time.Time { return drained }
+	clock := drained
+	e.now = func() time.Time {
+		now := clock
+		clock = clock.Add(time.Minute)
+		return now
+	}
 	e.query = func(context.Context) (map[string]model.Traffic, error) {
 		return map[string]model.Traffic{"c1": {Up: 9}}, nil
 	}

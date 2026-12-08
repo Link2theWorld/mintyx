@@ -188,6 +188,7 @@ type Server struct {
 	mu              sync.Mutex
 	syncPending     bool
 	unstoredTraffic map[int64]model.Traffic
+	unstoredAt      time.Time // when unstoredTraffic was read from Xray
 	// configRefused is whether the last Sync failed because Xray refused the store's config.
 	configRefused bool
 

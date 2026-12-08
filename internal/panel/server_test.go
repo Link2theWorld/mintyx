@@ -217,9 +217,11 @@ func TestRunnerRetriesTrafficAfterFailedWrite(t *testing.T) {
 		return traffic, nil
 	}
 	r := f.srv.NewRunner(time.Minute)
+	read := *f.clock
 	if err := r.Tick(ctx); err == nil || !strings.Contains(err.Error(), "injected traffic store failure") {
 		t.Fatalf("tick error = %v, want traffic write failure", err)
 	}
+	*f.clock = f.clock.Add(time.Minute)
 	if err := r.Tick(ctx); err == nil || reads != 1 {
 		t.Fatalf("tick during continued failure: error = %v, source reads = %d; want error and no second read", err, reads)
 	}
@@ -227,7 +229,6 @@ func TestRunnerRetriesTrafficAfterFailedWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	*f.clock = f.clock.Add(time.Minute)
-	retried := *f.clock
 	expectStatus(t, f.do("POST", "/api/clients/"+itoa(reset.ID)+"/reset-traffic", nil, withCookie(c)), http.StatusNoContent)
 	for range 2 {
 		if err := r.Tick(ctx); err != nil {
@@ -240,8 +241,9 @@ func TestRunnerRetriesTrafficAfterFailedWrite(t *testing.T) {
 		if got.UsedDown != 120 || got.Disabled != model.DisabledQuota {
 			t.Fatalf("retried tick: stored %d bytes, blocked %q; want 120 bytes once and quota block", got.UsedDown, got.Disabled)
 		}
-		if got.LastActiveAt == nil || !got.LastActiveAt.Equal(retried) {
-			t.Fatalf("retried batch: last active %v, want %v, when it was stored", got.LastActiveAt, retried)
+		// However late the write, the visitor was active when its counters were read.
+		if got.LastActiveAt == nil || !got.LastActiveAt.Equal(read) {
+			t.Fatalf("retried batch: last active %v, want %v, when it was read", got.LastActiveAt, read)
 		}
 		got, err = f.st.GetClient(ctx, reset.ID)
 		if err != nil {
@@ -249,6 +251,9 @@ func TestRunnerRetriesTrafficAfterFailedWrite(t *testing.T) {
 		}
 		if got.UsedDown != 0 {
 			t.Fatalf("manual reset restored %d bytes from the failed batch", got.UsedDown)
+		}
+		if got.LastActiveAt == nil || !got.LastActiveAt.Equal(read) {
+			t.Fatalf("reset visitor: last active %v, want %v from the failed batch kept", got.LastActiveAt, read)
 		}
 	}
 }

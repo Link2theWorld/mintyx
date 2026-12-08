@@ -24,11 +24,12 @@ func (s *Server) NewRunner(interval time.Duration) *Runner {
 	return &Runner{s: s, interval: interval}
 }
 
-// storePendingTraffic retries drained counters; their visitors count as last active when the
-// retry stores them. Callers hold s.mu.
+// storePendingTraffic retries drained counters. Their visitors count as last active when the
+// counters were read, however late the write: the panel calls this before it reads Xray again,
+// so they all come from one read. Callers hold s.mu.
 func (s *Server) storePendingTraffic(ctx context.Context) error {
 	if len(s.unstoredTraffic) != 0 {
-		if err := s.st.AddTraffic(ctx, s.unstoredTraffic, s.now()); err != nil {
+		if err := s.st.AddTraffic(ctx, s.unstoredTraffic, s.unstoredAt); err != nil {
 			return err
 		}
 		s.unstoredTraffic = nil
@@ -59,8 +60,9 @@ func (r *Runner) Tick(ctx context.Context) error {
 		loc = nil
 		source = func(context.Context) (map[string]model.Traffic, error) { return nil, nil }
 	}
-	res, tickErr := quota.Tick(ctx, s.st, source, s.now(), loc)
-	s.unstoredTraffic = res.UnstoredTraffic
+	now := s.now()
+	res, tickErr := quota.Tick(ctx, s.st, source, now, loc)
+	s.unstoredTraffic, s.unstoredAt = res.UnstoredTraffic, now
 	s.auditCycleResets(ctx, res.CycleResets)
 	var syncErr error
 	if res.Changed || s.syncPending {

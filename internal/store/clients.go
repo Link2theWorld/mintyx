@@ -62,7 +62,7 @@ func (s *Store) CreateClient(ctx context.Context, c *model.Client) error {
 
 // UpdateClient writes the admin-editable fields only, the cycle settings, the exit and the lines
 // included. Usage counters belong to AddTraffic/ResetTraffic/StartCycle, LastActiveAt to
-// AddTraffic and Disabled to SetClientDisabled.
+// AddTraffic/ResetTraffic and Disabled to SetClientDisabled.
 func (s *Store) UpdateClient(ctx context.Context, c *model.Client) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -152,8 +152,14 @@ func (s *Store) AddTraffic(ctx context.Context, deltas map[int64]model.Traffic, 
 	return tx.Commit()
 }
 
-func (s *Store) ResetTraffic(ctx context.Context, id int64) error {
-	return expectOneRow(s.db.ExecContext(ctx, `UPDATE clients SET used_up = 0, used_down = 0 WHERE id = ?`, id))
+// ResetTraffic zeroes the client's usage. activeAt, unless zero, is when traffic that the reset
+// leaves uncounted was collected: it is recorded as LastActiveAt the way AddTraffic records it.
+func (s *Store) ResetTraffic(ctx context.Context, id int64, activeAt time.Time) error {
+	if activeAt.IsZero() {
+		return expectOneRow(s.db.ExecContext(ctx, `UPDATE clients SET used_up = 0, used_down = 0 WHERE id = ?`, id))
+	}
+	return expectOneRow(s.db.ExecContext(ctx, `UPDATE clients SET used_up = 0, used_down = 0,
+		last_active_at = MAX(COALESCE(last_active_at, ''), ?) WHERE id = ?`, formatTime(activeAt), id))
 }
 
 // StartCycle moves the client into the monthly cycle that began at start, zeroing its usage

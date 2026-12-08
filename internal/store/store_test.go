@@ -375,7 +375,8 @@ func TestClientNotFound(t *testing.T) {
 		"Update":      func() error { return s.UpdateClient(ctx, &model.Client{ID: 42, Name: "a", Secret: "b", SubToken: "c"}) },
 		"Delete":      func() error { return s.DeleteClient(ctx, 42) },
 		"SetDisabled": func() error { return s.SetClientDisabled(ctx, 42, model.DisabledManual) },
-		"Reset":       func() error { return s.ResetTraffic(ctx, 42) },
+		"Reset":       func() error { return s.ResetTraffic(ctx, 42, time.Time{}) },
+		"ResetActive": func() error { return s.ResetTraffic(ctx, 42, time.Now()) },
 	}
 	for name, op := range ops {
 		t.Run(name, func(t *testing.T) {
@@ -441,7 +442,7 @@ func TestAddTrafficAccumulatesAndReset(t *testing.T) {
 	check(a.ID, 11, 22)
 	check(b.ID, 3, 4)
 
-	if err := s.ResetTraffic(ctx, a.ID); err != nil {
+	if err := s.ResetTraffic(ctx, a.ID, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	check(a.ID, 0, 0)
@@ -548,7 +549,7 @@ func TestAddTrafficRecordsLastActive(t *testing.T) {
 	}
 
 	// Resetting usage, a new cycle, a block and an edit all keep the time.
-	if err := s.ResetTraffic(ctx, a.ID); err != nil {
+	if err := s.ResetTraffic(ctx, a.ID, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.StartCycle(ctx, a.ID, second, true); err != nil {
@@ -567,6 +568,51 @@ func TestAddTrafficRecordsLastActive(t *testing.T) {
 	}
 	if got, _ := s.GetClient(ctx, a.ID); got.Name != "renamed" || got.UsedDown != 0 || !got.LastActiveAt.Equal(first) {
 		t.Fatalf("a after reset, cycle, block and edit = %+v, want last active %v kept", got, first)
+	}
+}
+
+// A reset that drops collected traffic records when it was collected, as AddTraffic would have:
+// a visitor never active becomes active, and an earlier time never replaces a later one.
+func TestResetTrafficRecordsDroppedTraffic(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	at := time.Date(2026, 12, 8, 3, 0, 0, 0, time.UTC)
+	later := at.Add(time.Minute)
+	for _, step := range []struct {
+		name     string
+		before   *time.Time // last active before the reset
+		activeAt time.Time
+		want     *time.Time
+	}{
+		{"never active, nothing dropped", nil, time.Time{}, nil},
+		{"never active, traffic dropped", nil, at, &at},
+		{"nothing dropped", &at, time.Time{}, &at},
+		{"earlier traffic dropped", &at, at.Add(-time.Hour), &at},
+		{"later traffic dropped", &at, later, &later},
+	} {
+		c := newClient(step.name)
+		c.UsedDown = 7 // brought along, as an import does, without any activity yet
+		if err := s.CreateClient(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+		if step.before != nil {
+			if err := s.AddTraffic(ctx, map[int64]model.Traffic{c.ID: {Up: 3}}, *step.before); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := s.ResetTraffic(ctx, c.ID, step.activeAt); err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+		got, err := s.GetClient(ctx, c.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.UsedUp != 0 || got.UsedDown != 0 {
+			t.Errorf("%s: used %d/%d, want 0/0", step.name, got.UsedUp, got.UsedDown)
+		}
+		if (got.LastActiveAt == nil) != (step.want == nil) || got.LastActiveAt != nil && !got.LastActiveAt.Equal(*step.want) {
+			t.Errorf("%s: last active %v, want %v", step.name, got.LastActiveAt, step.want)
+		}
 	}
 }
 

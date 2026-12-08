@@ -2,6 +2,7 @@ package panel
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"testing"
@@ -105,5 +106,71 @@ func TestVisitorLastActiveFollowsTraffic(t *testing.T) {
 	other := decodeBody[clientDTO](t, w)
 	if stored, err := f.st.GetClient(ctx, other.ID); err != nil || other.LastActiveAt != nil || stored.LastActiveAt != nil {
 		t.Fatalf("created with lastActiveAt: answered %v, stored %v, %v; want never", other.LastActiveAt, stored.LastActiveAt, err)
+	}
+}
+
+// Resetting a visitor's usage reads Xray's counters first. The bytes the reset drops still show
+// that the visitor was active then, and every other visitor's bytes count as read then, even when
+// storing them has to wait for a later tick.
+func TestResetTrafficRecordsWhoWasActive(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	ctx := t.Context()
+	phone := f.createClient(c, "phone", 0)
+	tablet := f.createClient(c, "tablet", 0)
+	laptop := f.createClient(c, "laptop", 0)
+	raw, err := sql.Open("sqlite", f.dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	// Storing new upload fails for now; zeroing usage still works.
+	if _, err := raw.Exec(`CREATE TRIGGER fail_upload BEFORE UPDATE OF used_up ON clients
+		WHEN NEW.used_up > OLD.used_up BEGIN SELECT RAISE(FAIL, 'injected traffic store failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	batch := map[string]model.Traffic{
+		model.Client{ID: phone.ID}.StatsTag():  {Down: 2_000_000},
+		model.Client{ID: tablet.ID}.StatsTag(): {Up: 25},
+		// Xray keeps listing a visitor it has seen, with zeros while it is idle.
+		model.Client{ID: laptop.ID}.StatsTag(): {},
+	}
+	f.eng.traffic = func(context.Context) (map[string]model.Traffic, error) {
+		out := batch
+		batch = nil // Xray drains its counters when read.
+		return out, nil
+	}
+	*f.clock = f.clock.Add(10 * time.Second)
+	read := *f.clock
+	// The reset is saved, but the tablet's bytes are not stored yet: the panel answers that it
+	// could not finish applying the change.
+	expectStatus(t, f.do("POST", "/api/clients/"+itoa(phone.ID)+"/reset-traffic", nil, withCookie(c)), http.StatusBadGateway)
+	if _, err := raw.Exec(`DROP TRIGGER fail_upload`); err != nil {
+		t.Fatal(err)
+	}
+	*f.clock = f.clock.Add(time.Minute)
+	if err := f.srv.NewRunner(time.Minute).Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []struct {
+		name     string
+		id       int64
+		up, down int64
+		active   *time.Time
+	}{
+		{"phone", phone.ID, 0, 0, &read},
+		{"tablet", tablet.ID, 25, 0, &read},
+		{"laptop", laptop.ID, 0, 0, nil},
+	} {
+		got, err := f.st.GetClient(ctx, want.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.UsedUp != want.up || got.UsedDown != want.down {
+			t.Errorf("%s: used %d up, %d down; want %d, %d", want.name, got.UsedUp, got.UsedDown, want.up, want.down)
+		}
+		if (got.LastActiveAt == nil) != (want.active == nil) || got.LastActiveAt != nil && !got.LastActiveAt.Equal(*want.active) {
+			t.Errorf("%s: last active %v, want %v", want.name, got.LastActiveAt, want.active)
+		}
 	}
 }
