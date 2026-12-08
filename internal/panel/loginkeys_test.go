@@ -333,3 +333,18 @@ func TestLoginKeyRejectsDuplicatesAndBadInput(t *testing.T) {
 	in = newEd25519LoginKey(t).input("", "read")
 	expectError(t, f.do("POST", "/api/login-keys", in, withCookie(c)), http.StatusBadRequest, codeInvalid, "name")
 }
+
+func TestKeySignInLeavesPasswordFailuresCounted(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	k := newEd25519LoginKey(t)
+	expectStatus(t, f.do("POST", "/api/login-keys", k.input("Mac", "read"), withCookie(c)), http.StatusCreated)
+	wrong := map[string]string{"username": testUser, "password": "not the password"}
+	for range loginMaxFailures - 1 {
+		expectError(t, f.do("POST", "/api/login", wrong), http.StatusUnauthorized, codeUnauthorized, "")
+	}
+	f.loginWithKey(k)
+	expectError(t, f.do("POST", "/api/login", wrong), http.StatusUnauthorized, codeUnauthorized, "")
+	expectError(t, f.do("POST", "/api/login", map[string]string{"username": testUser, "password": testPassword}),
+		http.StatusTooManyRequests, codeRateLimited, "")
+}

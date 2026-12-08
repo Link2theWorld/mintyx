@@ -211,7 +211,7 @@ func (s *Server) postLoginWithKey(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnauthorized, codeUnauthorized, "the challenge was used already; ask for a new one", "challenge")
 		return
 	}
-	s.limiter.reset(ip)
+	// The limiter is left alone: a key that may only read must not clear wrong passwords.
 	ttl := keySessionTTL
 	if key.Hardware {
 		ttl = hardwareSessionTTL

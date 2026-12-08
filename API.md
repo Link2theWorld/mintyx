@@ -101,6 +101,7 @@
 | DELETE | `/api/login-keys/{id}` | | 204，删除；这把钥匙已登录的会话全部失效 |
 
 - 签名的内容是 `mintyx login key\n` 后面接挑战原文（UTF-8）。`signature` 是签名的标准 base64。
+- 钥匙登录成功不清零这个 IP 的登录失败次数（见「两步验证」），只读的钥匙也就不能用来抹掉猜错的密码。
 - `algorithm`：`ed25519`（`publicKey` 是 32 字节公钥的标准 base64，签名 64 字节）或 `p256`（ECDSA P-256 +
   SHA-256，`publicKey` 是 65 字节非压缩点，签名是 ASN.1 DER），比如 Mac 安全芯片里的密钥。
 - `hardware`：设备登记时自报的「私钥导不出来、每次签名要本人确认」。面板无法验证，只用来决定会话时长：
