@@ -82,7 +82,7 @@ xattr -d com.apple.quarantine ~/Downloads/mintyx-deploy
    （重装系统后属正常，可在页面上点“忘记旧指纹并重新连接”）。
 2. 检查系统，上传面板程序，安装 Xray 和 Naive 线路用的 Caddy，注册并启动 `mintyx` 服务。
 3. 通过 SSH 隧道调用面板自己的接口：创建管理员、填入服务器地址、新建一条 REALITY 线路和一个访客，
-   取回分享链接。
+   取回分享链接。创建管理员要用面板的一次性设置密钥，部署器以 root 从 `/var/lib/mintyx/setup-key` 读出。
 4. 如果服务器上启用了 ufw 或 firewalld，放行这条线路的 TCP 端口。
 5. 如果部署前选了 **Myntra**（默认选中），继续在服务器上建受限 SSH 账户 `mintyx-link` 和 API 令牌，端到端验证受限隧道后再把配对包交给本机 Myntra，页面显示“已添加到本机 Myntra”；如果配对失败（比如本机还没装 Myntra），页面会提示原因并退回显示二维码和分享链接，同时提供“重试配对”。
 6. 显示结果：Myntra 配对结果（或二维码与链接）、面板管理员密码（只在这时显示，部署器不保存）；选其他客户端时还会提示该装哪个 App。
@@ -91,6 +91,9 @@ xattr -d com.apple.quarantine ~/Downloads/mintyx-deploy
 部署器会建一条只有本机能用的 SSH 隧道；关掉部署器，隧道就断开。
 
 如果服务器上已经装过并初始化过 Mintyx，部署器只会报告“已部署”，不会去动已有的账号和线路。
+例外是这次运行时服务器上还没有面板数据库、面板一启动却已经有了管理员：这说明有人抢在部署器前面设置了面板，
+而读得到设置密钥的只有 root。部署器这时报错 `panel_taken`，不把这台服务器当成已部署的交给你；
+请先查清是谁、怎么拿到 root 的，最好重装系统后再部署。
 
 勾了“从 3x-ui 搬过来”（命令行是 `-no-line`）时，第 3 步建好管理员、填好服务器地址就结束：
 不建线路和访客，第 4 步也跳过，结果页上只有管理员密码和接下来要在服务器上运行的命令，见下面的“从 3x-ui 搬过来”。
@@ -140,6 +143,7 @@ sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -apply && su
 | `/usr/local/lib/mintyx/` | Xray（`xray`、`geoip.dat`、`geosite.dat`），来自 XTLS/Xray-core 官方发布的固定版本，下载后校验 SHA-256。目录里已有的 `geoip.dat`、`geosite.dat` 不会被覆盖，升级 Xray 也一样；只有加 `-update-geo` 时才换成官方包里的 |
 | `/usr/local/lib/mintyx/caddy-naive` | Naive 线路用的 Caddy，来自 Mintyx 自己的 `caddy-naive-v*` 发布，下载后校验部署器里固定的 SHA-256。下载不到时部署照常完成，只是暂时建不了 Naive 线路，重新部署一次即可补上 |
 | `/var/lib/mintyx/` | 面板数据（权限 0700） |
+| `/var/lib/mintyx/setup-key` | 面板还没有管理员时的一次性设置密钥（权限 0600），设置完成后面板自己删掉 |
 | `/etc/systemd/system/mintyx.service` | 开机自启的服务 |
 | ufw / firewalld | 仅在已启用时，放行线路的端口（Hysteria2 放 UDP，其余放 TCP）；之后在面板里新建、改端口、删除线路时，面板自己放行或撤掉它加的规则；从不放行面板端口 |
 | 缺少时安装的软件包 | `curl`、`unzip`（只有在服务器上没有可用的下载或解压工具时） |
@@ -339,6 +343,7 @@ mintyx-deploy myntra -host 203.0.113.7 -name 东京 -no-client -json  # 重新�
 | `no_payload` | 这个部署器里没有服务器那种 CPU 的面板程序 |
 | `no_cover_site` | 服务器连不上任何可用的伪装网站 |
 | `panel_not_answering` | 面板服务启动了但没有响应，`message` 里附了服务日志的最后几行 |
+| `panel_taken` | 面板刚装好就被别人设置了管理员（这次运行前服务器上没有面板数据库）。能做到的人有服务器的 root 权限，先查清原因，最好重装系统再部署 |
 | `upload_corrupt` | 上传的文件在路上损坏了，重试即可 |
 | `panel` | 面板的接口返回了错误 |
 | `not_deployed` | 服务器上没装面板或尚未初始化（`reset-password`、`myntra`） |

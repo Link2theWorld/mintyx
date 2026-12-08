@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"net"
@@ -152,14 +153,23 @@ type Config struct {
 	SSHLog SSHLogReader
 	// TLS is the certificate the panel serves HTTPS with itself (-tls-cert); nil when it
 	// serves plain HTTP, as it does behind a reverse proxy that terminates TLS.
-	TLS    PanelCert
-	Logger *slog.Logger
+	TLS PanelCert
+	// AllowedHosts are further host names browsers may reach the panel under (-allowed-hosts),
+	// such as the one a reverse proxy serves it at; "*.example.com" stands for any one name
+	// under example.com. See servesHost for the names allowed without them.
+	AllowedHosts []string
+	// SetupKeyFile is where a panel without an admin keeps the key its setup asks for; "" keeps
+	// the key in memory alone, which only tests can read.
+	SetupKeyFile string
+	Logger       *slog.Logger
 }
 
 // PanelCert is the certificate the panel terminates TLS with.
 type PanelCert interface {
 	// Fingerprint is the SHA-256 of the leaf certificate's DER in lowercase hex.
 	Fingerprint() string
+	// DNSNames are the host names the certificate is for.
+	DNSNames() []string
 }
 
 const (
@@ -236,6 +246,12 @@ type Server struct {
 	reachRunning atomic.Bool
 
 	cert PanelCert
+	// allowedHosts is Config.AllowedHosts, normalised.
+	allowedHosts []string
+	// setupKeyFile is Config.SetupKeyFile. setupKey is what setup asks for, "" once the admin
+	// exists; s.mu guards it.
+	setupKeyFile string
+	setupKey     string
 
 	attacks     *attack.Collector
 	whois       Whois
@@ -290,6 +306,7 @@ func New(cfg Config) (*Server, error) {
 		challenges: map[[32]byte]loginChallenge{},
 		limiter:    newLoginLimiter(),
 	}
+	s.setupKeyFile = cfg.SetupKeyFile
 	s.usedKeyChallenges = map[[32]byte]usedKeyChallenge{}
 	_, _ = rand.Read(s.keyChallengeKey[:])
 	if s.attacks = cfg.Attacks; s.attacks == nil {
@@ -354,6 +371,15 @@ func New(cfg Config) (*Server, error) {
 	s.localAddr = hostHasAddr
 	for _, p := range cfg.ReservedPorts {
 		s.reserved[p] = true
+	}
+	for _, h := range cfg.AllowedHosts {
+		if !validHostPattern(h) {
+			return nil, fmt.Errorf("panel: allowed host %q is not a host name; give names such as panel.example.com, without scheme or port", h)
+		}
+		s.allowedHosts = append(s.allowedHosts, normalHost(h))
+	}
+	if err := s.prepareSetupKey(context.Background()); err != nil {
+		return nil, err
 	}
 	s.startedAt = s.now()
 	s.life, s.stopLife = context.WithCancel(context.Background())
@@ -488,6 +514,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			if !s.sameOrigin(r) {
 				writeErr(w, http.StatusForbidden, codeForbidden, "cross-origin request", "")
+				return
+			}
+			// A page of another site can be same-origin too, under a name of its own that
+			// leads here; see servesHost.
+			if !s.originServed(w, r) {
 				return
 			}
 		}

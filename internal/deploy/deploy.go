@@ -55,6 +55,11 @@ var (
 	ErrNoCoverSite = errors.New("the panel found no reachable cover site for REALITY")
 	// ErrPanelNotAnswering means the service was started but its API never came up.
 	ErrPanelNotAnswering = errors.New("the panel was started but does not answer")
+	// ErrPanelTaken means a panel this run installed had an admin before the deployer made one.
+	// Setting a new panel up takes the key only root can read, so someone else acts as root on
+	// the server.
+	ErrPanelTaken = errors.New("someone else set up the panel while it was being installed: it had no database " +
+		"when this run started it, yet it already has an admin; doing that takes root on the server")
 )
 
 // UnsupportedError means the server is not something the deployer can set up.
@@ -288,6 +293,7 @@ func (d *deployRun) run(ctx context.Context) error {
 	var session struct {
 		NeedsSetup bool `json:"needsSetup"`
 	}
+	newDatabase := false
 	if err := d.step(StepService, func() (string, error) {
 		restart := "0"
 		if restartService {
@@ -300,6 +306,7 @@ func (d *deployRun) run(ctx context.Context) error {
 		if err != nil {
 			return "", err
 		}
+		newDatabase = out.Values()["database"] == "new"
 		if err := d.waitForPanel(ctx, p, &session); err != nil {
 			return "", err
 		}
@@ -308,6 +315,10 @@ func (d *deployRun) run(ctx context.Context) error {
 		return err
 	}
 
+	if !session.NeedsSetup && newDatabase {
+		// Nobody but the deployer had any business making this panel's admin.
+		return d.step(StepSetup, func() (string, error) { return "", ErrPanelTaken })
+	}
 	if !session.NeedsSetup && d.req.AdminPassword == "" {
 		// Someone already chose this panel's password; the deployer has no business guessing it.
 		d.res.AlreadyDeployed = true
@@ -323,11 +334,15 @@ func (d *deployRun) run(ctx context.Context) error {
 	}
 	if err := d.step(StepSetup, func() (string, error) {
 		if session.NeedsSetup {
+			key, err := d.setupKey(ctx)
+			if err != nil {
+				return "", err
+			}
 			password, err := newPassword()
 			if err != nil {
 				return "", err
 			}
-			creds := map[string]string{"username": admin, "password": password}
+			creds := map[string]string{"username": admin, "password": password, "setupKey": key}
 			if err := p.do(ctx, http.MethodPost, "/api/setup", creds, nil); err != nil {
 				return "", err
 			}
@@ -396,6 +411,20 @@ func xrayProblem(out Output, err error) error {
 		return fmt.Errorf("Xray was installed but does not run on this server: %w", err)
 	}
 	return err
+}
+
+// setupKey reads the key a panel without an admin asks its setup for, from the file only root
+// can read.
+func (d *deployRun) setupKey(ctx context.Context) (string, error) {
+	out, err := d.c.RunRoot(ctx, Script{Name: "setup-key", Body: setupKeyBody, Vars: []Var{{"DATA", DataDir}}})
+	if err != nil {
+		return "", err
+	}
+	key := out.Values()["key"]
+	if key == "" {
+		return "", fmt.Errorf("the panel keeps no setup key in %s/setup-key; restart it with systemctl restart mintyx, then deploy again", DataDir)
+	}
+	return key, nil
 }
 
 func (d *deployRun) waitForPanel(ctx context.Context, p *panelClient, session any) error {

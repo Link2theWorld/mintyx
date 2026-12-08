@@ -76,7 +76,7 @@ func TestEveryScriptParses(t *testing.T) {
 		"sshd-settings": sshdSettingsBody, "panel-info": panelInfoBody,
 		"token-create": tokenCreateBody, "token-revoke": tokenRevokeBody, "token-revoke-hash": tokenRevokeHashBody,
 		"myntra-link-user": myntraLinkUserBody, "myntra-link-remove-key": myntraLinkRemoveKeyBody,
-		"myntra-link-sshd": myntraLinkSSHDBody,
+		"myntra-link-sshd": myntraLinkSSHDBody, "setup-key": setupKeyBody,
 	}
 	for name, body := range bodies {
 		cmd := exec.Command("sh", "-n")
@@ -616,6 +616,43 @@ func TestServiceScriptRestartsAProcessRunningAReplacedBinary(t *testing.T) {
 				t.Fatalf("systemctl calls = %q, want %q", calls, want)
 			}
 		})
+	}
+}
+
+// The deployer tells a panel it just installed from one that was there before by whether the
+// database existed before the service started.
+func TestServiceScriptTellsWhetherTheDatabaseIsNew(t *testing.T) {
+	requireSh(t)
+	dir := t.TempDir()
+	stubs, data := filepath.Join(dir, "bin"), filepath.Join(dir, "data")
+	os.MkdirAll(stubs, 0o755)
+	// The panel creates its database when it starts.
+	writeStub(t, stubs, "systemctl", `if [ "$1" = show ]; then echo "MainPID=0"; elif [ "$1" = start ] || [ "$1" = restart ]; then : > "$STUB_DATA/mintyx.db"; fi`+"\n")
+	unitPath := filepath.Join(dir, "mintyx.service")
+	s := Script{Name: "service", Body: serviceBody, Vars: []Var{
+		{"DATA", data}, {"UNIT_PATH", unitPath}, {"UNIT", unitFile}, {"RESTART", "0"},
+		{"BIN", "/usr/local/bin/mintyx"}, {"PROC", filepath.Join(dir, "proc")},
+	}}
+	for _, want := range []string{"new", "existing"} {
+		r := runLocally(t, s, stubs, "STUB_DATA="+data)
+		if r.code != 0 || r.value("database") != want {
+			t.Fatalf("exit %d, database=%q, want %q\n%s", r.code, r.value("database"), want, r.stderr)
+		}
+	}
+}
+
+func TestSetupKeyScript(t *testing.T) {
+	requireSh(t)
+	data := t.TempDir()
+	s := Script{Name: "setup-key", Body: setupKeyBody, Vars: []Var{{"DATA", data}}}
+	if r := runLocally(t, s, ""); r.code != 0 || r.value("key") != "" || !strings.Contains(r.stdout, "key=") {
+		t.Fatalf("without a key file: exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
+	}
+	if err := os.WriteFile(filepath.Join(data, "setup-key"), []byte("ABCDEFGHIJKLMNOPQRSTUVWXYZ\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r := runLocally(t, s, ""); r.code != 0 || r.value("key") != "ABCDEFGHIJKLMNOPQRSTUVWXYZ" {
+		t.Fatalf("with a key file: exit %d, key %q, stderr %q", r.code, r.value("key"), r.stderr)
 	}
 }
 

@@ -14,6 +14,7 @@ import (
 	"io"
 	"net"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -96,7 +97,15 @@ type VPS struct {
 	LinkAllowExec bool
 	// DropSSHConnectionAfterLinkSSHD emulates a brief sshd reload disconnect after myntra-link-sshd.
 	DropSSHConnectionAfterLinkSSHD bool
+	// OnFirstStart runs as the service script starts the panel for the first time, given the
+	// panel's URL: someone else on the server reaching the fresh panel before the deployer does.
+	// It runs under the VPS's lock, so it may call SetupKey but no other method.
+	OnFirstStart func(panelURL string)
 
+	// started is whether the panel ever ran, which created its database.
+	started bool
+	// setupKeyFile is where the panel keeps its setup key; it never changes after New.
+	setupKeyFile string
 	files        map[string][]byte
 	xrayVersion  string
 	geoInstalled bool
@@ -127,14 +136,17 @@ func New(t testing.TB) *VPS {
 	v.SSH.SetPassword(User, Password)
 	v.SSH.Handle(v.exec)
 
-	st, err := store.Open(filepath.Join(t.TempDir(), "panel.db"))
+	data := t.TempDir()
+	st, err := store.Open(filepath.Join(data, "panel.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	v.st = st
+	v.setupKeyFile = filepath.Join(data, panel.SetupKeyFileName)
 	srv, err := panel.New(panel.Config{
 		Store: st, Engine: idleEngine{}, Keys: app.Keys{}, ReservedPorts: []int{8088, 10085},
+		SetupKeyFile: v.setupKeyFile,
 		// The fake server's 443 is free; nothing on the machine running the tests may be stopped,
 		// and its firewall is left alone.
 		Ports:    freePorts{},
@@ -226,6 +238,16 @@ func (v *VPS) TempUploads() []string {
 		}
 	}
 	return out
+}
+
+// SetupKey is what the panel's setup key file holds, "" when there is none: what root on the
+// server could read. It takes no lock, so OnFirstStart may call it.
+func (v *VPS) SetupKey() string {
+	b, err := os.ReadFile(v.setupKeyFile)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
 }
 
 // Ran returns the scripts executed so far, oldest first.
@@ -439,7 +461,7 @@ var rootOnly = map[string]bool{
 	"install-file": true, "xray-install": true, "caddy-install": true, "service": true, "firewall": true,
 	"keylogin-apply": true, "keylogin-rollback": true, "reset-password": true, "sshd-settings": true,
 	"panel-info": true, "token-create": true, "token-revoke": true, "token-revoke-hash": true, "myntra-link-user": true,
-	"myntra-link-remove-key": true, "myntra-link-sshd": true,
+	"myntra-link-remove-key": true, "myntra-link-sshd": true, "setup-key": true,
 }
 
 func (v *VPS) script(e *sshtest.Exec, in io.Reader, asRoot bool) int {
@@ -527,12 +549,29 @@ func (v *VPS) script(e *sshtest.Exec, in io.Reader, asRoot bool) int {
 		if restart || !v.panelRunning {
 			v.runningPanel = v.files[vars["BIN"]]
 		}
+		if v.started {
+			say("database=existing")
+		} else {
+			say("database=new")
+		}
 		v.panelRunning = true
+		if !v.started {
+			v.started = true
+			if v.OnFirstStart != nil {
+				v.OnFirstStart("http://" + v.panelAddr)
+			}
+		}
 		if restart {
 			say("service=restarted")
 		} else {
 			say("service=started")
 		}
+	case "setup-key":
+		key := ""
+		if vars["DATA"] == "/var/lib/mintyx" {
+			key = v.SetupKey()
+		}
+		say("key=%s", key)
 	case "service-log":
 		say("mintyx.service: (fake journal)")
 	case "firewall":

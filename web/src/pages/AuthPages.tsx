@@ -17,6 +17,10 @@ interface Credentials {
   confirm?: string;
 }
 
+interface SetupForm extends Credentials {
+  setupKey: string;
+}
+
 function AuthCard({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   const { t } = useI18n();
   return (
@@ -135,17 +139,20 @@ export function SetupPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const submit = async (v: Credentials) => {
+  const submit = async (v: SetupForm) => {
     setBusy(true);
     setError(null);
     try {
-      await api.setup(v.username, v.password);
+      // Copied from a terminal, the key may come with spaces or a line break around or inside it.
+      await api.setup(v.username, v.password, v.setupKey.replace(/\s/g, ""));
       await qc.invalidateQueries({ queryKey: keys.session });
       void navigate("/", { replace: true });
     } catch (e) {
       if (e instanceof ApiError && e.code === "conflict") {
         await qc.invalidateQueries({ queryKey: keys.session });
         setError(t("auth.setupTaken"));
+      } else if (e instanceof ApiError && e.code === "invalid" && e.field === "setupKey") {
+        setError(t("auth.setupKeyWrong"));
       } else {
         setError(errorText(e, t));
       }
@@ -156,9 +163,17 @@ export function SetupPage() {
 
   return (
     <AuthCard title={t("auth.setupTitle")} hint={t("auth.setupHint")}>
-      <Form<Credentials> layout="vertical" onFinish={(v) => void submit(v)} requiredMark={false}>
+      <Form<SetupForm> layout="vertical" onFinish={(v) => void submit(v)} requiredMark={false}>
+        <Form.Item
+          name="setupKey"
+          label={t("auth.setupKey")}
+          extra={t("auth.setupKeyHint")}
+          rules={[{ required: true, whitespace: true, message: t("auth.required") }]}
+        >
+          <Input autoComplete="off" spellCheck={false} autoFocus size="large" />
+        </Form.Item>
         <Form.Item name="username" label={t("auth.username")} rules={[{ required: true, whitespace: true, message: t("auth.required") }]}>
-          <Input autoComplete="username" autoFocus size="large" />
+          <Input autoComplete="username" size="large" />
         </Form.Item>
         <Form.Item
           name="password"

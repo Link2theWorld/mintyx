@@ -5,9 +5,10 @@ import { describe, expect, it } from "vitest";
 import { LANG_KEY } from "../i18n/I18nProvider";
 import { fakeApi } from "../test/fakeApi";
 import { renderWithProviders } from "../test/render";
-import { LoginPage } from "./AuthPages";
+import { LoginPage, SetupPage } from "./AuthPages";
 
 const unauthorized = (field: string) => ({ status: 401, body: { error: { code: "unauthorized", message: "no", field } } });
+const failure = (status: number, code: string, field: string) => ({ status, body: { error: { code, message: "no", field } } });
 
 function renderLogin(routes: Parameters<typeof fakeApi>[0]) {
   localStorage.setItem(LANG_KEY, "en");
@@ -70,5 +71,50 @@ describe("LoginPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
     await waitFor(() => expect(screen.getByLabelText("Password")).toBeInTheDocument());
     expect(screen.getByRole("alert")).toHaveTextContent("enter the password again");
+  });
+
+  it("says so when the panel does not answer to the address the page was opened at", async () => {
+    renderLogin({ "POST /api/login": failure(403, "forbidden", "host") });
+    await enterPassword();
+    expect(await screen.findByRole("alert")).toHaveTextContent("doesn't answer to this address");
+  });
+});
+
+function renderSetup(routes: Parameters<typeof fakeApi>[0]) {
+  localStorage.setItem(LANG_KEY, "en");
+  const calls = fakeApi({ "GET /api/session": { body: { needsSetup: true, username: null } }, ...routes });
+  renderWithProviders(
+    <MemoryRouter initialEntries={["/setup"]}>
+      <Routes>
+        <Route path="/setup" element={<SetupPage />} />
+        <Route path="/" element={<p>home</p>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  return calls;
+}
+
+async function setUp(setupKey: string) {
+  await userEvent.type(screen.getByLabelText("Setup key"), setupKey);
+  await userEvent.type(screen.getByLabelText("Username"), "admin");
+  await userEvent.type(screen.getByLabelText("Password"), "correct horse battery");
+  await userEvent.type(screen.getByLabelText("Repeat password"), "correct horse battery");
+  await userEvent.click(screen.getByRole("button", { name: "Create and continue" }));
+}
+
+describe("SetupPage", () => {
+  it("sends the setup key from the server along with the new admin", async () => {
+    const calls = renderSetup({ "POST /api/setup": { status: 204 } });
+    await setUp(" ABCDEFGHIJKLM NOPQRSTUVWXYZ ");
+    expect(await screen.findByText("home")).toBeInTheDocument();
+    expect(calls.filter((c) => c.path === "/api/setup").map((c) => c.body)).toEqual([
+      { username: "admin", password: "correct horse battery", setupKey: "ABCDEFGHIJKLMNOPQRSTUVWXYZ" },
+    ]);
+  });
+
+  it("says when the setup key is wrong", async () => {
+    renderSetup({ "POST /api/setup": failure(400, "invalid", "setupKey") });
+    await setUp("WRONGWRONGWRONGWRONGWRONG2");
+    expect(await screen.findByRole("alert")).toHaveTextContent("setup key is wrong");
   });
 });

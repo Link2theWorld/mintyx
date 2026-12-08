@@ -195,6 +195,8 @@ func classify(err error) *cliError {
 		e.Code, e.Hint = "no_cover_site", "the server reached no cover site; try again later, or with another -region"
 	case errors.Is(err, deploy.ErrPanelNotAnswering):
 		e.Code = "panel_not_answering"
+	case errors.Is(err, deploy.ErrPanelTaken):
+		e.Code, e.Hint = "panel_taken", "whoever set the new panel up can act as root on the server; find out how, and preferably reinstall the server's system before deploying again"
 	case errors.Is(err, deploy.ErrUploadCorrupt):
 		e.Code, e.Hint = "upload_corrupt", "the upload was damaged on the way; try again"
 	case errors.Is(err, deploy.ErrNotDeployed):
