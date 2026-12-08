@@ -90,6 +90,21 @@ xattr -d com.apple.quarantine ~/Downloads/mintyx-deploy
 面板只监听服务器的 `127.0.0.1:8088`，不对公网开放。要打开面板，点页面上的“打开面板”，
 部署器会建一条只有本机能用的 SSH 隧道；关掉部署器，隧道就断开。
 
+想在服务器上用反向代理、以自己的域名打开面板时，这个域名如果既不是面板设置里的公网地址，也不是订阅地址的主机名，
+要给面板加 `-allowed-hosts <域名>`（多个用逗号隔开）。不加的话浏览器里能看到登录页，但登录和所有改动都会被拒绝。
+代理终结 TLS 时还要加 `-trust-proxy`。部署器每次运行都会把 `/etc/systemd/system/mintyx.service` 改回原样，
+所以不要直接改这个文件：运行 `sudo systemctl edit mintyx` 写一个覆盖，保存后运行 `sudo systemctl restart mintyx`。
+
+```ini
+[Service]
+ExecStart=
+ExecStart=/usr/local/bin/mintyx -data /var/lib/mintyx -listen 127.0.0.1:8088 -xray /usr/local/lib/mintyx/xray -trust-proxy -allowed-hosts panel.example.com
+```
+
+空的 `ExecStart=` 先清掉原来的命令，下一行是原来的命令加上新参数。原来的命令以 `systemctl cat mintyx` 里的
+`ExecStart` 为准，上面是默认的那条；部署时用过 `-geo-dir` 的，会多一个 `-geo-dir` 参数。覆盖会一直生效，
+以后部署器换了服务的启动参数，要照 `systemctl cat mintyx` 里新的那一行改覆盖。
+
 如果服务器上已经装过并初始化过 Mintyx，部署器只会报告“已部署”，不会去动已有的账号和线路。
 例外是这次运行时服务器上还没有面板数据库、面板一启动却已经有了管理员：这说明有人抢在部署器前面设置了面板，
 而读得到设置密钥的只有 root。部署器这时报错 `panel_taken`，不把这台服务器当成已部署的交给你；
