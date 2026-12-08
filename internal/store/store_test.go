@@ -793,6 +793,24 @@ func TestSettings(t *testing.T) {
 	}
 }
 
+func TestGetSettingsReadsKeysTogether(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	if err := s.SetSettings(ctx, map[string]string{"a": "1", "b": ""}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.GetSettings(ctx, "a", "b", "missing")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]string{"a": "1", "b": ""}; !reflect.DeepEqual(got, want) {
+		t.Errorf("GetSettings = %v, want %v", got, want)
+	}
+	if got, err := s.GetSettings(ctx); err != nil || len(got) != 0 {
+		t.Errorf("GetSettings() = %v %v, want empty", got, err)
+	}
+}
+
 func TestSetSettingsWritesAllKeys(t *testing.T) {
 	ctx := context.Background()
 	s := openTest(t)

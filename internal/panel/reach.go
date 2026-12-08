@@ -116,18 +116,18 @@ func (s *Server) loadReachConfig(ctx context.Context) (cfg reachConfigDTO, passw
 		ConfirmRounds:   reachDefaultConfirm,
 		SMTP:            reachSMTPDTO{Port: reachDefaultSMTPPort, Security: string(notify.StartTLS)},
 	}
-	raw, found, err := s.st.GetSetting(ctx, settingReachConfig)
+	// One read, as they are written together: a host read before a PUT and a password read
+	// after it would mail the new password to the old host.
+	kv, err := s.st.GetSettings(ctx, settingReachConfig, settingReachPassword)
 	if err != nil {
 		return cfg, "", err
 	}
-	if found {
+	if raw, found := kv[settingReachConfig]; found {
 		if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
 			return cfg, "", fmt.Errorf("panel: stored reach config: %w", err)
 		}
 	}
-	if password, _, err = s.st.GetSetting(ctx, settingReachPassword); err != nil {
-		return cfg, "", err
-	}
+	password = kv[settingReachPassword]
 	cfg.SMTP.Password, cfg.SMTP.PasswordSet = "", password != ""
 	return cfg, password, nil
 }
