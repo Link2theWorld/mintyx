@@ -231,6 +231,8 @@ type Server struct {
 	// deviceKey signs the cookies that tell a browser that signed in before from others at its
 	// address; see vouch.
 	deviceKey [32]byte
+	// refusedLog limits how many refused calls of each API token are logged.
+	refusedLog logBudget
 	// proxyIgnored is set once a request from a peer that is no trusted proxy brought
 	// X-Forwarded-* headers, so that is logged once.
 	proxyIgnored atomic.Bool

@@ -13,6 +13,11 @@ import (
 
 const maxAttackSamples = 3
 
+// maxAttackers is how many sources the attack log keeps, those seen most recently. Each source
+// has a row, and a flood from rotating addresses would otherwise add rows without end until the
+// retention prune. The owner's own addresses do not count; the daily totals keep every hit.
+const maxAttackers = 10_000
+
 // visibleAttackers excludes the owner's own addresses, which keep a row only to stay excluded.
 const visibleAttackers = `trusted = 0 AND hits > 0`
 
@@ -95,6 +100,14 @@ func (s *Store) recordAttacks(ctx context.Context, hits []model.AttackHit, trust
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO attack_daily (day, kind, hits) VALUES (?, ?, ?)
 			 ON CONFLICT (day, kind) DO UPDATE SET hits = hits + excluded.hits`, h.Day, h.Kind, h.Count); err != nil {
+			return err
+		}
+	}
+	if len(hits) > 0 {
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM attackers WHERE ip IN (
+				SELECT ip FROM attackers WHERE trusted = 0 ORDER BY last_at DESC, ip LIMIT -1 OFFSET ?)`,
+			s.maxAttackers); err != nil {
 			return err
 		}
 	}

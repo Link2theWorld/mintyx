@@ -770,7 +770,8 @@ func TestAuditPaging(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := model.AuditEntry{ID: ids[4], At: at.Add(4 * time.Second).UTC(), Action: "act4", Target: "t", Detail: "d", RemoteIP: "203.0.113.7"}
+	want := model.AuditEntry{ID: ids[4], At: at.Add(4 * time.Second).UTC(), Action: "act4", Target: "t", Detail: "d", RemoteIP: "203.0.113.7",
+		Count: 1, LastAt: at.Add(4 * time.Second).UTC()}
 	if !reflect.DeepEqual(es[0], want) {
 		t.Fatalf("entry\n got %+v\nwant %+v", es[0], want)
 	}

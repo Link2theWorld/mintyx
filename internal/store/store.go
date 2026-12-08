@@ -36,6 +36,9 @@ const busyTimeoutMillis = 5000
 type Store struct {
 	db  *sql.DB
 	rdb *sql.DB
+	// auditMaxRows caps the audit log, and auditMaxFailures the failed sign-ins and refused calls
+	// in it; maxAttackers caps the sources the attack log keeps. Tests lower them.
+	auditMaxRows, auditMaxFailures, maxAttackers int
 }
 
 func Open(path string) (*Store, error) {
@@ -50,7 +53,7 @@ func Open(path string) (*Store, error) {
 		return nil, fmt.Errorf("store: open %s: %w", path, err)
 	}
 	db.SetMaxOpenConns(1)
-	s := &Store{db: db}
+	s := &Store{db: db, auditMaxRows: auditMaxRows, auditMaxFailures: auditMaxFailures, maxAttackers: maxAttackers}
 	if err := s.migrate(context.Background()); err != nil {
 		_ = db.Close()
 		return nil, err

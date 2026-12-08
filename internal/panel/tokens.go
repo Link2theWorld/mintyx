@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -65,6 +66,64 @@ func (w *statusRecorder) Write(b []byte) (int, error) {
 	return w.ResponseWriter.Write(b)
 }
 
+const (
+	// refusedLogBudget is how many refused calls a token may have logged per refusedLogWindow.
+	// Past it a call is still refused, only not logged: a token refused over and over would
+	// otherwise fill the audit log.
+	refusedLogBudget = 20
+	refusedLogWindow = 15 * time.Minute
+)
+
+// logBudget counts the refused calls each token had logged in its current window.
+type logBudget struct {
+	mu   sync.Mutex
+	used map[int64]budgetUse
+}
+
+type budgetUse struct {
+	since time.Time
+	n     int
+}
+
+// allow says whether token id may have one more refused call logged now, and counts it if so.
+func (b *logBudget) allow(id int64, now time.Time) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.used == nil {
+		b.used = map[int64]budgetUse{}
+	}
+	u, ok := b.used[id]
+	if !ok || now.Sub(u.since) >= refusedLogWindow || now.Before(u.since) {
+		if !ok && len(b.used) >= 2*maxTokens {
+			for k, old := range b.used {
+				if now.Sub(old.since) >= refusedLogWindow {
+					delete(b.used, k)
+				}
+			}
+		}
+		u = budgetUse{since: now}
+	}
+	if u.n >= refusedLogBudget {
+		return false
+	}
+	u.n++
+	b.used[id] = u
+	return true
+}
+
+// auditRefused logs a call refused to token t, within the token's budget. The call is named by
+// its route, so calls that differ only in an id merge into one entry.
+func (s *Server) auditRefused(r *http.Request, t *model.APIToken, why string) {
+	if !s.refusedLog.allow(t.ID, s.now()) {
+		return
+	}
+	call := r.Pattern
+	if call == "" {
+		call = r.Method + " " + r.URL.Path
+	}
+	s.audit(r, "token.refused", call, why)
+}
+
 // tokenCall runs h for a request signed with an API token. Every call that changes something
 // lands in the audit log under the token's name; reads only update the token's last-used time.
 func (s *Server) tokenCall(w http.ResponseWriter, r *http.Request, tok string, allowed bool, h http.HandlerFunc) {
@@ -82,11 +141,11 @@ func (s *Server) tokenCall(w http.ResponseWriter, r *http.Request, tok string, a
 	call := r.Method + " " + r.URL.Path
 	switch {
 	case !allowed:
-		s.audit(r, "token.refused", call, "only the signed-in admin may do this")
+		s.auditRefused(r, &t, "only the signed-in admin may do this")
 		writeErr(w, http.StatusForbidden, codeForbidden, "API tokens cannot do this; sign in to the panel", "")
 		return
 	case !safeMethod(r.Method) && t.Scope != model.TokenWrite:
-		s.audit(r, "token.refused", call, "read-only token")
+		s.auditRefused(r, &t, "read-only token")
 		writeErr(w, http.StatusForbidden, codeForbidden, "this API token is read-only", "")
 		return
 	}

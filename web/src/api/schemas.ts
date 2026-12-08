@@ -251,6 +251,9 @@ export const auditEntrySchema = z.object({
   remoteIp: z.string(),
   /** "" for the admin's session, "token:NAME" for a call made with that API token. */
   actor: z.string(),
+  /** How many times in a row the entry happened, from `at` to `lastAt`. */
+  count: z.number().int().default(1),
+  lastAt: z.string().optional(),
 });
 export type AuditEntry = z.infer<typeof auditEntrySchema>;
 

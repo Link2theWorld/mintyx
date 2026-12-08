@@ -36,7 +36,7 @@ func (f *fixture) timesLogged(action string) int {
 	n := 0
 	for _, e := range entries {
 		if e.Action == action {
-			n++
+			n += e.Count
 		}
 	}
 	return n
@@ -286,5 +286,60 @@ func TestForwardedForFromNamedProxies(t *testing.T) {
 		if a := f.lastAudit(); a.RemoteIP != tc.want {
 			t.Errorf("from %s: audit remote IP %q, want %q", tc.peer, a.RemoteIP, tc.want)
 		}
+	}
+}
+
+// A token refused over and over is logged a few times, not once for every call: the call is
+// named by its route, repeats in a row merge, and past a budget nothing more is logged until
+// the budget's window has passed.
+func TestRefusedTokenCallsAreLoggedWithinABudget(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	w := f.do("POST", "/api/tokens", map[string]any{"name": "reader", "scope": "read"}, withCookie(c))
+	expectStatus(t, w, http.StatusCreated)
+	tok := decodeBody[tokenDTO](t, w).Token
+	refuse := func(method, path string) {
+		t.Helper()
+		expectError(t, f.do(method, path, map[string]any{"name": "x"}, bearer(tok)), http.StatusForbidden, codeForbidden, "")
+	}
+	for i := range 100 {
+		refuse([]string{"PUT", "DELETE"}[i%2], fmt.Sprintf("/api/clients/%d", i))
+	}
+	entries, err := f.st.ListAudit(t.Context(), 1000, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, e := range entries {
+		if e.Action != "token.refused" {
+			continue
+		}
+		n++
+		if e.Target != "PUT /api/clients/{id}" && e.Target != "DELETE /api/clients/{id}" {
+			t.Errorf("refused call logged as %q, want its route", e.Target)
+		}
+	}
+	if n == 0 || n > refusedLogBudget {
+		t.Fatalf("%d entries logged for 100 refused calls, want 1 to %d", n, refusedLogBudget)
+	}
+
+	*f.clock = f.clock.Add(refusedLogWindow + time.Second)
+	for i := range 4 {
+		refuse("PUT", fmt.Sprintf("/api/clients/%d", i))
+	}
+	got := decodeBody[struct {
+		Entries []struct {
+			Action string
+			Target string
+			Count  int
+			At     time.Time
+			LastAt time.Time
+		}
+	}](t, f.do("GET", "/api/audit?limit=1", nil, withCookie(c)))
+	if len(got.Entries) != 1 {
+		t.Fatalf("audit = %+v", got)
+	}
+	if e := got.Entries[0]; e.Action != "token.refused" || e.Count != 4 || e.LastAt.Before(e.At) {
+		t.Errorf("newest entry = %+v; want token.refused 4 times", e)
 	}
 }

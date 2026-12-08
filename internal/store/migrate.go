@@ -244,6 +244,16 @@ UPDATE api_tokens SET pairing = 1 WHERE (
 	`
 ALTER TABLE clients ADD COLUMN last_active_at TEXT;
 `,
+	// An entry repeated in a row is stored once with how many times and when last. The indexes
+	// find the newest entries of each kind the log keeps a number of: failed sign-ins and refused
+	// calls, and everything else.
+	`
+ALTER TABLE audit_log ADD COLUMN count INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE audit_log ADD COLUMN last_at TEXT NOT NULL DEFAULT '';
+UPDATE audit_log SET last_at = at;
+CREATE INDEX audit_log_failures ON audit_log (id) WHERE action IN ('login.fail', 'token.refused');
+CREATE INDEX audit_log_others ON audit_log (id) WHERE action NOT IN ('login.fail', 'token.refused');
+`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {

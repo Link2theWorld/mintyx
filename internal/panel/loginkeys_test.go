@@ -384,7 +384,7 @@ func (f *fixture) loginOKs() int {
 	n := 0
 	for _, e := range entries {
 		if e.Action == "login.ok" {
-			n++
+			n += e.Count
 		}
 	}
 	return n

@@ -692,6 +692,7 @@ export const zh = {
   "audit.col.detail": "详情",
   "audit.col.ip": "来源 IP",
   "audit.byToken": "令牌：{name}",
+  "audit.repeated": "连续 {count} 次，最后一次在 {last}",
   "audit.action.setup": "初始化管理员",
   "audit.action.login.ok": "登录成功",
   "audit.action.login.fail": "登录失败",
