@@ -2,6 +2,7 @@ package hosthealth
 
 import (
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -44,6 +45,17 @@ const (
 	maxUnsent = 50
 )
 
+// diskKey starts the key of every disk item: "disk:" and its mount point.
+const diskKey = "disk:"
+
+// itemKey names an item in the state: "disk:<mount>" for a disk, "memory" for the memory.
+func itemKey(kind Kind, target string) string {
+	if kind == KindDisk {
+		return diskKey + target
+	}
+	return string(kind)
+}
+
 // watched is one item alerts look at. Load is not one: it only ever warns, and warnings never mail.
 type watched struct {
 	key, target string
@@ -55,29 +67,45 @@ type watched struct {
 func watchedItems(r Report) []watched {
 	var out []watched
 	for _, d := range r.Disks {
-		out = append(out, watched{key: "disk:" + d.Mount, target: d.Mount, kind: KindDisk,
+		out = append(out, watched{key: itemKey(KindDisk, d.Mount), target: d.Mount, kind: KindDisk,
 			danger: diskLevel(d) == Danger, free: d.Free, total: d.Total})
 	}
 	if r.MemTotal != nil && r.MemAvailable != nil {
 		total, avail := *r.MemTotal, *r.MemAvailable
-		out = append(out, watched{key: "memory", kind: KindMemory,
+		out = append(out, watched{key: itemKey(KindMemory, ""), kind: KindMemory,
 			danger: memoryLevel(total, avail) == Danger, free: avail, total: total})
 	}
 	return out
 }
 
-// Apply folds one check into the state; the changes it confirms are added to Unsent. An item the
-// check could not read neither counts toward a change nor breaks a streak.
+// Apply folds one check into the state; the changes it confirms are added to Unsent.
+//
+// Only checks next to each other count as in a row, so a check that could not read an item
+// starts that item's count over. An item already alerted stays alerted meanwhile: read in danger
+// again, it mails nothing more. A disk the check no longer lists, though it read the root
+// filesystem, is not watched any more, as when the data directory moved to another filesystem:
+// it is forgotten without a recovery mail, since nobody knows whether it recovered, and should
+// it come back it starts afresh.
 func (s AlertState) Apply(r Report, now time.Time) AlertState {
 	next := AlertState{LastCheckAt: now, Items: map[string]ItemState{}, Unsent: slices.Clone(s.Unsent)}
 	stale := !s.LastCheckAt.IsZero() && now.Sub(s.LastCheckAt) > streakGap
+	items := watchedItems(r)
+	read := make(map[string]bool, len(items))
+	for _, w := range items {
+		read[w.key] = true
+	}
+	// The root is always listed when it can be read, so then the disks listed are all there are.
+	disksListed := read[itemKey(KindDisk, "/")]
 	for k, it := range s.Items {
-		if stale {
+		switch {
+		case !read[k] && disksListed && strings.HasPrefix(k, diskKey):
+			continue
+		case !read[k] || stale:
 			it.Streak = 0
 		}
 		next.Items[k] = it
 	}
-	for _, w := range watchedItems(r) {
+	for _, w := range items {
 		it := next.Items[w.key]
 		if w.danger != it.Alerted {
 			it.Streak++

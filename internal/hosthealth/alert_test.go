@@ -92,13 +92,78 @@ func TestChecksFarApartAreNotInARow(t *testing.T) {
 	}
 }
 
-func TestAnUnreadableItemNeitherCountsNorBreaksAStreak(t *testing.T) {
-	states := run(AlertState{}, root(rootDanger), Report{}, root(rootDanger))
+// Two checks in a row means two checks next to each other: one that cannot read the item between
+// them breaks the run.
+func TestACheckThatCannotReadAnItemBreaksItsRun(t *testing.T) {
+	states := run(AlertState{}, root(rootDanger), Report{}, root(rootDanger), root(rootDanger))
 	if n := len(states[1].Unsent); n != 0 {
 		t.Fatalf("a check that read nothing made %d changes", n)
 	}
-	if n := len(states[2].Unsent); n != 1 {
-		t.Errorf("danger, unreadable, danger made %d changes, want 1", n)
+	if n := len(states[2].Unsent); n != 0 {
+		t.Fatalf("danger, unreadable, danger made %d changes", n)
+	}
+	if n := len(states[3].Unsent); n != 1 {
+		t.Errorf("a second danger right after made %d changes, want 1", n)
+	}
+}
+
+// An alerted item stays alerted while it cannot be read: read in danger again it mails nothing
+// more, and its recovery still takes two checks in a row.
+func TestAnAlertOutlastsAnUnreadableCheck(t *testing.T) {
+	total, low, plenty := 2000*mib, 50*mib, 1000*mib
+	memory := func(available uint64) Report {
+		r := root(rootOK)
+		r.MemTotal, r.MemAvailable = &total, &available
+		return r
+	}
+	unread := root(rootOK) // the root disk read, the memory not
+	states := run(AlertState{}, memory(low), memory(low), unread, memory(low), memory(low),
+		memory(plenty), unread, memory(plenty), memory(plenty))
+	alert := Change{Kind: KindMemory, Danger: true, Free: low, Total: total}
+	if got := states[2]; !reflect.DeepEqual(got.Unsent, []Change{alert}) || !got.Items["memory"].Alerted {
+		t.Fatalf("after an unreadable check: unsent %+v, items %+v; want the alert standing", got.Unsent, got.Items)
+	}
+	if got := states[4].Unsent; !reflect.DeepEqual(got, []Change{alert}) {
+		t.Errorf("in danger again: unsent %+v, want only the first alert", got)
+	}
+	if got := states[7].Unsent; !reflect.DeepEqual(got, []Change{alert}) {
+		t.Errorf("fine, unreadable, fine: unsent %+v, want no recovery yet", got)
+	}
+	recovery := Change{Kind: KindMemory, Free: plenty, Total: total}
+	if got := states[8].Unsent; !reflect.DeepEqual(got, []Change{alert, recovery}) {
+		t.Errorf("unsent %+v, want the alert, then one recovery", got)
+	}
+
+	// A check that read no disk at all, not even the root, forgets no disk either.
+	disk := run(AlertState{}, root(rootDanger), root(rootDanger), Report{}, root(rootDanger), root(rootDanger))
+	if got := disk[4]; len(got.Unsent) != 1 || !got.Items["disk:/"].Alerted {
+		t.Errorf("unsent %+v, items %+v; want the one alert, still standing", got.Unsent, got.Items)
+	}
+}
+
+// A disk no longer listed while the root is read is not watched any more, as when the data
+// directory moved to another filesystem: it is forgotten without a recovery, and should it come
+// back it starts afresh.
+func TestADiskNoLongerListedIsForgotten(t *testing.T) {
+	const dataLow = gib // 1% of 100 GiB
+	both := Report{Disks: []Disk{{Mount: "/", Total: 20 * gib, Free: rootOK}, {Mount: "/data", Total: 100 * gib, Free: dataLow}}}
+	anHourUnlisted := slices.Repeat([]Report{root(rootOK)}, 12)
+	states := run(AlertState{}, slices.Concat([]Report{both, both}, anHourUnlisted, []Report{both, both})...)
+	alert := Change{Kind: KindDisk, Target: "/data", Danger: true, Free: dataLow, Total: 100 * gib}
+	if got := states[1].Unsent; !reflect.DeepEqual(got, []Change{alert}) {
+		t.Fatalf("after two checks: unsent %+v, want %+v", got, alert)
+	}
+	if got := states[2]; !reflect.DeepEqual(got.Unsent, []Change{alert}) || got.Items != nil {
+		t.Errorf("once /data is gone: unsent %+v, items %+v; want no recovery and nothing remembered", got.Unsent, got.Items)
+	}
+	if got := states[len(states)-1].Unsent; !reflect.DeepEqual(got, []Change{alert, alert}) {
+		t.Errorf("back, still in danger: unsent %+v, want a fresh alert", got)
+	}
+
+	// One reading in danger, gone for an hour, then another one: not two checks in a row.
+	states = run(AlertState{}, slices.Concat([]Report{both}, anHourUnlisted, []Report{both})...)
+	if got := states[len(states)-1].Unsent; len(got) != 0 {
+		t.Errorf("danger, unlisted for an hour, danger made changes: %+v", got)
 	}
 }
 
