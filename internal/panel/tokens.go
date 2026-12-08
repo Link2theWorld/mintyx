@@ -161,6 +161,13 @@ func (s *Server) tokenCall(w http.ResponseWriter, r *http.Request, tok string, a
 		if status == 0 {
 			status = http.StatusOK
 		}
+		// A call turned down for what it asked changed nothing. It is logged as refused, with
+		// the failures and within the token's budget, so calls that fail cannot push out of
+		// the log what was done.
+		if status >= http.StatusBadRequest && status < http.StatusInternalServerError {
+			s.auditRefused(r, &t, strconv.Itoa(status))
+			return
+		}
 		s.audit(r, "api.call", call, strconv.Itoa(status))
 	}
 }
@@ -341,6 +348,10 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &in) {
 		return
 	}
+	// The password is checked holding the lock a password change holds, so a request that
+	// waited out a change is checked against the new password.
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if !s.confirmPassword(w, r, in.Password) {
 		return
 	}
@@ -348,8 +359,6 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request) {
 	if in.Pairing != nil {
 		pairing = *in.Pairing
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	t, secret, err := createAPIToken(r.Context(), s.st, in.Name, in.Scope, pairing, false)
 	switch {
 	case errors.Is(err, ErrTooManyTokens):

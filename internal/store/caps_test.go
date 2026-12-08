@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -140,5 +141,68 @@ func TestAttackersKeepTheMostRecentlySeen(t *testing.T) {
 	}
 	if trusted != 1 || kinds != 5 {
 		t.Errorf("%d trusted addresses and %d kinds rows kept, want 1 and 5", trusted, kinds)
+	}
+}
+
+// A database from before the caps, or holding more than they allow, is brought within them when
+// it is opened, before anything new is written.
+func TestOpeningTrimsWhatIsOverTheCaps(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "mintyx.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	fill := func(n int, insert string, args ...any) {
+		t.Helper()
+		if _, err := s.db.ExecContext(ctx, `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?) `+insert,
+			append([]any{n}, args...)...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const others, failures, sources = auditMaxRows + 3, auditMaxFailures + 5, maxAttackers + 4
+	stamp := formatTime(attackT0)
+	fill(others, `INSERT INTO audit_log (at, last_at, action, target, detail, remote_ip)
+		SELECT ?, ?, 'client.update', 'c' || i, '', '' FROM n`, stamp, stamp)
+	fill(failures, `INSERT INTO audit_log (at, last_at, action, target, detail, remote_ip)
+		SELECT ?, ?, 'login.fail', 'admin', i, '' FROM n`, stamp, stamp)
+	// Source i was seen last i nanoseconds into the year.
+	seen := func(i int) string { return fmt.Sprintf("2026-01-01T00:00:00.%09dZ", i) }
+	fill(sources, `INSERT INTO attackers (ip, first_at, last_at, hits)
+		SELECT printf('2001:db8::%x', i), ?, printf('2026-01-01T00:00:00.%09dZ', i), 1 FROM n`, seen(0))
+	if err := s.RecordAttacks(ctx, nil, []string{"198.51.100.1"}, attackT0); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	if s, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	var n int
+	var oldest string
+	query := func(q string) {
+		t.Helper()
+		if err := s.db.QueryRowContext(ctx, q).Scan(&n, &oldest); err != nil {
+			t.Fatal(err)
+		}
+	}
+	query(`SELECT COUNT(*), MIN(id) FROM audit_log WHERE action = 'client.update'`)
+	if want := fmt.Sprint(others - auditMaxRows + 1); n != auditMaxRows || oldest != want {
+		t.Errorf("%d other entries kept from id %s, want %d from id %s", n, oldest, auditMaxRows, want)
+	}
+	query(`SELECT COUNT(*), MIN(id) FROM audit_log WHERE action = 'login.fail'`)
+	if want := fmt.Sprint(others + failures - auditMaxFailures + 1); n != auditMaxFailures || oldest != want {
+		t.Errorf("%d failures kept from id %s, want %d from id %s", n, oldest, auditMaxFailures, want)
+	}
+	query(`SELECT COUNT(*), MIN(last_at) FROM attackers WHERE trusted = 0`)
+	if want := seen(sources - maxAttackers + 1); n != maxAttackers || oldest != want {
+		t.Errorf("%d sources kept, the least recently seen at %s; want %d from %s", n, oldest, maxAttackers, want)
+	}
+	query(`SELECT COUNT(*), '' FROM attackers WHERE trusted = 1`)
+	if n != 1 {
+		t.Errorf("%d of the owner's addresses kept, want 1", n)
 	}
 }

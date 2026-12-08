@@ -58,6 +58,10 @@ func Open(path string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
+	if err := s.keepWithinCaps(context.Background()); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("store: trim %s to its caps: %w", path, err)
+	}
 	if s.rdb, err = sql.Open("sqlite", base+"&_pragma=query_only(1)"); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("store: open %s: %w", path, err)

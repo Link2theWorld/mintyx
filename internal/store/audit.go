@@ -112,10 +112,36 @@ func (s *Store) capAudit(ctx context.Context, tx *sql.Tx, action string, id int6
 	if id-oldest < int64(max) {
 		return nil
 	}
+	return trimAudit(ctx, tx, kind, max)
+}
+
+// trimAudit deletes the entries of kind past the newest max.
+func trimAudit(ctx context.Context, tx *sql.Tx, kind string, max int) error {
 	_, err := tx.ExecContext(ctx,
 		`DELETE FROM audit_log WHERE `+kind+` AND id <= (SELECT id FROM audit_log WHERE `+kind+` ORDER BY id DESC LIMIT 1 OFFSET ?)`,
 		max)
 	return err
+}
+
+// keepWithinCaps brings the audit log and the attack log within their caps. Open runs it, for a
+// database from before the caps or one holding more than they allow; from then on every write
+// keeps them there.
+func (s *Store) keepWithinCaps(ctx context.Context) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := trimAudit(ctx, tx, auditFailures, s.auditMaxFailures); err != nil {
+		return err
+	}
+	if err := trimAudit(ctx, tx, auditOthers, s.auditMaxRows); err != nil {
+		return err
+	}
+	if err := trimAttackers(ctx, tx, s.maxAttackers); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // ListAudit returns up to limit entries newest first, strictly older than beforeID

@@ -328,11 +328,12 @@ func (s *Server) createLoginKey(w http.ResponseWriter, r *http.Request) {
 		s.writeFail(w, err)
 		return
 	}
+	// Checked holding the lock, as createToken does.
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if !s.confirmPassword(w, r, in.Password) {
 		return
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	if err := s.roomForLoginKeys(r.Context(), 1); err != nil {
 		s.writeFail(w, err)
 		return

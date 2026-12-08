@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 var (
@@ -564,4 +566,70 @@ func TestKeySessionActionsNameTheKey(t *testing.T) {
 
 	expectStatus(t, f.do("POST", "/api/clients", map[string]any{"name": "laptop", "quotaBytes": 0}, withCookie(c)), http.StatusCreated)
 	logged("client.create", "")
+}
+
+// A token's call turned down for what it asks changes nothing. It is logged with the failures,
+// within the token's budget, so calls that fail cannot push what was done out of the log.
+func TestFailedTokenCallsAreLoggedAsRefused(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	w := f.do("POST", "/api/tokens", map[string]any{"name": "deploy", "scope": "write", "password": testPassword}, withCookie(c))
+	expectStatus(t, w, http.StatusCreated)
+	tok := decodeBody[tokenDTO](t, w).Token
+	for i := range 100 {
+		expectStatus(t, f.do("DELETE", fmt.Sprintf("/api/clients/%d", 1000+i), nil, bearer(tok)), http.StatusNotFound)
+	}
+	if n := f.timesLogged("api.call"); n != 0 {
+		t.Errorf("%d failed calls logged as api.call", n)
+	}
+	targets := f.loggedTargets("token.refused")
+	if n := f.timesLogged("token.refused"); len(targets) == 0 || n > refusedLogBudget {
+		t.Fatalf("%d failed calls logged as refused, want 1 to %d", n, refusedLogBudget)
+	}
+	for _, target := range targets {
+		if target != "DELETE /api/clients/{id}" {
+			t.Errorf("failed call logged as %q, want its route", target)
+		}
+	}
+}
+
+// The password a new credential takes is checked once the request may make changes: a password
+// change that lands while the request waits is the one it has to match.
+func TestNewCredentialsAreCheckedAgainstAPasswordChangedMeanwhile(t *testing.T) {
+	for _, tc := range []struct {
+		name, path string
+		body       func(t *testing.T) map[string]any
+	}{
+		{"a token", "/api/tokens", func(*testing.T) map[string]any {
+			return map[string]any{"name": "mine", "scope": "write", "password": testPassword}
+		}},
+		{"a login key", "/api/login-keys", func(t *testing.T) map[string]any {
+			return newEd25519LoginKey(t).input("phone", "write")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t, nil)
+			c := f.setup()
+			body := tc.body(t)
+			// Holding the lock stands for a password change under way.
+			f.srv.mu.Lock()
+			done := make(chan *httptest.ResponseRecorder, 1)
+			go func() { done <- f.do("POST", tc.path, body, withCookie(c)) }()
+			select {
+			case w := <-done:
+				f.srv.mu.Unlock()
+				t.Fatalf("answered %d during the change: %s", w.Code, w.Body)
+			case <-time.After(100 * time.Millisecond):
+			}
+			hash, err := bcrypt.GenerateFromPassword([]byte("a brand new password"), bcrypt.MinCost)
+			if err == nil {
+				err = f.st.SetSetting(t.Context(), settingAdminHash, string(hash))
+			}
+			f.srv.mu.Unlock()
+			if err != nil {
+				t.Fatal(err)
+			}
+			expectError(t, <-done, http.StatusBadRequest, codeInvalid, "password")
+		})
+	}
 }

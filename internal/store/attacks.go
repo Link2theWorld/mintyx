@@ -104,10 +104,7 @@ func (s *Store) recordAttacks(ctx context.Context, hits []model.AttackHit, trust
 		}
 	}
 	if len(hits) > 0 {
-		if _, err := tx.ExecContext(ctx,
-			`DELETE FROM attackers WHERE ip IN (
-				SELECT ip FROM attackers WHERE trusted = 0 ORDER BY last_at DESC, ip LIMIT -1 OFFSET ?)`,
-			s.maxAttackers); err != nil {
+		if err := trimAttackers(ctx, tx, s.maxAttackers); err != nil {
 			return err
 		}
 	}
@@ -119,6 +116,16 @@ func (s *Store) recordAttacks(ctx context.Context, hits []model.AttackHit, trust
 		}
 	}
 	return tx.Commit()
+}
+
+// trimAttackers forgets the sources past the max seen most recently. The owner's own addresses
+// stay.
+func trimAttackers(ctx context.Context, tx *sql.Tx, max int) error {
+	_, err := tx.ExecContext(ctx,
+		`DELETE FROM attackers WHERE ip IN (
+			SELECT ip FROM attackers WHERE trusted = 0 ORDER BY last_at DESC, ip LIMIT -1 OFFSET ?)`,
+		max)
+	return err
 }
 
 // PruneAttacks forgets sources not seen since before, and daily totals older than beforeDay ("2006-01-02").
