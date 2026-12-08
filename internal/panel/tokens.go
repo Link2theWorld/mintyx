@@ -257,18 +257,36 @@ func RevokeAPITokenByHash(ctx context.Context, st *store.Store, sum string) (str
 	return t.Name, nil
 }
 
+// myntraTokenName says whether name is one the settings page's Myntra card and Myntra's
+// "connect another device" give the tokens they pair with: "Myntra", or "Myntra <n>" with n a
+// decimal number from 2, without leading zeros. The pairing migration picks out the same names.
+func myntraTokenName(name string) bool {
+	if name == "Myntra" {
+		return true
+	}
+	n, ok := strings.CutPrefix(name, "Myntra ")
+	return ok && n != "" && n != "1" && n[0] != '0' && strings.Trim(n, "0123456789") == ""
+}
+
 func (s *Server) createToken(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Name    string           `json:"name"`
-		Scope   model.TokenScope `json:"scope"`
-		Pairing bool             `json:"pairing"`
+		Name  string           `json:"name"`
+		Scope model.TokenScope `json:"scope"`
+		// Pairing is left out by Myntra releases from before pairing tokens, and by settings
+		// pages loaded before the upgrade. The read-write tokens they name as Myntra does are
+		// for pairing, as the migration took the ones made before.
+		Pairing *bool `json:"pairing"`
 	}
 	if !decodeJSON(w, r, &in) {
 		return
 	}
+	pairing := in.Scope == model.TokenWrite && myntraTokenName(strings.TrimSpace(in.Name))
+	if in.Pairing != nil {
+		pairing = *in.Pairing
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	t, secret, err := createAPIToken(r.Context(), s.st, in.Name, in.Scope, in.Pairing, false)
+	t, secret, err := createAPIToken(r.Context(), s.st, in.Name, in.Scope, pairing, false)
 	switch {
 	case errors.Is(err, ErrTooManyTokens):
 		s.writeFail(w, invalid("name", ErrTooManyTokens.Error()))

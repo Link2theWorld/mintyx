@@ -48,10 +48,13 @@ describe("token request", () => {
   it("asks for a pairing token only when told to", async () => {
     const calls = stubFetch(201, made);
     await api.createToken("backup", "read");
+    await api.createToken("Myntra 2", "write");
     await api.createToken("Myntra", "write", true);
-    // A token that can be traded for login keys is never made by default.
+    // A token that can be traded for login keys is never made by default. The panel would make
+    // one of a read-write token named like Myntra's if "pairing" were left out, so it never is.
     expect(calls.map((c) => c.init.body)).toEqual([
-      '{"name":"backup","scope":"read"}',
+      '{"name":"backup","scope":"read","pairing":false}',
+      '{"name":"Myntra 2","scope":"write","pairing":false}',
       '{"name":"Myntra","scope":"write","pairing":true}',
     ]);
   });

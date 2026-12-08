@@ -190,6 +190,44 @@ func TestOnlyPairingTokensAreExchanged(t *testing.T) {
 	expectStatus(t, exchange(f.writeToken(c, "Myntra on the phone", true).Token), http.StatusCreated)
 }
 
+// Myntra releases from before pairing tokens, and settings pages loaded before the upgrade,
+// leave "pairing" out. The read-write tokens they name as Myntra does are pairing tokens, as the
+// upgrade made the ones before, so the devices they pair can move to keys.
+func TestMyntraTokensPairWhenPairingIsLeftOut(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	for _, tc := range []struct {
+		body    map[string]any
+		pairing bool
+	}{
+		{map[string]any{"name": "Myntra", "scope": "write"}, true},
+		{map[string]any{"name": " Myntra 2 ", "scope": "write"}, true},
+		{map[string]any{"name": "Myntra 10", "scope": "write"}, true},
+		{map[string]any{"name": "Myntra 3", "scope": "read"}, false},
+		{map[string]any{"name": "Myntra 1", "scope": "write"}, false},
+		{map[string]any{"name": "Myntra 04", "scope": "write"}, false},
+		{map[string]any{"name": "Myntra x", "scope": "write"}, false},
+		{map[string]any{"name": "Myntra 5x", "scope": "write"}, false},
+		{map[string]any{"name": "Myntrax", "scope": "write"}, false},
+		{map[string]any{"name": "myntra 6", "scope": "write"}, false},
+		// Saying so wins over the name.
+		{map[string]any{"name": "Myntra 7", "scope": "write", "pairing": false}, false},
+		{map[string]any{"name": "backup", "scope": "write", "pairing": true}, true},
+	} {
+		w := f.do("POST", "/api/tokens", tc.body, withCookie(c))
+		expectStatus(t, w, http.StatusCreated)
+		if got := decodeBody[tokenDTO](t, w); got.Pairing != tc.pairing {
+			t.Errorf("%v made pairing = %v, want %v", tc.body, got.Pairing, tc.pairing)
+		}
+	}
+	// What a released Myntra's "connect another device" sends.
+	w := f.do("POST", "/api/tokens", map[string]any{"name": "Myntra 8", "scope": "write"}, withCookie(c))
+	expectStatus(t, w, http.StatusCreated)
+	keys := map[string]any{"keys": []any{newEd25519LoginKey(t).input("Mac", "read")}}
+	expectStatus(t, f.do("POST", "/api/login-keys/exchange", keys, bearer(decodeBody[tokenDTO](t, w).Token), noMintyx()),
+		http.StatusCreated)
+}
+
 func TestLoginKeyScopes(t *testing.T) {
 	f := newFixture(t, nil)
 	c := f.setup()

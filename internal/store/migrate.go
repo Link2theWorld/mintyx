@@ -228,7 +228,8 @@ CREATE TABLE login_keys (
 	// a device. Of the tokens made before, these are the CLI's, by who the audit log says made
 	// the last token of the name, and the read-write tokens named "Myntra" or "Myntra <n>",
 	// n from 2: the names the settings page's Myntra card and Myntra's "connect another
-	// device" give the tokens they make in a session, logged with no actor.
+	// device" give the tokens they make in a session, logged with no actor. POST /api/tokens
+	// keeps to the same names (panel.myntraTokenName) when "pairing" is left out.
 	`
 ALTER TABLE api_tokens ADD COLUMN pairing INTEGER NOT NULL DEFAULT 0;
 UPDATE api_tokens SET pairing = 1 WHERE (

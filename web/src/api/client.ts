@@ -181,9 +181,12 @@ export const api = {
   totpEnable: (code: string) => request("POST", "/api/totp/enable", null, { code }),
   totpDisable: (password: string, code: string) => request("POST", "/api/totp/disable", null, { password, code }),
   tokens: () => request("GET", "/api/tokens", apiTokensSchema),
-  /** A pairing token can be exchanged for login keys; only a device's connection code asks for one. */
+  /**
+   * A pairing token can be exchanged for login keys; only a device's connection code asks for one.
+   * `pairing` is always sent: left out, a read-write token named like Myntra's would be one.
+   */
   createToken: (name: string, scope: TokenScope, pairing = false) =>
-    request("POST", "/api/tokens", createdTokenSchema, pairing ? { name, scope, pairing } : { name, scope }),
+    request("POST", "/api/tokens", createdTokenSchema, { name, scope, pairing }),
   deleteToken: (id: number) => request("DELETE", `/api/tokens/${id}`, null),
 
   lines: async () => (await request("GET", "/api/lines", linesResponseSchema)).lines,
