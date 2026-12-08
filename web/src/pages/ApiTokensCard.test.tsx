@@ -39,10 +39,11 @@ describe("ApiTokensCard", () => {
     await userEvent.click(screen.getByRole("radio", { name: "Read and write" }));
     await userEvent.click(screen.getByRole("button", { name: "Make token" }));
     expect(await screen.findByText("mtx_secret-shown-once")).toBeInTheDocument();
-    // Not pairing tokens: those are for the Myntra card alone.
+    // Not pairing tokens: those are for the Myntra card alone. Said outright, since the panel takes
+    // a read-write token named like Myntra's, sent without "pairing", for one.
     expect(calls.filter((c) => c.method === "POST").map((c) => c.body)).toStrictEqual([
-      { name: "monitor", scope: "read" },
-      { name: "deploy", scope: "write" },
+      { name: "monitor", scope: "read", pairing: false },
+      { name: "deploy", scope: "write", pairing: false },
     ]);
     expect(await screen.findByText("Read and write", { selector: ".ant-tag" })).toBeInTheDocument();
 
