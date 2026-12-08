@@ -39,10 +39,11 @@ const (
 	// over, which would otherwise fill the panel's memory with sessions.
 	maxKeySessions = 8
 	// A key signs in at most maxKeySignIns times in keySignInWindow; more get 429. Myntra signs
-	// in once per session, so only a stolen key gets there, and what its sign-ins leave behind,
-	// a used challenge and a login.ok entry each, stays bounded. The window is no shorter than
-	// a challenge lives, so a used challenge is remembered until it has expired.
-	maxKeySignIns   = 8
+	// in once per session, and again when a scope change ends it, so only a stolen key gets
+	// there, and what its sign-ins leave behind, a used challenge and a login.ok entry each,
+	// stays bounded. The window is no shorter than a challenge lives, so a used challenge is
+	// remembered until it has expired.
+	maxKeySignIns   = 20
 	keySignInWindow = keyChallengeTTL
 	// loginKeyMessage is what a key signs, followed by the challenge. It keeps a login
 	// signature from meaning anything else the key might sign.
