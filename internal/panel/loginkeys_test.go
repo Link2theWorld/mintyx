@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -284,8 +285,7 @@ func TestLoginKeyFailuresAreRateLimited(t *testing.T) {
 	expectError(t, f.do("POST", "/api/login/key/challenge", nil), http.StatusTooManyRequests, codeRateLimited, "")
 }
 
-// Signing in succeeds as often as asked; a key keeps only its newest sessions, so a stolen
-// key cannot fill the panel's memory with them.
+// A key keeps only its newest sessions, so a stolen key cannot fill the panel's memory with them.
 func TestALoginKeyKeepsItsNewestSessions(t *testing.T) {
 	f := newFixture(t, nil)
 	c := f.setup()
@@ -296,6 +296,8 @@ func TestALoginKeyKeepsItsNewestSessions(t *testing.T) {
 
 	var cookies []*http.Cookie
 	for range 20 {
+		// Slow enough to stay under the limit on sign-ins.
+		*f.clock = f.clock.Add(time.Minute)
 		cookies = append(cookies, f.loginWithKey(k))
 	}
 	f.srv.authMu.Lock()
@@ -321,6 +323,60 @@ func TestALoginKeyKeepsItsNewestSessions(t *testing.T) {
 	// Another key's session and the password's are not the key's to end.
 	expectStatus(t, f.do("GET", "/api/lines", nil, withCookie(others)), http.StatusOK)
 	expectStatus(t, f.do("GET", "/api/lines", nil, withCookie(c)), http.StatusOK)
+}
+
+func (f *fixture) loginOKs() int {
+	f.t.Helper()
+	entries, err := f.st.ListAudit(f.t.Context(), 1000, 0)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	n := 0
+	for _, e := range entries {
+		if e.Action == "login.ok" {
+			n++
+		}
+	}
+	return n
+}
+
+// A stolen key signing in over and over is turned away after maxKeySignIns in keySignInWindow,
+// so what its sign-ins leave behind, used challenges and login.ok entries, stays bounded.
+func TestLoginKeySignInsAreRateLimited(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	k, other := newEd25519LoginKey(t), newEd25519LoginKey(t)
+	expectStatus(t, f.do("POST", "/api/login-keys", k.input("stolen", "read"), withCookie(c)), http.StatusCreated)
+	expectStatus(t, f.do("POST", "/api/login-keys", other.input("Mac", "read"), withCookie(c)), http.StatusCreated)
+	start := f.clock.Add(0)
+	for range maxKeySignIns {
+		f.loginWithKey(k)
+		*f.clock = f.clock.Add(time.Second)
+	}
+	for range 50 {
+		w := f.signInWithKey(k, k.pub, f.keyChallenge())
+		expectError(t, w, http.StatusTooManyRequests, codeRateLimited, "")
+		if got, want := w.Header().Get("Retry-After"), strconv.Itoa(int(start.Add(keySignInWindow).Sub(*f.clock).Seconds())+1); got != want {
+			t.Fatalf("Retry-After = %q, want %q", got, want)
+		}
+	}
+	f.srv.authMu.Lock()
+	used := len(f.srv.usedKeyChallenges)
+	f.srv.authMu.Unlock()
+	if used != maxKeySignIns || f.loginOKs() != maxKeySignIns {
+		t.Fatalf("%d used challenges, %d login.ok entries; want %d of each", used, f.loginOKs(), maxKeySignIns)
+	}
+	// Turning the key away counts against nobody: the address, another key and the password
+	// still sign in.
+	f.loginWithKey(other)
+	expectStatus(t, f.do("POST", "/api/login", map[string]string{"username": testUser, "password": testPassword}), http.StatusNoContent)
+
+	// A challenge turned away still signs in once the key's first sign-in has left the window.
+	ch := f.keyChallenge()
+	expectError(t, f.signInWithKey(k, k.pub, ch), http.StatusTooManyRequests, codeRateLimited, "")
+	*f.clock = start.Add(keySignInWindow)
+	expectStatus(t, f.signInWithKey(k, k.pub, ch), http.StatusOK)
+	expectError(t, f.signInWithKey(k, k.pub, f.keyChallenge()), http.StatusTooManyRequests, codeRateLimited, "")
 }
 
 func TestRevokingOrNarrowingALoginKeyEndsItsSessions(t *testing.T) {

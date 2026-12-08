@@ -12,6 +12,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -37,6 +38,12 @@ const (
 	// Myntra shares one session per key, so the cap is for a stolen key signing in over and
 	// over, which would otherwise fill the panel's memory with sessions.
 	maxKeySessions = 8
+	// A key signs in at most maxKeySignIns times in keySignInWindow; more get 429. Myntra signs
+	// in once per session, so only a stolen key gets there, and what its sign-ins leave behind,
+	// a used challenge and a login.ok entry each, stays bounded. The window is no shorter than
+	// a challenge lives, so a used challenge is remembered until it has expired.
+	maxKeySignIns   = 8
+	keySignInWindow = keyChallengeTTL
 	// loginKeyMessage is what a key signs, followed by the challenge. It keeps a login
 	// signature from meaning anything else the key might sign.
 	loginKeyMessage = "mintyx login key\n"
@@ -149,23 +156,41 @@ func (s *Server) keyChallengeExpiry(ch string) (time.Time, bool) {
 	return time.Unix(0, int64(binary.BigEndian.Uint64(b))), true
 }
 
-// useKeyChallenge records that ch, good until expires, signed someone in, and says false if it
-// already had.
-func (s *Server) useKeyChallenge(ch string, expires time.Time) bool {
+// usedKeyChallenge is a challenge that signed login key keyID in, at at.
+type usedKeyChallenge struct {
+	keyID int64
+	at    time.Time
+}
+
+// useKeyChallenge records that ch, good until expires, signed key id in. It says false if ch
+// has expired or signed someone in already. When the key has signed in maxKeySignIns times in
+// the last keySignInWindow it records nothing and says how long until it may again. Each key
+// keeps at most maxKeySignIns entries, so going over them all stays cheap.
+func (s *Server) useKeyChallenge(ch string, expires time.Time, id int64) (ok bool, wait time.Duration) {
 	k := tokenKey(ch)
 	now := s.now()
 	s.authMu.Lock()
 	defer s.authMu.Unlock()
-	if _, used := s.usedKeyChallenges[k]; used {
-		return false
+	if _, used := s.usedKeyChallenges[k]; used || !now.Before(expires) {
+		return false, 0
 	}
-	for old, until := range s.usedKeyChallenges {
-		if !now.Before(until) {
+	n, oldest := 0, now
+	for old, u := range s.usedKeyChallenges {
+		switch {
+		case !now.Before(u.at.Add(keySignInWindow)):
 			delete(s.usedKeyChallenges, old)
+		case u.keyID == id:
+			n++
+			if u.at.Before(oldest) {
+				oldest = u.at
+			}
 		}
 	}
-	s.usedKeyChallenges[k] = expires
-	return true
+	if n >= maxKeySignIns {
+		return false, oldest.Add(keySignInWindow).Sub(now)
+	}
+	s.usedKeyChallenges[k] = usedKeyChallenge{keyID: id, at: now}
+	return true, 0
 }
 
 func (s *Server) postLoginKeyChallenge(w http.ResponseWriter, r *http.Request) {
@@ -214,8 +239,15 @@ func (s *Server) postLoginWithKey(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnauthorized, codeUnauthorized, "unknown login key or wrong signature", "")
 		return
 	}
-	if !s.useKeyChallenge(in.Challenge, expires) {
-		writeErr(w, http.StatusUnauthorized, codeUnauthorized, "the challenge was used already; ask for a new one", "challenge")
+	ok, wait := s.useKeyChallenge(in.Challenge, expires, key.ID)
+	if wait > 0 {
+		// Not a failure: the limiter is left alone, and the challenge can still sign in.
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds()+1)))
+		writeErr(w, http.StatusTooManyRequests, codeRateLimited, "this key has signed in too often; try again later", "")
+		return
+	}
+	if !ok {
+		writeErr(w, http.StatusUnauthorized, codeUnauthorized, "the challenge has expired or was used already; ask for a new one", "challenge")
 		return
 	}
 	// The limiter is left alone: a key that may only read must not clear wrong passwords.

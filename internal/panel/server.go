@@ -200,9 +200,10 @@ type Server struct {
 	challenges  map[[32]byte]loginChallenge
 	totpPending totpSetup
 	// keyChallengeKey authenticates the challenges login keys sign, so they are not stored;
-	// usedKeyChallenges are those that signed someone in, by tokenKey, each until it expires.
+	// usedKeyChallenges are those that signed someone in, by tokenKey, each for
+	// keySignInWindow after it did.
 	keyChallengeKey   [32]byte
-	usedKeyChallenges map[[32]byte]time.Time
+	usedKeyChallenges map[[32]byte]usedKeyChallenge
 	// totpMu serialises checking a code with storing its step, so a code is accepted once.
 	totpMu sync.Mutex
 
@@ -272,7 +273,7 @@ func New(cfg Config) (*Server, error) {
 		challenges: map[[32]byte]loginChallenge{},
 		limiter:    newLoginLimiter(),
 	}
-	s.usedKeyChallenges = map[[32]byte]time.Time{}
+	s.usedKeyChallenges = map[[32]byte]usedKeyChallenge{}
 	_, _ = rand.Read(s.keyChallengeKey[:])
 	if s.attacks = cfg.Attacks; s.attacks == nil {
 		s.attacks = attack.NewCollector()
