@@ -219,7 +219,7 @@ func TestBuildConfigNaive(t *testing.T) {
 
 func TestBuildConfigStatsAPIAndRouting(t *testing.T) {
 	cfg := buildJSON(t, []model.Line{realityLine(1, 443)}, testClients)
-	assertEqual(t, "api", cfg["api"], jsonObj{"tag": "api", "services": []any{"HandlerService", "StatsService"}})
+	assertEqual(t, "api", cfg["api"], jsonObj{"tag": "api", "services": []any{"StatsService"}})
 	assertEqual(t, "stats", cfg["stats"], jsonObj{})
 	assertEqual(t, "policy", cfg["policy"], jsonObj{"levels": jsonObj{"0": jsonObj{
 		"connIdle": float64(180), "statsUserUplink": true, "statsUserDownlink": true,

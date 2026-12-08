@@ -35,7 +35,8 @@ const (
 
 // Options carries the panel-wide settings that are not part of any line.
 type Options struct {
-	// APIPort is the 127.0.0.1 port the gRPC API (StatsService, HandlerService) listens on.
+	// APIPort is the 127.0.0.1 port the gRPC API listens on. It takes no credential, so it
+	// serves StatsService alone: any local program can reach it.
 	APIPort int
 	// LogLevel is Xray's log.loglevel: debug, info, warning, error or none. Empty means warning.
 	LogLevel string
@@ -241,8 +242,10 @@ func BuildConfig(lines []model.Line, clients []model.Client, exits []model.Exit,
 	cfg := obj{
 		"log": obj{"loglevel": logLevel},
 		"api": obj{
-			"tag":      apiTag,
-			"services": []string{"HandlerService", "StatsService"},
+			"tag": apiTag,
+			// HandlerService would let any local program list the visitors' UUIDs and add or
+			// remove users and inbounds; the panel restarts Xray to change its config instead.
+			"services": []string{"StatsService"},
 		},
 		"stats": obj{},
 		"policy": obj{
