@@ -239,6 +239,11 @@ UPDATE api_tokens SET pairing = 1 WHERE (
 	OR (name GLOB 'Myntra [1-9]*' AND substr(name, 8) NOT GLOB '*[^0-9]*' AND name <> 'Myntra 1')
 ));
 `,
+	// When a traffic collection last found a visitor carrying traffic. NULL until one does,
+	// which is where every visitor from before starts.
+	`
+ALTER TABLE clients ADD COLUMN last_active_at TEXT;
+`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {

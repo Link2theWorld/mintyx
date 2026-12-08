@@ -16,7 +16,7 @@ func TestResetTrafficDiscardsUndrainedBytesForThisClientOnly(t *testing.T) {
 	client := f.createClient(c, "phone", 100)
 	other := f.createClient(c, "tablet", 0)
 	ctx := t.Context()
-	if err := f.st.AddTraffic(ctx, map[int64]model.Traffic{client.ID: {Down: 20}}); err != nil {
+	if err := f.st.AddTraffic(ctx, map[int64]model.Traffic{client.ID: {Down: 20}}, *f.clock); err != nil {
 		t.Fatal(err)
 	}
 	tag := (model.Client{ID: client.ID}).StatsTag()
@@ -54,7 +54,7 @@ func TestResetTrafficKeepsUsageWhenCountersCannotBeRead(t *testing.T) {
 	c := f.setup()
 	client := f.createClient(c, "phone", 0)
 	ctx := t.Context()
-	if err := f.st.AddTraffic(ctx, map[int64]model.Traffic{client.ID: {Down: 20}}); err != nil {
+	if err := f.st.AddTraffic(ctx, map[int64]model.Traffic{client.ID: {Down: 20}}, *f.clock); err != nil {
 		t.Fatal(err)
 	}
 	tag := (model.Client{ID: client.ID}).StatsTag()
@@ -83,7 +83,7 @@ func TestResetTrafficPreservesOtherClientsNewCycleTraffic(t *testing.T) {
 	expectStatus(t, w, http.StatusCreated)
 	other := decodeBody[clientDTO](t, w)
 	ctx := t.Context()
-	if err := f.st.AddTraffic(ctx, map[int64]model.Traffic{other.ID: {Down: 20}}); err != nil {
+	if err := f.st.AddTraffic(ctx, map[int64]model.Traffic{other.ID: {Down: 20}}, *f.clock); err != nil {
 		t.Fatal(err)
 	}
 	*f.clock = other.NextResetAt.Add(time.Minute)

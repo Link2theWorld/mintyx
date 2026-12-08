@@ -88,3 +88,6 @@ sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -apply && su
 - 第一个出站是 blackhole（没匹配的流量全拦）：Mintyx 的兜底只能是直连或出口，会改成直连。
 - 出站的 `tcpcongestion` 不是 bbr、cubic、reno 之一，或 keepalive 是负数：交给系统默认。
 - 模板里的 `policy`（`connIdle`、`handshake`）不搬，导入后在面板设置的“连接超时”里改。
+
+另外，访客的「最近活跃」从搬过来以后才开始记（导入时不另外提示）：导入的访客在访客列表里都显示「从未」，
+直到第一次有流量。已用流量照常搬。

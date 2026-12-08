@@ -37,12 +37,15 @@ type clientDTO struct {
 	// LineIDs are the lines the visitor may use; null is every line, [] none (its lines were
 	// all deleted).
 	LineIDs []int64 `json:"lineIds"`
+	// LastActiveAt is when a traffic collection last found the visitor carrying traffic; null
+	// until one does. Read-only: clientInput has no such field.
+	LastActiveAt *time.Time `json:"lastActiveAt"`
 }
 
 func (s *Server) clientToDTO(c model.Client, loc *time.Location) clientDTO {
 	d := clientDTO{ID: c.ID, Name: c.Name, Disabled: c.Disabled, QuotaBytes: c.QuotaBytes, ExpiresAt: c.ExpiresAt,
 		UsedUp: c.UsedUp, UsedDown: c.UsedDown, CreatedAt: c.CreatedAt, QuotaResetDay: c.QuotaResetDay,
-		ExitID: optionalID(c.ExitID), HasHY2Secret: c.HY2Secret != "", LineIDs: c.LineIDs}
+		ExitID: optionalID(c.ExitID), HasHY2Secret: c.HY2Secret != "", LineIDs: c.LineIDs, LastActiveAt: c.LastActiveAt}
 	if c.QuotaResetDay > 0 {
 		next := quota.NextReset(c.QuotaResetDay, s.now(), loc).UTC()
 		d.NextResetAt = &next
@@ -499,15 +502,17 @@ func (s *Server) resetClientTraffic(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		resets, err := quota.StartDueCycles(ctx, s.st, clients, s.now(), loc)
+		now := s.now()
+		resets, err := quota.StartDueCycles(ctx, s.st, clients, now, loc)
 		s.auditCycleResets(ctx, resets)
 		if err != nil {
 			return err
 		}
 		// The Xray CLI bounds its RPC. Do not kill it while it is returning already-drained counters.
 		batch, err := s.eng.Traffic(ctx)
-		// The read drains every visitor, including any batch retained by a failed engine write.
-		// Keep those bytes even if the query or the database write fails.
+		// The read drains every visitor; the engine has stored anything an earlier restart drained,
+		// as of when that was read. Keep these bytes even if the query or the database write
+		// fails. Any earlier pending batch was stored above, so everything pending was read at now.
 		for id, traffic := range quota.ByClientID(batch) {
 			if s.unstoredTraffic == nil {
 				s.unstoredTraffic = make(map[int64]model.Traffic)
@@ -517,10 +522,16 @@ func (s *Server) resetClientTraffic(w http.ResponseWriter, r *http.Request) {
 			prev.Down += traffic.Down
 			s.unstoredTraffic[id] = prev
 		}
+		s.unstoredAt = now
 		if err != nil {
 			return fmt.Errorf("%w: %w", errTrafficRead, err)
 		}
-		if err := s.st.ResetTraffic(ctx, c.ID); err != nil {
+		// The reset drops this visitor's drained bytes, but not that it carried them.
+		var activeAt time.Time
+		if d := s.unstoredTraffic[c.ID]; d.Up != 0 || d.Down != 0 {
+			activeAt = now
+		}
+		if err := s.st.ResetTraffic(ctx, c.ID, activeAt); err != nil {
 			return err
 		}
 		delete(s.unstoredTraffic, c.ID)

@@ -75,11 +75,12 @@ const state = {
     },
   ].map((l) => ({ ...l, exitId: l.id === 1 ? 1 : null })) as Json[],
   clients: [
-    { id: 1, name: "我的手机", disabled: "", quotaBytes: 0, expiresAt: null, usedUp: 3.1 * GB, usedDown: 48.7 * GB, createdAt: iso(-40 * DAY) },
-    { id: 2, name: "妈妈的平板", disabled: "", quotaBytes: 50 * GB, expiresAt: iso(2 * DAY), usedUp: 2 * GB, usedDown: 44 * GB, createdAt: iso(-30 * DAY) },
-    { id: 3, name: "小王", disabled: "quota", quotaBytes: 20 * GB, expiresAt: iso(60 * DAY), usedUp: 1 * GB, usedDown: 19.2 * GB, createdAt: iso(-25 * DAY) },
-    { id: 4, name: "旧笔记本", disabled: "expired", quotaBytes: 0, expiresAt: iso(-5 * DAY), usedUp: 0.2 * GB, usedDown: 3 * GB, createdAt: iso(-90 * DAY) },
-    { id: 5, name: "办公室电脑", disabled: "manual", quotaBytes: 100 * GB, expiresAt: iso(200 * DAY), usedUp: 0, usedDown: 12 * GB, createdAt: iso(-10 * DAY) },
+    { id: 1, name: "我的手机", disabled: "", quotaBytes: 0, expiresAt: null, usedUp: 3.1 * GB, usedDown: 48.7 * GB, createdAt: iso(-40 * DAY), lastActiveAt: iso(-20_000) },
+    { id: 2, name: "妈妈的平板", disabled: "", quotaBytes: 50 * GB, expiresAt: iso(2 * DAY), usedUp: 2 * GB, usedDown: 44 * GB, createdAt: iso(-30 * DAY), lastActiveAt: iso(-3 * 60_000) },
+    { id: 3, name: "小王", disabled: "quota", quotaBytes: 20 * GB, expiresAt: iso(60 * DAY), usedUp: 1 * GB, usedDown: 19.2 * GB, createdAt: iso(-25 * DAY), lastActiveAt: iso(-2 * DAY) },
+    { id: 4, name: "旧笔记本", disabled: "expired", quotaBytes: 0, expiresAt: iso(-5 * DAY), usedUp: 0.2 * GB, usedDown: 3 * GB, createdAt: iso(-90 * DAY), lastActiveAt: iso(-6 * DAY) },
+    // Brought over from another panel and not used since: its usage came along, its last activity did not.
+    { id: 5, name: "办公室电脑", disabled: "manual", quotaBytes: 100 * GB, expiresAt: iso(200 * DAY), usedUp: 0, usedDown: 12 * GB, createdAt: iso(-10 * DAY), lastActiveAt: null },
   ].map((c) => withCycle({ ...c, usedUp: Math.round(c.usedUp), usedDown: Math.round(c.usedDown), quotaResetDay: c.id === 2 ? 1 : 0, exitId: c.id === 2 ? 3 : null, hasHy2Secret: c.id === 1, lineIds: c.id === 5 ? [1] : null })),
   exits: [
     { id: 1, name: "大阪中转", region: "jp", nextId: 2, createdAt: iso(-3 * DAY), summary: { protocol: "shadowsocks", host: "203.0.113.20", port: 8388, network: "", security: "none", serverName: "", flow: "", method: "2022-blake3-aes-128-gcm", auth: false, obfs: false, pinned: false, plaintext: false, udp: false } },
@@ -346,7 +347,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (path === "/api/clients" && method === "POST") {
     const b = await readBody(req);
     if (Array.isArray(b.lineIds) && b.lineIds.length === 0) return fail(res, 400, "invalid", "choose at least one line, or null for every line", "lineIds");
-    state.clients.push(withCycle({ ...withCredentials(b), lineIds: b.lineIds ?? null, id: state.nextId++, disabled: "", usedUp: 0, usedDown: 0, createdAt: new Date().toISOString() }));
+    state.clients.push(withCycle({ ...withCredentials(b), lineIds: b.lineIds ?? null, id: state.nextId++, disabled: "", usedUp: 0, usedDown: 0, createdAt: new Date().toISOString(), lastActiveAt: null }));
     return send(res, 201, state.clients[state.clients.length - 1]);
   }
   const remoteMatch = /^\/api\/clients\/(\d+)\/remote-lines(?:\/(\d+))?$/.exec(path);

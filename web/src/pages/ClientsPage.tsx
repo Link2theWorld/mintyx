@@ -24,7 +24,8 @@ import { useI18n } from "../i18n/I18nProvider";
 import type { Translate } from "../i18n/translate";
 import { clientStatus, type ClientState, type ClientStatus } from "../lib/clientStatus";
 import { errorText, isEngineError } from "../lib/errors";
-import { daysUntil, formatBytes, formatDate, formatDateInZone } from "../lib/format";
+import { daysUntil, formatBytes, formatDate, formatDateInZone, formatDateTime } from "../lib/format";
+import { compareLastActive, lastActiveLabel } from "../lib/lastActive";
 import { useIsMobile } from "../lib/useIsMobile";
 import { ClientForm } from "./ClientForm";
 import { RemoteLinesDialog } from "./RemoteLinesDialog";
@@ -102,6 +103,12 @@ function Usage({ client, status }: { client: Client; status: ClientStatus }) {
   );
 }
 
+/** How long ago the visitor last carried traffic; the exact time on hover. */
+function LastActive({ at, now }: { at: string | null | undefined; now: Date }) {
+  const { lang } = useI18n();
+  return <span title={at ? formatDateTime(at) : undefined} style={{ whiteSpace: "nowrap" }}>{lastActiveLabel(at, now, lang)}</span>;
+}
+
 function expiryText(expiresAt: string | null, t: Translate): string {
   if (!expiresAt) return t("common.never");
   if (new Date(expiresAt).getTime() <= Date.now()) return t("clients.expiredOn", { date: formatDate(expiresAt) });
@@ -119,7 +126,7 @@ function unitSplit(v: string): { value: string; unit: string } {
 }
 
 export function ClientsPage() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { message, modal } = App.useApp();
   const qc = useQueryClient();
   const mobile = useIsMobile();
@@ -212,6 +219,9 @@ export function ClientsPage() {
   );
 
   const rows = (clients.data ?? []).map((c) => ({ client: c, status: clientStatus(c) }));
+  // Last activity is told as of the list's last fetch: it comes again every 30 s, so the labels
+  // move on even while nobody's traffic changes.
+  const fetchedAt = new Date(clients.dataUpdatedAt);
 
   return (
     <>
@@ -243,6 +253,9 @@ export function ClientsPage() {
               <ExitNote exitId={c.exitId} />
               <LinesNote lineIds={c.lineIds} />
               <div style={{ marginTop: 8 }}><Usage client={c} status={status} /></div>
+              <Typography.Text type="secondary" style={{ display: "block", marginTop: 8 }}>
+                {t("clients.lastActiveNote", { when: lastActiveLabel(c.lastActiveAt, fetchedAt, lang) })}
+              </Typography.Text>
               <Flex justify="space-between" align="center" style={{ marginTop: 8 }} gap={8}>
                 <Typography.Text type="secondary">{t("clients.col.expiry")}：{expiryText(c.expiresAt, t)}</Typography.Text>
                 {actions(c, status)}
@@ -270,6 +283,13 @@ export function ClientsPage() {
               },
               { title: t("clients.col.status"), key: "status", render: (_, r) => <StatusTags status={r.status} /> },
               { title: t("clients.col.usage"), key: "usage", render: (_, r) => <Usage client={r.client} status={r.status} /> },
+              {
+                title: t("clients.col.lastActive"),
+                key: "lastActive",
+                sorter: (a, b, order) => compareLastActive(a.client.lastActiveAt, b.client.lastActiveAt, order),
+                sortDirections: ["descend", "ascend"],
+                render: (_, r) => <LastActive at={r.client.lastActiveAt} now={fetchedAt} />,
+              },
               {
                 title: t("clients.col.expiry"),
                 key: "expiry",

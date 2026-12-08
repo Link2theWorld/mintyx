@@ -42,7 +42,9 @@ type Engine interface {
 	// the one already running (which Sync skips); nothing is applied.
 	Check(ctx context.Context) error
 	Restart(ctx context.Context) error
-	// Traffic drains the engine's counters, with no new traffic when Xray is stopped.
+	// Traffic drains the engine's counters, with no new traffic when Xray is stopped. Counters an
+	// earlier restart drained but could not store are stored first, as of when they were read;
+	// while they cannot be, Traffic fails and drains nothing.
 	Traffic(ctx context.Context) (map[string]model.Traffic, error)
 	Status(ctx context.Context) EngineStatus
 	// Logs returns the most recent engine output lines, oldest first.
@@ -188,6 +190,7 @@ type Server struct {
 	mu              sync.Mutex
 	syncPending     bool
 	unstoredTraffic map[int64]model.Traffic
+	unstoredAt      time.Time // when unstoredTraffic was read from Xray
 	// configRefused is whether the last Sync failed because Xray refused the store's config.
 	configRefused bool
 

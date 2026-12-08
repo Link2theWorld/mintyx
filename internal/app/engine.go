@@ -51,7 +51,7 @@ type Engine struct {
 	applied []byte
 	started bool
 	version string
-	// trafficDebt holds restart batches until they can be assigned to their quota cycles.
+	// trafficDebt holds restart batches until they can be stored, each with the time it was read.
 	trafficDebt []trafficBatch
 	// naive runs Caddy for Naive lines; nil until SetNaive.
 	naive *naiveRunner
@@ -289,7 +289,9 @@ type trafficBatch struct {
 	traffic map[string]model.Traffic
 }
 
-// flushTraffic assigns older batches before advancing the cycle for a newer batch.
+// flushTraffic stores the restart batches, oldest first, each as of the time it was read: it
+// starts the cycles due by then, bills the bytes to them, and records the visitors as active
+// then. Callers hold e.mu.
 func (e *Engine) flushTraffic(ctx context.Context) error {
 	if len(e.trafficDebt) == 0 {
 		return nil
@@ -314,7 +316,13 @@ func (e *Engine) flushTraffic(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if err := e.Store.AddTraffic(ctx, quota.ByClientID(batch.inCurrentCycles(clients))); err != nil {
+		bill, ended := batch.byCycle(clients)
+		// Mark first: marking again on a retry does no harm, while a batch kept for a retry must
+		// not have been billed yet.
+		if err := e.Store.MarkActive(ctx, ended, batch.at); err != nil {
+			return err
+		}
+		if err := e.Store.AddTraffic(ctx, bill, batch.at); err != nil {
 			return err
 		}
 		e.trafficDebt[0] = trafficBatch{}
@@ -323,58 +331,42 @@ func (e *Engine) flushTraffic(ctx context.Context) error {
 	return nil
 }
 
-func (b trafficBatch) inCurrentCycles(clients []model.Client) map[string]model.Traffic {
-	out := make(map[string]model.Traffic, len(b.traffic))
+// byCycle splits the batch by the clients' current cycles. bill is the traffic, by client id,
+// of clients still in the cycle the batch was read in. A client whose cycle began after the read
+// (another accounting pass started it) is not billed for bytes of a cycle that has ended, but if
+// it carried any it is listed in ended: it was active all the same.
+func (b trafficBatch) byCycle(clients []model.Client) (bill map[int64]model.Traffic, ended []int64) {
+	bill = make(map[int64]model.Traffic, len(b.traffic))
 	for _, c := range clients {
-		// If another accounting pass already advanced the cycle, do not bill old bytes again.
-		if c.QuotaResetDay != 0 && c.CycleStart != nil && b.at.Before(*c.CycleStart) {
+		traffic, ok := b.traffic[c.StatsTag()]
+		if !ok {
 			continue
 		}
-		tag := c.StatsTag()
-		if traffic, ok := b.traffic[tag]; ok {
-			out[tag] = traffic
+		if c.QuotaResetDay != 0 && c.CycleStart != nil && b.at.Before(*c.CycleStart) {
+			if traffic.Up != 0 || traffic.Down != 0 {
+				ended = append(ended, c.ID)
+			}
+			continue
 		}
+		bill[c.ID] = traffic
 	}
-	return out
+	return bill, ended
 }
 
-func mergeTraffic(dst, src map[string]model.Traffic) map[string]model.Traffic {
-	if len(src) == 0 {
-		return dst
-	}
-	if dst == nil {
-		dst = make(map[string]model.Traffic, len(src))
-	}
-	for tag, tr := range src {
-		total := dst[tag]
-		total.Up += tr.Up
-		total.Down += tr.Down
-		dst[tag] = total
-	}
-	return dst
-}
-
-// Traffic is the quota runner's source. It reports nothing new while Xray is not running,
-// but still hands over a batch an earlier restart could not store.
+// Traffic is the quota runner's source. It first stores what earlier restarts drained but could
+// not store, each batch as of when it was read. Until that works it returns the error and drains
+// nothing: handed to the caller, those bytes would be stored as of the caller's time. It reports
+// nothing new while Xray is not running.
 func (e *Engine) Traffic(ctx context.Context) (map[string]model.Traffic, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	var out map[string]model.Traffic
-	if len(e.trafficDebt) != 0 {
-		clients, err := e.Store.ListClients(ctx)
-		if err != nil {
-			return nil, err
-		}
-		for _, batch := range e.trafficDebt {
-			out = mergeTraffic(out, batch.inCurrentCycles(clients))
-		}
-		e.trafficDebt = nil
+	if err := e.flushTraffic(ctx); err != nil {
+		return nil, fmt.Errorf("store traffic drained before a restart: %w", err)
 	}
 	if !e.started || !e.Proc.Status().Running {
-		return out, nil
+		return nil, nil
 	}
-	traffic, err := e.query(ctx)
-	return mergeTraffic(out, traffic), err
+	return e.query(ctx)
 }
 
 func (e *Engine) Status(ctx context.Context) panel.EngineStatus {
