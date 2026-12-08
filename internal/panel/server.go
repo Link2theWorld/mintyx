@@ -193,6 +193,8 @@ type Server struct {
 
 	authMu   sync.Mutex
 	sessions map[[32]byte]session
+	// sessionsOpened counts the sessions opened so far, numbering them (session.opened).
+	sessionsOpened uint64
 	// challenges are sign-ins waiting for their two-step code; totpPending is a key shown
 	// for setup and not yet confirmed.
 	challenges  map[[32]byte]loginChallenge

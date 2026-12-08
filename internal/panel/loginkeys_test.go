@@ -248,6 +248,45 @@ func TestLoginKeyFailuresAreRateLimited(t *testing.T) {
 	expectError(t, f.do("POST", "/api/login/key/challenge", nil), http.StatusTooManyRequests, codeRateLimited, "")
 }
 
+// Signing in succeeds as often as asked; a key keeps only its newest sessions, so a stolen
+// key cannot fill the panel's memory with them.
+func TestALoginKeyKeepsItsNewestSessions(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	k, other := newEd25519LoginKey(t), newEd25519LoginKey(t)
+	id := decodeBody[loginKeyDTO](t, f.do("POST", "/api/login-keys", k.input("stolen", "read"), withCookie(c))).ID
+	expectStatus(t, f.do("POST", "/api/login-keys", other.input("Mac", "read"), withCookie(c)), http.StatusCreated)
+	others := f.loginWithKey(other)
+
+	var cookies []*http.Cookie
+	for range 20 {
+		cookies = append(cookies, f.loginWithKey(k))
+	}
+	f.srv.authMu.Lock()
+	n := 0
+	for _, se := range f.srv.sessions {
+		if se.keyID == id {
+			n++
+		}
+	}
+	total := len(f.srv.sessions)
+	f.srv.authMu.Unlock()
+	if n != maxKeySessions || total != maxKeySessions+2 {
+		t.Fatalf("%d sessions of the key, %d in all; want %d and %d", n, total, maxKeySessions, maxKeySessions+2)
+	}
+	for i, ck := range cookies {
+		w := f.do("GET", "/api/lines", nil, withCookie(ck))
+		if kept := i >= len(cookies)-maxKeySessions; kept {
+			expectStatus(t, w, http.StatusOK)
+		} else {
+			expectError(t, w, http.StatusUnauthorized, codeUnauthorized, "")
+		}
+	}
+	// Another key's session and the password's are not the key's to end.
+	expectStatus(t, f.do("GET", "/api/lines", nil, withCookie(others)), http.StatusOK)
+	expectStatus(t, f.do("GET", "/api/lines", nil, withCookie(c)), http.StatusOK)
+}
+
 func TestRevokingOrNarrowingALoginKeyEndsItsSessions(t *testing.T) {
 	f := newFixture(t, nil)
 	c := f.setup()

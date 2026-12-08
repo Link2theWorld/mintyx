@@ -33,6 +33,10 @@ const (
 	// covers a few minutes of changes. Any other key signs by itself and comes back for more.
 	keySessionTTL      = 24 * time.Hour
 	hardwareSessionTTL = 5 * time.Minute
+	// maxKeySessions is how many sessions one key keeps; signing in again ends its oldest.
+	// Myntra shares one session per key, so the cap is for a stolen key signing in over and
+	// over, which would otherwise fill the panel's memory with sessions.
+	maxKeySessions = 8
 	// loginKeyMessage is what a key signs, followed by the challenge. It keeps a login
 	// signature from meaning anything else the key might sign.
 	loginKeyMessage = "mintyx login key\n"

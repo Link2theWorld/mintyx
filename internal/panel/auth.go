@@ -1,6 +1,7 @@
 package panel
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -8,6 +9,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -39,6 +41,8 @@ type session struct {
 	// model.TokenRead while that key may only read, otherwise ""; currentSession sets it.
 	scope model.TokenScope
 	keyID int64
+	// opened numbers the sessions in the order they opened, so a key's oldest can be ended.
+	opened uint64
 }
 
 // credTag identifies a stored password hash. Sessions live in this process's memory, but the
@@ -85,13 +89,26 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, hash []byt
 }
 
 // openSession stores se, valid for ttl from now, and sets its cookie; it returns when it expires.
+// A login key keeps its maxKeySessions newest sessions: opening another ends its oldest.
 func (s *Server) openSession(w http.ResponseWriter, r *http.Request, ttl time.Duration, se session) time.Time {
 	tok := newToken()
 	now := s.now()
 	se.expires = now.Add(ttl)
 	s.authMu.Lock()
+	s.sessionsOpened++
+	se.opened = s.sessionsOpened
+	var sameKey [][32]byte
 	for k, old := range s.sessions {
-		if !now.Before(old.expires) {
+		switch {
+		case !now.Before(old.expires):
+			delete(s.sessions, k)
+		case se.keyID != 0 && old.keyID == se.keyID:
+			sameKey = append(sameKey, k)
+		}
+	}
+	if extra := len(sameKey) + 1 - maxKeySessions; extra > 0 {
+		slices.SortFunc(sameKey, func(a, b [32]byte) int { return cmp.Compare(s.sessions[a].opened, s.sessions[b].opened) })
+		for _, k := range sameKey[:extra] {
 			delete(s.sessions, k)
 		}
 	}
