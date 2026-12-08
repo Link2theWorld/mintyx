@@ -314,20 +314,121 @@ func TestRestartTrafficStartsDueCycleBeforeSavingCounters(t *testing.T) {
 	}
 }
 
+// readOnce makes Xray hand e traffic at the next read, and nothing after.
+func readOnce(e *Engine, traffic map[string]model.Traffic) {
+	e.query = func(context.Context) (map[string]model.Traffic, error) {
+		out := traffic
+		traffic = nil
+		return out, nil
+	}
+}
+
+// failRestartWrite restarts e while the store cannot take the counters the restart drains: an
+// unreadable time zone fails the write the way a full disk would, and is then put right.
+func failRestartWrite(t *testing.T, e *Engine, st *store.Store) {
+	t.Helper()
+	ctx := t.Context()
+	before, err := st.GetClient(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetSetting(ctx, "timeZone", "Mars/Olympus"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Restart(ctx); err != nil {
+		t.Fatal(err)
+	}
+	after, err := st.GetClient(ctx, 1)
+	if err != nil || after.UsedUp != before.UsedUp || after.UsedDown != before.UsedDown {
+		t.Fatalf("usage after the failed write = %d/%d, %v; want %d/%d unchanged",
+			after.UsedUp, after.UsedDown, err, before.UsedUp, before.UsedDown)
+	}
+	if err := st.SetSetting(ctx, "timeZone", "UTC"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A batch a restart could not store is stored by the next quota read, however much later, and its
+// visitors count as active as of when the restart read it, not as of that quota read.
+func TestRestartBatchStoredLateKeepsItsReadTime(t *testing.T) {
+	e, _, st := newTestEngine(t)
+	ctx := t.Context()
+	if err := e.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	drained := time.Date(2026, 12, 8, 10, 0, 10, 0, time.UTC)
+	e.now = func() time.Time { return drained }
+	readOnce(e, map[string]model.Traffic{"c1": {Down: 5000}})
+	failRestartWrite(t, e, st)
+
+	if _, err := quota.Tick(ctx, st, e.Traffic, drained.Add(3*time.Hour), time.UTC); err != nil {
+		t.Fatal(err)
+	}
+	c, err := st.GetClient(ctx, 1)
+	if err != nil || c.UsedDown != 5000 || c.LastActiveAt == nil || !c.LastActiveAt.Equal(drained) {
+		t.Fatalf("after the tick: down %d, last active %v, err %v; want 5000 and %v", c.UsedDown, c.LastActiveAt, err, drained)
+	}
+}
+
+// A batch read before a visitor's monthly cycle ended but stored after the next one began is not
+// billed to the new cycle; the visitor still carried it, so it still counts as activity.
+func TestRestartBatchFromAnEndedCycleStillCountsAsActivity(t *testing.T) {
+	e, _, st := newTestEngine(t)
+	ctx := t.Context()
+	end := time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)
+	start := end.AddDate(0, -1, 0)
+	c, err := st.GetClient(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.QuotaResetDay, c.CycleStart = 15, &start
+	if err := st.UpdateClient(ctx, &c); err != nil {
+		t.Fatal(err)
+	}
+	earlier := start.Add(time.Hour)
+	if err := st.AddTraffic(ctx, map[int64]model.Traffic{c.ID: {Down: 20}}, earlier); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	drained := end.Add(-20 * time.Second)
+	e.now = func() time.Time { return drained }
+	readOnce(e, map[string]model.Traffic{c.StatsTag(): {Down: 5}})
+	failRestartWrite(t, e, st)
+
+	if _, err := quota.Tick(ctx, st, e.Traffic, end.Add(10*time.Second), time.UTC); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.GetClient(ctx, c.ID)
+	if err != nil || got.UsedDown != 0 || !got.CycleStart.Equal(end) {
+		t.Fatalf("new cycle: down %d from %v, err %v; want 0 from %v", got.UsedDown, got.CycleStart, err, end)
+	}
+	if got.LastActiveAt == nil || !got.LastActiveAt.Equal(drained) {
+		t.Fatalf("last active = %v, want %v", got.LastActiveAt, drained)
+	}
+}
+
 // Xray drains its counters when they are read. A write failure just before a restart must not
-// erase the batch; the next quota read carries it, exactly once, together with newer traffic.
+// erase the batch: the next quota read stores it, exactly once and as of when it was read, then
+// hands over only newer traffic. While it still cannot be stored, Xray is not drained either, so
+// no bytes reach the caller to be stored as of a later time.
 func TestRestartKeepsTrafficWhoseStoreWriteFailed(t *testing.T) {
 	e, _, st := newTestEngine(t)
 	ctx := context.Background()
 	if err := e.Sync(ctx); err != nil {
 		t.Fatal(err)
 	}
+	drained := time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)
+	e.now = func() time.Time { return drained }
 	batches := []map[string]model.Traffic{
 		{"c1": {Up: 5, Down: 700}},
 		{"c1": {Down: 10}},
 		{},
 	}
+	reads := 0
 	e.query = func(context.Context) (map[string]model.Traffic, error) {
+		reads++
 		batch := batches[0]
 		batches = batches[1:]
 		return batch, nil
@@ -341,14 +442,21 @@ func TestRestartKeepsTrafficWhoseStoreWriteFailed(t *testing.T) {
 		t.Fatalf("the cancelled write stored %d bytes", c.UsedDown)
 	}
 
+	if batch, err := e.Traffic(cancelled); err == nil || len(batch) != 0 || reads != 1 {
+		t.Fatalf("quota read while the batch cannot be stored = %v, %v after %d Xray reads; want an error and no read", batch, err, reads)
+	}
 	batch, err := e.Traffic(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := batch["c1"]; got.Up != 5 || got.Down != 710 {
-		t.Fatalf("next quota read = %+v, want the failed batch plus 10 newer bytes", got)
+	if got := batch["c1"]; got.Up != 0 || got.Down != 10 {
+		t.Fatalf("next quota read = %+v, want only the 10 newer bytes", got)
 	}
-	if err := st.AddTraffic(ctx, quota.ByClientID(batch), time.Now()); err != nil {
+	c, _ := st.GetClient(ctx, 1)
+	if c.UsedUp != 5 || c.UsedDown != 700 || c.LastActiveAt == nil || !c.LastActiveAt.Equal(drained) {
+		t.Fatalf("stored before the newer bytes = up %d down %d, active %v; want 5, 700, %v", c.UsedUp, c.UsedDown, c.LastActiveAt, drained)
+	}
+	if err := st.AddTraffic(ctx, quota.ByClientID(batch), drained.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	again, err := e.Traffic(ctx)

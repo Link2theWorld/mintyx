@@ -256,8 +256,8 @@ type Client struct {
 	UsedUp     int64
 	UsedDown   int64
 	// LastActiveAt is when a traffic collection last found that the visitor carried traffic; nil
-	// until one does. It only moves forward, set by the store's AddTraffic, or by ResetTraffic for
-	// traffic the reset drops; resetting usage does not clear it.
+	// until one does. It only moves forward: the store's AddTraffic sets it, and so do MarkActive
+	// and ResetTraffic for traffic that is not billed. Resetting usage does not clear it.
 	LastActiveAt *time.Time
 
 	// ExitID is the first exit this visitor's traffic leaves through, on every line, ahead of

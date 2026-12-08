@@ -616,6 +616,53 @@ func TestResetTrafficRecordsDroppedTraffic(t *testing.T) {
 	}
 }
 
+// Traffic that is not billed still marks its visitors active, the way AddTraffic would, never
+// moving the time back; usage stays as it was.
+func TestMarkActiveLeavesUsage(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	a, b := newClient("a"), newClient("b")
+	for _, c := range []*model.Client{a, b} {
+		if err := s.CreateClient(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	at := time.Date(2026, 12, 8, 3, 0, 0, 0, time.UTC)
+	if err := s.AddTraffic(ctx, map[int64]model.Traffic{a.ID: {Down: 7}}, at); err != nil {
+		t.Fatal(err)
+	}
+	check := func(c *model.Client, down int64, want time.Time) {
+		t.Helper()
+		got, err := s.GetClient(ctx, c.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.UsedUp != 0 || got.UsedDown != down || got.LastActiveAt == nil || !got.LastActiveAt.Equal(want) {
+			t.Fatalf("%s: used %d/%d, active %v; want 0/%d, %v", c.Name, got.UsedUp, got.UsedDown, got.LastActiveAt, down, want)
+		}
+	}
+
+	earlier := at.Add(-time.Hour)
+	if err := s.MarkActive(ctx, []int64{a.ID, b.ID, 9999}, earlier); err != nil {
+		t.Fatal(err)
+	}
+	check(a, 7, at)
+	check(b, 0, earlier)
+
+	later := at.Add(time.Minute)
+	if err := s.MarkActive(ctx, []int64{a.ID}, later); err != nil {
+		t.Fatal(err)
+	}
+	check(a, 7, later)
+
+	// Nothing to mark writes nothing: under a cancelled context any transaction would fail.
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := s.MarkActive(cancelled, nil, later.Add(time.Minute)); err != nil {
+		t.Fatalf("marking nobody = %v, want nothing written", err)
+	}
+}
+
 // Visitors from before activity was recorded start out never active, whatever they used; their
 // first traffic afterwards records it.
 func TestMigrationStartsVisitorsNeverActive(t *testing.T) {

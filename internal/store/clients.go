@@ -62,7 +62,7 @@ func (s *Store) CreateClient(ctx context.Context, c *model.Client) error {
 
 // UpdateClient writes the admin-editable fields only, the cycle settings, the exit and the lines
 // included. Usage counters belong to AddTraffic/ResetTraffic/StartCycle, LastActiveAt to
-// AddTraffic/ResetTraffic and Disabled to SetClientDisabled.
+// AddTraffic/MarkActive/ResetTraffic and Disabled to SetClientDisabled.
 func (s *Store) UpdateClient(ctx context.Context, c *model.Client) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -146,6 +146,32 @@ func (s *Store) AddTraffic(ctx context.Context, deltas map[int64]model.Traffic, 
 	active := formatTime(at)
 	for id, d := range grown {
 		if _, err := stmt.ExecContext(ctx, d.Up, d.Down, active, id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// MarkActive records at as the clients' LastActiveAt the way AddTraffic does, but leaves their
+// usage alone: it is for traffic that is not billed, such as bytes read in a monthly cycle that
+// has ended since. Ids of since-deleted clients are skipped.
+func (s *Store) MarkActive(ctx context.Context, ids []int64, at time.Time) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	stmt, err := tx.PrepareContext(ctx, `UPDATE clients SET last_active_at = MAX(COALESCE(last_active_at, ''), ?) WHERE id = ?`)
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+	active := formatTime(at)
+	for _, id := range ids {
+		if _, err := stmt.ExecContext(ctx, active, id); err != nil {
 			return err
 		}
 	}
