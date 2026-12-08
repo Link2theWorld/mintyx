@@ -693,6 +693,7 @@ export const en: Record<MessageKey, string> = {
   "audit.col.detail": "Details",
   "audit.col.ip": "From IP",
   "audit.byToken": "Token: {name}",
+  "audit.byKey": "Login key: {name}",
   "audit.repeated": "{count} times in a row, the last at {last}",
   "audit.action.setup": "Admin account created",
   "audit.action.login.ok": "Signed in",

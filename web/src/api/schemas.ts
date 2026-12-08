@@ -249,7 +249,10 @@ export const auditEntrySchema = z.object({
   target: z.string(),
   detail: z.string(),
   remoteIp: z.string(),
-  /** "" for the admin's session, "token:NAME" for a call made with that API token. */
+  /**
+   * "" for a session opened with the password, "key:NAME" for one login key NAME opened,
+   * "token:NAME" for a call made with that API token.
+   */
   actor: z.string(),
   /** How many times in a row the entry happened, from `at` to `lastAt`. */
   count: z.number().int().default(1),

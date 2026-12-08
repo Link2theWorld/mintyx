@@ -41,9 +41,11 @@ type session struct {
 	// cred is credTag of the password hash the session was opened under.
 	cred [32]byte
 	// keyID is the login key the session was opened with, 0 for the password. scope is
-	// model.TokenRead while that key may only read, otherwise ""; currentSession sets it.
-	scope model.TokenScope
-	keyID int64
+	// model.TokenRead while that key may only read, otherwise "", and keyName is the key's
+	// name; currentSession sets both.
+	scope   model.TokenScope
+	keyID   int64
+	keyName string
 	// opened numbers the sessions in the order they opened, so a key's oldest can be ended.
 	opened uint64
 }
@@ -58,7 +60,9 @@ type ctxKey struct{}
 // caller is who sent a request that passed auth: the admin's session, or a script's API token.
 type caller struct {
 	session [32]byte
-	token   *model.APIToken
+	// key names the login key that opened the session, "" for the password.
+	key   string
+	token *model.APIToken
 	// audited is set once the handler wrote an audit entry, so a token's write call that
 	// logged nothing of its own still gets one.
 	audited atomic.Bool
@@ -69,13 +73,21 @@ func callerOf(ctx context.Context) *caller {
 	return c
 }
 
-// actor is how the audit log names the caller: "" for the admin's session.
+// actor is how the audit log names the caller: "" for a session opened with the password,
+// "key:NAME" for one login key NAME opened, "token:NAME" for a call with API token NAME.
 func (c *caller) actor() string {
-	if c == nil || c.token == nil {
+	switch {
+	case c == nil:
 		return ""
+	case c.token != nil:
+		return "token:" + c.token.Name
+	case c.key != "":
+		return keyActor(c.key)
 	}
-	return "token:" + c.token.Name
+	return ""
 }
+
+func keyActor(name string) string { return "key:" + name }
 
 func newToken() string {
 	var b [32]byte
@@ -167,6 +179,7 @@ func (s *Server) currentSession(r *http.Request) ([32]byte, session, bool, error
 	if key.Scope == model.TokenRead {
 		se.scope = model.TokenRead
 	}
+	se.keyName = key.Name
 	return k, se, true, nil
 }
 
@@ -197,7 +210,7 @@ func (s *Server) auth(h http.HandlerFunc, tokens bool) http.HandlerFunc {
 			writeErr(w, http.StatusForbidden, codeForbidden, "this sign-in may only read; sign in with a key that may write", "scope")
 			return
 		}
-		h(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, &caller{session: k})))
+		h(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, &caller{session: k, key: se.keyName})))
 	}
 }
 
@@ -450,12 +463,12 @@ func (s *Server) postLoginTOTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) postLogout(w http.ResponseWriter, r *http.Request) {
-	if k, _, ok, _ := s.currentSession(r); ok {
+	if k, se, ok, _ := s.currentSession(r); ok {
 		s.authMu.Lock()
 		delete(s.sessions, k)
 		s.authMu.Unlock()
 		user, _, _, _ := s.admin(r.Context())
-		s.audit(r, "logout", user, "")
+		s.auditAs(r, (&caller{key: se.keyName}).actor(), "logout", user, "")
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name: sessionCookie, Value: "", Path: "/", MaxAge: -1,

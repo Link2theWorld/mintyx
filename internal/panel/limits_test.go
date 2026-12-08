@@ -397,3 +397,30 @@ func TestNewCredentialsTakeThePassword(t *testing.T) {
 	expectStatus(t, f.do("POST", "/api/tokens", token(testPassword), withCookie(s), elsewhere), http.StatusCreated)
 	expectStatus(t, f.do("POST", "/api/login-keys", key(testPassword), withCookie(s), elsewhere), http.StatusCreated)
 }
+
+// What a login key's session does is logged as the key's, so the changes a lost device's key
+// makes stand out from the admin's own.
+func TestKeySessionActionsNameTheKey(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	k := newEd25519LoginKey(t)
+	f.addLoginKey(c, k, "lost phone", "write")
+	s := f.loginWithKey(k)
+	logged := func(action, actor string) {
+		t.Helper()
+		if a := f.lastAudit(); a.Action != action || a.Actor != actor {
+			t.Errorf("logged %s by %q, want %s by %q", a.Action, a.Actor, action, actor)
+		}
+	}
+	logged("login.ok", "key:lost phone")
+	expectStatus(t, f.do("POST", "/api/clients", map[string]any{"name": "phone", "quotaBytes": 0}, withCookie(s)), http.StatusCreated)
+	logged("client.create", "key:lost phone")
+	expectStatus(t, f.do("POST", "/api/tokens", map[string]any{"name": "mine", "scope": "write", "password": testPassword}, withCookie(s)),
+		http.StatusCreated)
+	logged("token.create", "key:lost phone")
+	expectStatus(t, f.do("POST", "/api/logout", nil, withCookie(s)), http.StatusNoContent)
+	logged("logout", "key:lost phone")
+
+	expectStatus(t, f.do("POST", "/api/clients", map[string]any{"name": "laptop", "quotaBytes": 0}, withCookie(c)), http.StatusCreated)
+	logged("client.create", "")
+}

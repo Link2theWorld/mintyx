@@ -251,7 +251,7 @@ func (s *Server) postLoginWithKey(w http.ResponseWriter, r *http.Request) {
 	if err := s.st.TouchLoginKey(context.WithoutCancel(r.Context()), key.ID, s.now()); err != nil {
 		s.log.Error("panel: touch login key", "key", key.Name, "err", err)
 	}
-	s.audit(r, "login.ok", user, "login key: "+key.Name)
+	s.auditAs(r, keyActor(key.Name), "login.ok", user, "login key: "+key.Name)
 	writeJSON(w, http.StatusOK, map[string]any{"scope": key.Scope, "expiresAt": until})
 }
 
