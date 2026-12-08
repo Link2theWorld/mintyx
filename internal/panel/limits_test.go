@@ -224,6 +224,12 @@ func TestGuessesSentAtOnceCountAsTheyStart(t *testing.T) {
 				return f.do("PUT", "/api/password", map[string]string{"current": "not it", "new": "a brand new password"}, withCookie(c))
 			}, "current"
 		}},
+		{"turning two-step sign-in on", func(t *testing.T, f *fixture, c *http.Cookie) (func(int) *httptest.ResponseRecorder, string) {
+			setup := decodeBody[totpSetupResp](t, f.do("POST", "/api/totp/setup", nil, withCookie(c)))
+			return func(int) *httptest.ResponseRecorder {
+				return f.do("POST", "/api/totp/enable", map[string]string{"password": "not it", "code": f.code(setup.Secret)}, withCookie(c))
+			}, "password"
+		}},
 		{"turning two-step sign-in off", func(t *testing.T, f *fixture, c *http.Cookie) (func(int) *httptest.ResponseRecorder, string) {
 			secret := f.enableTOTP(c)
 			return func(int) *httptest.ResponseRecorder {

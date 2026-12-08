@@ -18,9 +18,10 @@ import (
 )
 
 const (
-	apiTag    = "api"
-	directTag = "direct"
-	blockTag  = "block"
+	apiTag     = "api"
+	directTag  = "direct"
+	forwardTag = "forward"
+	blockTag   = "block"
 
 	vlessVisionFlow = "xtls-rprx-vision"
 	defaultLogLevel = "warning"
@@ -35,7 +36,8 @@ const (
 
 // Options carries the panel-wide settings that are not part of any line.
 type Options struct {
-	// APIPort is the 127.0.0.1 port the gRPC API (StatsService, HandlerService) listens on.
+	// APIPort is the 127.0.0.1 port the gRPC API listens on. It takes no credential, so it
+	// serves StatsService alone: any local program can reach it.
 	APIPort int
 	// LogLevel is Xray's log.loglevel: debug, info, warning, error or none. Empty means warning.
 	LogLevel string
@@ -111,6 +113,20 @@ var privateDestinations = []string{
 	"fc00::/7",
 	"fe80::/10",
 	"ff00::/8",
+}
+
+// loopbackDestinations are this server itself. A forward line may lead anywhere else: whatever
+// listens on loopback alone, Xray's API among it, would be open to anyone who reaches the line.
+var loopbackDestinations = []string{"0.0.0.0/8", "127.0.0.0/8", "::/128", "::1/128"}
+
+// refuseAtDial is the settings of a freedom outbound that will not connect to ips. The routing
+// rule that blocks private destinations judges the name a visitor asked for, or the one sniffing
+// found in their request, and resolves it apart from the connection, so a name can pass the rule
+// and still lead to the server's own network. This check is on the address actually dialled.
+// Xray makes it by itself behind VLESS, Trojan, Hysteria2 and Shadowsocks, but not behind SOCKS,
+// which SOCKS5 and Naive lines are, nor behind forward lines.
+func refuseAtDial(ips []string) obj {
+	return obj{"finalRules": []any{obj{"action": "block", "ip": slices.Clone(ips)}}}
 }
 
 // sniffing is on every line's inbound. Without it a client that connects by IP never matches a
@@ -215,11 +231,22 @@ func BuildConfig(lines []model.Line, clients []model.Client, exits []model.Exit,
 		domainStrategy = "IPOnDemand"
 	}
 
-	direct := obj{"tag": directTag, "protocol": "freedom"}
+	direct := obj{"tag": directTag, "protocol": "freedom", "settings": refuseAtDial(privateDestinations)}
+	// direct stays first: Xray sends anything no rule matches to the first outbound.
+	outbounds := []any{direct, obj{"tag": blockTag, "protocol": "blackhole"}}
+	// Forward lines leave through their own outbound: their targets may be on the server's network.
+	var forward obj
+	if slices.ContainsFunc(enabled, func(l model.Line) bool { return l.Protocol == model.Forward }) {
+		forward = obj{"tag": forwardTag, "protocol": "freedom", "settings": refuseAtDial(loopbackDestinations)}
+		outbounds = append(outbounds, forward)
+	}
 	if opt.Policy.IPv4Only {
 		// Every outbound, direct included, takes its domain strategy in sockopt: Xray deprecated
 		// freedom's settings.domainStrategy in favour of it.
 		setSockopt(direct, "domainStrategy", forceIPv4)
+		if forward != nil {
+			setSockopt(forward, "domainStrategy", forceIPv4)
+		}
 		for _, out := range exitOutbounds {
 			o := out.(obj)
 			// A freedom exit whose admin chose a strategy keeps it.
@@ -241,19 +268,17 @@ func BuildConfig(lines []model.Line, clients []model.Client, exits []model.Exit,
 	cfg := obj{
 		"log": obj{"loglevel": logLevel},
 		"api": obj{
-			"tag":      apiTag,
-			"services": []string{"HandlerService", "StatsService"},
+			"tag": apiTag,
+			// HandlerService would let any local program list the visitors' UUIDs and add or
+			// remove users and inbounds; the panel restarts Xray to change its config instead.
+			"services": []string{"StatsService"},
 		},
 		"stats": obj{},
 		"policy": obj{
 			"levels": obj{"0": level},
 		},
-		"inbounds": inbounds,
-		// direct stays first: Xray sends anything no rule matches to the first outbound.
-		"outbounds": append([]any{
-			direct,
-			obj{"tag": blockTag, "protocol": "blackhole"},
-		}, exitOutbounds...),
+		"inbounds":  inbounds,
+		"outbounds": append(outbounds, exitOutbounds...),
 		"routing": obj{
 			// Lines with exits come after the block rules; see domainStrategy above.
 			"domainStrategy": domainStrategy,
@@ -548,9 +573,10 @@ func checkParamsMatch(l model.Line) error {
 	return nil
 }
 
-// forwardRules send each forward line's traffic straight out, ahead of the private-address block
-// and everything after it: the line's target is the admin's choice, a machine on the server's own
-// network included. A line that lets in only some sources blocks everyone else.
+// forwardRules send each forward line's traffic straight out through the forward outbound, ahead
+// of the private-address block and everything after it: the line's target is the admin's choice,
+// a machine on the server's own network included. A line that lets in only some sources blocks
+// everyone else.
 func forwardRules(lines []model.Line) []any {
 	var rules []any
 	for _, l := range lines {
@@ -559,11 +585,11 @@ func forwardRules(lines []model.Line) []any {
 		}
 		tag := []string{InboundTag(l.ID)}
 		if len(l.Forward.Sources) == 0 {
-			rules = append(rules, obj{"inboundTag": tag, "outboundTag": directTag})
+			rules = append(rules, obj{"inboundTag": tag, "outboundTag": forwardTag})
 			continue
 		}
 		rules = append(rules,
-			obj{"inboundTag": tag, "source": slices.Clone(l.Forward.Sources), "outboundTag": directTag},
+			obj{"inboundTag": tag, "source": slices.Clone(l.Forward.Sources), "outboundTag": forwardTag},
 			obj{"inboundTag": tag, "outboundTag": blockTag})
 	}
 	return rules

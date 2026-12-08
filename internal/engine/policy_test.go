@@ -92,7 +92,8 @@ func TestIPv4Only(t *testing.T) {
 
 	t.Run("off", func(t *testing.T) {
 		cfg := buildWithPolicy(t, lines, exits, model.TrafficPolicy{BlockIPv6: true, DNSServers: []string{"8.8.8.8"}})
-		assertEqual(t, "direct", outboundByTag(t, cfg, "direct"), jsonObj{"tag": "direct", "protocol": "freedom"})
+		assertEqual(t, "direct", outboundByTag(t, cfg, "direct"),
+			jsonObj{"tag": "direct", "protocol": "freedom", "settings": refusing(privateDestinations...)})
 		if _, has := outboundByTag(t, cfg, "via-1")["streamSettings"].(jsonObj)["sockopt"]; has {
 			t.Error("via-1 has a sockopt")
 		}
@@ -104,8 +105,8 @@ func TestIPv4Only(t *testing.T) {
 
 	t.Run("on", func(t *testing.T) {
 		cfg := buildWithPolicy(t, lines, exits, model.TrafficPolicy{IPv4Only: true})
-		assertEqual(t, "direct", outboundByTag(t, cfg, "direct"),
-			jsonObj{"tag": "direct", "protocol": "freedom", "streamSettings": jsonObj{"sockopt": jsonObj{"domainStrategy": "ForceIPv4"}}})
+		assertEqual(t, "direct", outboundByTag(t, cfg, "direct"), jsonObj{"tag": "direct", "protocol": "freedom",
+			"settings": refusing(privateDestinations...), "streamSettings": jsonObj{"sockopt": jsonObj{"domainStrategy": "ForceIPv4"}}})
 		if first := at(t, cfg, "outbounds", 0, "tag"); first != "direct" {
 			t.Errorf("first outbound = %v; unmatched traffic goes to the first, which must stay direct", first)
 		}
@@ -123,6 +124,12 @@ func TestIPv4Only(t *testing.T) {
 		single[0].ExitID = 2
 		cfg := buildWithPolicy(t, single, []model.Exit{ssExit(2, 0)}, model.TrafficPolicy{IPv4Only: true})
 		assertEqual(t, "via-2 streamSettings", outboundByTag(t, cfg, "via-2")["streamSettings"],
+			jsonObj{"sockopt": jsonObj{"domainStrategy": "ForceIPv4"}})
+	})
+
+	t.Run("forward lines leave over IPv4 too", func(t *testing.T) {
+		cfg := buildWithPolicy(t, []model.Line{forwardLine(1, 13389, model.TCP)}, nil, model.TrafficPolicy{IPv4Only: true})
+		assertEqual(t, "forward streamSettings", outboundByTag(t, cfg, "forward")["streamSettings"],
 			jsonObj{"sockopt": jsonObj{"domainStrategy": "ForceIPv4"}})
 	})
 

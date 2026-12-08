@@ -29,7 +29,9 @@ type SupervisorOptions struct {
 	// Args come before the config path on the command line. Default "run", "-c", as Xray takes.
 	Args []string
 	// OnLine, when set, is shown every line Xray prints and says whether Logs should keep it.
-	// It runs on the goroutine copying Xray's output, so it must not block.
+	// Of a log record with line breaks inside it, it sees the first line only, the start of the
+	// record that Xray wrote itself. It runs on the goroutine copying Xray's output, so it must
+	// not block.
 	OnLine func(line string) (keep bool)
 }
 
@@ -183,17 +185,37 @@ type proc struct {
 func (s *Supervisor) spawn() (*proc, error) {
 	cmd := exec.Command(s.bin, append(append([]string{}, s.opt.Args...), s.configPath)...)
 	cmd.Env = s.opt.Env
-	cmd.Stdout = s.logs.writer(s.opt.OnLine)
+	out := s.logs.writer(s.opt.OnLine)
+	records, err := newXrayRecords()
+	switch {
+	case err == nil:
+		cmd.Stdout = records.child
+	case errors.Is(err, errors.ErrUnsupported):
+		cmd.Stdout = out
+	default:
+		s.recordExit(fmt.Sprintf("start: %v", err))
+		return nil, fmt.Errorf("start %s: %w", s.bin, err)
+	}
 	cmd.Stderr = s.logs.writer(s.opt.OnLine)
 	// Bounds Wait if a grandchild inherited the pipes and keeps them open.
 	cmd.WaitDelay = time.Second
 	if err := cmd.Start(); err != nil {
+		if records != nil {
+			records.close()
+		}
 		s.recordExit(fmt.Sprintf("start: %v", err))
 		return nil, fmt.Errorf("start %s: %w", s.bin, err)
+	}
+	if records != nil {
+		go records.read(out.record)
 	}
 	p := &proc{cmd: cmd, started: time.Now(), exited: make(chan struct{})}
 	go func() {
 		p.err = cmd.Wait()
+		// Everything Xray printed is in the log before its exit is.
+		if records != nil {
+			records.finish()
+		}
 		close(p.exited)
 	}()
 	s.mu.Lock()

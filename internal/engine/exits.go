@@ -451,6 +451,13 @@ func (rt *router) chain(first int64) (string, error) {
 		if err != nil {
 			return "", err
 		}
+		// A freedom exit that visitors leave this server through is a way out like direct, so it
+		// refuses private destinations as direct does. One that carries only the next exit's
+		// connection goes where the admin pointed that exit, and Xray ignores the check on one
+		// dialled through another exit.
+		if e.Params.Protocol == model.ExitFreedom && dialer == "" && i == len(chain)-1 {
+			out["settings"] = refuseAtDial(privateDestinations)
+		}
 		if field, problem := e.Sockopt.Check(); field != "" {
 			return "", &ExitError{ExitID: e.ID, Field: "Sockopt." + field, Problem: problem}
 		}
