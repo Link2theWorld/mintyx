@@ -74,8 +74,12 @@ func TestDeployEndToEnd(t *testing.T) {
 	if got, _ := v.File(PanelBinaryPath); !bytes.Equal(got, fakePanelBinary) {
 		t.Fatalf("installed panel binary = %q, want the payload", got)
 	}
-	if unit, _ := v.File(UnitPath); !strings.Contains(string(unit), "ExecStart=/usr/local/bin/mintyx -data /var/lib/mintyx -listen 127.0.0.1:8088 -xray /usr/local/lib/mintyx/xray\n") {
+	unit, _ := v.File(UnitPath)
+	if !strings.Contains(string(unit), "ExecStart=/usr/local/bin/mintyx -data /var/lib/mintyx -listen 127.0.0.1:8088 -xray /usr/local/lib/mintyx/xray\n") {
 		t.Fatalf("unit file does not start the panel on loopback:\n%s", unit)
+	}
+	if got := unitValues(string(unit), "Service", "KillMode"); !slices.Equal(got, []string{"mixed"}) {
+		t.Fatalf("unit file has KillMode %q, want mixed so a stop reaches the panel before Xray:\n%s", got, unit)
 	}
 	if v.XrayVersion() != XrayVersion {
 		t.Fatalf("installed Xray %q, want %q", v.XrayVersion(), XrayVersion)
