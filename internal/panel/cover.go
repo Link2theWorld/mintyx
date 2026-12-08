@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"sync"
+	"time"
 
 	"github.com/Link2theWorld/mintyx/internal/probe"
 	"github.com/Link2theWorld/mintyx/internal/reach"
@@ -42,23 +43,23 @@ func (s *Server) coverAccept(ctx context.Context) func(context.Context, string) 
 	if vet == nil {
 		return nil
 	}
-	return func(ctx context.Context, host string) bool { return vet(ctx, host) == "" }
+	return func(ctx context.Context, host string) bool { return vet(ctx, host, time.Time{}) == "" }
 }
 
 // coverVetter is coverAccept saying why: it returns what mainland probes hold against a site,
 // "" when nothing or when there is no verdict, and is nil while the reachability check is off.
 // One vetter starts at most coverChecksPerPick fresh checks.
-func (s *Server) coverVetter(ctx context.Context) func(context.Context, string) string {
+func (s *Server) coverVetter(ctx context.Context) func(context.Context, string, time.Time) string {
 	cfg, _, err := s.loadReachConfig(ctx)
 	if err != nil || !cfg.Enabled {
 		return nil
 	}
 	var mu sync.Mutex
 	checks := 0
-	return func(ctx context.Context, host string) string {
+	return func(ctx context.Context, host string, failureSince time.Time) string {
 		mu.Lock()
 		defer mu.Unlock()
-		v, known, checked := s.vetCover(ctx, host, checks < coverChecksPerPick)
+		v, known, checked := s.vetCover(ctx, host, checks < coverChecksPerPick, failureSince)
 		if checked {
 			checks++
 		}
@@ -85,7 +86,7 @@ func (s *Server) loadCoverCache(ctx context.Context) (reach.CoverCache, error) {
 
 // vetCover asks reach.VetCover about host and stores the cache it updates. A rate-limit pause the
 // line checks are in holds cover-site checks back too.
-func (s *Server) vetCover(ctx context.Context, host string, mayCheck bool) (v reach.CoverVerdict, known, checked bool) {
+func (s *Server) vetCover(ctx context.Context, host string, mayCheck bool, failureSince time.Time) (v reach.CoverVerdict, known, checked bool) {
 	s.coverMu.Lock()
 	defer s.coverMu.Unlock()
 	cache, err := s.loadCoverCache(ctx)
@@ -96,7 +97,7 @@ func (s *Server) vetCover(ctx context.Context, host string, mayCheck bool) (v re
 	if rec, err := s.loadReachRecord(ctx); err == nil && rec.RetryAt.After(cache.RetryAt) {
 		cache.RetryAt = rec.RetryAt
 	}
-	v, known, checked, err = reach.VetCover(ctx, s.coverCheck, &cache, host, mayCheck, s.now())
+	v, known, checked, err = reach.VetCover(ctx, s.coverCheck, &cache, host, mayCheck, s.now(), failureSince)
 	if err != nil {
 		s.log.Warn("panel: mainland cover-site check", "host", host, "err", err)
 	}

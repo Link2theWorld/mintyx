@@ -188,15 +188,15 @@ func TestVetCoverRemembersVerdictsForCoverTTL(t *testing.T) {
 	cc := &fakeCoverChecker{verdicts: map[string]CoverVerdict{"bad.example": {Problem: "mainland address"}}}
 	var cache CoverCache
 
-	v, known, checked, err := VetCover(context.Background(), cc, &cache, "bad.example", true, now)
+	v, known, checked, err := VetCover(context.Background(), cc, &cache, "bad.example", true, now, time.Time{})
 	if err != nil || !known || !checked || v.OK {
 		t.Fatalf("first VetCover = %+v, %v, %v, %v; want a fresh rejection", v, known, checked, err)
 	}
-	v, known, checked, _ = VetCover(context.Background(), cc, &cache, "BAD.example", true, now.Add(CoverTTL-time.Minute))
+	v, known, checked, _ = VetCover(context.Background(), cc, &cache, "BAD.example", true, now.Add(CoverTTL-time.Minute), time.Time{})
 	if !known || checked || v.OK || len(cc.calls) != 1 {
 		t.Fatalf("VetCover within CoverTTL = %+v, %v, %v after %d checks; want the remembered verdict", v, known, checked, len(cc.calls))
 	}
-	if _, known, checked, _ = VetCover(context.Background(), cc, &cache, "bad.example", true, now.Add(CoverTTL)); !known || !checked {
+	if _, known, checked, _ = VetCover(context.Background(), cc, &cache, "bad.example", true, now.Add(CoverTTL), time.Time{}); !known || !checked {
 		t.Fatalf("VetCover after CoverTTL did not check again")
 	}
 }
@@ -210,17 +210,17 @@ func TestVetCoverKeepsToItsBudget(t *testing.T) {
 		t.Fatalf("CoverBudget %d leaves no room for the line checks inside %d tests an hour", CoverBudget, HourlyLimit)
 	}
 	for i := range perHour {
-		if _, _, checked, _ := VetCover(context.Background(), cc, &cache, "s"+string(rune('a'+i)), true, now); !checked {
+		if _, _, checked, _ := VetCover(context.Background(), cc, &cache, "s"+string(rune('a'+i)), true, now, time.Time{}); !checked {
 			t.Fatalf("check %d of %d was not started", i+1, perHour)
 		}
 	}
-	if _, known, checked, _ := VetCover(context.Background(), cc, &cache, "one-more", true, now.Add(59*time.Minute)); known || checked {
+	if _, known, checked, _ := VetCover(context.Background(), cc, &cache, "one-more", true, now.Add(59*time.Minute), time.Time{}); known || checked {
 		t.Fatal("a check past CoverBudget was started")
 	}
-	if _, _, checked, _ := VetCover(context.Background(), cc, &cache, "one-more", true, now.Add(time.Hour)); !checked {
+	if _, _, checked, _ := VetCover(context.Background(), cc, &cache, "one-more", true, now.Add(time.Hour), time.Time{}); !checked {
 		t.Fatal("no check an hour later, when the budget has refilled")
 	}
-	if _, known, checked, _ := VetCover(context.Background(), cc, &cache, "not-allowed", false, now.Add(2*time.Hour)); known || checked {
+	if _, known, checked, _ := VetCover(context.Background(), cc, &cache, "not-allowed", false, now.Add(2*time.Hour), time.Time{}); known || checked {
 		t.Fatal("a check was started though the caller did not allow one")
 	}
 }
@@ -229,14 +229,14 @@ func TestVetCoverBacksOffAfterARateLimit(t *testing.T) {
 	now := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 	cc := &fakeCoverChecker{err: &RateLimitError{Reset: 20 * time.Minute}}
 	var cache CoverCache
-	if _, known, checked, err := VetCover(context.Background(), cc, &cache, "a.example", true, now); known || !checked || err == nil {
+	if _, known, checked, err := VetCover(context.Background(), cc, &cache, "a.example", true, now, time.Time{}); known || !checked || err == nil {
 		t.Fatalf("VetCover on a refusal = %v, %v, %v; want no verdict and the error", known, checked, err)
 	}
 	cc.err = nil
-	if _, _, checked, _ := VetCover(context.Background(), cc, &cache, "a.example", true, now.Add(19*time.Minute)); checked {
+	if _, _, checked, _ := VetCover(context.Background(), cc, &cache, "a.example", true, now.Add(19*time.Minute), time.Time{}); checked {
 		t.Fatal("checked again before the allowance refilled")
 	}
-	if _, _, checked, _ := VetCover(context.Background(), cc, &cache, "a.example", true, now.Add(20*time.Minute)); !checked {
+	if _, _, checked, _ := VetCover(context.Background(), cc, &cache, "a.example", true, now.Add(20*time.Minute), time.Time{}); !checked {
 		t.Fatal("no check once the allowance refilled")
 	}
 }

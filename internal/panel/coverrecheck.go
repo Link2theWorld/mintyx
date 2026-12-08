@@ -63,12 +63,12 @@ func (s *Server) loadCoverRecheck(ctx context.Context) (coverRecheckState, error
 
 // coverProblem says why site no longer qualifies as a cover, or "" when it still does or there
 // is no telling. Mainland probes have a say only while the reachability check is on.
-func (s *Server) coverProblem(ctx context.Context, site string, vet func(context.Context, string) string) string {
+func (s *Server) coverProblem(ctx context.Context, site string, vet func(context.Context, string, time.Time) string, failureSince time.Time) string {
 	if r := s.covers.Check(ctx, site); !r.OK {
 		return r.Problem
 	}
 	if vet != nil {
-		return vet(ctx, site)
+		return vet(ctx, site, failureSince)
 	}
 	return ""
 }
@@ -105,7 +105,11 @@ func (s *Server) recheckCovers(ctx context.Context) error {
 		if cur.Site != site {
 			cur = coverLineState{Site: site}
 		}
-		problem := s.coverProblem(ctx, site, vet)
+		var failureSince time.Time
+		if cur.Failures > 0 {
+			failureSince = next.LastRunAt
+		}
+		problem := s.coverProblem(ctx, site, vet, failureSince)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -135,9 +139,9 @@ func (s *Server) recheckCovers(ctx context.Context) error {
 
 // switchCover moves line id from cover site old to a new pick, syncs Xray and records it. It
 // returns the new site, or "" when the line changed meanwhile and was left as it is.
-func (s *Server) switchCover(ctx context.Context, id int64, old, region string, vet func(context.Context, string) string, why string) (string, error) {
+func (s *Server) switchCover(ctx context.Context, id int64, old, region string, vet func(context.Context, string, time.Time) string, why string) (string, error) {
 	site := s.covers.Pick(ctx, region, func(ctx context.Context, h string) bool {
-		return h != old && (vet == nil || vet(ctx, h) == "")
+		return h != old && (vet == nil || vet(ctx, h, time.Time{}) == "")
 	})
 	if site == "" {
 		return "", errNoNewCover

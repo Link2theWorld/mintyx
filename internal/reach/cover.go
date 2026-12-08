@@ -205,10 +205,11 @@ type CoverCache struct {
 	RetryAt time.Time `json:"retryAt,omitzero"`
 }
 
-// Lookup returns the verdict about host, if one younger than CoverTTL is remembered.
-func (c CoverCache) Lookup(host string, now time.Time) (CoverVerdict, bool) {
+// lookup returns the verdict about host, if one younger than CoverTTL is remembered.
+func (c CoverCache) lookup(host string, now, failureSince time.Time) (CoverVerdict, bool) {
 	e, ok := c.Sites[strings.ToLower(host)]
-	if !ok || now.Sub(e.CheckedAt) >= CoverTTL || now.Before(e.CheckedAt) {
+	if !ok || now.Sub(e.CheckedAt) >= CoverTTL || now.Before(e.CheckedAt) ||
+		(!e.OK && e.CheckedAt.Before(failureSince)) {
 		return CoverVerdict{}, false
 	}
 	return e.CoverVerdict, true
@@ -247,10 +248,11 @@ func (c *CoverCache) prune(now time.Time) {
 // VetCover says what mainland probes make of host: a remembered verdict when there is a fresh
 // one, else a new check when mayCheck allows one and CoverBudget has room. known is false when
 // there is no verdict and none could be had now; checked is whether a check was started. err
-// says why a started check gave no verdict. The cache is updated in place.
-func VetCover(ctx context.Context, cc CoverChecker, cache *CoverCache, host string, mayCheck bool, now time.Time) (v CoverVerdict, known, checked bool, err error) {
+// says why a started check gave no verdict. Cached failures older than failureSince cannot
+// confirm a failure in a later round. The cache is updated in place.
+func VetCover(ctx context.Context, cc CoverChecker, cache *CoverCache, host string, mayCheck bool, now, failureSince time.Time) (v CoverVerdict, known, checked bool, err error) {
 	cache.prune(now)
-	if v, ok := cache.Lookup(host, now); ok {
+	if v, ok := cache.lookup(host, now, failureSince); ok {
 		return v, true, false, nil
 	}
 	if !mayCheck || !cache.CanCheck(now) {
