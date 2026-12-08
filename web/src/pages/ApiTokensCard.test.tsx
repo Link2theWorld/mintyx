@@ -10,13 +10,13 @@ import { ApiTokensCard } from "./ApiTokensCard";
 describe("ApiTokensCard", () => {
   it("makes a token, shows it once, and revokes it", async () => {
     localStorage.setItem(LANG_KEY, "en");
-    const tokens: ApiToken[] = [{ id: 1, name: "monitor", scope: "read", createdAt: "2026-01-01T00:00:00Z", lastUsedAt: null }];
+    const tokens: ApiToken[] = [{ id: 1, name: "monitor", scope: "read", pairing: false, createdAt: "2026-01-01T00:00:00Z", lastUsedAt: null }];
     const calls = fakeApi({
       "GET /api/tokens": () => ({ body: tokens }),
       "POST /api/tokens": (call) => {
         const b = call.body as { name: string; scope: "read" | "write" };
         if (tokens.some((t) => t.name === b.name)) return { status: 409, body: { error: { code: "conflict", message: "taken", field: "name" } } };
-        const tok: ApiToken = { id: 2, name: b.name, scope: b.scope, createdAt: "2026-01-02T00:00:00Z", lastUsedAt: null };
+        const tok: ApiToken = { id: 2, name: b.name, scope: b.scope, pairing: false, createdAt: "2026-01-02T00:00:00Z", lastUsedAt: null };
         tokens.push(tok);
         return { status: 201, body: { ...tok, token: "mtx_secret-shown-once" } };
       },
@@ -39,7 +39,8 @@ describe("ApiTokensCard", () => {
     await userEvent.click(screen.getByRole("radio", { name: "Read and write" }));
     await userEvent.click(screen.getByRole("button", { name: "Make token" }));
     expect(await screen.findByText("mtx_secret-shown-once")).toBeInTheDocument();
-    expect(calls.filter((c) => c.method === "POST").map((c) => c.body)).toEqual([
+    // Not pairing tokens: those are for the Myntra card alone.
+    expect(calls.filter((c) => c.method === "POST").map((c) => c.body)).toStrictEqual([
       { name: "monitor", scope: "read" },
       { name: "deploy", scope: "write" },
     ]);

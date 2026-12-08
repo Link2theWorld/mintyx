@@ -11,7 +11,8 @@ import { MyntraClientCard } from "./MyntraClientCard";
 
 const fp = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
 const settings: Settings = { publicHost: "vps.example", subscriptionBaseUrl: "", timeZone: "Asia/Seoul", serverRegion: "" };
-const token = (id: number, name: string): ApiToken => ({ id, name, scope: "write", createdAt: "2026-01-01T00:00:00Z", lastUsedAt: null });
+const token = (id: number, name: string, pairing = true): ApiToken =>
+  ({ id, name, scope: "write", pairing, createdAt: "2026-01-01T00:00:00Z", lastUsedAt: null });
 const button = () => screen.findByRole("button", { name: "Make connection code" });
 
 function setup(tokens: ApiToken[], tls: { status?: number; body: unknown }, takenMeanwhile: string[] = [], failRefresh = false) {
@@ -24,13 +25,13 @@ function setup(tokens: ApiToken[], tls: { status?: number; body: unknown }, take
     "GET /api/settings": { body: settings },
     "GET /api/tls": tls,
     "POST /api/tokens": (call) => {
-      const b = call.body as { name: string; scope: "write" };
+      const b = call.body as { name: string; scope: "write"; pairing?: boolean };
       // Another tab takes the name between the list and this request.
       if (takenMeanwhile.includes(b.name) && !tokens.some((t) => t.name === b.name)) {
         tokens.push(token(50 + tokens.length, b.name));
         return { status: 409, body: { error: { code: "conflict", message: "taken", field: "name" } } };
       }
-      const made = token(100, b.name);
+      const made = token(100, b.name, b.pairing === true);
       tokens.push(made);
       created = true;
       return { status: 201, body: { ...made, token: "mtx_shown once" } };
@@ -43,7 +44,7 @@ function setup(tokens: ApiToken[], tls: { status?: number; body: unknown }, take
 const posted = (calls: ReturnType<typeof fakeApi>) => calls.filter((c) => c.method === "POST").map((c) => c.body);
 
 describe("MyntraClientCard", () => {
-  it("makes a write token under a free name and shows the code carrying it", async () => {
+  it("makes a write pairing token under a free name and shows the code carrying it", async () => {
     const calls = setup([token(1, "Myntra")], { body: { fingerprint: fp } });
     await userEvent.click(await button());
 
@@ -51,7 +52,8 @@ describe("MyntraClientCard", () => {
     expect(await screen.findByLabelText("Connection code")).toHaveValue(
       `myntra://panel?url=http%3A%2F%2Flocalhost%3A3000&token=mtx_shown%20once&name=vps.example&fp=${fp}`,
     );
-    expect(posted(calls)).toEqual([{ name: "Myntra 2", scope: "write" }]);
+    // A pairing token: Myntra trades it for login keys, which no other token may be.
+    expect(posted(calls)).toEqual([{ name: "Myntra 2", scope: "write", pairing: true }]);
     expect(screen.getByText("Connection code made (token “Myntra 2”)")).toBeInTheDocument();
     // A re-encrypting proxy without forwarding headers cannot be told apart; the admin is told what breaks.
     expect(screen.getByText(/The code pins the panel's own certificate/)).toBeInTheDocument();
@@ -64,7 +66,7 @@ describe("MyntraClientCard", () => {
     await userEvent.click(await button());
     const code = await screen.findByLabelText("Connection code");
     expect(code).toHaveValue("myntra://panel?url=http%3A%2F%2Flocalhost%3A3000&token=mtx_shown%20once&name=vps.example");
-    expect(posted(calls)).toEqual([{ name: "Myntra", scope: "write" }, { name: "Myntra 2", scope: "write" }]);
+    expect(posted(calls)).toEqual([{ name: "Myntra", scope: "write", pairing: true }, { name: "Myntra 2", scope: "write", pairing: true }]);
     expect(screen.queryByText(/pins the panel's own certificate/)).not.toBeInTheDocument();
   });
 
@@ -84,7 +86,7 @@ describe("MyntraClientCard", () => {
     await userEvent.click(await button());
     await waitFor(() => expect(calls.slice(calls.findIndex((c) => c.method === "POST") + 1)
       .some((c) => c.path === "/api/tokens" && c.method === "GET")).toBe(true));
-    expect(posted(calls)).toEqual([{ name: "Myntra", scope: "write" }]);
+    expect(posted(calls)).toEqual([{ name: "Myntra", scope: "write", pairing: true }]);
     expect(await screen.findByLabelText("Connection code")).toHaveValue(
       "myntra://panel?url=http%3A%2F%2Flocalhost%3A3000&token=mtx_shown%20once&name=vps.example",
     );
@@ -107,7 +109,7 @@ describe("MyntraClientCard", () => {
 
   it("leaves a token list that never loaded alone, so the tokens card does not show the new token as the only one", async () => {
     localStorage.setItem(LANG_KEY, "en");
-    const tokens = [token(1, "Laptop")];
+    const tokens = [token(1, "Laptop", false)];
     let gets = 0;
     const calls = fakeApi({
       // The page's list fails to load and to refresh; only the read making the token gets through.
@@ -125,7 +127,7 @@ describe("MyntraClientCard", () => {
     await userEvent.click(await button());
     expect(await screen.findByLabelText("Connection code")).toBeInTheDocument();
     await waitFor(() => expect(gets).toBe(3));
-    expect(posted(calls)).toEqual([{ name: "Myntra", scope: "write" }]);
+    expect(posted(calls)).toEqual([{ name: "Myntra", scope: "write", pairing: true }]);
     expect(screen.queryByRole("button", { name: "Revoke Myntra" })).not.toBeInTheDocument();
     expect(screen.getByLabelText("Connection code")).toBeInTheDocument();
   });

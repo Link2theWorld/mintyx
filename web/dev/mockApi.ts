@@ -53,7 +53,7 @@ const state = {
   totpPending: false,
   challenge: null as string | null,
   tokens: [
-    { id: 1, name: "监控脚本", scope: "read", createdAt: iso(-9 * DAY), lastUsedAt: iso(-4 * 60_000) as string | null },
+    { id: 1, name: "监控脚本", scope: "read", pairing: false, createdAt: iso(-9 * DAY), lastUsedAt: iso(-4 * 60_000) as string | null },
   ],
   nextId: 100,
   lines: [
@@ -290,7 +290,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     const name = typeof b.name === "string" ? b.name.trim() : "";
     if (!name) return fail(res, 400, "invalid", "name is required", "name");
     if (state.tokens.some((x) => x.name === name)) return fail(res, 409, "conflict", "another token has this name", "name");
-    const tok = { id: state.nextId++, name, scope: String(b.scope), createdAt: new Date().toISOString(), lastUsedAt: null };
+    const tok = { id: state.nextId++, name, scope: String(b.scope), pairing: b.pairing === true, createdAt: new Date().toISOString(), lastUsedAt: null };
     state.tokens.push(tok);
     return send(res, 201, { ...tok, token: `mtx_mock${String(tok.id)}x0TQ3zq6V1c9Lh2Ka8RwYdJpF5nE7uGs4` });
   }

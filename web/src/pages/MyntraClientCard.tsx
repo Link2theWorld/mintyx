@@ -9,12 +9,15 @@ import { useI18n } from "../i18n/I18nProvider";
 import { errorText } from "../lib/errors";
 import { MYNTRA_TOKEN_NAME, connectionCode, isLoopbackHost, panelUrl, serverName, uniqueTokenName } from "../lib/myntra";
 
-/** A read-write token under the first free Myntra name; another tab taking it in between is retried. */
+/**
+ * A read-write pairing token under the first free Myntra name, so the device can trade it for
+ * login keys; another tab taking the name in between is retried.
+ */
 async function makeToken(): Promise<CreatedToken> {
   for (let attempt = 1; ; attempt++) {
     const taken = (await api.tokens()).map((tok) => tok.name);
     try {
-      return await api.createToken(uniqueTokenName(MYNTRA_TOKEN_NAME, taken), "write");
+      return await api.createToken(uniqueTokenName(MYNTRA_TOKEN_NAME, taken), "write", true);
     } catch (e) {
       if (attempt >= 3 || !(e instanceof ApiError && e.code === "conflict" && e.field === "name")) throw e;
     }

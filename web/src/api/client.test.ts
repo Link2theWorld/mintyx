@@ -42,6 +42,21 @@ describe("X-Mintyx header", () => {
   });
 });
 
+describe("token request", () => {
+  const made = { id: 1, name: "n", scope: "write", pairing: false, createdAt: "2026-01-01T00:00:00Z", lastUsedAt: null, token: "mtx_x" };
+
+  it("asks for a pairing token only when told to", async () => {
+    const calls = stubFetch(201, made);
+    await api.createToken("backup", "read");
+    await api.createToken("Myntra", "write", true);
+    // A token that can be traded for login keys is never made by default.
+    expect(calls.map((c) => c.init.body)).toEqual([
+      '{"name":"backup","scope":"read"}',
+      '{"name":"Myntra","scope":"write","pairing":true}',
+    ]);
+  });
+});
+
 describe("line draft request", () => {
   const draft = {
     protocol: "vless-reality", name: "REALITY 443", port: 443, enabled: true, host: "",

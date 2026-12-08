@@ -145,8 +145,9 @@ myntra://panel?url=<面板地址>&token=<mtx_...>&name=<服务器名>[&fp=<证�
 
 - 每个值都按 `encodeURIComponent` 做百分号编码（空格是 `%20`，不用 `+`）。
 - `url`：浏览器当前访问面板用的地址，即 origin 加前端所在的路径前缀，不带末尾的 `/`。客户端在它后面接 `/api/...`。
-- `token`：为此新建的读写（`write`）API 令牌，名称是 `Myntra`，已被占用时依次用 `Myntra 2`、`Myntra 3`……
-  它和别的令牌一样只出现这一次；撤销它（`DELETE /api/tokens/{id}`）后客户端就连不上了。
+- `token`：为此新建的读写（`write`）配对令牌（`"pairing": true`），客户端可以拿它换成登录钥匙。名称是 `Myntra`，
+  已被占用时依次用 `Myntra 2`、`Myntra 3`……它和别的令牌一样只出现这一次；撤销它（`DELETE /api/tokens/{id}`）
+  后客户端就连不上了。设置页「API 令牌」里建的令牌不是配对令牌。
 - `name`：设置里的 `publicHost`，为空时用浏览器地址栏里的主机名。
 - `fp`：只在 `GET /api/tls` 给出指纹时才有，值与它相同。
 

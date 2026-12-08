@@ -264,6 +264,8 @@ export const apiTokenSchema = z.object({
   id: z.number().int(),
   name: z.string(),
   scope: z.enum(tokenScopes),
+  /** Whether it pairs a device: such a token can be exchanged for login keys. */
+  pairing: z.boolean(),
   createdAt: z.string(),
   lastUsedAt: z.string().nullable(),
 });
