@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -750,6 +751,67 @@ esac
 		!strings.Contains(string(calls), "second:daemon-reload\n") {
 		t.Fatal("the second deploy must reload and restart the unit it replaced")
 	}
+}
+
+// A server deployed before KillMode=mixed gets it on its next deploy. systemd is reloaded before
+// the restart, so that restart's stop already signals the panel alone and Xray's traffic is saved.
+func TestServiceScriptGivesAnOlderUnitKillModeMixed(t *testing.T) {
+	for _, unit := range []string{unitFile, unitFor("/opt/geo")} {
+		if got := unitValues(unit, "Service", "KillMode"); !slices.Equal(got, []string{"mixed"}) {
+			t.Fatalf("KillMode in [Service] = %q, want [mixed]:\n%s", got, unit)
+		}
+	}
+	requireSh(t)
+	dir := t.TempDir()
+	const bin = "/usr/local/bin/mintyx"
+	proc := filepath.Join(dir, "proc")
+	if err := os.MkdirAll(filepath.Join(proc, "4242"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(bin, filepath.Join(proc, "4242", "exe")); err != nil {
+		t.Skip("no symlinks here")
+	}
+	writeStub(t, dir, "systemctl", `echo "$1" >> "$STUB/calls"; if [ "$1" = show ]; then echo MainPID=4242; fi`+"\n")
+	older := strings.Replace(unitFile, "KillMode=mixed\n", "", 1)
+	if older == unitFile {
+		t.Fatal("unitFile has no KillMode=mixed line to take out")
+	}
+	unitPath := filepath.Join(dir, "mintyx.service")
+	if err := os.WriteFile(unitPath, []byte(older+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := Script{Name: "service", Body: serviceBody, Vars: []Var{
+		{"DATA", filepath.Join(dir, "data")}, {"UNIT_PATH", unitPath}, {"UNIT", unitFile}, {"RESTART", "0"},
+		{"BIN", bin}, {"PROC", proc},
+	}}
+	r := runLocally(t, s, dir)
+	if r.code != 0 || r.value("service") != "restarted" {
+		t.Fatalf("exit %d, service=%q, want restarted\n%s", r.code, r.value("service"), r.stderr)
+	}
+	if written, _ := os.ReadFile(unitPath); string(written) != unitFile+"\n" {
+		t.Fatalf("unit file =\n%s\nwant\n%s", written, unitFile)
+	}
+	if calls, _ := os.ReadFile(filepath.Join(dir, "calls")); string(calls) != "daemon-reload\nenable\nshow\nrestart\n" {
+		t.Fatalf("systemctl calls = %q, want the new unit loaded before the restart", calls)
+	}
+}
+
+// unitValues is every value key has in section of a systemd unit. systemd ignores a key in a
+// section it does not belong to, so tests look for it in the right one.
+func unitValues(unit, section, key string) []string {
+	var values []string
+	in := false
+	for line := range strings.Lines(unit) {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "[") {
+			in = line == "["+section+"]"
+			continue
+		}
+		if k, v, ok := strings.Cut(line, "="); in && ok && strings.TrimSpace(k) == key {
+			values = append(values, strings.TrimSpace(v))
+		}
+	}
+	return values
 }
 
 func TestPanelInfoScript(t *testing.T) {

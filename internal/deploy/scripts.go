@@ -51,8 +51,15 @@ const unitExec = `ExecStart=` + PanelBinaryPath + ` -data ` + DataDir + ` -liste
 
 // ExecReload sends SIGHUP to the panel alone, which rereads its TLS certificate; signalling the
 // whole unit would reach Xray too, which does not take SIGHUP.
+//
+// KillMode=mixed sends a stop's SIGTERM to the panel alone too. The panel stops Caddy, saves the
+// traffic Xray counted since the last tick, then stops Xray; under the default, control-group,
+// Xray would get the signal at the same moment and be gone before the panel could ask it.
+// systemd sends SIGKILL to what is left once the panel exits, or to everything if TimeoutStopSec
+// runs out first; its default, 90 seconds on most systems, is far more than the panel needs.
 const unitTail = `
 ExecReload=/bin/kill -HUP $MAINPID
+KillMode=mixed
 Restart=on-failure
 RestartSec=3
 LimitNOFILE=65536
