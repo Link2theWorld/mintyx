@@ -80,6 +80,14 @@ func resetPassword(args []string) error {
 	}
 	defer st.Close()
 	ctx := context.Background()
+	// The keys go first: if they cannot, the old password stays rather than a new one nobody saw.
+	if *noKeys {
+		if n, err := panel.RemoveLoginKeys(ctx, st); err != nil {
+			return fmt.Errorf("the login keys could not be removed, so the password was not reset: %w", err)
+		} else if n > 0 {
+			fmt.Fprintf(os.Stderr, "Removed %d login keys; devices that used them need the password again.\n", n)
+		}
+	}
 	user, password, err := panel.ResetAdminPassword(ctx, st)
 	if err != nil {
 		return err
@@ -93,13 +101,6 @@ func resetPassword(args []string) error {
 		}
 	} else if on, err := panel.TOTPEnabled(ctx, st); err == nil && on {
 		fmt.Fprintln(os.Stderr, "Two-step sign-in is still on. Lost the phone? Run this again with -disable-totp.")
-	}
-	if *noKeys {
-		if n, err := panel.RemoveLoginKeys(ctx, st); err != nil {
-			return fmt.Errorf("the password was reset, but the login keys could not be removed: %w", err)
-		} else if n > 0 {
-			fmt.Fprintf(os.Stderr, "Removed %d login keys; devices that used them need the password again.\n", n)
-		}
 	}
 	fmt.Printf("username: %s\npassword: %s\n", user, password)
 	return nil
