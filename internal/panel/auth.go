@@ -666,20 +666,6 @@ func (l *loginLimiter) done(src limitSource, now time.Time, outcome checkOutcome
 	}
 }
 
-// blocked and fail serve a check that asks the limiter only before it starts, and counts only
-// when it fails, against the address it came from.
-func (l *loginLimiter) blocked(ip string, now time.Time) time.Duration {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.waitLocked(addrSource(ip), now)
-}
-
-func (l *loginLimiter) fail(ip string, now time.Time) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.failLocked(addrSource(ip), now)
-}
-
 func (l *loginLimiter) waitLocked(src limitSource, now time.Time) time.Duration {
 	if a := l.m[src.key]; a != nil {
 		if now.Before(a.until) {
