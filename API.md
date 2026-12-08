@@ -81,9 +81,15 @@
   只更新 `lastUsedAt`（最多每分钟写一次）。
 - 也可以在服务器上以 root 运行 `mintyx token create [-data DIR] [-name NAME] [-scope read|write] [-json]`
   直接建令牌（重名自动追加 ` 2`、` 3`…），建的都是配对令牌（部署器用它给 Myntra 配对），记进审计日志的
-  `actor` 为 `cli`。升级前建的令牌，审计日志里同名的最后一次 `token.create` 由 `cli` 记下的算配对令牌。
+  `actor` 为 `cli`。
 - 撤销同理：`mintyx token revoke [-data DIR] -id ID`，也可以用 `-sha256 HEX` 按令牌的 SHA-256 指定
   （部署器收回同一台电脑上次配对的令牌时用它），审计记录的操作者是 `cli`。
+- 升级前建的令牌，下面两种算配对令牌，其余都不是：
+  - 审计日志里同名的最后一次 `token.create` 由 `cli` 记下的；
+  - 名称正好是 `Myntra` 或 `Myntra N`（N 是不小于 2 的十进制数，不带前导 0）的读写令牌。设置页「Myntra 客户端」
+    和 Myntra 的「连接其他设备」建令牌固定用这些名字，审计记录的 `actor` 为空，单看审计日志认不出来。
+    代价是管理员自己恰好起了这些名字的读写令牌也会成为配对令牌，泄露后可以换成登录钥匙；
+    不想这样就撤销它，换个名字重建。
 
 ### 登录钥匙
 
