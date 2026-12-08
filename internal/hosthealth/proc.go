@@ -80,39 +80,26 @@ func parseMeminfo(s string) meminfo {
 // mount is where a line of /proc/self/mountinfo says a mounted filesystem comes from.
 type mount struct{ fstype, source string }
 
-// parseMountinfo maps each mount point in /proc/self/mountinfo to its filesystem type and source.
-// A mount point listed twice keeps its later line, the mount on top.
-func parseMountinfo(s string) map[string]mount {
-	out := map[string]mount{}
+// parseMountinfo maps each mount id in /proc/self/mountinfo to its filesystem type and source,
+// left as the kernel escapes them. Fields are split on the ASCII space alone: the kernel escapes
+// that one in a path and leaves any other, such as U+3000, as it is.
+func parseMountinfo(s string) map[uint64]mount {
+	out := map[uint64]mount{}
+	space := func(r rune) bool { return r == ' ' || r == '\n' }
 	for line := range strings.Lines(s) {
 		pre, post, ok := strings.Cut(line, " - ")
 		if !ok {
 			continue
 		}
-		f, g := strings.Fields(pre), strings.Fields(post)
+		f, g := strings.FieldsFunc(pre, space), strings.FieldsFunc(post, space)
 		if len(f) < 5 || len(g) < 2 {
 			continue
 		}
-		out[unescapeMount(f[4])] = mount{fstype: g[0], source: unescapeMount(g[1])}
+		id, err := strconv.ParseUint(f[0], 10, 64)
+		if err != nil {
+			continue
+		}
+		out[id] = mount{fstype: g[0], source: g[1]}
 	}
 	return out
-}
-
-// unescapeMount undoes the kernel's octal escapes, such as \040 for a space.
-func unescapeMount(s string) string {
-	if !strings.Contains(s, `\`) {
-		return s
-	}
-	var b strings.Builder
-	for i := 0; i < len(s); i++ {
-		if s[i] == '\\' && i+4 <= len(s) {
-			if c, err := strconv.ParseUint(s[i+1:i+4], 8, 8); err == nil {
-				b.WriteByte(byte(c))
-				i += 3
-				continue
-			}
-		}
-		b.WriteByte(s[i])
-	}
-	return b.String()
 }

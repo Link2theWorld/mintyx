@@ -19,6 +19,9 @@ type Options struct {
 	Statfs func(path string) (total, free uint64, err error)
 	// Device identifies the filesystem holding path; nil asks stat(2), on Linux only.
 	Device func(path string) (uint64, error)
+	// MountID gives the id /proc/self/mountinfo lists for the mount path is reached through; nil
+	// asks statx(2), on Linux 5.8 and later only.
+	MountID func(path string) (uint64, error)
 	// NumCPU is how many CPUs the panel may run on; nil is runtime.NumCPU.
 	NumCPU func() int
 }
@@ -29,11 +32,12 @@ type Reader struct {
 	dataDir string
 	statfs  func(string) (uint64, uint64, error)
 	device  func(string) (uint64, error)
+	mountID func(string) (uint64, error)
 	numCPU  func() int
 }
 
 func New(o Options) *Reader {
-	r := &Reader{proc: o.ProcDir, dataDir: o.DataDir, statfs: o.Statfs, device: o.Device, numCPU: o.NumCPU}
+	r := &Reader{proc: o.ProcDir, dataDir: o.DataDir, statfs: o.Statfs, device: o.Device, mountID: o.MountID, numCPU: o.NumCPU}
 	if r.proc == "" {
 		r.proc = "/proc"
 	}
@@ -42,6 +46,9 @@ func New(o Options) *Reader {
 	}
 	if r.device == nil {
 		r.device = device
+	}
+	if r.mountID == nil {
+		r.mountID = mountID
 	}
 	if r.numCPU == nil {
 		r.numCPU = runtime.NumCPU
@@ -103,27 +110,31 @@ func (r *Reader) disks() []Disk {
 	return out
 }
 
-// sharesRootSpace reports whether the mount table puts dir on the block device the root comes
-// from, as Btrfs subvolumes are: each has a device id of its own, yet they share their space,
-// so listing both would show, and mail, one shortage twice. Without a mount table it cannot
-// tell, and both are listed.
+// sharesRootSpace reports whether dir is reached through a mount of the block device the root
+// comes from, as Btrfs subvolumes are: each has a device id of its own, yet they share their
+// space, so listing both would show, and mail, one shortage twice. The mounts are those the
+// kernel names for each path, not guessed from mount points, which a later mount on a parent
+// hides. Without a mount table or mount ids it cannot tell, and both are listed.
 func (r *Reader) sharesRootSpace(dir string) bool {
+	rootID, err := r.mountID("/")
+	if err != nil {
+		return false
+	}
+	dirID, err := r.mountID(dir)
+	if err != nil {
+		return false
+	}
 	s, ok := r.file("self/mountinfo")
 	if !ok {
 		return false
 	}
 	mounts := parseMountinfo(s)
-	root, ok := mounts["/"]
+	root, ok := mounts[rootID]
 	if !ok || !strings.HasPrefix(root.source, "/dev/") {
 		return false
 	}
-	holder := "/"
-	for p := range mounts {
-		if len(p) > len(holder) && (dir == p || strings.HasPrefix(dir, p+"/")) {
-			holder = p
-		}
-	}
-	return mounts[holder] == root
+	held, ok := mounts[dirID]
+	return ok && held == root
 }
 
 func (r *Reader) disk(path string) (Disk, bool) {

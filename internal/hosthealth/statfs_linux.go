@@ -2,7 +2,14 @@
 
 package hosthealth
 
-import "syscall"
+import (
+	"errors"
+	"syscall"
+
+	"golang.org/x/sys/unix"
+)
+
+var errNoMountID = errors.New("hosthealth: the kernel gives no mount id, which takes Linux 5.8")
 
 func statfs(path string) (total, free uint64, err error) {
 	var st syscall.Statfs_t
@@ -22,4 +29,15 @@ func device(path string) (uint64, error) {
 		return 0, err
 	}
 	return uint64(st.Dev), nil
+}
+
+func mountID(path string) (uint64, error) {
+	var st unix.Statx_t
+	if err := unix.Statx(unix.AT_FDCWD, path, 0, unix.STATX_MNT_ID, &st); err != nil {
+		return 0, err
+	}
+	if st.Mask&unix.STATX_MNT_ID == 0 {
+		return 0, errNoMountID
+	}
+	return st.Mnt_id, nil
 }
