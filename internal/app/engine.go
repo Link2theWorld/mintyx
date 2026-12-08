@@ -396,6 +396,8 @@ func (e *Engine) Status(ctx context.Context) panel.EngineStatus {
 		Version:     version,
 		BinaryFound: lookErr == nil,
 		Naive:       naive,
+
+		RecentRestarts: st.RecentRestarts,
 	}
 }
 

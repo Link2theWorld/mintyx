@@ -14,6 +14,7 @@ import { errorText } from "../lib/errors";
 import { GuidesCard } from "../components/Guides";
 import { formatBytes, formatDateTime } from "../lib/format";
 import { SshPasswordWarning } from "./SshPasswordWarning";
+import { HostHealthCard } from "./HostHealthCard";
 import { ReachCard } from "./ReachCard";
 
 dayjs.extend(relativeTime);
@@ -171,6 +172,7 @@ export function OverviewPage() {
       <Flex vertical gap={22}>
         <StatsRow />
         <EngineCard />
+        <HostHealthCard />
         <ReachCard />
         <LogsCard />
         <GuidesCard />

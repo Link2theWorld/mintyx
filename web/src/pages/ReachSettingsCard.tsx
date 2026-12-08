@@ -121,6 +121,10 @@ function ReachForm({ config }: { config: ReachConfig }) {
 
       <Divider titlePlacement="start">{t("reach.settings.mail")}</Divider>
       <Typography.Paragraph type="secondary">{t("reach.settings.mailHint")}</Typography.Paragraph>
+      {/* Registered like every other field: the form is saved whole, and a field it leaves out would be lost. */}
+      <Form.Item name="hostAlerts" label={t("reach.settings.hostAlerts")} extra={t("reach.settings.hostAlertsHelp")} valuePropName="checked">
+        <Switch />
+      </Form.Item>
       <Form.Item name={["smtp", "host"]} label={t("reach.settings.smtpHost")} extra={t("reach.settings.smtpHostHelp")}>
         <Input placeholder="smtp.example.com" autoComplete="off" />
       </Form.Item>

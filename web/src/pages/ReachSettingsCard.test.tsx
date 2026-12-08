@@ -7,8 +7,8 @@ import { fakeApi } from "../test/fakeApi";
 import { renderWithProviders } from "../test/render";
 import { ReachSettingsCard, needsPasswordAgain, plainSignIn, reachFieldPath } from "./ReachSettingsCard";
 
-const config = (smtp: Partial<ReachConfig["smtp"]> = {}): ReachConfig => ({
-  enabled: false, intervalMinutes: 30, confirmRounds: 2,
+const config = (smtp: Partial<ReachConfig["smtp"]> = {}, hostAlerts = false): ReachConfig => ({
+  enabled: false, intervalMinutes: 30, confirmRounds: 2, hostAlerts,
   smtp: {
     host: "smtp.example.com", port: 587, security: "starttls", username: "me@example.com",
     passwordSet: true, from: "me@example.com", to: "me@example.com", ...smtp,
@@ -23,7 +23,7 @@ function renderCard(routes: Parameters<typeof fakeApi>[0]) {
 }
 
 const savedBody = {
-  enabled: false, intervalMinutes: 30, confirmRounds: 2,
+  enabled: false, intervalMinutes: 30, confirmRounds: 2, hostAlerts: false,
   smtp: { host: "smtp.example.com", port: 587, security: "starttls", username: "me@example.com", from: "me@example.com", to: "me@example.com", password: "" },
 };
 
@@ -47,6 +47,31 @@ describe("ReachSettingsCard", () => {
     const put = calls.find((c) => c.method === "PUT");
     expect(put?.body).toEqual({ ...savedBody, enabled: true });
     expect(put?.headers["X-Mintyx"]).toBe("1");
+  });
+
+  it("saves the host resource alerts switch with the rest of the form", async () => {
+    const calls = renderCard({ "PUT /api/reach/config": (call) => ({ body: { ...config(), hostAlerts: (call.body as ReachConfig).hostAlerts } }) });
+    const toggle = await screen.findByRole("switch", { name: "Host resource alerts" });
+    expect(toggle).not.toBeChecked();
+    expect(screen.getByText(/when the server's disk or memory is running out, and another when it recovers/)).toBeInTheDocument();
+    expect(screen.getByText(/for both the line check and the host resource alerts/)).toBeInTheDocument();
+
+    await userEvent.click(toggle);
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ ...savedBody, hostAlerts: true });
+  });
+
+  it("keeps host resource alerts on when saving another change", async () => {
+    const calls = renderCard({
+      "GET /api/reach/config": { body: config({}, true) },
+      "PUT /api/reach/config": { body: { ...config({}, true), enabled: true } },
+    });
+    expect(await screen.findByRole("switch", { name: "Host resource alerts" })).toBeChecked();
+    await userEvent.click(screen.getByRole("switch", { name: "Check on a schedule" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ ...savedBody, enabled: true, hostAlerts: true });
   });
 
   it("asks for the password again before reusing it for another mail server", async () => {

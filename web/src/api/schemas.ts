@@ -313,6 +313,27 @@ export type ConnectionInput = Pick<Connection, "connIdle" | "handshake">;
 export const hostSshSchema = z.object({ passwordLogin: z.enum(["on", "off", "unknown"]) });
 export type HostSsh = z.infer<typeof hostSshSchema>;
 
+export const hostLevels = ["ok", "warn", "danger"] as const;
+export type HostLevel = (typeof hostLevels)[number];
+/** How the server is doing. A reading the server could not take is left out, so every one is optional. */
+export const hostHealthSchema = z.object({
+  uptimeSec: z.number().optional(),
+  // The 1, 5 and 15 minute load averages.
+  load: z.array(z.number()).optional(),
+  cpus: z.number().int().optional(),
+  memTotal: z.number().optional(),
+  memAvailable: z.number().optional(),
+  swapTotal: z.number().optional(),
+  swapFree: z.number().optional(),
+  disks: z.array(z.object({ mount: z.string(), total: z.number(), free: z.number() })).optional(),
+  level: z.enum(hostLevels).optional(),
+  // kind is "disk", "memory" or "load"; target is a disk's mount point.
+  issues: z.array(z.object({ kind: z.string(), level: z.enum(hostLevels), target: z.string().optional() })).default([]),
+  // Why the last host alert email failed, while host alerts are on.
+  alertError: z.string().optional(),
+});
+export type HostHealth = z.infer<typeof hostHealthSchema>;
+
 /** SHA-256 of the panel's own TLS certificate as a client reaching it like this browser sees it; null without one. */
 export const panelTlsSchema = z.object({ fingerprint: z.string().regex(/^[0-9a-f]{64}$/).nullable() });
 
@@ -363,6 +384,8 @@ export const reachConfigSchema = z.object({
   intervalMinutes: z.number().int(),
   confirmRounds: z.number().int(),
   smtp: reachSmtpSchema,
+  // Mail when the server's disk or memory runs out; independent of the line check above.
+  hostAlerts: z.boolean().default(false),
 });
 export type ReachConfig = z.infer<typeof reachConfigSchema>;
 /** What the server accepts: the password is write-only, and empty means "keep the stored one". */

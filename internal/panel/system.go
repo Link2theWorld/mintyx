@@ -23,7 +23,8 @@ func (s *Server) getEngine(w http.ResponseWriter, r *http.Request) {
 	}
 	out := map[string]any{
 		"running": st.Running, "pid": st.PID, "startedAt": started, "lastExit": st.LastExit,
-		"restarts": st.Restarts, "version": st.Version, "binaryFound": st.BinaryFound, "naive": nil,
+		"restarts": st.Restarts, "recentRestarts": st.RecentRestarts, "version": st.Version,
+		"binaryFound": st.BinaryFound, "naive": nil,
 	}
 	if n := st.Naive; n != nil {
 		var nStarted *time.Time
@@ -33,7 +34,7 @@ func (s *Server) getEngine(w http.ResponseWriter, r *http.Request) {
 		}
 		out["naive"] = map[string]any{
 			"binaryFound": n.BinaryFound, "running": n.Running, "pid": n.PID, "startedAt": nStarted,
-			"lastExit": n.LastExit, "restarts": n.Restarts, "version": n.Version,
+			"lastExit": n.LastExit, "restarts": n.Restarts, "recentRestarts": n.RecentRestarts, "version": n.Version,
 		}
 	}
 	writeJSON(w, http.StatusOK, out)

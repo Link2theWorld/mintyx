@@ -25,6 +25,7 @@ import (
 	"github.com/Link2theWorld/mintyx/internal/hostapps"
 	"github.com/Link2theWorld/mintyx/internal/hostcheck"
 	"github.com/Link2theWorld/mintyx/internal/hostfw"
+	"github.com/Link2theWorld/mintyx/internal/hosthealth"
 	"github.com/Link2theWorld/mintyx/internal/hostport"
 	"github.com/Link2theWorld/mintyx/internal/model"
 	"github.com/Link2theWorld/mintyx/internal/naive"
@@ -67,6 +68,8 @@ type EngineStatus struct {
 	BinaryFound bool
 	// Naive is Caddy's part, nil when the panel runs without a Caddy for Naive lines.
 	Naive *NaiveStatus
+	// RecentRestarts is how many of Restarts happened in the last hour.
+	RecentRestarts int
 }
 
 // NaiveStatus is the Caddy that serves Naive lines; it runs only while an enabled one exists.
@@ -78,6 +81,8 @@ type NaiveStatus struct {
 	LastExit    string
 	Restarts    int
 	Version     string
+	// RecentRestarts is how many of Restarts happened in the last hour.
+	RecentRestarts int
 }
 
 // PortFreer stops the other programs listening on a TCP port a line needs. keep lists processes
@@ -118,6 +123,12 @@ type Config struct {
 	CoverCheck reach.CoverChecker
 	// HostCheck answers GET /api/host/ssh; nil inspects the real sshd.
 	HostCheck *hostcheck.Checker
+	// DataDir is the panel's data directory as an absolute path. Host health lists the disk it
+	// is on next to the root's; "" lists the root's only.
+	DataDir string
+	// HostHealth answers GET /api/host/health and feeds the host alerts; nil reads this host,
+	// with DataDir.
+	HostHealth *hosthealth.Reader
 	// Apps installs extra software on this server; nil manages the real host.
 	Apps *hostapps.Manager
 	// Ports makes room on 443/tcp for a REALITY line; nil stops programs on the real host.
@@ -250,6 +261,9 @@ type Server struct {
 	portFreeOffLoopback func(port int) bool
 	// localAddr says whether this server has an address, for a line that listens on one.
 	localAddr func(netip.Addr) bool
+
+	hostHealth *hosthealth.Reader
+	health     healthState
 }
 
 func New(cfg Config) (*Server, error) {
@@ -307,6 +321,9 @@ func New(cfg Config) (*Server, error) {
 	}
 	if s.hostCheck == nil {
 		s.hostCheck = hostcheck.New(nil)
+	}
+	if s.hostHealth = cfg.HostHealth; s.hostHealth == nil {
+		s.hostHealth = hosthealth.New(hosthealth.Options{DataDir: cfg.DataDir})
 	}
 	if s.apps == nil {
 		s.apps = hostapps.New(hostapps.Options{})
@@ -437,6 +454,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/settings/connection", s.authed(s.getConnection))
 	m.HandleFunc("PUT /api/settings/connection", s.authed(s.putConnection))
 	m.HandleFunc("GET /api/host/ssh", s.authed(s.getHostSSH))
+	m.HandleFunc("GET /api/host/health", s.authed(s.getHostHealth))
 	m.HandleFunc("GET /api/tls", s.authed(s.getTLS))
 	m.HandleFunc("GET /api/apps", s.authed(s.listApps))
 	m.HandleFunc("POST /api/apps/{id}/{action}", s.authed(s.postAppAction))

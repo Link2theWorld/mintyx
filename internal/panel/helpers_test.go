@@ -44,6 +44,8 @@ type fakeEngine struct {
 
 	// naive is the Caddy Status reports; nil means the panel has none.
 	naive *NaiveStatus
+	// recentRestarts is the RecentRestarts Status reports for Xray.
+	recentRestarts int
 }
 
 func (e *fakeEngine) Sync(ctx context.Context) error {
@@ -101,7 +103,7 @@ func (e *fakeEngine) Status(context.Context) EngineStatus {
 	if pid == 0 {
 		pid = 42
 	}
-	return EngineStatus{Running: true, PID: pid, Version: "25.1.1", BinaryFound: true, Naive: e.naive}
+	return EngineStatus{Running: true, PID: pid, Version: "25.1.1", BinaryFound: true, Naive: e.naive, RecentRestarts: e.recentRestarts}
 }
 
 // withCaddy makes the engine report a Caddy for Naive lines; nil reports none.
@@ -273,6 +275,7 @@ type fixture struct {
 	eng    *fakeEngine
 	ports  *fakePorts
 	fw     *fakeFirewall
+	host   *fakeHost
 	clock  *time.Time
 	dbPath string
 }
@@ -299,7 +302,10 @@ func newFixture(t *testing.T, mod func(*Config)) *fixture {
 	eng := &fakeEngine{st: st}
 	ports := &fakePorts{eng: eng}
 	fw := &fakeFirewall{}
+	host := newFakeHost(t)
 	cfg := Config{Store: st, Engine: eng, Keys: &fakeKeys{}, Static: testStatic, ReservedPorts: []int{2096},
+		// Nor read this machine's disks and memory.
+		HostHealth: host.reader(),
 		// No test may reach the real package manager, nor stop anything on the real host, nor
 		// touch its firewall.
 		Apps:     hostapps.New(hostapps.Options{Unsupported: func() string { return hostapps.ReasonOS }}),
@@ -337,7 +343,7 @@ func newFixture(t *testing.T, mod func(*Config)) *fixture {
 		return a == netip.MustParseAddr("192.0.2.10") || a == netip.MustParseAddr("2001:db8::10")
 	}
 	clock := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
-	f := &fixture{t: t, srv: srv, st: st, eng: eng, ports: ports, fw: fw, clock: &clock, dbPath: dbPath}
+	f := &fixture{t: t, srv: srv, st: st, eng: eng, ports: ports, fw: fw, host: host, clock: &clock, dbPath: dbPath}
 	srv.now = func() time.Time { return *f.clock }
 	return f
 }

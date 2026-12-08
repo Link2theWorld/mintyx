@@ -111,7 +111,7 @@ const state = {
   } as Json,
   reach: {
     config: {
-      enabled: true, intervalMinutes: 30, confirmRounds: 2,
+      enabled: true, intervalMinutes: 30, confirmRounds: 2, hostAlerts: true,
       smtp: { host: "smtp.example.com", port: 587, security: "starttls", username: "me@example.com", from: "me@example.com", to: "me@example.com" },
     } as Json,
     password: "app-password",
@@ -420,7 +420,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     if (typeof b.intervalMinutes !== "number" || b.intervalMinutes < 10 || b.intervalMinutes > 1440) return fail(res, 400, "invalid", "interval must be between 10 and 1440 minutes", "intervalMinutes");
     if (smtp.username === "") state.reach.password = "";
     else if (typeof password === "string" && password !== "") state.reach.password = password;
-    state.reach.config = { ...b, smtp };
+    // Like the server: a client that predates hostAlerts leaves it out, which keeps it.
+    state.reach.config = { ...b, hostAlerts: b.hostAlerts ?? state.reach.config.hostAlerts, smtp };
     return send(res, 200, reachConfig());
   }
   if (path === "/api/reach/status" && method === "GET") return send(res, 200, reachStatus());
@@ -440,7 +441,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   }
 
   if (path === "/api/engine" && method === "GET") {
-    return send(res, 200, { running: true, pid: 48213, startedAt: iso(-26 * 3_600_000), lastExit: "exit status 2: config reload failed", restarts: 1, version: "Xray 26.1.0", binaryFound: true });
+    return send(res, 200, { running: true, pid: 48213, startedAt: iso(-26 * 3_600_000), lastExit: "exit status 2: config reload failed", restarts: 1, recentRestarts: 0, version: "Xray 26.1.0", binaryFound: true });
   }
   if (path === "/api/engine/restart") return send(res, 204);
   if (path === "/api/engine/logs") {
@@ -588,6 +589,15 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     return send(res, 200, { ...state.traffic, defaultDnsServers: ["https+local://1.1.1.1/dns-query", "https+local://8.8.8.8/dns-query"] });
   }
   if (path === "/api/host/ssh" && method === "GET") return send(res, 200, { passwordLogin: "on" });
+  if (path === "/api/host/health" && method === "GET") {
+    // A small server whose root disk is filling up, so the card shows a warning.
+    return send(res, 200, {
+      uptimeSec: 1_234_567, load: [0.42, 0.31, 0.27], cpus: 2,
+      memTotal: 2_062_204_928, memAvailable: 915_570_688, swapTotal: 0, swapFree: 0,
+      disks: [{ mount: "/", total: 21_474_836_480, free: 2_576_980_378 }],
+      level: "warn", issues: [{ kind: "disk", level: "warn", target: "/" }],
+    });
+  }
   if (path === "/api/tls" && method === "GET") return send(res, 200, { fingerprint: null });
   if (path === "/api/attacks/config" && method === "GET") return send(res, 200, { lookup: attacks.lookup });
   if (path === "/api/attacks/config" && method === "PUT") {

@@ -215,7 +215,7 @@ func TestReachConfigDefaults(t *testing.T) {
 	f := newFixture(t, nil)
 	c := f.setup()
 	got := strings.TrimSpace(f.do("GET", "/api/reach/config", nil, withCookie(c)).Body.String())
-	want := `{"enabled":false,"intervalMinutes":30,"confirmRounds":2,"smtp":{"host":"","port":587,"security":"starttls","username":"","passwordSet":false,"from":"","to":""}}`
+	want := `{"enabled":false,"intervalMinutes":30,"confirmRounds":2,"smtp":{"host":"","port":587,"security":"starttls","username":"","passwordSet":false,"from":"","to":""},"hostAlerts":false}`
 	if got != want {
 		t.Errorf("default config = %s\nwant             %s", got, want)
 	}

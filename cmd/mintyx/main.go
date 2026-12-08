@@ -175,6 +175,15 @@ func run() error {
 	if err := os.MkdirAll(*dataDir, 0o700); err != nil {
 		return err
 	}
+	// Host health finds the disk the data is on by walking up this path, so it must be absolute
+	// and free of symlinks.
+	dataAbs, err := filepath.Abs(*dataDir)
+	if err != nil {
+		return err
+	}
+	if p, err := filepath.EvalSymlinks(dataAbs); err == nil {
+		dataAbs = p
+	}
 	st, err := store.Open(filepath.Join(*dataDir, "mintyx.db"))
 	if err != nil {
 		return err
@@ -236,6 +245,7 @@ func run() error {
 		Static:        web.Dist(),
 		TrustProxy:    *trustProxy,
 		ReservedPorts: []int{panelPort, *apiPort},
+		DataDir:       dataAbs,
 		Covers:        &probe.Prober{},
 		Attacks:       attacks,
 		TLS:           panelCert,
@@ -264,6 +274,9 @@ func run() error {
 	attackRunner := srv.NewAttackRunner(*tick)
 	attackRunner.Start(ctx)
 	defer attackRunner.Stop()
+	healthRunner := srv.NewHealthRunner(time.Minute)
+	healthRunner.Start(ctx)
+	defer healthRunner.Stop()
 	// Caddy reads the Naive lines' certificates only when it loads its config, unlike Xray,
 	// which rereads its own; a Sync notices one renewed in place and restarts Caddy with it.
 	go func() {
