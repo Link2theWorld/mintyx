@@ -5,6 +5,7 @@ package panel
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
 	"io/fs"
 	"log/slog"
@@ -196,8 +197,10 @@ type Server struct {
 	// for setup and not yet confirmed.
 	challenges  map[[32]byte]loginChallenge
 	totpPending totpSetup
-	// keyChallenges are what a login key is asked to sign, each until it expires.
-	keyChallenges map[[32]byte]time.Time
+	// keyChallengeKey authenticates the challenges login keys sign, so they are not stored;
+	// usedKeyChallenges are those that signed someone in, by tokenKey, each until it expires.
+	keyChallengeKey   [32]byte
+	usedKeyChallenges map[[32]byte]time.Time
 	// totpMu serialises checking a code with storing its step, so a code is accepted once.
 	totpMu sync.Mutex
 
@@ -248,26 +251,27 @@ func New(cfg Config) (*Server, error) {
 		return nil, errors.New("panel: Store, Engine and Keys are required")
 	}
 	s := &Server{
-		st:            cfg.Store,
-		eng:           cfg.Engine,
-		keys:          cfg.Keys,
-		static:        cfg.Static,
-		trustProxy:    cfg.TrustProxy,
-		reserved:      map[int]bool{},
-		coverSite:     cfg.CoverSite,
-		hostCheck:     cfg.HostCheck,
-		apps:          cfg.Apps,
-		ports:         cfg.Ports,
-		fw:            cfg.Firewall,
-		cert:          cfg.TLS,
-		log:           cfg.Logger,
-		now:           func() time.Time { return time.Now().UTC() },
-		bcryptCost:    bcrypt.DefaultCost,
-		sessions:      map[[32]byte]session{},
-		challenges:    map[[32]byte]loginChallenge{},
-		keyChallenges: map[[32]byte]time.Time{},
-		limiter:       newLoginLimiter(),
+		st:         cfg.Store,
+		eng:        cfg.Engine,
+		keys:       cfg.Keys,
+		static:     cfg.Static,
+		trustProxy: cfg.TrustProxy,
+		reserved:   map[int]bool{},
+		coverSite:  cfg.CoverSite,
+		hostCheck:  cfg.HostCheck,
+		apps:       cfg.Apps,
+		ports:      cfg.Ports,
+		fw:         cfg.Firewall,
+		cert:       cfg.TLS,
+		log:        cfg.Logger,
+		now:        func() time.Time { return time.Now().UTC() },
+		bcryptCost: bcrypt.DefaultCost,
+		sessions:   map[[32]byte]session{},
+		challenges: map[[32]byte]loginChallenge{},
+		limiter:    newLoginLimiter(),
 	}
+	s.usedKeyChallenges = map[[32]byte]time.Time{}
+	_, _ = rand.Read(s.keyChallengeKey[:])
 	if s.attacks = cfg.Attacks; s.attacks == nil {
 		s.attacks = attack.NewCollector()
 	}

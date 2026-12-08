@@ -176,27 +176,64 @@ func TestLoginKeyScopes(t *testing.T) {
 	expectStatus(t, f.do("GET", "/api/lines", nil, withCookie(ro)), http.StatusOK)
 }
 
-func TestLoginKeyChallengeIsUsedOnce(t *testing.T) {
+func (f *fixture) signInWithKey(k testLoginKey, pub, ch string) *httptest.ResponseRecorder {
+	f.t.Helper()
+	return f.do("POST", "/api/login/key", map[string]string{"publicKey": pub, "challenge": ch, "signature": k.sign(f.t, ch)})
+}
+
+func TestLoginKeyChallengeSignsInOnce(t *testing.T) {
 	f := newFixture(t, nil)
 	c := f.setup()
 	k, other := newEd25519LoginKey(t), newEd25519LoginKey(t)
 	expectStatus(t, f.do("POST", "/api/login-keys", k.input("Mac", "write"), withCookie(c)), http.StatusCreated)
 
 	ch := f.keyChallenge()
-	w := f.do("POST", "/api/login/key", map[string]string{"publicKey": k.pub, "challenge": ch, "signature": other.sign(t, ch)})
-	expectError(t, w, http.StatusUnauthorized, codeUnauthorized, "")
-	w = f.do("POST", "/api/login/key", map[string]string{"publicKey": k.pub, "challenge": ch, "signature": k.sign(t, ch)})
-	expectError(t, w, http.StatusUnauthorized, codeUnauthorized, "challenge")
+	expectError(t, f.signInWithKey(other, k.pub, ch), http.StatusUnauthorized, codeUnauthorized, "")
+	expectStatus(t, f.signInWithKey(k, k.pub, ch), http.StatusOK)
+	expectError(t, f.signInWithKey(k, k.pub, ch), http.StatusUnauthorized, codeUnauthorized, "challenge")
 
+	// A hardware key may take a while to ask its owner.
+	ch = f.keyChallenge()
+	*f.clock = f.clock.Add(keyChallengeTTL - time.Second)
+	expectStatus(t, f.signInWithKey(k, k.pub, ch), http.StatusOK)
 	ch = f.keyChallenge()
 	*f.clock = f.clock.Add(keyChallengeTTL)
-	w = f.do("POST", "/api/login/key", map[string]string{"publicKey": k.pub, "challenge": ch, "signature": k.sign(t, ch)})
-	expectError(t, w, http.StatusUnauthorized, codeUnauthorized, "challenge")
+	expectError(t, f.signInWithKey(k, k.pub, ch), http.StatusUnauthorized, codeUnauthorized, "challenge")
 
 	// A key nobody added signs in to nothing, however good its signature.
 	ch = f.keyChallenge()
-	w = f.do("POST", "/api/login/key", map[string]string{"publicKey": other.pub, "challenge": ch, "signature": other.sign(t, ch)})
-	expectError(t, w, http.StatusUnauthorized, codeUnauthorized, "")
+	expectError(t, f.signInWithKey(other, other.pub, ch), http.StatusUnauthorized, codeUnauthorized, "")
+}
+
+func TestForgedLoginKeyChallengesAreRefused(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	k := newEd25519LoginKey(t)
+	expectStatus(t, f.do("POST", "/api/login-keys", k.input("Mac", "write"), withCookie(c)), http.StatusCreated)
+	later, err := base64.RawURLEncoding.DecodeString(f.keyChallenge())
+	if err != nil {
+		t.Fatal(err)
+	}
+	later[0]++
+	forged := []string{"", "not a challenge", base64.RawURLEncoding.EncodeToString(later), newFixture(t, nil).keyChallenge()}
+	// Refusing them counts against nobody.
+	for range loginMaxFailures {
+		for _, ch := range forged {
+			expectError(t, f.signInWithKey(k, k.pub, ch), http.StatusUnauthorized, codeUnauthorized, "challenge")
+		}
+	}
+	f.loginWithKey(k)
+}
+
+func TestAskingForChallengesKeepsNobodyOut(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	k := newEd25519LoginKey(t)
+	expectStatus(t, f.do("POST", "/api/login-keys", k.input("Mac", "write"), withCookie(c)), http.StatusCreated)
+	for range 1000 {
+		expectStatus(t, f.do("POST", "/api/login/key/challenge", nil, fromAddr("203.0.113.9:40000")), http.StatusOK)
+	}
+	f.loginWithKey(k)
 }
 
 func TestLoginKeyFailuresAreRateLimited(t *testing.T) {

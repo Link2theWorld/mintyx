@@ -92,8 +92,8 @@
 
 | 方法 | 路径 | 请求 | 响应 |
 |---|---|---|---|
-| POST | `/api/login/key/challenge` | | `{"challenge": "..."}`，1 分钟内有效，只能用一次。同一 IP 被登录限流锁住时 429；同时待用的挑战超过 256 个也 429 |
-| POST | `/api/login/key` | `{"publicKey","challenge","signature"}` | 200 `{"scope": "read"\|"write", "expiresAt": "..."}`，同时登录。挑战过期或用过 401（`field` 为 `challenge`，要重新取）；不认识的公钥或签名不对 401，计入登录限流；429 同上 |
+| POST | `/api/login/key/challenge` | | `{"challenge": "..."}`，5 分钟内有效，只能登录一次。同一 IP 被登录限流锁住时 429。面板不保存发出的挑战，没有总数上限，有人大量领取也不影响别人登录 |
+| POST | `/api/login/key` | `{"publicKey","challenge","signature"}` | 200 `{"scope": "read"\|"write", "expiresAt": "..."}`，同时登录。挑战不是这个面板发的、过期或已经登录过 401（`field` 为 `challenge`，要重新取）；不认识的公钥或签名不对 401，计入登录限流，挑战还能再用；429 同上 |
 | GET | `/api/login-keys` | | `[{"id","name","algorithm","hardware","scope","createdAt","lastUsedAt"}]` |
 | POST | `/api/login-keys` | `{"name","algorithm","hardware","scope","publicKey"}` | 201，同上的一项 |
 | POST | `/api/login-keys/exchange` | `{"keys": [同上, ...]}` | 201，同上的列表。只接受读写的配对令牌：登记这些钥匙并作废调用它的令牌。不是配对令牌 403（`field` 为 `pairing`） |

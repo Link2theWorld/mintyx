@@ -5,8 +5,11 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/binary"
 	"errors"
 	"net/http"
 	"strings"
@@ -20,9 +23,12 @@ const (
 	maxLoginKeys = 20
 	// maxKeyExchange is how many keys one API token may be exchanged for: a device's everyday
 	// key and its hardware key, with room to spare.
-	maxKeyExchange   = 4
-	keyChallengeTTL  = time.Minute
-	maxKeyChallenges = 256
+	maxKeyExchange = 4
+	// keyChallengeTTL leaves a hardware key time to ask its owner.
+	keyChallengeTTL = 5 * time.Minute
+	// keyChallengeBody is what a challenge says before its HMAC: when it expires, in Unix
+	// nanoseconds, and 16 random bytes.
+	keyChallengeBody = 8 + 16
 	// A hardware key asks its owner each time it signs, so its session is short: one touch
 	// covers a few minutes of changes. Any other key signs by itself and comes back for more.
 	keySessionTTL      = 24 * time.Hour
@@ -111,33 +117,61 @@ func verifyLoginKey(k model.LoginKey, challenge, sig string) bool {
 	return false
 }
 
+// newKeyChallenge makes a challenge for a login key to sign, expiring keyChallengeTTL after now.
+// It carries its own HMAC instead of being stored, so asking for any number keeps nobody out.
+func (s *Server) newKeyChallenge(now time.Time) string {
+	b := make([]byte, keyChallengeBody, keyChallengeBody+sha256.Size)
+	binary.BigEndian.PutUint64(b, uint64(now.Add(keyChallengeTTL).UnixNano()))
+	_, _ = rand.Read(b[8:])
+	mac := hmac.New(sha256.New, s.keyChallengeKey[:])
+	mac.Write(b)
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(b))
+}
+
+// keyChallengeExpiry says when ch expires, or false when this panel did not make it.
+func (s *Server) keyChallengeExpiry(ch string) (time.Time, bool) {
+	b, err := base64.RawURLEncoding.Strict().DecodeString(ch)
+	if err != nil || len(b) != keyChallengeBody+sha256.Size {
+		return time.Time{}, false
+	}
+	mac := hmac.New(sha256.New, s.keyChallengeKey[:])
+	mac.Write(b[:keyChallengeBody])
+	if !hmac.Equal(mac.Sum(nil), b[keyChallengeBody:]) {
+		return time.Time{}, false
+	}
+	return time.Unix(0, int64(binary.BigEndian.Uint64(b))), true
+}
+
+// useKeyChallenge records that ch, good until expires, signed someone in, and says false if it
+// already had.
+func (s *Server) useKeyChallenge(ch string, expires time.Time) bool {
+	k := tokenKey(ch)
+	now := s.now()
+	s.authMu.Lock()
+	defer s.authMu.Unlock()
+	if _, used := s.usedKeyChallenges[k]; used {
+		return false
+	}
+	for old, until := range s.usedKeyChallenges {
+		if !now.Before(until) {
+			delete(s.usedKeyChallenges, old)
+		}
+	}
+	s.usedKeyChallenges[k] = expires
+	return true
+}
+
 func (s *Server) postLoginKeyChallenge(w http.ResponseWriter, r *http.Request) {
 	now := s.now()
 	if wait := s.limiter.blocked(s.remoteIP(r), now); wait > 0 {
 		s.writeRateLimited(w, wait)
 		return
 	}
-	tok := newToken()
-	s.authMu.Lock()
-	for k, expires := range s.keyChallenges {
-		if !now.Before(expires) {
-			delete(s.keyChallenges, k)
-		}
-	}
-	full := len(s.keyChallenges) >= maxKeyChallenges
-	if !full {
-		s.keyChallenges[tokenKey(tok)] = now.Add(keyChallengeTTL)
-	}
-	s.authMu.Unlock()
-	if full {
-		s.writeRateLimited(w, keyChallengeTTL)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]string{"challenge": tok})
+	writeJSON(w, http.StatusOK, map[string]string{"challenge": s.newKeyChallenge(now)})
 }
 
-// postLoginWithKey signs in with a challenge signed by a login key. The challenge is used up
-// whether or not the signature is right.
+// postLoginWithKey signs in with a challenge signed by a login key. A challenge signs in once;
+// only the challenges that did are remembered, so nobody without a key can add to them.
 func (s *Server) postLoginWithKey(w http.ResponseWriter, r *http.Request) {
 	ip := s.remoteIP(r)
 	if wait := s.limiter.blocked(ip, s.now()); wait > 0 {
@@ -152,11 +186,7 @@ func (s *Server) postLoginWithKey(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &in) {
 		return
 	}
-	k := tokenKey(in.Challenge)
-	s.authMu.Lock()
-	expires, ok := s.keyChallenges[k]
-	delete(s.keyChallenges, k)
-	s.authMu.Unlock()
+	expires, ok := s.keyChallengeExpiry(in.Challenge)
 	if !ok || !s.now().Before(expires) {
 		writeErr(w, http.StatusUnauthorized, codeUnauthorized, "the challenge has expired; ask for a new one", "challenge")
 		return
@@ -175,6 +205,10 @@ func (s *Server) postLoginWithKey(w http.ResponseWriter, r *http.Request) {
 		s.limiter.fail(ip, s.now())
 		s.audit(r, "login.fail", user, "login key")
 		writeErr(w, http.StatusUnauthorized, codeUnauthorized, "unknown login key or wrong signature", "")
+		return
+	}
+	if !s.useKeyChallenge(in.Challenge, expires) {
+		writeErr(w, http.StatusUnauthorized, codeUnauthorized, "the challenge was used already; ask for a new one", "challenge")
 		return
 	}
 	s.limiter.reset(ip)
