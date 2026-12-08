@@ -76,3 +76,43 @@ func parseMeminfo(s string) meminfo {
 	}
 	return m
 }
+
+// mount is where a line of /proc/self/mountinfo says a mounted filesystem comes from.
+type mount struct{ fstype, source string }
+
+// parseMountinfo maps each mount point in /proc/self/mountinfo to its filesystem type and source.
+// A mount point listed twice keeps its later line, the mount on top.
+func parseMountinfo(s string) map[string]mount {
+	out := map[string]mount{}
+	for line := range strings.Lines(s) {
+		pre, post, ok := strings.Cut(line, " - ")
+		if !ok {
+			continue
+		}
+		f, g := strings.Fields(pre), strings.Fields(post)
+		if len(f) < 5 || len(g) < 2 {
+			continue
+		}
+		out[unescapeMount(f[4])] = mount{fstype: g[0], source: unescapeMount(g[1])}
+	}
+	return out
+}
+
+// unescapeMount undoes the kernel's octal escapes, such as \040 for a space.
+func unescapeMount(s string) string {
+	if !strings.Contains(s, `\`) {
+		return s
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+4 <= len(s) {
+			if c, err := strconv.ParseUint(s[i+1:i+4], 8, 8); err == nil {
+				b.WriteByte(byte(c))
+				i += 3
+				continue
+			}
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
+}

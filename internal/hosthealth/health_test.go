@@ -3,6 +3,8 @@ package hosthealth
 import (
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
 	"runtime"
 	"testing"
@@ -164,6 +166,76 @@ func TestDisks(t *testing.T) {
 				t.Errorf("disks = %+v, want %+v", got, tc.want)
 			}
 		})
+	}
+}
+
+// procWithMounts is a procfs holding only the given /proc/self/mountinfo.
+func procWithMounts(t *testing.T, mountinfo string) string {
+	t.Helper()
+	proc := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(proc, "self"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(proc, "self", "mountinfo"), []byte(mountinfo), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return proc
+}
+
+// Btrfs gives each subvolume a device id of its own, though all of them share the space of one
+// filesystem. The mount table tells them apart from a disk of their own.
+func TestDisksOnBtrfsSubvolumes(t *testing.T) {
+	const (
+		data      = "/var/lib/mintyx"
+		rootBtrfs = "29 1 0:26 /@ / rw,relatime shared:1 - btrfs /dev/vda2 rw,space_cache=v2,subvolid=256,subvol=/@\n"
+		varBtrfs  = "30 29 0:27 /@var /var rw,relatime shared:2 - btrfs /dev/vda2 rw,space_cache=v2,subvolid=257,subvol=/@var\n"
+	)
+	shared := [2]uint64{20 * gib, 300 * mib}
+	root := Disk{Mount: "/", Total: 20 * gib, Free: 300 * mib}
+	for _, tc := range []struct {
+		name, mountinfo string
+		h               host
+		want            []Disk
+	}{
+		{"a mounted subvolume of the root's filesystem is the root's disk", rootBtrfs + varBtrfs,
+			host{space: map[string][2]uint64{"/": shared, "/var": shared}, dev: map[string]uint64{"/": 7, "/var": 8, "/var/lib": 8, data: 8}},
+			[]Disk{root}},
+		{"so is a subvolume nobody mounted", rootBtrfs,
+			host{space: map[string][2]uint64{"/": shared, data: shared}, dev: map[string]uint64{"/": 7, "/var": 7, "/var/lib": 7, data: 9}},
+			[]Disk{root}},
+		{"a disk of its own is still listed", rootBtrfs + "31 29 252:17 / /var/lib rw,relatime shared:3 - ext4 /dev/vdb1 rw\n",
+			host{space: map[string][2]uint64{"/": shared, "/var/lib": {100 * gib, 60 * gib}}, dev: map[string]uint64{"/": 7, "/var": 7, "/var/lib": 9, data: 9}},
+			[]Disk{root, {Mount: "/var/lib", Total: 100 * gib, Free: 60 * gib}}},
+		{"a root that is no block device, as in a container, tells nothing",
+			"20 1 0:40 / / rw - overlay overlay rw,lowerdir=/l,upperdir=/u\n21 20 0:41 / /var/lib rw - overlay overlay rw\n",
+			host{space: map[string][2]uint64{"/": shared, "/var/lib": shared}, dev: map[string]uint64{"/": 7, "/var": 7, "/var/lib": 8, data: 8}},
+			[]Disk{root, {Mount: "/var/lib", Total: 20 * gib, Free: 300 * mib}}},
+		{"an unreadable root leaves the subvolume to stand for it", rootBtrfs + varBtrfs,
+			host{space: map[string][2]uint64{"/var": shared}, dev: map[string]uint64{"/": 7, "/var": 8, "/var/lib": 8, data: 8}},
+			[]Disk{{Mount: "/var", Total: 20 * gib, Free: 300 * mib}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.h.reader(procWithMounts(t, tc.mountinfo), data).Read().Disks; !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("disks = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestParseMountinfo(t *testing.T) {
+	got := parseMountinfo("22 1 8:1 / / rw shared:1 master:2 - ext4 /dev/sda1 rw\n" +
+		"40 22 8:17 / /srv/my\\040data rw - xfs /dev/disk\\134by-label rw\n" +
+		"41 22 0:50 / /srv/my\\040data rw - tmpfs tmpfs rw\n" +
+		"not a mountinfo line\n42 22 0:51 / /short rw\n")
+	want := map[string]mount{
+		"/":            {fstype: "ext4", source: "/dev/sda1"},
+		"/srv/my data": {fstype: "tmpfs", source: "tmpfs"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("parseMountinfo = %+v, want %+v", got, want)
+	}
+	if got := unescapeMount(`a\134b\04`); got != `a\b\04` {
+		t.Errorf("unescapeMount = %q", got)
 	}
 }
 

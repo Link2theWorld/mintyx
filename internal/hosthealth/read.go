@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 // Options say where the Reader looks. The panel sets DataDir only; tests replace the rest.
@@ -75,7 +76,8 @@ func (r *Reader) file(name string) (string, bool) {
 }
 
 // disks lists the root filesystem and, when the data directory is on another one, that one under
-// its mount point. Without device ids to tell them apart only the root is listed.
+// its mount point. Without device ids to tell them apart only the root is listed, and so it is
+// when the mount table shows the data directory on the root's own block device.
 func (r *Reader) disks() []Disk {
 	var out []Disk
 	if d, ok := r.disk("/"); ok {
@@ -92,10 +94,36 @@ func (r *Reader) disks() []Disk {
 	if err != nil || data == root {
 		return out
 	}
+	if len(out) > 0 && r.sharesRootSpace(r.dataDir) {
+		return out
+	}
 	if d, ok := r.disk(r.mountOf(r.dataDir, data)); ok {
 		out = append(out, d)
 	}
 	return out
+}
+
+// sharesRootSpace reports whether the mount table puts dir on the block device the root comes
+// from, as Btrfs subvolumes are: each has a device id of its own, yet they share their space,
+// so listing both would show, and mail, one shortage twice. Without a mount table it cannot
+// tell, and both are listed.
+func (r *Reader) sharesRootSpace(dir string) bool {
+	s, ok := r.file("self/mountinfo")
+	if !ok {
+		return false
+	}
+	mounts := parseMountinfo(s)
+	root, ok := mounts["/"]
+	if !ok || !strings.HasPrefix(root.source, "/dev/") {
+		return false
+	}
+	holder := "/"
+	for p := range mounts {
+		if len(p) > len(holder) && (dir == p || strings.HasPrefix(dir, p+"/")) {
+			holder = p
+		}
+	}
+	return mounts[holder] == root
 }
 
 func (r *Reader) disk(path string) (Disk, bool) {
