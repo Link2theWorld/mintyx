@@ -213,6 +213,8 @@ func TestRestartSavesTrafficAndStartsAgain(t *testing.T) {
 	if err := e.Sync(ctx); err != nil {
 		t.Fatal(err)
 	}
+	drained := time.Date(2026, 12, 8, 3, 4, 5, 0, time.UTC)
+	e.now = func() time.Time { return drained }
 	e.query = func(context.Context) (map[string]model.Traffic, error) {
 		return map[string]model.Traffic{"c1": {Up: 9}}, nil
 	}
@@ -222,6 +224,10 @@ func TestRestartSavesTrafficAndStartsAgain(t *testing.T) {
 	c, _ := st.GetClient(ctx, 1)
 	if c.UsedUp != 9 || proc.stops != 1 || proc.starts != 2 {
 		t.Fatalf("usedUp=%d stops=%d starts=%d, want 9, 1, 2", c.UsedUp, proc.stops, proc.starts)
+	}
+	// The visitor was active when the counters were read, not whenever they got stored.
+	if c.LastActiveAt == nil || !c.LastActiveAt.Equal(drained) {
+		t.Fatalf("last active = %v, want %v", c.LastActiveAt, drained)
 	}
 }
 
@@ -252,7 +258,7 @@ func TestRestartTrafficStartsDueCycleBeforeSavingCounters(t *testing.T) {
 			if err := st.UpdateClient(ctx, &c); err != nil {
 				t.Fatal(err)
 			}
-			if err := st.AddTraffic(ctx, map[int64]model.Traffic{c.ID: {Down: 20}}); err != nil {
+			if err := st.AddTraffic(ctx, map[int64]model.Traffic{c.ID: {Down: 20}}, start.Add(time.Hour)); err != nil {
 				t.Fatal(err)
 			}
 			if err := e.Sync(ctx); err != nil {
@@ -335,7 +341,7 @@ func TestRestartKeepsTrafficWhoseStoreWriteFailed(t *testing.T) {
 	if got := batch["c1"]; got.Up != 5 || got.Down != 710 {
 		t.Fatalf("next quota read = %+v, want the failed batch plus 10 newer bytes", got)
 	}
-	if err := st.AddTraffic(ctx, quota.ByClientID(batch)); err != nil {
+	if err := st.AddTraffic(ctx, quota.ByClientID(batch), time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	again, err := e.Traffic(ctx)

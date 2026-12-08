@@ -54,11 +54,14 @@ func (f *fakeStore) ListClients(context.Context) ([]model.Client, error) {
 	return out, nil
 }
 
-func (f *fakeStore) AddTraffic(_ context.Context, add map[int64]model.Traffic) error {
+func (f *fakeStore) AddTraffic(_ context.Context, add map[int64]model.Traffic, at time.Time) error {
 	for id, tr := range add {
-		if c, ok := f.clients[id]; ok {
+		if c, ok := f.clients[id]; ok && (tr.Up != 0 || tr.Down != 0) {
 			c.UsedUp += tr.Up
 			c.UsedDown += tr.Down
+			if c.LastActiveAt == nil || c.LastActiveAt.Before(at) {
+				c.LastActiveAt = &at
+			}
 		}
 	}
 	return nil
@@ -108,6 +111,32 @@ func TestTickCountsTrafficAndBlocksAtQuota(t *testing.T) {
 	}
 	if c := st.clients[2]; c.UsedUp != 1 || c.UsedDown != 2 || c.Disabled != model.NotDisabled {
 		t.Fatalf("client 2 = up %d down %d disabled %q, want 1/2/enabled", c.UsedUp, c.UsedDown, c.Disabled)
+	}
+}
+
+// A tick records its own time as when the visitors with new traffic were last active.
+func TestTickRecordsWhoWasActive(t *testing.T) {
+	earlier := now.Add(-time.Hour)
+	st := &fakeStore{clients: map[int64]*model.Client{
+		1: {ID: 1},
+		2: {ID: 2, LastActiveAt: &earlier},
+		3: {ID: 3},
+	}}
+	source := func(context.Context) (map[string]model.Traffic, error) {
+		// Xray lists 2 with zeros: it connected since Xray started, but carried nothing since.
+		return map[string]model.Traffic{"c1": {Down: 10}, "c2": {}}, nil
+	}
+	if _, err := Tick(context.Background(), st, source, now, time.UTC); err != nil {
+		t.Fatal(err)
+	}
+	if at := st.clients[1].LastActiveAt; at == nil || !at.Equal(now) {
+		t.Errorf("client 1 last active = %v, want the tick's %v", at, now)
+	}
+	if at := st.clients[2].LastActiveAt; !at.Equal(earlier) {
+		t.Errorf("idle client 2 last active = %v, want %v kept", at, earlier)
+	}
+	if at := st.clients[3].LastActiveAt; at != nil {
+		t.Errorf("unlisted client 3 last active = %v, want never", at)
 	}
 }
 

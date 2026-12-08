@@ -178,7 +178,7 @@ func TestBlocksLiftImmediately(t *testing.T) {
 // overQuota pushes the client past its quota and lets one quota tick block it.
 func overQuota(f *fixture, id int64) {
 	f.t.Helper()
-	if err := f.st.AddTraffic(f.t.Context(), map[int64]model.Traffic{id: {Up: 60, Down: 60}}); err != nil {
+	if err := f.st.AddTraffic(f.t.Context(), map[int64]model.Traffic{id: {Up: 60, Down: 60}}, *f.clock); err != nil {
 		f.t.Fatal(err)
 	}
 	if err := f.srv.NewRunner(time.Minute).Tick(f.t.Context()); err != nil {
@@ -206,7 +206,7 @@ func TestEnableOnlyLiftsManualBlock(t *testing.T) {
 
 	// Manually re-enabling a client that is over quota leaves it quota-blocked.
 	expectStatus(t, f.do("POST", path+"/disable", nil, withCookie(c)), http.StatusNoContent)
-	if err := f.st.AddTraffic(t.Context(), map[int64]model.Traffic{cl.ID: {Down: 500}}); err != nil {
+	if err := f.st.AddTraffic(t.Context(), map[int64]model.Traffic{cl.ID: {Down: 500}}, *f.clock); err != nil {
 		t.Fatal(err)
 	}
 	expectStatus(t, f.do("POST", path+"/enable", nil, withCookie(c)), http.StatusNoContent)
@@ -275,7 +275,7 @@ func TestQuotaResetDayValidationAndTurningItOff(t *testing.T) {
 	w := f.do("POST", "/api/clients", map[string]any{"name": "x", "quotaBytes": 0, "quotaResetDay": 31}, withCookie(c))
 	expectStatus(t, w, http.StatusCreated)
 	id := decodeBody[clientDTO](t, w).ID
-	if err := f.st.AddTraffic(t.Context(), map[int64]model.Traffic{id: {Down: 42}}); err != nil {
+	if err := f.st.AddTraffic(t.Context(), map[int64]model.Traffic{id: {Down: 42}}, *f.clock); err != nil {
 		t.Fatal(err)
 	}
 	w = f.do("PUT", fmt.Sprintf("/api/clients/%d", id), map[string]any{"name": "x", "quotaBytes": 0, "quotaResetDay": 0}, withCookie(c))
@@ -299,7 +299,7 @@ func TestTimeZoneSetting(t *testing.T) {
 	w := f.do("POST", "/api/clients", map[string]any{"name": "m", "quotaBytes": 0, "quotaResetDay": 1}, withCookie(c))
 	expectStatus(t, w, http.StatusCreated)
 	id := decodeBody[clientDTO](t, w).ID
-	if err := f.st.AddTraffic(t.Context(), map[int64]model.Traffic{id: {Down: 9}}); err != nil {
+	if err := f.st.AddTraffic(t.Context(), map[int64]model.Traffic{id: {Down: 9}}, *f.clock); err != nil {
 		t.Fatal(err)
 	}
 	w = f.do("PUT", "/api/settings", map[string]any{"publicHost": "", "subscriptionBaseUrl": "", "timeZone": "UTC"}, withCookie(c))
@@ -328,7 +328,7 @@ func TestMonthlyResetWaitsForAReadableTimeZone(t *testing.T) {
 	w := f.do("POST", "/api/clients", map[string]any{"name": "m", "quotaBytes": 0, "quotaResetDay": 2}, withCookie(c))
 	expectStatus(t, w, http.StatusCreated)
 	id := decodeBody[clientDTO](t, w).ID
-	if err := f.st.AddTraffic(t.Context(), map[int64]model.Traffic{id: {Down: 7}}); err != nil {
+	if err := f.st.AddTraffic(t.Context(), map[int64]model.Traffic{id: {Down: 7}}, *f.clock); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.st.SetSetting(t.Context(), settingTimeZone, "Mars/Olympus"); err != nil {

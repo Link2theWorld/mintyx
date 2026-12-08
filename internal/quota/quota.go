@@ -12,7 +12,9 @@ import (
 
 type Store interface {
 	ListClients(ctx context.Context) ([]model.Client, error)
-	AddTraffic(ctx context.Context, add map[int64]model.Traffic) error
+	// AddTraffic adds to the clients' usage and records at as the last activity of those that
+	// had any traffic.
+	AddTraffic(ctx context.Context, add map[int64]model.Traffic, at time.Time) error
 	SetClientDisabled(ctx context.Context, id int64, reason model.DisabledReason) error
 	StartCycle(ctx context.Context, id int64, start time.Time, zeroUsage bool) (bool, error)
 }
@@ -85,8 +87,9 @@ type Result struct {
 // Tick starts due monthly cycles, then records new traffic and reconciles blocks. One batch
 // cannot be split at midnight, so it belongs to the cycle in force when it is collected;
 // resetting after storing it would erase use after the boundary and invite quota abuse.
-// Monthly days are read in loc; a nil loc skips monthly cycles this time. A failing source
-// is returned as err only after everything else ran.
+// Clients with new traffic are recorded as last active at now. Monthly days are read in loc; a
+// nil loc skips monthly cycles this time. A failing source is returned as err only after
+// everything else ran.
 func Tick(ctx context.Context, st Store, source TrafficSource, now time.Time, loc *time.Location) (Result, error) {
 	var res Result
 	refresh := false
@@ -102,7 +105,7 @@ func Tick(ctx context.Context, st Store, source TrafficSource, now time.Time, lo
 
 	traffic, sourceErr := source(ctx)
 	if add := ByClientID(traffic); len(add) > 0 {
-		if err := st.AddTraffic(ctx, add); err != nil {
+		if err := st.AddTraffic(ctx, add, now); err != nil {
 			res.UnstoredTraffic = add
 			return res, err
 		}

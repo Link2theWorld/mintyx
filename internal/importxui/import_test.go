@@ -435,6 +435,19 @@ func TestApplyWritesIntoAnEmptyPanelOnly(t *testing.T) {
 	if len(lines) != 4 || len(clients) != 4 || len(exits) != 4 || len(rules) != 4 || fallback != 0 {
 		t.Fatalf("written: %d lines, %d visitors, %d exits, %d rules", len(lines), len(clients), len(exits), len(rules))
 	}
+	// Usage comes along, but no visitor has been active on this panel yet.
+	used := 0
+	for _, c := range clients {
+		if c.LastActiveAt != nil {
+			t.Errorf("visitor %q was imported as last active at %v, want never", c.Name, c.LastActiveAt)
+		}
+		if c.UsedUp+c.UsedDown > 0 {
+			used++
+		}
+	}
+	if used == 0 {
+		t.Error("no imported visitor has usage: the fixture no longer shows the difference")
+	}
 	// What the store now holds builds the same config as the plan.
 	opts := engine.Options{APIPort: 10085, Rules: rules}
 	fromStore, err := engine.BuildConfig(lines, clients, exits, opts)

@@ -153,7 +153,7 @@ func TestEngineAndStatus(t *testing.T) {
 	f.createClient(c, "a", 0)
 	b := f.createClient(c, "b", 0)
 	f.do("POST", "/api/clients/"+itoa(b.ID)+"/disable", nil, withCookie(c))
-	if err := f.st.AddTraffic(t.Context(), map[int64]model.Traffic{b.ID: {Up: 3, Down: 4}}); err != nil {
+	if err := f.st.AddTraffic(t.Context(), map[int64]model.Traffic{b.ID: {Up: 3, Down: 4}}, *f.clock); err != nil {
 		t.Fatal(err)
 	}
 	st := decodeBody[map[string]any](t, f.do("GET", "/api/status", nil, withCookie(c)))
@@ -226,6 +226,8 @@ func TestRunnerRetriesTrafficAfterFailedWrite(t *testing.T) {
 	if _, err := raw.Exec(`DROP TRIGGER fail_traffic`); err != nil {
 		t.Fatal(err)
 	}
+	*f.clock = f.clock.Add(time.Minute)
+	retried := *f.clock
 	expectStatus(t, f.do("POST", "/api/clients/"+itoa(reset.ID)+"/reset-traffic", nil, withCookie(c)), http.StatusNoContent)
 	for range 2 {
 		if err := r.Tick(ctx); err != nil {
@@ -237,6 +239,9 @@ func TestRunnerRetriesTrafficAfterFailedWrite(t *testing.T) {
 		}
 		if got.UsedDown != 120 || got.Disabled != model.DisabledQuota {
 			t.Fatalf("retried tick: stored %d bytes, blocked %q; want 120 bytes once and quota block", got.UsedDown, got.Disabled)
+		}
+		if got.LastActiveAt == nil || !got.LastActiveAt.Equal(retried) {
+			t.Fatalf("retried batch: last active %v, want %v, when it was stored", got.LastActiveAt, retried)
 		}
 		got, err = f.st.GetClient(ctx, reset.ID)
 		if err != nil {

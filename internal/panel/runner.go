@@ -24,10 +24,11 @@ func (s *Server) NewRunner(interval time.Duration) *Runner {
 	return &Runner{s: s, interval: interval}
 }
 
-// storePendingTraffic retries drained counters. Callers hold s.mu.
+// storePendingTraffic retries drained counters; their visitors count as last active when the
+// retry stores them. Callers hold s.mu.
 func (s *Server) storePendingTraffic(ctx context.Context) error {
 	if len(s.unstoredTraffic) != 0 {
-		if err := s.st.AddTraffic(ctx, s.unstoredTraffic); err != nil {
+		if err := s.st.AddTraffic(ctx, s.unstoredTraffic, s.now()); err != nil {
 			return err
 		}
 		s.unstoredTraffic = nil

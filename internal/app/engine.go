@@ -314,7 +314,7 @@ func (e *Engine) flushTraffic(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if err := e.Store.AddTraffic(ctx, quota.ByClientID(batch.inCurrentCycles(clients))); err != nil {
+		if err := e.Store.AddTraffic(ctx, quota.ByClientID(batch.inCurrentCycles(clients)), batch.at); err != nil {
 			return err
 		}
 		e.trafficDebt[0] = trafficBatch{}

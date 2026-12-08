@@ -255,6 +255,9 @@ type Client struct {
 	CycleStart *time.Time
 	UsedUp     int64
 	UsedDown   int64
+	// LastActiveAt is when a traffic collection last found UsedUp or UsedDown grown; nil until
+	// one does. Only the store's AddTraffic sets it: resetting usage leaves it.
+	LastActiveAt *time.Time
 
 	// ExitID is the first exit this visitor's traffic leaves through, on every line, ahead of
 	// the line's own exit; 0 leaves it to the line.

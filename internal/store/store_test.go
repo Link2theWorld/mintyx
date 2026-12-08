@@ -334,7 +334,8 @@ func TestUpdateClientLeavesUsageAndDisabled(t *testing.T) {
 	if err := s.CreateClient(ctx, c); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.AddTraffic(ctx, map[int64]model.Traffic{c.ID: {Up: 5, Down: 7}}); err != nil {
+	active := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	if err := s.AddTraffic(ctx, map[int64]model.Traffic{c.ID: {Up: 5, Down: 7}}, active); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.SetClientDisabled(ctx, c.ID, model.DisabledQuota); err != nil {
@@ -351,7 +352,7 @@ func TestUpdateClientLeavesUsageAndDisabled(t *testing.T) {
 	}
 	want := model.Client{
 		ID: c.ID, Name: "renamed", Secret: "s2", SubToken: "t2", Disabled: model.DisabledQuota,
-		QuotaBytes: 99, ExpiresAt: &exp, UsedUp: 5, UsedDown: 7, CreatedAt: c.CreatedAt,
+		QuotaBytes: 99, ExpiresAt: &exp, UsedUp: 5, UsedDown: 7, LastActiveAt: &active, CreatedAt: c.CreatedAt,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("after update\n got %+v\nwant %+v", got, want)
@@ -423,7 +424,7 @@ func TestAddTrafficAccumulatesAndReset(t *testing.T) {
 		{a.ID: {Up: 1, Down: 2}, b.ID: {Up: 3, Down: 4}},
 	}
 	for _, m := range batches {
-		if err := s.AddTraffic(ctx, m); err != nil {
+		if err := s.AddTraffic(ctx, m, time.Now()); err != nil {
 			t.Fatalf("AddTraffic: %v", err)
 		}
 	}
@@ -461,7 +462,7 @@ func TestAddTrafficNotClobberedByConcurrentUpdate(t *testing.T) {
 		wg.Add(2)
 		go func() {
 			defer wg.Done()
-			errs <- s.AddTraffic(ctx, map[int64]model.Traffic{c.ID: {Up: 1, Down: 2}})
+			errs <- s.AddTraffic(ctx, map[int64]model.Traffic{c.ID: {Up: 1, Down: 2}}, time.Now())
 		}()
 		go func() {
 			defer wg.Done()
@@ -481,6 +482,131 @@ func TestAddTrafficNotClobberedByConcurrentUpdate(t *testing.T) {
 	}
 	if got.UsedUp != n || got.UsedDown != 2*n {
 		t.Fatalf("usage = %d/%d, want %d/%d", got.UsedUp, got.UsedDown, n, 2*n)
+	}
+}
+
+// A collection that finds a visitor's usage grown records when it ran; one with nothing new for
+// the visitor leaves the time, and a batch with nothing new at all writes nothing.
+func TestAddTrafficRecordsLastActive(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	a, b := newClient("a"), newClient("b")
+	for _, c := range []*model.Client{a, b} {
+		if err := s.CreateClient(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	active := func(id int64) *time.Time {
+		t.Helper()
+		got, err := s.GetClient(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.LastActiveAt
+	}
+	if at := active(a.ID); at != nil {
+		t.Fatalf("a new visitor was last active at %v, want never", at)
+	}
+
+	// Xray lists b with zeros: it connected since Xray started, but carried nothing since.
+	first := time.Date(2026, 12, 1, 19, 0, 0, 0, time.FixedZone("KST", 9*3600))
+	if err := s.AddTraffic(ctx, map[int64]model.Traffic{a.ID: {Down: 5}, b.ID: {}, 9999: {Up: 1}}, first); err != nil {
+		t.Fatal(err)
+	}
+	if at := active(a.ID); at == nil || !at.Equal(first) || at.Location() != time.UTC {
+		t.Fatalf("a after traffic = %v, want %v in UTC", at, first.UTC())
+	}
+	if at := active(b.ID); at != nil {
+		t.Fatalf("b after an idle entry = %v, want never", at)
+	}
+
+	// Upload alone counts; a's idle entry keeps its time.
+	second := first.Add(30 * time.Second)
+	if err := s.AddTraffic(ctx, map[int64]model.Traffic{a.ID: {}, b.ID: {Up: 1}}, second); err != nil {
+		t.Fatal(err)
+	}
+	if at := active(a.ID); !at.Equal(first) {
+		t.Fatalf("a after an idle entry = %v, want %v kept", at, first)
+	}
+	if at := active(b.ID); at == nil || !at.Equal(second) {
+		t.Fatalf("b after an upload = %v, want %v", at, second)
+	}
+
+	// A batch drained before a restart and stored late is counted, but never moves the time back.
+	if err := s.AddTraffic(ctx, map[int64]model.Traffic{a.ID: {Down: 1}}, first.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.GetClient(ctx, a.ID); got.UsedDown != 6 || !got.LastActiveAt.Equal(first) {
+		t.Fatalf("a after a late batch = down %d, active %v; want 6 and %v", got.UsedDown, got.LastActiveAt, first)
+	}
+
+	// Nothing new writes nothing: under a cancelled context any transaction would fail.
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := s.AddTraffic(cancelled, map[int64]model.Traffic{a.ID: {}, b.ID: {}}, second.Add(time.Minute)); err != nil {
+		t.Fatalf("an idle batch = %v, want nothing written", err)
+	}
+
+	// Resetting usage, a new cycle, a block and an edit all keep the time.
+	if err := s.ResetTraffic(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.StartCycle(ctx, a.ID, second, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetClientDisabled(ctx, a.ID, model.DisabledManual); err != nil {
+		t.Fatal(err)
+	}
+	edit, err := s.GetClient(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edit.Name, edit.LastActiveAt = "renamed", &second
+	if err := s.UpdateClient(ctx, &edit); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.GetClient(ctx, a.ID); got.Name != "renamed" || got.UsedDown != 0 || !got.LastActiveAt.Equal(first) {
+		t.Fatalf("a after reset, cycle, block and edit = %+v, want last active %v kept", got, first)
+	}
+}
+
+// Visitors from before activity was recorded start out never active, whatever they used; their
+// first traffic afterwards records it.
+func TestMigrationStartsVisitorsNeverActive(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "mintyx.db")
+	old, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const before = 14
+	stmts := append([]string{`CREATE TABLE schema_version (version INTEGER NOT NULL)`}, migrations[:before]...)
+	stmts = append(stmts,
+		fmt.Sprintf(`INSERT INTO schema_version (version) VALUES (%d)`, before),
+		`INSERT INTO clients (id, name, secret, sub_token, used_up, used_down, created_at) VALUES
+			(3, 'phone', 's', 't', 10, 20, '2026-01-01T00:00:00.000000000Z')`,
+	)
+	for _, q := range stmts {
+		if _, err := old.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	_ = old.Close()
+	s, err := Open(path)
+	if err != nil {
+		t.Fatalf("Open after migration: %v", err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	c, err := s.GetClient(ctx, 3)
+	if err != nil || c.LastActiveAt != nil || c.UsedUp != 10 || c.UsedDown != 20 {
+		t.Fatalf("client after migration = %+v, %v; want its usage and never active", c, err)
+	}
+	at := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
+	if err := s.AddTraffic(ctx, map[int64]model.Traffic{3: {Down: 1}}, at); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := s.GetClient(ctx, 3); err != nil || c.LastActiveAt == nil || !c.LastActiveAt.Equal(at) {
+		t.Fatalf("after its first traffic = %v, %v; want %v", c.LastActiveAt, err, at)
 	}
 }
 
@@ -674,7 +800,7 @@ func TestMonthlyCycleFieldsAndStartCycle(t *testing.T) {
 	if err := s.CreateClient(ctx, c); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.AddTraffic(ctx, map[int64]model.Traffic{c.ID: {Up: 5, Down: 7}}); err != nil {
+	if err := s.AddTraffic(ctx, map[int64]model.Traffic{c.ID: {Up: 5, Down: 7}}, oct.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	got, err := s.GetClient(ctx, c.ID)
@@ -693,7 +819,7 @@ func TestMonthlyCycleFieldsAndStartCycle(t *testing.T) {
 		}
 		if i == 0 {
 			// Usage after the reset must survive the repeated call.
-			if err := s.AddTraffic(ctx, map[int64]model.Traffic{c.ID: {Down: 3}}); err != nil {
+			if err := s.AddTraffic(ctx, map[int64]model.Traffic{c.ID: {Down: 3}}, nov.Add(time.Hour)); err != nil {
 				t.Fatal(err)
 			}
 		}

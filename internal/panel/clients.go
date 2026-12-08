@@ -37,12 +37,15 @@ type clientDTO struct {
 	// LineIDs are the lines the visitor may use; null is every line, [] none (its lines were
 	// all deleted).
 	LineIDs []int64 `json:"lineIds"`
+	// LastActiveAt is when a traffic collection last found the visitor's usage grown; null
+	// until one does. Read-only: clientInput has no such field.
+	LastActiveAt *time.Time `json:"lastActiveAt"`
 }
 
 func (s *Server) clientToDTO(c model.Client, loc *time.Location) clientDTO {
 	d := clientDTO{ID: c.ID, Name: c.Name, Disabled: c.Disabled, QuotaBytes: c.QuotaBytes, ExpiresAt: c.ExpiresAt,
 		UsedUp: c.UsedUp, UsedDown: c.UsedDown, CreatedAt: c.CreatedAt, QuotaResetDay: c.QuotaResetDay,
-		ExitID: optionalID(c.ExitID), HasHY2Secret: c.HY2Secret != "", LineIDs: c.LineIDs}
+		ExitID: optionalID(c.ExitID), HasHY2Secret: c.HY2Secret != "", LineIDs: c.LineIDs, LastActiveAt: c.LastActiveAt}
 	if c.QuotaResetDay > 0 {
 		next := quota.NextReset(c.QuotaResetDay, s.now(), loc).UTC()
 		d.NextResetAt = &next

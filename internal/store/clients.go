@@ -61,8 +61,8 @@ func (s *Store) CreateClient(ctx context.Context, c *model.Client) error {
 }
 
 // UpdateClient writes the admin-editable fields only, the cycle settings, the exit and the lines
-// included. Usage counters belong to AddTraffic/ResetTraffic/StartCycle and Disabled to
-// SetClientDisabled.
+// included. Usage counters belong to AddTraffic/ResetTraffic/StartCycle, LastActiveAt to
+// AddTraffic and Disabled to SetClientDisabled.
 func (s *Store) UpdateClient(ctx context.Context, c *model.Client) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -116,9 +116,18 @@ func (s *Store) SetClientDisabled(ctx context.Context, id int64, reason model.Di
 	return expectOneRow(s.db.ExecContext(ctx, `UPDATE clients SET disabled = ? WHERE id = ?`, string(reason), id))
 }
 
-// AddTraffic increments counters in one transaction; ids of since-deleted clients are skipped.
-func (s *Store) AddTraffic(ctx context.Context, deltas map[int64]model.Traffic) error {
-	if len(deltas) == 0 {
+// AddTraffic increments counters in one transaction and records at, when the traffic was
+// collected, as those clients' LastActiveAt unless a later time is stored. Xray lists every
+// client it has counted since it started, idle ones with zeros: such entries change nothing, so
+// a batch of only those writes nothing. Ids of since-deleted clients are skipped.
+func (s *Store) AddTraffic(ctx context.Context, deltas map[int64]model.Traffic, at time.Time) error {
+	grown := make(map[int64]model.Traffic, len(deltas))
+	for id, d := range deltas {
+		if d.Up != 0 || d.Down != 0 {
+			grown[id] = d
+		}
+	}
+	if len(grown) == 0 {
 		return nil
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -126,13 +135,17 @@ func (s *Store) AddTraffic(ctx context.Context, deltas map[int64]model.Traffic) 
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	stmt, err := tx.PrepareContext(ctx, `UPDATE clients SET used_up = used_up + ?, used_down = used_down + ? WHERE id = ?`)
+	// Stored times are fixed width, so the larger string is the later time: a batch stored late
+	// never moves it back.
+	stmt, err := tx.PrepareContext(ctx, `UPDATE clients SET used_up = used_up + ?, used_down = used_down + ?,
+		last_active_at = MAX(COALESCE(last_active_at, ''), ?) WHERE id = ?`)
 	if err != nil {
 		return err
 	}
 	defer stmt.Close()
-	for id, d := range deltas {
-		if _, err := stmt.ExecContext(ctx, d.Up, d.Down, id); err != nil {
+	active := formatTime(at)
+	for id, d := range grown {
+		if _, err := stmt.ExecContext(ctx, d.Up, d.Down, active, id); err != nil {
 			return err
 		}
 	}
@@ -163,18 +176,18 @@ func (s *Store) StartCycle(ctx context.Context, id int64, start time.Time, zeroU
 }
 
 const clientCols = `id, name, secret, hy2_secret, sub_token, disabled, quota_bytes, expires_at, quota_reset_day, cycle_start,
-	used_up, used_down, exit_id, all_lines, created_at`
+	used_up, used_down, exit_id, all_lines, created_at, last_active_at`
 
 // scanClient reads one row; a visitor kept to some lines comes back with an empty, non-nil
 // LineIDs for the caller to fill.
 func scanClient(row interface{ Scan(...any) error }) (model.Client, error) {
 	var c model.Client
 	var disabled, created string
-	var expires, cycle sql.NullString
+	var expires, cycle, active sql.NullString
 	var exitID sql.NullInt64
 	var allLines bool
 	if err := row.Scan(&c.ID, &c.Name, &c.Secret, &c.HY2Secret, &c.SubToken, &disabled, &c.QuotaBytes, &expires, &c.QuotaResetDay, &cycle,
-		&c.UsedUp, &c.UsedDown, &exitID, &allLines, &created); err != nil {
+		&c.UsedUp, &c.UsedDown, &exitID, &allLines, &created, &active); err != nil {
 		return model.Client{}, err
 	}
 	if !allLines {
@@ -190,6 +203,9 @@ func scanClient(row interface{ Scan(...any) error }) (model.Client, error) {
 		return model.Client{}, err
 	}
 	if c.CycleStart, err = parseNullableTime(cycle); err != nil {
+		return model.Client{}, err
+	}
+	if c.LastActiveAt, err = parseNullableTime(active); err != nil {
 		return model.Client{}, err
 	}
 	return c, nil
