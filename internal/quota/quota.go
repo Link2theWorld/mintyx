@@ -92,7 +92,6 @@ type Result struct {
 // everything else ran.
 func Tick(ctx context.Context, st Store, source TrafficSource, now time.Time, loc *time.Location) (Result, error) {
 	var res Result
-	refresh := false
 	clients, err := st.ListClients(ctx)
 	if err != nil {
 		return res, err
@@ -101,7 +100,6 @@ func Tick(ctx context.Context, st Store, source TrafficSource, now time.Time, lo
 	if err != nil {
 		return res, err
 	}
-	refresh = len(res.CycleResets) != 0
 
 	traffic, sourceErr := source(ctx)
 	if add := ByClientID(traffic); len(add) > 0 {
@@ -109,13 +107,11 @@ func Tick(ctx context.Context, st Store, source TrafficSource, now time.Time, lo
 			res.UnstoredTraffic = add
 			return res, err
 		}
-		refresh = true
 	}
-	if refresh {
-		// The block pass needs the counters as stored, including this batch and any reset above.
-		if clients, err = st.ListClients(ctx); err != nil {
-			return res, err
-		}
+	// The block pass needs the counters as stored: this batch, any reset above, and what the
+	// source stored itself, as the engine does with traffic a restart could not store.
+	if clients, err = st.ListClients(ctx); err != nil {
+		return res, err
 	}
 	for _, c := range clients {
 		want := Desired(c, now)

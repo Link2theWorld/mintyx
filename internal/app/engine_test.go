@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"path/filepath"
@@ -43,7 +44,13 @@ func (f *fakeProc) Logs() []string        { return nil }
 
 func newTestEngine(t *testing.T) (*Engine, *fakeProc, *store.Store) {
 	t.Helper()
-	st, err := store.Open(filepath.Join(t.TempDir(), "mintyx.db"))
+	return newTestEngineAt(t, filepath.Join(t.TempDir(), "mintyx.db"))
+}
+
+// newTestEngineAt is newTestEngine with its database at path, for tests that reach into it.
+func newTestEngineAt(t *testing.T, path string) (*Engine, *fakeProc, *store.Store) {
+	t.Helper()
+	st, err := store.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -389,15 +396,27 @@ func TestRestartBatchFromAnEndedCycleStillCountsAsActivity(t *testing.T) {
 	if err := st.AddTraffic(ctx, map[int64]model.Traffic{c.ID: {Down: 20}}, earlier); err != nil {
 		t.Fatal(err)
 	}
+	// A second visitor in the same cycle that Xray lists, idle, with zeros.
+	addClient(t, st, "laptop")
+	idle, err := st.GetClient(ctx, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idle.QuotaResetDay, idle.CycleStart = 15, &start
+	if err := st.UpdateClient(ctx, &idle); err != nil {
+		t.Fatal(err)
+	}
 	if err := e.Sync(ctx); err != nil {
 		t.Fatal(err)
 	}
 	drained := end.Add(-20 * time.Second)
 	e.now = func() time.Time { return drained }
-	readOnce(e, map[string]model.Traffic{c.StatsTag(): {Down: 5}})
+	readOnce(e, map[string]model.Traffic{c.StatsTag(): {Down: 5}, idle.StatsTag(): {}})
 	failRestartWrite(t, e, st)
+	// The batch is stored an hour later: its activity still dates from the read.
+	e.now = func() time.Time { return end.Add(time.Hour) }
 
-	if _, err := quota.Tick(ctx, st, e.Traffic, end.Add(10*time.Second), time.UTC); err != nil {
+	if _, err := quota.Tick(ctx, st, e.Traffic, end.Add(time.Hour), time.UTC); err != nil {
 		t.Fatal(err)
 	}
 	got, err := st.GetClient(ctx, c.ID)
@@ -406,6 +425,103 @@ func TestRestartBatchFromAnEndedCycleStillCountsAsActivity(t *testing.T) {
 	}
 	if got.LastActiveAt == nil || !got.LastActiveAt.Equal(drained) {
 		t.Fatalf("last active = %v, want %v", got.LastActiveAt, drained)
+	}
+	if got, err := st.GetClient(ctx, idle.ID); err != nil || got.UsedDown != 0 || got.LastActiveAt != nil {
+		t.Fatalf("idle visitor: down %d, last active %v, err %v; want 0 and never", got.UsedDown, got.LastActiveAt, err)
+	}
+}
+
+// A restart batch that pushes a visitor over its quota blocks it in the tick that stores it, even
+// when that tick reads nothing new from Xray.
+func TestRestartBatchOverQuotaBlocksInTheSameTick(t *testing.T) {
+	e, _, st := newTestEngine(t)
+	ctx := t.Context()
+	c, err := st.GetClient(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.QuotaBytes = 100
+	if err := st.UpdateClient(ctx, &c); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	drained := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+	e.now = func() time.Time { return drained }
+	readOnce(e, map[string]model.Traffic{"c1": {Down: 150}})
+	failRestartWrite(t, e, st)
+
+	res, err := quota.Tick(ctx, st, e.Traffic, drained.Add(30*time.Second), time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.GetClient(ctx, 1)
+	if err != nil || got.UsedDown != 150 || got.Disabled != model.DisabledQuota || !res.Changed {
+		t.Fatalf("after the tick: down %d, disabled %q, changed %v, err %v; want 150, %q, true",
+			got.UsedDown, got.Disabled, res.Changed, err, model.DisabledQuota)
+	}
+}
+
+// Storing a restart batch marks visitors whose cycle ended before billing the rest. When marking
+// fails the whole batch waits, unbilled, so the retry bills it exactly once.
+func TestRestartBatchIsBilledOnceWhenMarkingFails(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "mintyx.db")
+	e, _, st := newTestEngineAt(t, path)
+	ctx := t.Context()
+	addClient(t, st, "laptop")
+	end := time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)
+	start := end.AddDate(0, -1, 0)
+	laptop, err := st.GetClient(ctx, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	laptop.QuotaResetDay, laptop.CycleStart = 15, &start
+	if err := st.UpdateClient(ctx, &laptop); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	drained := end.Add(-20 * time.Second)
+	e.now = func() time.Time { return drained }
+	readOnce(e, map[string]model.Traffic{"c1": {Down: 100}, laptop.StatsTag(): {Down: 5}})
+	failRestartWrite(t, e, st)
+	// The laptop's next cycle starts before the batch is stored.
+	clients, err := st.ListClients(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := quota.StartDueCycles(ctx, st, clients, end.Add(10*time.Second), time.UTC); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	// Recording activity without new usage (marking) fails for now.
+	if _, err := raw.Exec(`CREATE TRIGGER fail_mark BEFORE UPDATE OF last_active_at ON clients
+		WHEN NEW.used_up = OLD.used_up AND NEW.used_down = OLD.used_down
+		BEGIN SELECT RAISE(FAIL, 'injected mark failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Traffic(ctx); err == nil {
+		t.Fatal("Traffic succeeded while marking fails")
+	}
+	if _, err := raw.Exec(`DROP TRIGGER fail_mark`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Traffic(ctx); err != nil {
+		t.Fatal(err)
+	}
+	phone, err := st.GetClient(ctx, 1)
+	if err != nil || phone.UsedDown != 100 {
+		t.Fatalf("phone billed %d bytes, err %v; want 100, once", phone.UsedDown, err)
+	}
+	lap, err := st.GetClient(ctx, 2)
+	if err != nil || lap.UsedDown != 0 || lap.LastActiveAt == nil || !lap.LastActiveAt.Equal(drained) {
+		t.Fatalf("laptop: down %d, last active %v, err %v; want 0 and %v", lap.UsedDown, lap.LastActiveAt, err, drained)
 	}
 }
 

@@ -174,3 +174,21 @@ func TestResetTrafficRecordsWhoWasActive(t *testing.T) {
 		}
 	}
 }
+
+// Resetting a visitor that Xray lists only with zeros drops no bytes, so it does not count as
+// activity: a visitor never active stays never active.
+func TestResetWithNothingDroppedRecordsNoActivity(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	ctx := t.Context()
+	laptop := f.createClient(c, "laptop", 0)
+	f.eng.traffic = func(context.Context) (map[string]model.Traffic, error) {
+		return map[string]model.Traffic{model.Client{ID: laptop.ID}.StatsTag(): {}}, nil
+	}
+	*f.clock = f.clock.Add(time.Minute)
+	expectStatus(t, f.do("POST", "/api/clients/"+itoa(laptop.ID)+"/reset-traffic", nil, withCookie(c)), http.StatusNoContent)
+	got, err := f.st.GetClient(ctx, laptop.ID)
+	if err != nil || got.LastActiveAt != nil {
+		t.Fatalf("last active %v, err %v; want never", got.LastActiveAt, err)
+	}
+}
