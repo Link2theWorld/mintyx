@@ -76,3 +76,30 @@ func parseMeminfo(s string) meminfo {
 	}
 	return m
 }
+
+// mount is where a line of /proc/self/mountinfo says a mounted filesystem comes from.
+type mount struct{ fstype, source string }
+
+// parseMountinfo maps each mount id in /proc/self/mountinfo to its filesystem type and source,
+// left as the kernel escapes them. Fields are split on the ASCII space alone: the kernel escapes
+// that one in a path and leaves any other, such as U+3000, as it is.
+func parseMountinfo(s string) map[uint64]mount {
+	out := map[uint64]mount{}
+	space := func(r rune) bool { return r == ' ' || r == '\n' }
+	for line := range strings.Lines(s) {
+		pre, post, ok := strings.Cut(line, " - ")
+		if !ok {
+			continue
+		}
+		f, g := strings.FieldsFunc(pre, space), strings.FieldsFunc(post, space)
+		if len(f) < 5 || len(g) < 2 {
+			continue
+		}
+		id, err := strconv.ParseUint(f[0], 10, 64)
+		if err != nil {
+			continue
+		}
+		out[id] = mount{fstype: g[0], source: g[1]}
+	}
+	return out
+}

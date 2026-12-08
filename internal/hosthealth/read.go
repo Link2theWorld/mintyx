@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 // Options say where the Reader looks. The panel sets DataDir only; tests replace the rest.
@@ -18,6 +19,9 @@ type Options struct {
 	Statfs func(path string) (total, free uint64, err error)
 	// Device identifies the filesystem holding path; nil asks stat(2), on Linux only.
 	Device func(path string) (uint64, error)
+	// MountID gives the id /proc/self/mountinfo lists for the mount path is reached through; nil
+	// asks statx(2), on Linux 5.8 and later only.
+	MountID func(path string) (uint64, error)
 	// NumCPU is how many CPUs the panel may run on; nil is runtime.NumCPU.
 	NumCPU func() int
 }
@@ -28,11 +32,12 @@ type Reader struct {
 	dataDir string
 	statfs  func(string) (uint64, uint64, error)
 	device  func(string) (uint64, error)
+	mountID func(string) (uint64, error)
 	numCPU  func() int
 }
 
 func New(o Options) *Reader {
-	r := &Reader{proc: o.ProcDir, dataDir: o.DataDir, statfs: o.Statfs, device: o.Device, numCPU: o.NumCPU}
+	r := &Reader{proc: o.ProcDir, dataDir: o.DataDir, statfs: o.Statfs, device: o.Device, mountID: o.MountID, numCPU: o.NumCPU}
 	if r.proc == "" {
 		r.proc = "/proc"
 	}
@@ -41,6 +46,9 @@ func New(o Options) *Reader {
 	}
 	if r.device == nil {
 		r.device = device
+	}
+	if r.mountID == nil {
+		r.mountID = mountID
 	}
 	if r.numCPU == nil {
 		r.numCPU = runtime.NumCPU
@@ -75,7 +83,8 @@ func (r *Reader) file(name string) (string, bool) {
 }
 
 // disks lists the root filesystem and, when the data directory is on another one, that one under
-// its mount point. Without device ids to tell them apart only the root is listed.
+// its mount point. Without device ids to tell them apart only the root is listed, and so it is
+// when the mount table shows the data directory on the root's own block device.
 func (r *Reader) disks() []Disk {
 	var out []Disk
 	if d, ok := r.disk("/"); ok {
@@ -92,10 +101,40 @@ func (r *Reader) disks() []Disk {
 	if err != nil || data == root {
 		return out
 	}
+	if len(out) > 0 && r.sharesRootSpace(r.dataDir) {
+		return out
+	}
 	if d, ok := r.disk(r.mountOf(r.dataDir, data)); ok {
 		out = append(out, d)
 	}
 	return out
+}
+
+// sharesRootSpace reports whether dir is reached through a mount of the block device the root
+// comes from, as Btrfs subvolumes are: each has a device id of its own, yet they share their
+// space, so listing both would show, and mail, one shortage twice. The mounts are those the
+// kernel names for each path, not guessed from mount points, which a later mount on a parent
+// hides. Without a mount table or mount ids it cannot tell, and both are listed.
+func (r *Reader) sharesRootSpace(dir string) bool {
+	rootID, err := r.mountID("/")
+	if err != nil {
+		return false
+	}
+	dirID, err := r.mountID(dir)
+	if err != nil {
+		return false
+	}
+	s, ok := r.file("self/mountinfo")
+	if !ok {
+		return false
+	}
+	mounts := parseMountinfo(s)
+	root, ok := mounts[rootID]
+	if !ok || !strings.HasPrefix(root.source, "/dev/") {
+		return false
+	}
+	held, ok := mounts[dirID]
+	return ok && held == root
 }
 
 func (r *Reader) disk(path string) (Disk, bool) {

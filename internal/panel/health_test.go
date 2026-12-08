@@ -436,6 +436,26 @@ func TestHostAlertsOffSendNothingAndForget(t *testing.T) {
 	}
 }
 
+// Turned off and back on before the next check, as an admin trying them again would, host
+// alerts start afresh: a disk still full is mailed about again two checks later.
+func TestHostAlertsOffAndOnBetweenChecksStartAfresh(t *testing.T) {
+	f := newHealthFixture(t)
+	f.host.rootFree(800 * hostMiB)
+	f.check()
+	f.check()
+	f.expectMails(1)
+
+	f.alerts(false, f.sink.smtp())
+	if got := f.storedState(); got != "{}" {
+		t.Errorf("stored state after turning alerts off = %s, want it cleared at once", got)
+	}
+	f.alerts(true, f.sink.smtp())
+	f.check()
+	f.expectMails(1)
+	f.check()
+	f.expectMails(2)
+}
+
 func TestHostAlertRetriesFailedMail(t *testing.T) {
 	f := newHealthFixture(t)
 	closed, err := net.Listen("tcp", "127.0.0.1:0")

@@ -109,6 +109,22 @@ func (s *Server) saveHealthRecord(ctx context.Context, rec healthRecord) error {
 	return err
 }
 
+// forgetHostAlerts drops what earlier checks saw, as a check does with host alerts off. Saving
+// them off does it at once: turned back on before the next check, alerts start afresh rather
+// than stay silent about a disk they had already mailed about.
+func (s *Server) forgetHostAlerts(ctx context.Context) {
+	s.health.round.Lock()
+	defer s.health.round.Unlock()
+	rec, unsaved, err := s.loadHealthRecord(ctx)
+	if err == nil && (!rec.empty() || unsaved) {
+		err = s.saveHealthRecord(ctx, healthRecord{})
+	}
+	if err != nil {
+		// The next check with host alerts off forgets them instead.
+		s.log.Warn("panel: host alert state not cleared", "err", err)
+	}
+}
+
 // serverName names this server in host alert mail, for an owner with several: the public host
 // its lines use, else its hostname.
 func (s *Server) serverName(ctx context.Context) string {
