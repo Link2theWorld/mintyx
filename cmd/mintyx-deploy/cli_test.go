@@ -826,6 +826,7 @@ func TestMyntraCommand(t *testing.T) {
 
 // -no-client pairs the server alone: the panel's visitors stay as they were, Myntra is handed an
 // empty links array, and the output names no visitor. -client-name goes unused, so it is not checked.
+// The name handed to Myntra is still -name, or the -host value without it.
 func TestMyntraWithoutClient(t *testing.T) {
 	h := newHarness(t)
 	if r := h.run(withPassword, "", h.cmd("deploy", "-json")...); r.code != 0 {
@@ -866,6 +867,9 @@ func TestMyntraWithoutClient(t *testing.T) {
 	if bundle.Links == nil || len(bundle.Links) != 0 {
 		t.Fatalf("bundle links = %#v, want an empty array", bundle.Links)
 	}
+	if bundle.Name != "东京" {
+		t.Fatalf("bundle name = %q, want the -name value", bundle.Name)
+	}
 	if got := h.vps.ClientNames(); !slices.Equal(got, visitors) {
 		t.Fatalf("visitors = %v, want %v as they were", got, visitors)
 	}
@@ -903,6 +907,15 @@ func TestMyntraWithoutClient(t *testing.T) {
 	}
 	assertNoBundleSecrets(t, r2, bundle2)
 	noSecrets(t, r2.stderr, deploytest.Password)
+
+	// Pairing again without -name hands Myntra the -host value as the name, and Myntra shows the
+	// latest pairing's name, which is why docs/deployer.md says to repeat the earlier -name.
+	var bundle3 deploy.PairingBundle
+	h.myntraOpts = pairing(func(b deploy.PairingBundle) { bundle3 = b })
+	r3 := h.run(withPassword, "", h.cmd("myntra", "-json", "-no-client")...)
+	if out3 := decodeLine[myntraOut](t, r3); r3.code != 0 || out3.Name != "127.0.0.1" || bundle3.Name != "127.0.0.1" {
+		t.Fatalf("myntra -no-client without -name: exit %d (error %+v), name %q, bundle name %q; want the -host value", r3.code, out3.Error, out3.Name, bundle3.Name)
+	}
 
 	// The display name is still checked.
 	expectFailure(t, h.run(withPassword, "", h.cmd("myntra", "-json", "-no-client", "-name", strings.Repeat("x", maxClientName+1))...), exitUsage, "usage")
