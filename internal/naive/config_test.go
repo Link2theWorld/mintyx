@@ -197,6 +197,32 @@ func TestBuildConfigCoverSite(t *testing.T) {
 	}
 }
 
+// A website on this server gets the request as the visitor sent it and its answer goes back as it
+// is: no Host rewrite, no CDN header taken off, no Server set; only reverse_proxy's own Via and
+// X-Forwarded-* are taken off. Over https the SNI is the line's domain and the certificate is not checked.
+func TestBuildConfigLocalCoverSite(t *testing.T) {
+	for _, tc := range []struct {
+		cover, want string
+	}{
+		{"https://127.0.0.1:9443", `{"handler":"reverse_proxy","headers":{"request":{"delete":["Via","X-Forwarded-For","X-Forwarded-Host","X-Forwarded-Proto"],"set":{"Host":["{http.request.hostport}"]}}},"transport":{"protocol":"http","tls":{"insecure_skip_verify":true,"server_name":"n.example.com"}},"upstreams":[{"dial":"127.0.0.1:9443"}]}`},
+		{"http://[::1]:8080", `{"handler":"reverse_proxy","headers":{"request":{"delete":["Via","X-Forwarded-For","X-Forwarded-Host","X-Forwarded-Proto"],"set":{"Host":["{http.request.hostport}"]}}},"transport":{"protocol":"http"},"upstreams":[{"dial":"[::1]:8080"}]}`},
+	} {
+		l := line(5, 8443, 20005)
+		l.Naive.Cover = tc.cover
+		routes := build(t, []model.Line{l}, []model.Client{alice}).Apps.HTTP.Servers["line-5"].Routes
+		if len(routes) != 2 || len(routes[1].Match) != 0 || len(routes[1].Handle) != 2 {
+			t.Fatalf("%s: routes = %+v, want the visitor's CONNECT route, then the cover site for everything", tc.cover, routes)
+		}
+		if got, _ := json.Marshal(routes[1].Handle[1]); string(got) != tc.want {
+			t.Errorf("%s: cover handler = %s\nwant %s", tc.cover, got, tc.want)
+		}
+		want := `{"handler":"headers","response":{"deferred":true,"delete":["Via"]}}`
+		if got, _ := json.Marshal(routes[1].Handle[0]); string(got) != want {
+			t.Errorf("%s: handler in front of the cover = %s\nwant %s", tc.cover, got, want)
+		}
+	}
+}
+
 func TestBuildConfigWithoutVisitorsShowsOnlyTheCover(t *testing.T) {
 	c := build(t, []model.Line{line(5, 8443, 20005)}, []model.Client{gone})
 	if r := c.Apps.HTTP.Servers["line-5"].Routes; len(r) != 0 {
@@ -251,22 +277,62 @@ func TestNeeded(t *testing.T) {
 	}
 }
 
-func TestCoverHost(t *testing.T) {
+func TestParseCover(t *testing.T) {
 	for in, want := range map[string]string{
-		"https://www.example.org":   "www.example.org",
-		"https://WWW.Example.org/ ": "www.example.org",
-		"www.example.org":           "www.example.org",
-		"https://xn--fsq.example.":  "xn--fsq.example",
+		"https://www.example.org":   "https://www.example.org",
+		"https://WWW.Example.org/ ": "https://www.example.org",
+		"www.example.org":           "https://www.example.org",
+		"HTTPS://www.example.org":   "https://www.example.org",
+		"https://xn--fsq.example.":  "https://xn--fsq.example",
+		"https://127.0.0.1:9443":    "https://127.0.0.1:9443",
+		"https://127.0.0.1:9443/":   "https://127.0.0.1:9443",
+		"http://127.0.0.1:8080":     "http://127.0.0.1:8080",
+		"https://127.8.9.10:9443":   "https://127.8.9.10:9443",
+		"https://[::1]:9443":        "https://[::1]:9443",
+		"https://[0::1]:9443":       "https://[::1]:9443",
 	} {
-		if got, err := CoverHost(in); err != nil || got != want {
-			t.Errorf("CoverHost(%q) = %q, %v; want %q", in, got, err, want)
+		c, err := ParseCover(in)
+		if err != nil || c.String() != want {
+			t.Errorf("ParseCover(%q) = %v, %v; want %q", in, c, err, want)
 		}
 	}
-	for _, in := range []string{"", "http://www.example.org", "https://www.example.org/x", "https://www.example.org:8443",
-		"https://203.0.113.7", "https://user@www.example.org", "ftp://www.example.org", "https://",
-		"https://example..com", "https://-example.com", "https://localhost", "https://exa_mple.com"} {
-		if got, err := CoverHost(in); err == nil {
-			t.Errorf("CoverHost(%q) = %q, want an error", in, got)
+	if c, _ := ParseCover("https://www.example.org"); c.Local || c.Host != "www.example.org" {
+		t.Errorf("a public site = %+v", c)
+	}
+	if c, _ := ParseCover("http://127.0.0.1:8080"); !c.Local || c.TLS || c.Addr.String() != "127.0.0.1:8080" {
+		t.Errorf("a local site over http = %+v", c)
+	}
+	for in, want := range map[string]error{
+		"":                             errCoverShape,
+		"https://":                     errCoverShape,
+		"ftp://www.example.org":        errCoverShape,
+		"https://user@www.example.org": errCoverShape,
+		"https://example..com":         errCoverShape,
+		"https://-example.com":         errCoverShape,
+		"https://localhost":            errCoverShape,
+		"https://exa_mple.com":         errCoverShape,
+		"https://[www.example.org]":    errCoverShape,
+		"https://www.example.org/x":    errCoverPath,
+		"https://www.example.org?x":    errCoverPath,
+		"https://127.0.0.1:9443/path":  errCoverPath,
+		"http://www.example.org":       errCoverHTTPS,
+		"https://www.example.org:8443": errCoverPort,
+		"https://www.example.org:443":  errCoverPort,
+		"https://localhost:9443":       errCoverPort,
+		"https://203.0.113.7":          errCoverNotLocal,
+		"https://10.0.0.5:9443":        errCoverNotLocal,
+		"https://0.0.0.0:9443":         errCoverNotLocal,
+		"https://[::]:9443":            errCoverNotLocal,
+		"https://[fe80::1%25lo]:9443":  errCoverNotLocal,
+		"https://127.0.0.1":            errCoverLocalPort,
+		"https://[::1]":                errCoverLocalPort,
+		"127.0.0.1:9443":               errCoverLocalPort,
+		"https://127.0.0.1:0":          errCoverLocalPort,
+		"https://127.0.0.1:70000":      errCoverLocalPort,
+		"https://127.0.0.1:":           errCoverLocalPort,
+	} {
+		if c, err := ParseCover(in); !errors.Is(err, want) {
+			t.Errorf("ParseCover(%q) = %+v, %v; want %v", in, c, err, want)
 		}
 	}
 }

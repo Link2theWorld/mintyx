@@ -6,9 +6,13 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
+	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
+	"reflect"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -217,4 +221,115 @@ func TestNaiveBehindReality(t *testing.T) {
 			t.Fatal("Caddy still serves the old certificate after the reload")
 		}
 	})
+}
+
+// siteVisit is what the website on this server saw of one request.
+type siteVisit struct {
+	sni, host, uri string
+	forwarded      []string
+}
+
+// A REALITY line that handed probes to a website on this server can hand them to a Naive line
+// instead, with that website as the Naive line's cover: visitors get the same answers as before,
+// and the website sees the same requests.
+func TestLocalCoverBehindReality(t *testing.T) {
+	caddyBin(t)
+	xrayBin(t)
+
+	// The website: its own certificate, for another name, and a redirect, a file and a CDN's header.
+	var mu sync.Mutex
+	var visits []siteVisit
+	site := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var fwd []string
+		for _, h := range []string{"Via", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto"} {
+			if v := r.Header.Get(h); v != "" {
+				fwd = append(fwd, h+": "+v)
+			}
+		}
+		mu.Lock()
+		visits = append(visits, siteVisit{r.TLS.ServerName, r.Host, r.RequestURI, fwd})
+		mu.Unlock()
+		w.Header().Set("Server", "nginx")
+		w.Header().Set("Cf-Ray", "8abc-NRT")
+		switch r.URL.Path {
+		case "/":
+			http.Redirect(w, r, "/home/?from="+r.URL.Query().Get("q"), http.StatusFound)
+		case "/a/b.txt":
+			_, _ = io.WriteString(w, "the file people download from this domain\n")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	site.EnableHTTP2 = true
+	site.StartTLS()
+	defer site.Close()
+	siteAddr := site.Listener.Addr().String()
+
+	cert := selfSignedCert(t)
+	n := naiveLine(t, cert, "https://"+siteAddr)
+	mk := func(id int64) model.Line {
+		priv, pub, err := engine.NewRealityKeyPair()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return model.Line{ID: id, Name: "reality", Protocol: model.VLESSReality, Port: freeTCPPort(t), Enabled: true,
+			Reality: &model.RealityParams{PrivateKey: priv, PublicKey: pub, ShortIDs: []string{engine.NewShortID()},
+				ServerNames: []string{certDomain, "alt.mintyx.test"}}}
+	}
+	// before is the REALITY line as it was, handing probes to the website; after hands them to the Naive line.
+	before, after := mk(1), mk(2)
+	before.Reality.Target = siteAddr
+	after.Reality.TargetLineID = n.ID
+	lines := []model.Line{before, after, n}
+	known := []model.Client{{ID: 1, Name: "alice", Secret: engine.NewUUID(), SubToken: "a"}}
+	startServerWith(t, lines, known, nil)
+	startCaddy(t, lines, known)
+
+	get := func(port int, path string) (*http.Response, string) {
+		t.Helper()
+		tr := &http.Transport{ForceAttemptHTTP2: true, Proxy: nil,
+			TLSClientConfig: &tls.Config{ServerName: certDomain, InsecureSkipVerify: true},
+			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+				return (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(dialHost, strconv.Itoa(port)))
+			}}
+		defer tr.CloseIdleConnections()
+		c := &http.Client{Transport: tr, Timeout: 10 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		resp, err := c.Get("https://" + certDomain + path)
+		if err != nil {
+			t.Fatalf("GET %s on port %d: %v", path, port, err)
+		}
+		defer resp.Body.Close()
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp, string(body)
+	}
+	seen := func() siteVisit {
+		mu.Lock()
+		defer mu.Unlock()
+		if len(visits) == 0 {
+			t.Fatal("the website saw no request")
+		}
+		v := visits[len(visits)-1]
+		visits = nil
+		return v
+	}
+
+	for _, path := range []string{"/?q=1", "/a/b.txt", "/missing"} {
+		was, wasBody := get(before.Port, path)
+		wasSeen := seen()
+		now, nowBody := get(after.Port, path)
+		nowSeen := seen()
+		was.Header.Del("Date")
+		now.Header.Del("Date")
+		if now.StatusCode != was.StatusCode || nowBody != wasBody || !reflect.DeepEqual(now.Header, was.Header) {
+			t.Errorf("GET %s through the Naive line = %d %v %q\nbefore it = %d %v %q",
+				path, now.StatusCode, now.Header, nowBody, was.StatusCode, was.Header, wasBody)
+		}
+		if nowSeen.host != wasSeen.host || nowSeen.uri != wasSeen.uri || nowSeen.sni != certDomain || len(nowSeen.forwarded) > 0 {
+			t.Errorf("GET %s: the website saw %+v through the Naive line, %+v before it", path, nowSeen, wasSeen)
+		}
+	}
 }

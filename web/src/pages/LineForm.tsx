@@ -240,6 +240,28 @@ export interface NaiveTarget {
   id: number;
   name: string;
   domain: string;
+  /** Its cover site; absent or "" for none. */
+  cover?: string;
+}
+
+/**
+ * The cover site address for a REALITY target that is a website on this server, such as
+ * "https://127.0.0.1:9443" for "127.0.0.1:9443"; null for a target elsewhere. REALITY hands such a
+ * site the TLS connection as it came, so the site speaks https.
+ */
+export function localSiteCover(target: string): string | null {
+  const m = /^(?:\[([^\]]+)\]|([^:]+)):(\d{1,5})$/.exec(target.trim());
+  if (!m) return null;
+  const host = (m[1] ?? m[2] ?? "").toLowerCase();
+  const port = Number(m[3]);
+  if (port < 1 || port > 65535) return null;
+  if (host === "::1") return `https://[::1]:${port}`;
+  if (host === "localhost") return `https://127.0.0.1:${port}`;
+  const octets = host.split(".");
+  if (octets.length === 4 && octets[0] === "127" && octets.every((o) => /^(0|[1-9]\d{0,2})$/.test(o) && Number(o) <= 255)) {
+    return `https://${host}:${port}`;
+  }
+  return null;
 }
 
 export interface LineFormProps {
@@ -254,11 +276,13 @@ export interface LineFormProps {
   onRegionChange?: (r: Region | "") => void;
   /** This server has no Caddy to serve Naive lines, so a new one would be refused. */
   naiveMissing?: boolean;
+  /** Saves Naive line id with cover as its cover site, at once; without it the form never offers to. */
+  onSetCover?: (id: number, cover: string) => Promise<void>;
   onSubmit: (line: LineDraft) => Promise<void>;
   onCancel: () => void;
 }
 
-export function LineForm({ mode, initial, naiveLines = [], onProtocolChange, region = "", onRegionChange, naiveMissing = false, onSubmit, onCancel }: LineFormProps) {
+export function LineForm({ mode, initial, naiveLines = [], onProtocolChange, region = "", onRegionChange, naiveMissing = false, onSetCover, onSubmit, onCancel }: LineFormProps) {
   const { t } = useI18n();
   const { message } = App.useApp();
   const [form] = Form.useForm<FormValues>();
@@ -300,10 +324,30 @@ export function LineForm({ mode, initial, naiveLines = [], onProtocolChange, reg
   const targetLineId = Form.useWatch(["reality", "targetLineId"], form) as number | undefined;
   const startTargetLine = initial.protocol === "vless-reality" ? initial.reality.targetLineId ?? 0 : 0;
   const targetNaive = naiveLines.find((n) => n.id === targetLineId);
+  // A website on this server the line hands probes to leaves the port once a Naive line takes them
+  // instead. When that line has no cover site yet, the form offers the website as its cover.
+  const [lostSite, setLostSite] = useState<{ target: string; cover: string; naive: NaiveTarget } | null>(null);
+  const [settingCover, setSettingCover] = useState(false);
+  const setCover = async () => {
+    if (!lostSite || !onSetCover) return;
+    setSettingCover(true);
+    try {
+      await onSetCover(lostSite.naive.id, lostSite.cover);
+      void message.success(t("lineForm.reality.lostSiteDone", { cover: lostSite.cover, name: lostSite.naive.name }));
+      setLostSite(null);
+    } catch (e) {
+      void message.error(errorText(e, t));
+    } finally {
+      setSettingCover(false);
+    }
+  };
   // Probes are shown the Naive line's certificate, so its domain leads the server names. A new line's
   // drafted cover site would not match that certificate and is dropped.
   const pickTarget = (id: number) => {
     const n = naiveLines.find((x) => x.id === id);
+    const target = ((form.getFieldValue(["reality", "target"]) as string | undefined) ?? "").trim();
+    const cover = localSiteCover(target);
+    setLostSite(n && cover && !n.cover && onSetCover ? { target, cover, naive: n } : null);
     if (!n) return;
     const names = (form.getFieldValue(["reality", "serverNames"]) as string[] | undefined) ?? [];
     const others = mode === "create" ? [] : names.filter((s) => s.toLowerCase() !== n.domain.toLowerCase());
@@ -417,6 +461,19 @@ export function LineForm({ mode, initial, naiveLines = [], onProtocolChange, reg
                 ]}
               />
             </Form.Item>
+          )}
+          {lostSite && lostSite.naive.id === targetLineId && (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginTop: -8, marginBottom: 16 }}
+              title={t("lineForm.reality.lostSite", { target: lostSite.target, port: port ?? initial.port, name: lostSite.naive.name })}
+              action={
+                <Button size="small" loading={settingCover} onClick={() => void setCover()}>
+                  {t("lineForm.reality.lostSiteSet")}
+                </Button>
+              }
+            />
           )}
           {!targetLineId && (
             <Form.Item name={["reality", "target"]} label={t("lineForm.reality.target")} extra={<Help k="lineForm.reality.targetHelp" />} rules={required}>

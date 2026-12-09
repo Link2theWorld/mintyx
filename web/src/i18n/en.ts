@@ -468,6 +468,9 @@ export const en: Record<MessageKey, string> = {
   "lineForm.reality.targetKind": "Pass unrecognised connections to",
   "lineForm.reality.targetSite": "A website (address below)",
   "lineForm.reality.targetNaive": "Naive line “{name}” on this server ({domain})",
+  "lineForm.reality.lostSite": "The current target {target} will be gone from port {port}. Make it the cover website of the Naive line “{name}”?",
+  "lineForm.reality.lostSiteSet": "Use as cover website",
+  "lineForm.reality.lostSiteDone": "{cover} is now the cover website of “{name}”",
   "lineForm.reality.targetNaiveHelp": "The two lines share this port: the Naive line then listens on this server only, its visitors dial this line's port, and share links and subscriptions say so. Server names must include the Naive line's domain.",
   "lines.naive.front": "Reached through REALITY line “{name}” on port {port}",
   "lines.naive.frontOff": "REALITY line “{name}” is off, so this line can't be reached",
@@ -499,7 +502,7 @@ export const en: Record<MessageKey, string> = {
   "lineForm.naive.domain": "Domain",
   "lineForm.naive.domainHelp": "A domain that points at this server and matches the certificate. Clients connect to it and check the server against it, so these lines have no separate address.",
   "lineForm.naive.cover": "Cover website",
-  "lineForm.naive.coverHelp": "What anyone without a valid account sees, such as someone opening this address in a browser. An https:// address with no path, such as https://www.example.com. Leave empty for a blank page.",
+  "lineForm.naive.coverHelp": "What anyone without a valid account sees, such as someone opening this address in a browser. An https:// address with no path, such as https://www.example.com, or a website on this server as https://127.0.0.1:port or http://127.0.0.1:port, which gets the requests as they come. Leave empty for a blank page.",
   "lineForm.naive.noCaddy": "This server does not have the Caddy that Naive lines need yet, so one cannot be created. Run the deployer again to install it.",
 
   "clients.title": "Visitors",

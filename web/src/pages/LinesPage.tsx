@@ -29,10 +29,11 @@ function savedRegion(): Region | "" {
   return saved.success ? saved.data : "";
 }
 
-function CreateLine({ protocol, naiveLines, onProtocolChange, onSubmit, onCancel }: {
+function CreateLine({ protocol, naiveLines, onProtocolChange, onSetCover, onSubmit, onCancel }: {
   protocol: Protocol;
   naiveLines: NaiveTarget[];
   onProtocolChange: (p: Protocol) => void;
+  onSetCover: (id: number, cover: string) => Promise<void>;
   onSubmit: (l: LineDraft) => Promise<void>;
   onCancel: () => void;
 }) {
@@ -66,6 +67,7 @@ function CreateLine({ protocol, naiveLines, onProtocolChange, onSubmit, onCancel
       region={region}
       onRegionChange={changeRegion}
       naiveMissing={naiveMissing}
+      onSetCover={onSetCover}
       onSubmit={onSubmit}
       onCancel={onCancel}
     />
@@ -150,6 +152,20 @@ export function LinesPage() {
     await refresh();
   };
 
+  // Gives a Naive line a cover site from the REALITY line form, saving the Naive line as it is listed.
+  const setCover = async (id: number, cover: string) => {
+    const l = lines.data?.find((x) => x.id === id);
+    const draft = l && toDraft(l);
+    if (draft?.protocol !== "naive") return;
+    try {
+      await api.updateLine(id, { ...draft, naive: { ...draft.naive, cover } });
+    } catch (e) {
+      if (!isEngineError(e)) throw e;
+      void message.warning(errorText(e, t), 8);
+    }
+    await refresh();
+  };
+
   const remove = useMutation({
     mutationFn: (id: number) => api.deleteLine(id),
     onSuccess: () => void message.success(t("lines.deleted")),
@@ -178,7 +194,7 @@ export function LinesPage() {
 
   const statusTag = (l: Line) => (l.enabled ? <Tag color="success">{t("common.enabled")}</Tag> : <Tag>{t("common.disabled")}</Tag>);
   const data = lines.data ?? [];
-  const naiveLines: NaiveTarget[] = data.flatMap((l) => (l.protocol === "naive" ? [{ id: l.id, name: l.name, domain: l.naive.domain }] : []));
+  const naiveLines: NaiveTarget[] = data.flatMap((l) => (l.protocol === "naive" ? [{ id: l.id, name: l.name, domain: l.naive.domain, cover: l.naive.cover }] : []));
   const firewallTag = (l: Line) =>
     needsFirewall(l) ? <Tag color="warning" style={{ marginTop: 4 }}>{t("lines.firewall.openIt", { rule: portRule(l) })}</Tag> : null;
   const unopened = data.filter(needsFirewall);
@@ -275,6 +291,7 @@ export function LinesPage() {
             protocol={editing.protocol}
             naiveLines={naiveLines}
             onProtocolChange={(p) => setEditing({ mode: "create", protocol: p })}
+            onSetCover={setCover}
             onSubmit={save}
             onCancel={() => setEditing(null)}
           />
@@ -285,6 +302,7 @@ export function LinesPage() {
             mode="edit"
             initial={toDraft(editing.line)}
             naiveLines={naiveLines}
+            onSetCover={setCover}
             onSubmit={save}
             onCancel={() => setEditing(null)}
           />

@@ -171,8 +171,9 @@ type NaiveParams struct {
 	Domain   string
 	CertFile string
 	KeyFile  string
-	// Cover is the https:// site Caddy shows to anyone who is not a visitor; empty shows the
-	// empty page a bare Caddy server answers with.
+	// Cover is the site Caddy shows to anyone who is not a visitor: "https://host" for a public
+	// site, or a website on this server such as "https://127.0.0.1:9443" (see naive.ParseCover).
+	// Empty shows the empty page a bare Caddy server answers with.
 	Cover string
 	// RelayPort is the 127.0.0.1 port of the Xray inbound Caddy hands visitors' traffic to. The
 	// panel picks it when the line is created; it is never shown or edited.

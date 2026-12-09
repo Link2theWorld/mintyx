@@ -308,14 +308,16 @@ func (s *Server) buildLine(d lineDTO, prev *model.Line) (model.Line, error) {
 			return l, invalid("naive.keyFile", "key file is required")
 		}
 		if p.Cover != "" {
-			host, err := naive.CoverHost(p.Cover)
+			cover, err := naive.ParseCover(p.Cover)
 			if err != nil {
-				return l, invalid("naive.cover", "cover site must be an https:// address with no path, such as https://www.example.com")
+				return l, invalid("naive.cover", err.Error())
 			}
-			if strings.EqualFold(host, p.Domain) {
-				return l, invalid("naive.cover", "cover site must be another site than the line's own domain")
+			// Caddy would reach the line's own domain on this server, and come back to itself.
+			if strings.EqualFold(cover.Host, p.Domain) {
+				return l, invalid("naive.cover", "cover site must be another site than the line's own domain; "+
+					"a website on this server under that domain is given by its address, such as https://127.0.0.1:9443")
 			}
-			p.Cover = "https://" + host
+			p.Cover = cover.String()
 		}
 		if prev != nil && prev.Naive != nil {
 			p.RelayPort = prev.Naive.RelayPort
@@ -742,6 +744,55 @@ func (s *Server) checkRelayPorts(ctx context.Context, l model.Line) error {
 	return nil
 }
 
+// localCover is the website on this server that Naive line l shows as its cover site, if it has one.
+func localCover(l model.Line) (naive.Cover, bool) {
+	if l.Protocol != model.Naive || l.Naive == nil || l.Naive.Cover == "" {
+		return naive.Cover{}, false
+	}
+	c, err := naive.ParseCover(l.Naive.Cover)
+	return c, err == nil && c.Local
+}
+
+// checkCoverLoops refuses a cover site on this server that would loop: Caddy's requests to a port
+// a line, a Naive relay or the panel holds would reach Xray, Caddy or the panel instead of a
+// website, and through a REALITY line in front of l come back to l itself. It also refuses a TCP
+// line put on the port of a website some Naive line shows. Lines switched off count too, since
+// switching one on would close the loop.
+func (s *Server) checkCoverLoops(lines []model.Line, l model.Line) error {
+	if c, ok := localCover(l); ok {
+		port := int(c.Addr.Port())
+		bad := func(why string) error {
+			return invalid("naive.cover", fmt.Sprintf("port %d %s, so Caddy would reach that instead of a website; give the port the website itself listens on", port, why))
+		}
+		switch {
+		case port == l.Port:
+			return bad("is this line's own port")
+		case port == l.Naive.RelayPort:
+			return bad("is used inside the panel by this line's relay")
+		case s.reserved[port]:
+			return bad("is the panel's own")
+		}
+		for _, o := range lines {
+			switch {
+			case o.ID == l.ID:
+			case o.Port == port && slices.Contains(o.Networks(), model.TCP):
+				return bad("is the port of the line " + o.Name)
+			case o.Naive != nil && o.Naive.RelayPort == port:
+				return bad("is used inside the panel by the Naive line " + o.Name)
+			}
+		}
+	}
+	if !slices.Contains(l.Networks(), model.TCP) {
+		return nil
+	}
+	for _, o := range lines {
+		if c, ok := localCover(o); ok && o.ID != l.ID && int(c.Addr.Port()) == l.Port {
+			return conflict("port", fmt.Sprintf("port %d/tcp is the website on this server that the Naive line %s shows as its cover site", l.Port, o.Name))
+		}
+	}
+	return nil
+}
+
 // checkHostPort refuses an enabled line on a port another program on this server holds. Xray
 // (or Caddy, for Naive lines) could not bind it and would exit, taking every other line it
 // serves down too; `xray run -test` does not bind ports, so nothing else would catch it. prev is
@@ -935,6 +986,9 @@ func (s *Server) createLine(w http.ResponseWriter, r *http.Request) {
 		err = s.checkRelayPorts(r.Context(), l)
 	}
 	if err == nil {
+		err = s.checkCoverLoops(lines, l)
+	}
+	if err == nil {
 		err = s.checkHostPort(r.Context(), lines, l, nil)
 	}
 	if err == nil {
@@ -1085,6 +1139,9 @@ func (s *Server) replaceLine(r *http.Request, lines []model.Line, prev model.Lin
 		err = s.checkRelayPorts(r.Context(), *l)
 	}
 	if err == nil {
+		err = s.checkCoverLoops(lines, *l)
+	}
+	if err == nil {
 		err = s.checkHostPort(r.Context(), lines, *l, &prev)
 	}
 	if err == nil {
@@ -1221,13 +1278,14 @@ func (s *Server) coverCDN(ctx context.Context, d lineDTO, prevCover string) *str
 	if d.Protocol != model.Naive || d.Naive == nil {
 		return nil
 	}
-	host, err := naive.CoverHost(d.Naive.Cover)
-	if err != nil || "https://"+host == prevCover {
+	// A website on this server is passed on as it is, CDN headers and all, and no CDN is in front of it.
+	cover, err := naive.ParseCover(d.Naive.Cover)
+	if err != nil || cover.Local || cover.String() == prevCover {
 		return nil
 	}
-	h, err := s.coverHeaders(ctx, host)
+	h, err := s.coverHeaders(ctx, cover.Host)
 	if err != nil {
-		s.log.Info("panel: could not ask the cover site whether it is behind a CDN", "host", host, "err", err)
+		s.log.Info("panel: could not ask the cover site whether it is behind a CDN", "host", cover.Host, "err", err)
 		return nil
 	}
 	if name, ok := naive.DetectCDN(h); ok {
