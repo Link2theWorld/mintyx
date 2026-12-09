@@ -58,10 +58,7 @@ body {
 .wrap { max-width: 720px; margin: 0 auto; padding: 28px 22px 56px; }
 header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 22px; }
 .brand { display: flex; align-items: center; gap: 10px; }
-.logo { width: 30px; height: 30px; flex: none; }
-.logo-bg { fill: var(--ink); }
-.logo-m { fill: none; stroke: var(--paper); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-.logo-dot { fill: var(--blossom); }
+.logo { width: 30px; height: 30px; flex: none; display: block; }
 .brand-name { font: 600 32px/32px var(--font-script); color: var(--ink); }
 .brand-sub { font: 400 22px/26px var(--font-hand); color: var(--blossom); margin-left: 2px; }
 h1 { font: 400 42px/46px var(--font-hand); margin: 0 0 6px; color: var(--ink); }
@@ -220,7 +217,7 @@ footer .prefs { display: flex; align-items: center; gap: 8px; flex-basis: 100%; 
 <div class="wrap">
   <header>
     <div class="brand">
-      <svg class="logo" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect class="logo-bg" width="32" height="32" rx="7"/><path class="logo-m" d="M9 22V10l7 7 7-7v12"/><circle class="logo-dot" cx="26" cy="6" r="3.2"/></svg>
+      <img class="logo" alt="" draggable="false" src="/mintyx-mark.png">
       <span class="brand-name">Mintyx</span><span class="brand-sub" data-i18n="brandSub"></span>
     </div>
     <button class="btn small" id="langToggle" type="button"></button>
