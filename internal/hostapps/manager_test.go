@@ -56,7 +56,7 @@ var makers = map[string]func(h *fakeHost){
 		h.remove("/usr/local/bin/codex", false)
 		h.remove("/usr/local/lib/node_modules/@openai/codex", true)
 	},
-	"https://hermesagent.com/install.sh": func(h *fakeHost) {
+	"https://hermes-agent.nousresearch.com/install.sh": func(h *fakeHost) {
 		h.links["/root/.local/bin/hermes"] = "/root/.hermes/hermes-agent/.hermes/bin/hermes"
 		h.programs["/root/.hermes/hermes-agent/.hermes/bin/hermes"] = "Hermes Agent v0.21.5 (2026.9.24)\nPython: 3.14.0\n"
 	},
@@ -544,7 +544,7 @@ var aiAgents = []struct {
 			"dpkg --configure -a",
 			"apt-get -o DPkg::Lock::Timeout=120 update",
 			"apt-get -o DPkg::Lock::Timeout=120 install --no-remove -y git curl ca-certificates libatomic1",
-			"curl -fsSL --proto =https --tlsv1.2 https://hermesagent.com/install.sh --create-dirs -o /var/cache/mintyx/hermes-agent.sh",
+			"curl -fsSL --proto =https --tlsv1.2 https://hermes-agent.nousresearch.com/install.sh --create-dirs -o /var/cache/mintyx/hermes-agent.sh",
 			"bash /var/cache/mintyx/hermes-agent.sh --non-interactive",
 			"rm -f /var/cache/mintyx/hermes-agent.sh",
 			"ln -sfn /root/.local/bin/hermes /usr/local/bin/hermes",

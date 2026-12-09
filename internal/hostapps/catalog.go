@@ -116,7 +116,9 @@ var Catalog = []App{
 		Install:  [][]string{{"npm", "install", "-g", "--engine-strict", "@openai/codex"}},
 		Remove:   [][]string{{"npm", "uninstall", "-g", "@openai/codex"}},
 	}},
-	// https://hermesagent.com/docs/getting-started/installation: the install script for servers.
+	// https://hermesagent.com/docs/getting-started/installation: the install script for servers,
+	// fetched from where the README of github.com/NousResearch/hermes-agent points, on Nous
+	// Research's own domain.
 	// --non-interactive skips the setup wizard and the gateway question. The script itself
 	// fetches a pinned, SHA-256-checked uv, and uv a Python and the locked dependencies. The
 	// removal is the CLI's own; without --full it keeps the settings and data in ~/.hermes.
@@ -124,7 +126,7 @@ var Catalog = []App{
 		Command: "hermes",
 		Home:    rootHome + "/.local/bin/hermes",
 		Needs:   []string{"git", "curl", "ca-certificates", "libatomic1"},
-		Install: script("hermes-agent", "https://hermesagent.com/install.sh", "--non-interactive"),
+		Install: script("hermes-agent", "https://hermes-agent.nousresearch.com/install.sh", "--non-interactive"),
 		Remove:  [][]string{{rootHome + "/.local/bin/hermes", "uninstall", "--yes"}},
 	}},
 	// https://docs.openclaw.ai/install/installer: install-cli.sh keeps OpenClaw and a Node.js of
