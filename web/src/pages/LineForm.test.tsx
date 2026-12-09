@@ -6,7 +6,7 @@ import { ApiError } from "../api/client";
 import type { LineDraft } from "../api/schemas";
 import { LANG_KEY } from "../i18n/I18nProvider";
 import { renderWithProviders } from "../test/render";
-import { LineForm, formPathFor } from "./LineForm";
+import { LineForm, formPathFor, localSiteCover } from "./LineForm";
 
 const naiveDraft: Extract<LineDraft, { protocol: "naive" }> = {
   protocol: "naive", name: "Naive", port: 8443, enabled: true, host: "", listen: "",
@@ -360,6 +360,33 @@ describe("LineForm REALITY in front of a Naive line", () => {
     expect([reality?.target, reality?.targetLineId]).toEqual(["www.example.com:443", undefined]);
   });
 
+  it("offers a website on this server it handed probes to as the Naive line's cover", async () => {
+    localStorage.setItem(LANG_KEY, "en");
+    const onSetCover = vi.fn(() => Promise.resolve());
+    const local = { ...realityDraft, reality: { ...realityDraft.reality, target: "127.0.0.1:9443" } };
+    renderWithProviders(<LineForm mode="edit" initial={local} naiveLines={naiveLines} onSetCover={onSetCover} onSubmit={vi.fn()} onCancel={() => undefined} />);
+    await userEvent.click(screen.getByRole("combobox", { name: kindName }));
+    await userEvent.click(await screen.findByText("Naive line “Naive 8443” on this server (n.example.com)"));
+    const offer = "The current target 127.0.0.1:9443 will be gone from port 443. Make it the cover website of the Naive line “Naive 8443”?";
+    expect(screen.getByText(offer)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Use as cover website" }));
+    expect(onSetCover).toHaveBeenCalledWith(7, "https://127.0.0.1:9443");
+    await waitFor(() => expect(screen.queryByText(offer)).not.toBeInTheDocument());
+  });
+
+  it("offers nothing for a site elsewhere, or a Naive line that has a cover already", async () => {
+    localStorage.setItem(LANG_KEY, "en");
+    const covered = naiveLines.map((n) => ({ ...n, cover: "https://www.example.org" }));
+    const local = { ...realityDraft, reality: { ...realityDraft.reality, target: "127.0.0.1:9443" } };
+    for (const [initial, lines] of [[realityDraft, naiveLines], [local, covered]] as const) {
+      const { unmount } = renderWithProviders(<LineForm mode="edit" initial={initial} naiveLines={lines} onSetCover={vi.fn()} onSubmit={vi.fn()} onCancel={() => undefined} />);
+      await userEvent.click(screen.getByRole("combobox", { name: kindName }));
+      await userEvent.click(await screen.findByText("Naive line “Naive 8443” on this server (n.example.com)"));
+      expect(screen.queryByRole("button", { name: "Use as cover website" })).toBeNull();
+      unmount();
+    }
+  });
+
   it("asks nothing when the server has no Naive line", () => {
     renderForm(realityDraft);
     expect(kind()).toBeNull();
@@ -424,5 +451,19 @@ describe("formPathFor", () => {
     ["shadowsocks.key", "socks", null],
   ] as const)("%s on %s → %j", (field, protocol, want) => {
     expect(formPathFor(field, protocol)).toEqual(want);
+  });
+});
+
+describe("localSiteCover", () => {
+  it("turns a REALITY target on this server into a cover site address", () => {
+    expect([
+      localSiteCover("127.0.0.1:9443"), localSiteCover(" 127.8.0.1:443 "), localSiteCover("[::1]:9443"), localSiteCover("localhost:8443"),
+    ]).toEqual(["https://127.0.0.1:9443", "https://127.8.0.1:443", "https://[::1]:9443", "https://127.0.0.1:8443"]);
+  });
+
+  it("leaves any other target alone", () => {
+    for (const target of ["www.example.com:443", "10.0.0.5:9443", "127.0.0.1", "127.0.0.1:0", "127.0.0.1:70000", "127.00.0.1:9443", "[2001:db8::1]:443", ""]) {
+      expect(localSiteCover(target), target).toBeNull();
+    }
   });
 });

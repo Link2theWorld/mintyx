@@ -223,3 +223,35 @@ describe("a Naive cover site behind a CDN", () => {
     expect(await screen.findByText(/The cover site is behind Cloudflare/)).toBeInTheDocument();
   });
 });
+
+describe("a REALITY line that handed probes to a website on this server", () => {
+  it("offers that website as the cover of the Naive line it now hands them to", async () => {
+    localStorage.setItem(LANG_KEY, "en");
+    const reality: Line = {
+      id: 1, name: "front", protocol: "vless-reality", port: 443, enabled: true, host: "", createdAt: "2026-01-01T00:00:00Z",
+      exitId: null, firewall: "open",
+      reality: { publicKey: "pk", shortId: "ab", serverName: "n.example.com", target: "127.0.0.1:9443" },
+    };
+    const naive: Line = {
+      id: 2, name: "naive", protocol: "naive", port: 18443, enabled: true, host: "", createdAt: "2026-01-01T00:00:00Z",
+      exitId: null, firewall: "open", naive: { domain: "n.example.com", certFile: "/c", keyFile: "/k", cover: "" },
+    };
+    vi.spyOn(api, "lines").mockResolvedValue([reality, naive]);
+    const update = vi.spyOn(api, "updateLine").mockResolvedValue({});
+    renderWithProviders(<LinesPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Edit front" }));
+    await userEvent.click(await screen.findByRole("combobox", { name: "Pass unrecognised connections to" }));
+    await userEvent.click(await screen.findByText("Naive line “naive” on this server (n.example.com)"));
+    expect(screen.getByText("The current target 127.0.0.1:9443 will be gone from port 443. Make it the cover website of the Naive line “naive”?")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Use as cover website" }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith(2, {
+      protocol: "naive", name: "naive", port: 18443, enabled: true, host: "",
+      naive: { domain: "n.example.com", certFile: "/c", keyFile: "/k", cover: "https://127.0.0.1:9443" },
+    }));
+    expect(await screen.findByText("https://127.0.0.1:9443 is now the cover website of “naive”")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Use as cover website" })).not.toBeInTheDocument();
+    // The REALITY line itself is saved only with the form.
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+});

@@ -467,6 +467,9 @@ export const zh = {
   "lineForm.reality.targetKind": "认不出的连接交给",
   "lineForm.reality.targetSite": "一个网站（下面填地址）",
   "lineForm.reality.targetNaive": "本机的 Naive 线路「{name}」（{domain}）",
+  "lineForm.reality.lostSite": "原来的目标 {target} 会从 {port} 端口上消失，要不要把它设成 Naive 线路「{name}」的伪装网站？",
+  "lineForm.reality.lostSiteSet": "设为伪装网站",
+  "lineForm.reality.lostSiteDone": "已把 {cover} 设为「{name}」的伪装网站",
   "lineForm.reality.targetNaiveHelp": "两条线路共用这个端口：Naive 线路改为只在本机监听，它的访客连这条线路的端口，分享链接和订阅会自动改好。服务器名称要包含 Naive 线路的域名。",
   "lines.naive.front": "经 REALITY 线路「{name}」的 {port} 端口对外",
   "lines.naive.frontOff": "REALITY 线路「{name}」已停用，这条线路暂时连不上",
@@ -498,7 +501,7 @@ export const zh = {
   "lineForm.naive.domain": "域名",
   "lineForm.naive.domainHelp": "指向这台服务器的域名，要和证书对得上。客户端用它连接并校验服务器，所以这类线路不另填连接地址。",
   "lineForm.naive.cover": "伪装网站",
-  "lineForm.naive.coverHelp": "没带正确账号的访问（比如有人直接用浏览器打开这个地址）看到的是这个网站。填 https:// 开头、只到域名的网址，例如 https://www.example.com。留空则显示一个空页面。",
+  "lineForm.naive.coverHelp": "没带正确账号的访问（比如有人直接用浏览器打开这个地址）看到的是这个网站。填 https:// 开头、只到域名的网址，例如 https://www.example.com；也可以填本机上的网站，写成 https://127.0.0.1:端口 或 http://127.0.0.1:端口，访问会原样转给它。留空则显示一个空页面。",
   "lineForm.naive.noCaddy": "这台服务器还没有装 Naive 线路需要的 Caddy，现在建不了。重新运行一次部署程序就会装上。",
 
   "clients.title": "访客",
