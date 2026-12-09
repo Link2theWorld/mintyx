@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Deployer & Troubleshooting Guide
+    url: https://github.com/Link2theWorld/mintyx/blob/main/docs/deployer.md
+    about: Check common deployment, OS prompt, and recovery steps first.
+  - name: Myntra Companion Client
+    url: https://github.com/Link2theWorld/Myntra
+    about: Issues specific to the Myntra desktop client belong in Link2theWorld/Myntra.
