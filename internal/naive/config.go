@@ -6,8 +6,10 @@ package naive
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"net/url"
 	"sort"
 	"strconv"
@@ -70,8 +72,9 @@ type proxyHandler struct {
 // Every line is one Caddy server whose first route chains one forward_proxy handler per
 // visitor. A handler that does not recognise the request's credentials passes it on, thanks
 // to probe_resistance, so a visitor reaches their own handler and anyone else falls through
-// to the cover site, or to Caddy's empty answer, and never learns there is a proxy. The cover's
-// answers lose what a CDN in front of it adds (see CDNHeaders) and say they come from Caddy.
+// to the cover site, or to Caddy's empty answer, and never learns there is a proxy. A public
+// cover's answers lose what a CDN in front of it adds (see CDNHeaders) and say they come from
+// Caddy; a website on this server is passed on as it is (see localCoverHandler).
 //
 // Only CONNECT reaches the proxies. For any other request forwardproxy writes its upstream's
 // credentials into Proxy-Authorization and sends the request on to the destination, which over
@@ -142,11 +145,15 @@ func BuildConfig(lines []model.Line, clients []model.Client, opt Options) ([]byt
 			routes = append(routes, obj{"match": []any{obj{"method": []string{"CONNECT"}}}, "handle": proxies})
 		}
 		if p.Cover != "" {
-			cover, err := coverHandler(p.Cover)
+			cover, err := ParseCover(p.Cover)
 			if err != nil {
 				return nil, bad("Cover", err.Error())
 			}
-			routes = append(routes, obj{"handle": []any{coverHeaders(), cover}})
+			if cover.Local {
+				routes = append(routes, obj{"handle": []any{localCoverHeaders(), localCoverHandler(cover, p.Domain)}})
+			} else {
+				routes = append(routes, obj{"handle": []any{coverHeaders(), coverHandler(cover.Host)}})
+			}
 		}
 		servers[name] = obj{
 			// A line a REALITY line fronts takes only what REALITY hands it, on loopback.
@@ -178,38 +185,133 @@ func BuildConfig(lines []model.Line, clients []model.Client, opt Options) ([]byt
 	return json.MarshalIndent(cfg, "", "  ")
 }
 
-// coverHandler reverse-proxies to an https:// site, so a visitor who is not one of ours sees
-// that site under this line's domain. coverHeaders goes in front of it.
-func coverHandler(cover string) (obj, error) {
-	host, err := CoverHost(cover)
-	if err != nil {
-		return nil, err
-	}
+// coverHandler reverse-proxies to the https:// site at host, so a visitor who is not one of ours
+// sees that site under this line's domain. coverHeaders goes in front of it.
+func coverHandler(host string) obj {
 	return obj{
 		"handler":   "reverse_proxy",
 		"upstreams": []any{obj{"dial": net.JoinHostPort(host, "443")}},
 		"transport": obj{"protocol": "http", "tls": obj{"server_name": host}},
 		"headers":   obj{"request": obj{"set": obj{"Host": []string{host}}}},
-	}, nil
+	}
 }
 
-// CoverHost checks a cover site address and returns its host name. It takes "https://host",
-// with an optional trailing slash, or a bare host name.
-func CoverHost(cover string) (string, error) {
-	s := strings.TrimSuffix(strings.TrimSpace(cover), "/")
-	if rest, ok := strings.CutPrefix(s, "https://"); ok {
-		s = rest
-	} else if strings.Contains(s, "://") {
-		return "", fmt.Errorf("%q must be an https:// address", cover)
+// localCoverHandler reverse-proxies to a website on this server, usually the one a REALITY line
+// handed probes to before it handed them to this line. The site gets each request as the visitor
+// sent it, Host, path and query untouched, as it did through REALITY, so its sites and files under
+// the domain keep working. reverse_proxy would set Host to the site's address over TLS and add Via
+// and X-Forwarded-*, none of which came through REALITY; they are put back or taken off. Over
+// https the SNI is the line's domain and the certificate goes unchecked: the connection never
+// leaves this server, and such a site often has a self-signed certificate or one for another name.
+// localCoverHeaders goes in front of it.
+func localCoverHandler(c Cover, domain string) obj {
+	transport := obj{"protocol": "http"}
+	if c.TLS {
+		transport["tls"] = obj{"server_name": domain, "insecure_skip_verify": true}
 	}
-	if s == "" || strings.ContainsAny(s, "/?#@:[] \t") || net.ParseIP(s) != nil {
-		return "", fmt.Errorf("%q must be https:// and a host name, with no port or path", cover)
+	return obj{
+		"handler":   "reverse_proxy",
+		"upstreams": []any{obj{"dial": c.Addr.String()}},
+		"transport": transport,
+		"headers": obj{"request": obj{
+			"set":    obj{"Host": []string{"{http.request.hostport}"}},
+			"delete": []string{"Via", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto"},
+		}},
 	}
-	host := strings.ToLower(strings.TrimSuffix(s, "."))
-	if !hostName(host) {
-		return "", fmt.Errorf("%q is not a valid host name", cover)
+}
+
+// localCoverHeaders takes off the Via reverse_proxy puts on every answer, so a local cover's
+// answers reach the visitor as the site wrote them, its own Server header included, which
+// reverse_proxy already passes on in place of Caddy's. Deferred like coverHeaders, to come after
+// that Via. A headers handler takes a field off whole, so a Via of the site's own goes too; a site
+// that sat behind REALITY seldom sends one, and Caddy's would give the proxy away to every visitor.
+func localCoverHeaders() obj {
+	return obj{"handler": "headers", "response": obj{"deferred": true, "delete": []string{"Via"}}}
+}
+
+// Cover is a checked cover site: a public site reached over https on port 443, or a website on
+// this server reached on loopback.
+type Cover struct {
+	// Host is a public site's host name, in lower case; empty for a local site.
+	Host string
+	// Local is a website on this server, at Addr, over https when TLS is set and plain http otherwise.
+	Local bool
+	TLS   bool
+	Addr  netip.AddrPort
+}
+
+// String is the cover site's address as the panel stores it: "https://host" for a public site,
+// "https://127.0.0.1:9443" or "http://[::1]:8080" for a local one.
+func (c Cover) String() string {
+	if !c.Local {
+		return "https://" + c.Host
 	}
-	return host, nil
+	if c.TLS {
+		return "https://" + c.Addr.String()
+	}
+	return "http://" + c.Addr.String()
+}
+
+// The ways a cover site address can be wrong, each saying what to give instead.
+var (
+	errCoverShape = errors.New("cover site must be https:// and a domain, such as https://www.example.com, " +
+		"or a website on this server, such as https://127.0.0.1:9443")
+	errCoverPath = errors.New("cover site takes no path or query: give https:// and a domain, such as https://www.example.com, " +
+		"or a website on this server, such as https://127.0.0.1:9443")
+	errCoverHTTPS = errors.New("a cover site elsewhere must be https://, such as https://www.example.com; " +
+		"only a website on this server may be http://, such as http://127.0.0.1:8080")
+	errCoverPort = errors.New("a cover site elsewhere is reached on port 443: give https:// and its domain only, such as https://www.example.com; " +
+		"only a website on this server takes a port, such as https://127.0.0.1:9443")
+	errCoverNotLocal = errors.New("only a website on this server may be given by address, as 127.0.0.1 or [::1] with its port, " +
+		"such as https://127.0.0.1:9443; give any other site as https:// and its domain")
+	errCoverLocalPort = errors.New("give the website on this server with https:// or http:// and its port, " +
+		"such as https://127.0.0.1:9443")
+)
+
+// ParseCover checks a cover site address. A public site is "https://host", with an optional
+// trailing slash, or a bare host name. A website on this server is "https://" or "http://", a
+// loopback address (127.0.0.0/8 or ::1) and a port; no other address is taken, since Caddy's
+// requests to it come from this server, past the firewall.
+func ParseCover(cover string) (Cover, error) {
+	s := strings.TrimSpace(cover)
+	scheme, rest, ok := strings.Cut(s, "://")
+	if !ok {
+		scheme, rest = "", s
+	}
+	scheme, rest = strings.ToLower(scheme), strings.TrimSuffix(rest, "/")
+	switch {
+	case scheme != "" && scheme != "https" && scheme != "http", rest == "", strings.ContainsAny(rest, "@ \t"):
+		return Cover{}, errCoverShape
+	case strings.ContainsAny(rest, "/?#"):
+		return Cover{}, errCoverPath
+	}
+	host, port, err := net.SplitHostPort(rest)
+	hasPort := err == nil
+	if !hasPort {
+		host = strings.TrimSuffix(strings.TrimPrefix(rest, "["), "]")
+	}
+	if a, err := netip.ParseAddr(host); err == nil {
+		a = a.Unmap()
+		if !a.IsLoopback() || a.Zone() != "" {
+			return Cover{}, errCoverNotLocal
+		}
+		n, err := strconv.Atoi(port)
+		if scheme == "" || !hasPort || err != nil || n < 1 || n > 65535 {
+			return Cover{}, errCoverLocalPort
+		}
+		return Cover{Local: true, TLS: scheme == "https", Addr: netip.AddrPortFrom(a, uint16(n))}, nil
+	}
+	switch {
+	case scheme == "http":
+		return Cover{}, errCoverHTTPS
+	case hasPort:
+		return Cover{}, errCoverPort
+	}
+	name := strings.ToLower(strings.TrimSuffix(host, "."))
+	if strings.ContainsAny(rest, ":[]") || !hostName(name) {
+		return Cover{}, errCoverShape
+	}
+	return Cover{Host: name}, nil
 }
 
 // hostName says whether s is a DNS name of at least two labels, each 1-63 letters, digits or

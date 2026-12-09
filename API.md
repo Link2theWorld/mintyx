@@ -225,7 +225,7 @@ myntra://panel?url=<面板地址>&token=<mtx_...>&name=<服务器名>[&fp=<证�
   "reality":   {"publicKey","shortIds","serverNames","shortId","serverName","target","targetLineId"}, // 不返回私钥
   "xhttp":     {"path","domain","security","certFile","keyFile"},  // security: "tls" | "none"
   "hysteria2": {"domain","certFile","keyFile","obfsPassword"},
-  "naive":     {"domain","certFile","keyFile","cover","frontLineId"}, // cover: "" 或 "https://域名"
+  "naive":     {"domain","certFile","keyFile","cover","frontLineId"}, // cover: ""、"https://域名" 或本机网站 "https://127.0.0.1:端口"
   "forward":   {"host","port","network","sources"},                // 转发目标；network: "tcp" | "udp"
   "shadowsocks": {"method"},                                     // 不返回服务器密钥 key
   "socks":     {},
@@ -260,10 +260,19 @@ REALITY 线路：
 Naive 线路：
 - `host` 必须为空（客户端按 `domain` 连接），否则 400 `invalid`，`field` 为 `host`。`domain`、`certFile`、
   `keyFile` 必填，缺了 400 `invalid`，`field` 为 `naive.<字段>`。
-- `cover` 是没带正确账号的连接看到的网站，只接受 `https://` 加域名（也可只写域名），不能带路径、端口、
-  IP 或账号，不能是线路自己的 `domain`；不合格 400 `invalid`，`field` 为 `naive.cover`。保存后统一写成
-  `https://域名`。留空时这类连接得到空页面。
-- 反代伪装网站时，Caddy 去掉 CDN 加的响应头（所有 `Cf-*`、`Alt-Svc`、`Nel`、`Report-To`、`Via`、
+- `cover` 是没带正确账号的连接看到的网站，留空时这类连接得到空页面。可以是：
+  - 外部网站：`https://` 加域名（也可只写域名），不能带路径、端口、IP 或账号，不能是线路自己的 `domain`。
+    保存后统一写成 `https://域名`。
+  - 本机网站：`https://` 或 `http://` 加回环地址（`127.0.0.0/8` 或 `[::1]`）和端口，如 `https://127.0.0.1:9443`、
+    `http://[::1]:8080`，不能带路径。端口不能是本机任何一条 TCP 线路的端口（包括这条线路自己和它前面的
+    REALITY 线路）、任何 Naive 线路的中转端口或面板自己的端口，否则会绕回来。保存后写成
+    `https://127.0.0.1:9443` 这样。
+  - 其他 IP（包括内网地址）一律不收。不合格 400 `invalid`，`field` 为 `naive.cover`，`message` 说明原因和能填什么。
+  - 反过来，把 TCP 线路放到某条 Naive 线路本机伪装网站的端口上，409 `conflict`，`field` 为 `port`。
+- 反代本机网站时，请求原样转过去：`Host`、路径、查询串不变，不加 `Via` 和 `X-Forwarded-*`；`https://` 时
+  TLS 的 SNI 用线路的 `domain`，不校验证书。响应原样返回（不改 `Server`，不删 CDN 响应头），只去掉 Caddy
+  自己加的 `Via`。面板不请求本机网站，响应里也没有 `coverCdn`。
+- 反代外部伪装网站时，Caddy 去掉 CDN 加的响应头（所有 `Cf-*`、`Alt-Svc`、`Nel`、`Report-To`、`Via`、
   `Cache-Status`、`X-Cache*`、`X-Served-By`、`X-Amz-Cf-*` 等），`Server` 统一为 `Caddy`。新建或改了 `cover` 时，面板请求
   一次它的首页（只连公网地址）：发现在 CDN 后面，响应里多一个只读字段 `coverCdn`，为 CDN 的名称（如 `"Cloudflare"`），
   认不出是哪家时为 `""`；不在 CDN 后面、连不上或没改 `cover` 时没有这个字段。

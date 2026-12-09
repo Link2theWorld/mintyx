@@ -78,6 +78,87 @@ func TestNaiveLineValidation(t *testing.T) {
 	}
 }
 
+// A Naive line may show a website on this server, such as the one a REALITY line handed probes to
+// before it handed them to this line, but not on a port where Caddy's requests would reach a line,
+// a relay or the panel and come back round.
+func TestNaiveLocalCoverSite(t *testing.T) {
+	var asked []string
+	f := withCaddy(newFixture(t, func(c *Config) {
+		c.CoverHeaders = func(_ context.Context, host string) (http.Header, error) {
+			asked = append(asked, host)
+			return http.Header{}, nil
+		}
+	}))
+	c := f.setup()
+	reality := realityLine("front", 443)
+	reality["reality"].(map[string]any)["target"] = "127.0.0.1:9443"
+	reality["reality"].(map[string]any)["serverNames"] = []string{"n.example.com", "www.example.com"}
+	front := decodeBody[lineDTO](t, f.do("POST", "/api/lines", reality, withCookie(c)))
+	withCover := func(cover string) map[string]any {
+		m := naiveLine("naive", 18443)
+		m["naive"].(map[string]any)["cover"] = cover
+		return m
+	}
+
+	w := f.do("POST", "/api/lines", withCover(" https://127.0.0.1:9443/ "), withCookie(c))
+	expectStatus(t, w, http.StatusCreated)
+	n := decodeBody[lineDTO](t, w)
+	if n.Naive == nil || n.Naive.Cover != "https://127.0.0.1:9443" || n.CoverCDN != nil || len(asked) != 0 {
+		t.Fatalf("created %+v, coverCdn %v, asked %q; want the cover stored as https://127.0.0.1:9443 and no site asked", n.Naive, n.CoverCDN, asked)
+	}
+
+	// The REALITY line now hands the Naive line what it does not recognise; the website stays the cover.
+	reality["reality"].(map[string]any)["target"] = ""
+	reality["reality"].(map[string]any)["targetLineId"] = n.ID
+	expectStatus(t, f.do("PUT", "/api/lines/"+itoa(front.ID), reality, withCookie(c)), http.StatusOK)
+	stored, err := f.st.GetLine(t.Context(), n.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.Naive.Cover != "https://127.0.0.1:9443" {
+		t.Fatalf("stored cover = %q", stored.Naive.Cover)
+	}
+
+	for _, tc := range []struct {
+		cover, why string
+	}{
+		{"https://127.0.0.1:443", "the line front"},
+		{"https://[::1]:443", "the line front"},
+		{"https://127.0.0.1:18443", "this line's own port"},
+		{"http://127.0.0.1:" + itoa(int64(stored.Naive.RelayPort)), "this line's relay"},
+		{"https://127.0.0.1:2096", "the panel's own"},
+		{"https://10.0.0.5:9443", "127.0.0.1 or [::1]"},
+		{"https://127.0.0.1:9443/path", "no path"},
+		{"https://127.0.0.1", "its port"},
+		{"https://www.example.org:8443", "port 443"},
+	} {
+		w := f.do("PUT", "/api/lines/"+itoa(n.ID), withCover(tc.cover), withCookie(c))
+		expectError(t, w, http.StatusBadRequest, codeInvalid, "naive.cover")
+		if !strings.Contains(w.Body.String(), tc.why) {
+			t.Errorf("cover %s refused with %s, want it to say %q", tc.cover, w.Body, tc.why)
+		}
+	}
+
+	// A second Naive line may not show the first one's port, nor the first one's relay.
+	other := naiveLine("other", 28443)
+	other["naive"].(map[string]any)["cover"] = "https://127.0.0.1:18443"
+	expectError(t, f.do("POST", "/api/lines", other, withCookie(c)), http.StatusBadRequest, codeInvalid, "naive.cover")
+	other["naive"].(map[string]any)["cover"] = "http://127.0.0.1:" + itoa(int64(stored.Naive.RelayPort))
+	expectError(t, f.do("POST", "/api/lines", other, withCookie(c)), http.StatusBadRequest, codeInvalid, "naive.cover")
+
+	// Nor may a line take the website's port.
+	expectError(t, f.do("POST", "/api/lines", xhttpLine("cdn", 9443), withCookie(c)), http.StatusConflict, codeConflict, "port")
+	hy2 := map[string]any{"name": "hy2", "protocol": "hysteria2", "port": 9443, "enabled": true,
+		"hysteria2": map[string]any{"certFile": "/c", "keyFile": "/k"}}
+	expectStatus(t, f.do("POST", "/api/lines", hy2, withCookie(c)), http.StatusCreated)
+
+	// A public cover site still loses its port and is asked about a CDN.
+	expectStatus(t, f.do("PUT", "/api/lines/"+itoa(n.ID), withCover("https://www.example.org"), withCookie(c)), http.StatusOK)
+	if len(asked) != 1 || asked[0] != "www.example.org" {
+		t.Fatalf("asked %q, want www.example.org", asked)
+	}
+}
+
 func TestNaiveLineGetsAHiddenRelayPort(t *testing.T) {
 	f := withCaddy(newFixture(t, nil))
 	c := f.setup()
