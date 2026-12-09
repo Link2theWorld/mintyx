@@ -5,12 +5,15 @@ import (
 	"errors"
 	"maps"
 	"net/url"
+	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
+	"time"
 )
 
 // fakeHost answers the commands the manager runs from a small model of a Debian box.
@@ -28,6 +31,8 @@ type fakeHost struct {
 	links    map[string]string // path -> target
 	programs map[string]string // path -> what it prints for --version
 	files    map[string]string // any other file -> its content, e.g. the URL a script came from
+	slow     map[string]bool   // program -> its --version is still running at the deadline
+	checks   int               // --version runs
 	// makers do what a maker's installer or removal does, keyed by the script's URL or by the
 	// whole command line.
 	makers map[string]func(h *fakeHost)
@@ -37,7 +42,7 @@ func newFakeHost() *fakeHost {
 	return &fakeHost{
 		installed: map[string]string{}, active: map[string]bool{}, fail: map[string]error{},
 		links: map[string]string{}, programs: map[string]string{}, files: map[string]string{},
-		makers: maps.Clone(makers),
+		slow: map[string]bool{}, makers: maps.Clone(makers),
 	}
 }
 
@@ -73,11 +78,11 @@ var makers = map[string]func(h *fakeHost){
 // commandDirs is root's default PATH, as the manager's commandPath.
 var commandDirs = strings.Split(commandPath, ":")
 
-// version runs file --version: it answers if file leads, through links, to a program.
-func (h *fakeHost) version(file string) ([]byte, error) {
+// program follows file's links to the program they lead to.
+func (h *fakeHost) program(file string) (string, bool) {
 	for range 8 {
-		if out, ok := h.programs[file]; ok {
-			return []byte(out), nil
+		if _, ok := h.programs[file]; ok {
+			return file, true
 		}
 		target, ok := h.links[file]
 		if !ok {
@@ -85,7 +90,23 @@ func (h *fakeHost) version(file string) ([]byte, error) {
 		}
 		file = target
 	}
+	return "", false
+}
+
+// version runs file --version: it answers if file leads, through links, to a program.
+func (h *fakeHost) version(file string) ([]byte, error) {
+	if p, ok := h.program(file); ok {
+		return []byte(h.programs[p]), nil
+	}
 	return nil, errors.New("no such file or directory")
+}
+
+// fileID names the program file leads to as it is now: an update changes what it prints.
+func (h *fakeHost) fileID(file string) (string, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	p, ok := h.program(file)
+	return p + " " + h.programs[p], ok
 }
 
 // remove deletes file and, with all, everything under it.
@@ -99,10 +120,16 @@ func (h *fakeHost) remove(file string, all bool) {
 	}
 }
 
-func (h *fakeHost) exec(_ context.Context, name string, args ...string) ([]byte, error) {
+func (h *fakeHost) exec(ctx context.Context, name string, args ...string) ([]byte, error) {
 	h.mu.Lock()
 	gate := h.gate
+	p, _ := h.program(name)
+	slow := h.slow[p] && slices.Equal(args, []string{"--version"})
 	h.mu.Unlock()
+	if slow {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
 	if gate != nil && name == "apt-get" && slices.Contains(args, "install") {
 		<-gate
 	}
@@ -111,6 +138,7 @@ func (h *fakeHost) exec(_ context.Context, name string, args ...string) ([]byte,
 	line := name + " " + strings.Join(args, " ")
 	// Checking where an AI agent's command is: not a change, so not recorded.
 	if strings.HasPrefix(name, "/") && slices.Equal(args, []string{"--version"}) {
+		h.checks++
 		return h.version(name)
 	}
 	switch name {
@@ -211,6 +239,7 @@ func (h *fakeHost) commands() []string {
 func newManager(h *fakeHost, busyPorts ...int) *Manager {
 	return New(Options{
 		Exec:        h.exec,
+		FileID:      h.fileID,
 		Unsupported: func() string { return "" },
 		PortFree:    func(p int) bool { return !slices.Contains(busyPorts, p) },
 	})
@@ -694,6 +723,108 @@ func TestAIAgentInstalledByHand(t *testing.T) {
 	}
 	if s := stateOf(t, m, "codex"); !s.Installed {
 		t.Fatalf("codex the panel did not install was taken: %+v", s)
+	}
+}
+
+// Listing the apps does not start every agent each time: an answer to --version stands while
+// the command's file is unchanged, for a while.
+func TestAIAgentVersionIsReused(t *testing.T) {
+	h := newFakeHost()
+	h.links["/root/.local/bin/claude"] = "/root/.local/share/claude/versions/2.1.300"
+	h.programs["/root/.local/share/claude/versions/2.1.300"] = "2.1.300 (Claude Code)\n"
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	m := newManager(h)
+	m.now = func() time.Time { return now }
+	expect := func(installed bool, version string, checks int) {
+		t.Helper()
+		if s := stateOf(t, m, "claude-code"); s.Installed != installed || s.Version != version {
+			t.Fatalf("state = %+v, want installed %v, version %q", s, installed, version)
+		}
+		if h.checks != checks {
+			t.Fatalf("--version ran %d times, want %d", h.checks, checks)
+		}
+	}
+
+	expect(true, "2.1.300", 1)
+	expect(true, "2.1.300", 1)
+	// Claude Code updates itself into a new file.
+	h.links["/root/.local/bin/claude"] = "/root/.local/share/claude/versions/2.1.301"
+	h.programs["/root/.local/share/claude/versions/2.1.301"] = "2.1.301 (Claude Code)\n"
+	expect(true, "2.1.301", 2)
+	now = now.Add(versionReuse - time.Second)
+	expect(true, "2.1.301", 2)
+	// Past the limit an unchanged file is asked again, for an update that kept it.
+	now = now.Add(time.Second)
+	expect(true, "2.1.301", 3)
+	// Removed over SSH: it shows at once.
+	delete(h.links, "/root/.local/bin/claude")
+	expect(false, "", 3)
+}
+
+// A command still running at the deadline, as Hermes Agent's --version can be while it checks
+// for updates on a slow network, is installed; only its version is not known, and it is asked
+// again next time.
+func TestAIAgentSlowToAnswerIsInstalled(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newFakeHost()
+		program := "/root/.hermes/hermes-agent/.hermes/bin/hermes"
+		h.links["/root/.local/bin/hermes"] = program
+		h.programs[program] = "Hermes Agent v0.21.5 (2026.9.24)\n"
+		h.slow[program] = true
+		m := newManager(h)
+
+		start := time.Now()
+		if s := stateOf(t, m, "hermes-agent"); !s.Installed || s.Version != "" {
+			t.Fatalf("slow to answer: %+v", s)
+		}
+		if waited := time.Since(start); waited != versionTimeout {
+			t.Fatalf("waited %v, want %v", waited, versionTimeout)
+		}
+		h.slow[program] = false
+		if s := stateOf(t, m, "hermes-agent"); !s.Installed || s.Version != "0.21.5" {
+			t.Fatalf("answering again: %+v", s)
+		}
+	})
+}
+
+// On disk a program keeps its name until it is replaced or rewritten.
+func TestFileID(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, content string, mode os.FileMode) string {
+		t.Helper()
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(content), mode); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	link := filepath.Join(dir, "claude")
+	if err := os.Symlink(write("2.1.300", "#!/bin/sh\necho 2.1.300\n", 0o755), link); err != nil {
+		t.Fatal(err)
+	}
+	first, ok := fileID(link)
+	if again, _ := fileID(link); !ok || again != first {
+		t.Fatalf("fileID = %q, %v, then %q", first, ok, again)
+	}
+	// An update leaves a new file and moves the link.
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(write("2.1.301", "#!/bin/sh\necho 2.1.301\n", 0o755), link); err != nil {
+		t.Fatal(err)
+	}
+	moved, _ := fileID(link)
+	if moved == first {
+		t.Fatalf("a new file kept the name %q", first)
+	}
+	write("2.1.301", "#!/bin/sh\necho 2.1.301-patched\n", 0o755)
+	if rewritten, _ := fileID(link); rewritten == moved {
+		t.Fatalf("a rewritten file kept the name %q", moved)
+	}
+	for _, p := range []string{write("notes", "", 0o644), dir, filepath.Join(dir, "missing")} {
+		if id, ok := fileID(p); ok {
+			t.Errorf("%s counts as a program: %q", p, id)
+		}
 	}
 }
 

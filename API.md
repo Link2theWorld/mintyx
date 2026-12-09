@@ -939,7 +939,9 @@ Xray 不接受新规则时（例如缺 geo 文件）不保存，400 `invalid`，
 
 `ai` 类是 AI 智能体（`claude-code` `codex` `hermes-agent` `openclaw`），只能安装和卸载：
 `service` 为 false，`ports` 为空，`status` 为 `""`。它的命令在约定位置能运行 `--version`
-就算已安装，`version` 取自这条命令的输出。卸载后命令仍能运行（用别的方式另装过一份），
+就算已安装，`version` 取自这条命令的输出。命令文件没变时这个输出最多沿用 10 分钟，
+不必每次请求都启动一遍；`--version` 10 秒内没结束（比如 Hermes Agent 在慢网络上检查更新）
+也算已安装，`version` 为空。卸载后命令仍能运行（用别的方式另装过一份），
 操作算失败，`error` 写明那一份在哪。
 
 `POST /api/apps/{id}/{action}`，`action` 为 `install` `remove` `start` `stop` `restart`。

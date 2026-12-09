@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"strconv"
@@ -69,6 +70,9 @@ type Exec func(ctx context.Context, name string, args ...string) ([]byte, error)
 type Options struct {
 	// Exec replaces real command execution; nil runs the commands on this host.
 	Exec Exec
+	// FileID names the program a path leads to, through its links, as it is now: one put in its
+	// place or rewritten gets a new name. ok is false when no program is there. nil reads the disk.
+	FileID func(path string) (id string, ok bool)
 	// Unsupported says why this host cannot be managed, "" when it can; nil inspects the real host.
 	Unsupported func() string
 	// PortFree says whether a TCP port can still be bound; nil tries to bind it.
@@ -105,11 +109,16 @@ const (
 	maxLineLen       = 400
 	// versionTimeout bounds one `--version` check, so a program that hangs cannot hold up the list.
 	versionTimeout = 10 * time.Second
+	// versionReuse is how long a command's answer to --version stands while its file is unchanged.
+	// Listing the apps would otherwise start every agent each time, and Hermes Agent's --version
+	// runs git and may check for updates over the network.
+	versionReuse = 10 * time.Minute
 )
 
 // Manager runs at most one job at a time: apt holds a system-wide lock anyway.
 type Manager struct {
 	exec        Exec
+	fileID      func(string) (string, bool)
 	unsupported func() string
 	portFree    func(int) bool
 	now         func() time.Time
@@ -117,12 +126,17 @@ type Manager struct {
 	mu   sync.Mutex
 	job  *Job
 	idle chan struct{}
+
+	versions versions
 }
 
 func New(opts Options) *Manager {
-	m := &Manager{exec: opts.Exec, unsupported: opts.Unsupported, portFree: opts.PortFree, now: opts.Now}
+	m := &Manager{exec: opts.Exec, fileID: opts.FileID, unsupported: opts.Unsupported, portFree: opts.PortFree, now: opts.Now}
 	if m.exec == nil {
 		m.exec = runCommand
+	}
+	if m.fileID == nil {
+		m.fileID = fileID
 	}
 	if m.unsupported == nil {
 		m.unsupported = sync.OnceValue(inspectHost)
@@ -205,19 +219,64 @@ func (m *Manager) inspect(ctx context.Context, a App) State {
 	return st
 }
 
-// locate finds the first of the app's places where its command runs and answers --version,
-// however it got there. A command that is there but does not answer counts as not installed:
-// installing again repairs it.
+// locate finds the first of the app's places that holds its command, however it got there, and
+// what the command answers to --version. One that fails to answer counts as not installed:
+// installing again repairs it. One still running at the deadline, as Hermes Agent can be while
+// it checks for updates on a slow network, is installed; its version is not known.
 func (m *Manager) locate(ctx context.Context, v *Vendor) (path, version string, ok bool) {
 	for _, p := range v.places() {
-		ctx, cancel := context.WithTimeout(ctx, versionTimeout)
-		out, err := m.exec(ctx, p, "--version")
+		file, ok := m.fileID(p)
+		if !ok {
+			continue
+		}
+		if version, ok := m.versions.recall(p, file, m.now()); ok {
+			return p, version, true
+		}
+		check, cancel := context.WithTimeout(ctx, versionTimeout)
+		out, err := m.exec(check, p, "--version")
+		slow := errors.Is(check.Err(), context.DeadlineExceeded) && ctx.Err() == nil
 		cancel()
-		if err == nil {
-			return p, parseVersion(out), true
+		switch {
+		case err == nil:
+			version := parseVersion(out)
+			m.versions.remember(p, file, version, m.now())
+			return p, version, true
+		case slow:
+			return p, "", true
 		}
 	}
 	return "", "", false
+}
+
+// versions remembers what each command answered to --version, and from which file. It has a
+// lock of its own: reserve inspects the app while it holds the manager's.
+type versions struct {
+	mu   sync.Mutex
+	seen map[string]answer // path -> its last answer
+}
+
+type answer struct {
+	file, version string
+	at            time.Time
+}
+
+func (v *versions) recall(path, file string, now time.Time) (string, bool) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	a, ok := v.seen[path]
+	if !ok || a.file != file || now.Sub(a.at) >= versionReuse {
+		return "", false
+	}
+	return a.version, true
+}
+
+func (v *versions) remember(path, file, version string, now time.Time) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.seen == nil {
+		v.seen = map[string]answer{}
+	}
+	v.seen[path] = answer{file: file, version: version, at: now}
 }
 
 // succeeds runs a quick check such as `npm --version`.
@@ -527,6 +586,19 @@ func lookPath(name string) (string, error) {
 func isExecutable(path string) bool {
 	fi, err := os.Stat(path)
 	return err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0
+}
+
+// fileID names the program path leads to by where it is, its size and its last change.
+func fileID(path string) (string, bool) {
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", false
+	}
+	fi, err := os.Stat(real)
+	if err != nil || fi.IsDir() || fi.Mode()&0o111 == 0 {
+		return "", false
+	}
+	return fmt.Sprintf("%s %d %d", real, fi.Size(), fi.ModTime().UnixNano()), true
 }
 
 func inspectHost() string {
