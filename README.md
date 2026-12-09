@@ -1,4 +1,10 @@
+<div align="center">
+
+<img src="docs/brand/mintyx-mark.png" width="128" alt="Mintyx logo">
+
 # Mintyx
+
+</div>
 
 VPS 上的苹果式体验，把运维变简单，专为普通人设计。带一键部署器：在自己的电脑上点几下，就能把面板装到海外服务器上，拿到第一条线路。
 
