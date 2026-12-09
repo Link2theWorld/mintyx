@@ -211,6 +211,13 @@ func TestPageIsSelfContained(t *testing.T) {
 			t.Errorf("the page loads %s; only the fonts this program serves are allowed", m[0])
 		}
 	}
+	if !strings.Contains(page, `src="`+pageLogo+`"`) || !strings.Contains(csp, "img-src 'self' data:;") {
+		t.Errorf("want the header logo from %s and CSP img-src 'self' data:, CSP = %q", pageLogo, csp)
+	}
+	logo := f.do("GET", pageLogo, nil, noToken())
+	if logoData, _ := io.ReadAll(logo.Body); logo.StatusCode != 200 || logo.Header.Get("Content-Type") != "image/png" || !bytes.HasPrefix(logoData, []byte("\x89PNG")) {
+		t.Errorf("GET %s = %d %q, want the PNG mark", pageLogo, logo.StatusCode, logo.Header.Get("Content-Type"))
+	}
 	for path := range pageFonts {
 		resp := f.do("GET", path, nil, noToken())
 		data, _ := io.ReadAll(resp.Body)

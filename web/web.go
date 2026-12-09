@@ -21,6 +21,11 @@ var embedded embed.FS
 //go:embed src/assets/fonts/LongCang-subset.woff2 src/assets/fonts/Caveat-600-subset.woff2
 var handFonts embed.FS
 
+// The 64 px Mintyx mark (also the panel's favicon), for the deployer's page.
+//
+//go:embed public/favicon.png
+var markPNG []byte
+
 const (
 	indexName       = "index.html"
 	placeholderName = "unbuilt.html"
@@ -44,6 +49,9 @@ func HandFonts() fs.FS {
 	}
 	return sub
 }
+
+// MarkPNG returns the 64 px Mintyx mark as PNG bytes.
+func MarkPNG() []byte { return markPNG }
 
 // Built reports whether the embedded frontend is a real build rather than the placeholder.
 func Built() bool {
