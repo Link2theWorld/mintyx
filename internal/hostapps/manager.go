@@ -7,6 +7,8 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -68,6 +70,9 @@ type Exec func(ctx context.Context, name string, args ...string) ([]byte, error)
 type Options struct {
 	// Exec replaces real command execution; nil runs the commands on this host.
 	Exec Exec
+	// FileID names the program a path leads to, through its links, as it is now: one put in its
+	// place or rewritten gets a new name. ok is false when no program is there. nil reads the disk.
+	FileID func(path string) (id string, ok bool)
 	// Unsupported says why this host cannot be managed, "" when it can; nil inspects the real host.
 	Unsupported func() string
 	// PortFree says whether a TCP port can still be bound; nil tries to bind it.
@@ -96,14 +101,24 @@ type Job struct {
 }
 
 const (
-	jobTimeout  = 15 * time.Minute
-	maxLogLines = 200
-	maxLineLen  = 400
+	jobTimeout = 15 * time.Minute
+	// vendorJobTimeout is longer: the AI agents' installers fetch, and some build, far more than
+	// one apt package.
+	vendorJobTimeout = 30 * time.Minute
+	maxLogLines      = 200
+	maxLineLen       = 400
+	// versionTimeout bounds one `--version` check, so a program that hangs cannot hold up the list.
+	versionTimeout = 10 * time.Second
+	// versionReuse is how long a command's answer to --version stands while its file is unchanged.
+	// Listing the apps would otherwise start every agent each time, and Hermes Agent's --version
+	// runs git and may check for updates over the network.
+	versionReuse = 10 * time.Minute
 )
 
 // Manager runs at most one job at a time: apt holds a system-wide lock anyway.
 type Manager struct {
 	exec        Exec
+	fileID      func(string) (string, bool)
 	unsupported func() string
 	portFree    func(int) bool
 	now         func() time.Time
@@ -111,12 +126,17 @@ type Manager struct {
 	mu   sync.Mutex
 	job  *Job
 	idle chan struct{}
+
+	versions versions
 }
 
 func New(opts Options) *Manager {
-	m := &Manager{exec: opts.Exec, unsupported: opts.Unsupported, portFree: opts.PortFree, now: opts.Now}
+	m := &Manager{exec: opts.Exec, fileID: opts.FileID, unsupported: opts.Unsupported, portFree: opts.PortFree, now: opts.Now}
 	if m.exec == nil {
 		m.exec = runCommand
+	}
+	if m.fileID == nil {
+		m.fileID = fileID
 	}
 	if m.unsupported == nil {
 		m.unsupported = sync.OnceValue(inspectHost)
@@ -171,6 +191,10 @@ func (m *Manager) Wait() {
 
 func (m *Manager) inspect(ctx context.Context, a App) State {
 	st := State{App: a}
+	if a.Vendor != nil {
+		_, st.Version, st.Installed = m.locate(ctx, a.Vendor)
+		return st
+	}
 	// Only what is on disk counts: a package removed with its config left behind reports
 	// "config-files", and one held back with apt-mark is still "installed".
 	out, err := m.exec(ctx, "dpkg-query", "-W", "-f=${db:Status-Status}\n${Version}", "--", a.Packages[0])
@@ -195,10 +219,102 @@ func (m *Manager) inspect(ctx context.Context, a App) State {
 	return st
 }
 
+// locate finds the first of the app's places that holds its command, however it got there, and
+// what the command answers to --version. One that fails to answer counts as not installed:
+// installing again repairs it. One still running at the deadline, as Hermes Agent can be while
+// it checks for updates on a slow network, is installed; its version is not known.
+func (m *Manager) locate(ctx context.Context, v *Vendor) (path, version string, ok bool) {
+	for _, p := range v.places() {
+		file, ok := m.fileID(p)
+		if !ok {
+			continue
+		}
+		if version, ok := m.versions.recall(p, file, m.now()); ok {
+			return p, version, true
+		}
+		check, cancel := context.WithTimeout(ctx, versionTimeout)
+		out, err := m.exec(check, p, "--version")
+		slow := errors.Is(check.Err(), context.DeadlineExceeded) && ctx.Err() == nil
+		cancel()
+		switch {
+		case err == nil:
+			version := parseVersion(out)
+			m.versions.remember(p, file, version, m.now())
+			return p, version, true
+		case slow:
+			return p, "", true
+		}
+	}
+	return "", "", false
+}
+
+// versions remembers what each command answered to --version, and from which file. It has a
+// lock of its own: reserve inspects the app while it holds the manager's.
+type versions struct {
+	mu   sync.Mutex
+	seen map[string]answer // path -> its last answer
+}
+
+type answer struct {
+	file, version string
+	at            time.Time
+}
+
+func (v *versions) recall(path, file string, now time.Time) (string, bool) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	a, ok := v.seen[path]
+	if !ok || a.file != file || now.Sub(a.at) >= versionReuse {
+		return "", false
+	}
+	return a.version, true
+}
+
+func (v *versions) remember(path, file, version string, now time.Time) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.seen == nil {
+		v.seen = map[string]answer{}
+	}
+	v.seen[path] = answer{file: file, version: version, at: now}
+}
+
+// succeeds runs a quick check such as `npm --version`.
+func (m *Manager) succeeds(ctx context.Context, argv []string) bool {
+	ctx, cancel := context.WithTimeout(ctx, versionTimeout)
+	defer cancel()
+	_, err := m.exec(ctx, argv[0], argv[1:]...)
+	return err == nil
+}
+
+// versionPattern finds the version in what a program prints for --version, e.g.
+// "2.1.211 (Claude Code)", "codex-cli 0.175.0", "Hermes Agent v0.21.5 (2026.9.24)".
+var versionPattern = regexp.MustCompile(`\d+(?:\.\d+)+(?:[-+][0-9A-Za-z.]+)*`)
+
+// parseVersion takes the first thing that looks like a version. Failing that it keeps the
+// first line, cut short, rather than show nothing.
+func parseVersion(out []byte) string {
+	first := ""
+	for line := range strings.Lines(string(out)) {
+		if v := versionPattern.FindString(line); v != "" {
+			return v
+		}
+		if first == "" {
+			first = strings.TrimSpace(line)
+		}
+	}
+	if r := []rune(first); len(r) > 40 {
+		first = string(r[:40]) + "…"
+	}
+	return first
+}
+
 type step struct {
 	argv []string
 	// optional steps only prepare the ground; their failure is logged and the job goes on.
 	optional bool
+	// unless is a check: when it succeeds, the step is not needed and is skipped.
+	unless []string
 }
 
 var aptLockWait = []string{"-o", "DPkg::Lock::Timeout=120"}
@@ -207,20 +323,28 @@ func apt(args ...string) []string {
 	return append(append([]string{"apt-get"}, aptLockWait...), args...)
 }
 
+// aptInstall installs packages from the sources the server already has.
+func aptInstall(packages []string) []step {
+	return []step{
+		// Finishes an install that an earlier panel restart cut short, which would block apt.
+		{argv: []string{"dpkg", "--configure", "-a"}, optional: true},
+		// One broken third-party source should not stop an install the existing lists can serve.
+		{argv: apt("update"), optional: true},
+		// --no-remove: apt may not take a conflicting package away to make room, e.g. a
+		// running Docker CE for docker.io. The install fails and says so instead.
+		{argv: apt(append([]string{"install", "--no-remove", "-y"}, packages...)...)},
+	}
+}
+
 func plan(a App, action string) []step {
+	if a.Vendor != nil {
+		return vendorPlan(a.Vendor, action)
+	}
 	enable := append([]string{"systemctl", "enable", "--now"}, a.Units...)
 	disable := append([]string{"systemctl", "disable", "--now"}, a.Units...)
 	switch action {
 	case ActionInstall:
-		steps := []step{
-			// Finishes an install that an earlier panel restart cut short, which would block apt.
-			{argv: []string{"dpkg", "--configure", "-a"}, optional: true},
-			// One broken third-party source should not stop an install the existing lists can serve.
-			{argv: apt("update"), optional: true},
-			// --no-remove: apt may not take a conflicting package away to make room, e.g. a
-			// running Docker CE for docker.io. The install fails and says so instead.
-			{argv: apt(append([]string{"install", "--no-remove", "-y"}, a.Packages...)...)},
-		}
+		steps := aptInstall(a.Packages)
 		if len(a.Units) > 0 {
 			steps = append(steps, step{argv: enable})
 		}
@@ -239,6 +363,38 @@ func plan(a App, action string) []step {
 		return []step{{argv: []string{"systemctl", "restart", a.Units[0]}}}
 	}
 	return nil
+}
+
+// vendorPlan runs the maker's own commands. Only install and remove reach it: an app without
+// units cannot be started or stopped.
+func vendorPlan(v *Vendor, action string) []step {
+	var steps []step
+	link := linkDir + "/" + v.Command
+	switch action {
+	case ActionInstall:
+		steps = aptInstall(v.Needs)
+		if v.NeedsFor != "" {
+			steps[len(steps)-1].unless = []string{v.NeedsFor, "--version"}
+		}
+		for _, argv := range v.Install {
+			steps = append(steps, step{argv: argv})
+		}
+		if v.Home != "" {
+			steps = append(steps, step{argv: []string{"ln", "-sfn", v.Home, link}})
+		}
+		// The check the makers' pages end with. An installer can finish without leaving a program
+		// that runs, and the command is looked up on commandPath, which is root's default PATH.
+		steps = append(steps, step{argv: []string{v.Command, "--version"}})
+	case ActionRemove:
+		for _, argv := range v.Remove {
+			steps = append(steps, step{argv: argv})
+		}
+		if v.Home != "" {
+			// Only the link the install made: a command put there some other way is not the panel's.
+			steps = append(steps, step{argv: []string{"find", linkDir, "-maxdepth", "1", "-name", v.Command, "-lname", v.Home, "-delete"}})
+		}
+	}
+	return steps
 }
 
 // Begin reserves the job, calls accepted if set, then starts the action in the background.
@@ -298,15 +454,25 @@ func (m *Manager) reserve(ctx context.Context, appID, action string, done func(J
 	job := &Job{App: a.ID, Action: action, State: JobRunning, StartedAt: m.now()}
 	idle := make(chan struct{})
 	m.job, m.idle = job, idle
-	return func() { m.run(job, plan(a, action), idle, done) }, nil
+	return func() { m.run(job, a, plan(a, action), idle, done) }, nil
 }
 
 // run is detached from the request that started it: closing the browser tab must not kill apt.
-func (m *Manager) run(job *Job, steps []step, idle chan struct{}, done func(Job)) {
-	ctx, cancel := context.WithTimeout(context.Background(), jobTimeout)
+func (m *Manager) run(job *Job, a App, steps []step, idle chan struct{}, done func(Job)) {
+	timeout := jobTimeout
+	if a.Vendor != nil {
+		timeout = vendorJobTimeout
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	failed := ""
 	for _, s := range steps {
+		if s.unless != nil && m.succeeds(ctx, s.unless) {
+			m.mu.Lock()
+			job.Log = appendLog(job.Log, "- "+s.unless[0]+" is already there, so this is skipped: "+strings.Join(s.argv, " "))
+			m.mu.Unlock()
+			continue
+		}
 		out, err := m.exec(ctx, s.argv[0], s.argv[1:]...)
 		m.mu.Lock()
 		job.Log = appendLog(job.Log, "$ "+strings.Join(s.argv, " "))
@@ -329,6 +495,16 @@ func (m *Manager) run(job *Job, steps []step, idle chan struct{}, done func(Job)
 			break
 		}
 	}
+	// The maker's removal only takes the copy its own installer made. One that still answers
+	// was put somewhere else, by hand, and is left for the user to remove the way it came.
+	if failed == "" && job.Action == ActionRemove && a.Vendor != nil {
+		if path, _, ok := m.locate(ctx, a.Vendor); ok {
+			m.mu.Lock()
+			job.Log = appendLog(job.Log, "! "+path+" still runs: it was installed some other way; remove it the way it was installed")
+			m.mu.Unlock()
+			failed = a.Vendor.Command + ": still installed at " + path
+		}
+	}
 
 	m.mu.Lock()
 	job.EndedAt = m.now()
@@ -345,14 +521,15 @@ func (m *Manager) run(job *Job, steps []step, idle chan struct{}, done func(Job)
 	close(idle)
 }
 
-// commandName is the command and its verb without options, e.g. "apt-get install".
+// commandName is the command and its verb without options, e.g. "apt-get install". A command
+// with options alone keeps them, e.g. "claude --version".
 func commandName(argv []string) string {
 	for _, a := range argv[1:] {
 		if !strings.HasPrefix(a, "-") && !strings.Contains(a, "=") {
 			return argv[0] + " " + a
 		}
 	}
-	return argv[0]
+	return strings.Join(argv, " ")
 }
 
 func appendLog(log []string, line string) []string {
@@ -378,6 +555,10 @@ func runCommand(ctx context.Context, name string, args ...string) ([]byte, error
 	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Env = append(os.Environ(),
 		"PATH="+commandPath,
+		// systemd gives a service without User= no HOME. The makers' installers put the AI
+		// agents in the home of the user running them, which has to be root's, where root's
+		// shell and the catalog look for them.
+		"HOME="+rootHome,
 		// Package scripts must never wait for an answer nobody can give.
 		"DEBIAN_FRONTEND=noninteractive",
 		"NEEDRESTART_MODE=a",
@@ -386,14 +567,38 @@ func runCommand(ctx context.Context, name string, args ...string) ([]byte, error
 	return cmd.CombinedOutput()
 }
 
+// lookPath finds name on commandPath. A name with a slash is a path and is taken as it is.
 func lookPath(name string) (string, error) {
+	if strings.Contains(name, "/") {
+		if !isExecutable(name) {
+			return "", os.ErrNotExist
+		}
+		return name, nil
+	}
 	for dir := range strings.SplitSeq(commandPath, ":") {
-		p := dir + "/" + name
-		if fi, err := os.Stat(p); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 {
+		if p := dir + "/" + name; isExecutable(p) {
 			return p, nil
 		}
 	}
 	return "", exec.ErrNotFound
+}
+
+func isExecutable(path string) bool {
+	fi, err := os.Stat(path)
+	return err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0
+}
+
+// fileID names the program path leads to by where it is, its size and its last change.
+func fileID(path string) (string, bool) {
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", false
+	}
+	fi, err := os.Stat(real)
+	if err != nil || fi.IsDir() || fi.Mode()&0o111 == 0 {
+		return "", false
+	}
+	return fmt.Sprintf("%s %d %d", real, fi.Size(), fi.ModTime().UnixNano()), true
 }
 
 func inspectHost() string {

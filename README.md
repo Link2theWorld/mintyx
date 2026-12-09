@@ -77,7 +77,7 @@ See [Deployer Guide](docs/deployer.md#第一次打开被系统拦住) for antivi
 - **Guests &amp; Sharing**: Manage per-device or per-person access with traffic quotas, expiry dates, automatic monthly resets, last-active timestamps, subscription URLs, and multi-server subscription merging.
 - **Reachability &amp; Health Monitoring**: Periodic reachability probes distinguish network blocks from host outages, with email alerts for status changes, disk pressure, or memory pressure.
 - **Attack Log &amp; Abuse Reports**: Aggregates port scans and brute-force login attempts by source and type, with one-click English abuse report generation.
-- **One-Click Host Apps**: Install common host tools like Nginx and Docker from the panel.
+- **One-Click Host Apps**: Install common host tools like Nginx and Docker, and AI agents like Claude Code and Codex, from the panel.
 - **Native [Myntra](https://github.com/Link2theWorld/Myntra) Pairing**: Generate a pairing code in Settings and paste it into the Myntra desktop client to manage this server directly from your desktop.
 - **Crafted Themes**: Light, Dark, Midnight, plus **Myntra Sky** (matching the Myntra client) and mobile-friendly layouts.
 

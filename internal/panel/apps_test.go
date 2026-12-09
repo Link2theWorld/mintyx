@@ -23,6 +23,9 @@ func (a *fakeApt) exec(_ context.Context, name string, args ...string) ([]byte, 
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	switch {
+	case slices.Equal(args, []string{"--version"}):
+		// No AI agent's command is anywhere.
+		return nil, errors.New("no such file or directory")
 	case name == "dpkg-query":
 		if a.installed[args[len(args)-1]] {
 			return []byte("installed\n2.4-1"), nil
@@ -107,6 +110,19 @@ func TestAppsInstall(t *testing.T) {
 	if got := auditActions(t, f); !slices.Equal(got, []string{"app.install nginx"}) {
 		t.Fatalf("audit = %q", got)
 	}
+}
+
+func TestAppsListsTheAIAgents(t *testing.T) {
+	f, _, c := appsFixture(t, &fakeApt{installed: map[string]bool{}})
+	body := decodeBody[appsBody](t, f.do("GET", "/api/apps", nil, withCookie(c)))
+	for _, id := range []string{"claude-code", "codex", "hermes-agent", "openclaw"} {
+		a := appByID(t, body, id)
+		if a.Category != hostapps.CategoryAI || a.Installed || a.Version != "" || a.Service || a.Status != "" || a.Ports == nil || len(a.Ports) != 0 {
+			t.Errorf("%s: %+v", id, a)
+		}
+	}
+	// Tools only: nothing to start.
+	expectError(t, f.do("POST", "/api/apps/codex/start", nil, withCookie(c)), http.StatusConflict, codeConflict, "state")
 }
 
 func TestAppsPollKeepsJobRunningIfInstallFinishesWhileListing(t *testing.T) {

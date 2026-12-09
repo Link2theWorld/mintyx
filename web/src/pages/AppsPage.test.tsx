@@ -48,6 +48,23 @@ describe("AppsPage", () => {
     expect(card("caddy").getByText("Not installed")).toBeInTheDocument();
   });
 
+  it("lists the AI agents under their own heading, to install and uninstall only", async () => {
+    renderPage(reply([
+      app("htop", { category: "tools", service: false }),
+      app("claude-code", { category: "ai", service: false, installed: true, version: "2.1.211" }),
+      app("openclaw", { category: "ai", service: false }),
+    ]));
+    const section = within(await screen.findByRole("region", { name: "AI agents" }));
+    expect(section.getByText("Claude Code")).toBeInTheDocument();
+    expect(section.getByText(/run claude and sign in/)).toBeInTheDocument();
+    expect(section.queryByText("htop")).not.toBeInTheDocument();
+    const names = (id: string) => card(id).getAllByRole("button").map((b) => b.getAttribute("aria-label"));
+    expect(names("claude-code")).toEqual(["Uninstall Claude Code"]);
+    expect(names("openclaw")).toEqual(["Install OpenClaw"]);
+    expect(card("claude-code").getByText("Installed")).toBeInTheDocument();
+    expect(card("claude-code").getByText("Version 2.1.211")).toBeInTheDocument();
+  });
+
   it("installs, locks every other action while the job runs, then reports it done", async () => {
     const { apps, appAction } = renderPage(reply([app("nginx"), app("caddy")]));
     // The server has the job running by the time it accepts the request.

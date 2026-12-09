@@ -923,7 +923,7 @@ Xray 不接受新规则时（例如缺 geo 文件）不保存，400 `invalid`，
   "supported": true,
   "reason": "",          // 不支持时的原因：os（不是 Linux）| root（面板不是 root）| systemd | apt
   "apps": [{
-    "id": "nginx", "category": "web",   // web | container | tools
+    "id": "nginx", "category": "web",   // web | container | tools | ai
     "ports": [80],                       // 装好后立即占用的 TCP 端口
     "service": true,                     // 有后台服务，可以启动、停止、重启
     "installed": false, "version": "",
@@ -936,6 +936,13 @@ Xray 不接受新规则时（例如缺 geo 文件）不保存，400 `invalid`，
 ```
 
 `supported` 为 false 时 `apps` 仍列出清单，但不检查主机，各项都是未安装。
+
+`ai` 类是 AI 智能体（`claude-code` `codex` `hermes-agent` `openclaw`），只能安装和卸载：
+`service` 为 false，`ports` 为空，`status` 为 `""`。它的命令在约定位置能运行 `--version`
+就算已安装，`version` 取自这条命令的输出。命令文件没变时这个输出最多沿用 10 分钟，
+不必每次请求都启动一遍；`--version` 10 秒内没结束（比如 Hermes Agent 在慢网络上检查更新）
+也算已安装，`version` 为空。卸载后命令仍能运行（用别的方式另装过一份），
+操作算失败，`error` 写明那一份在哪。
 
 `POST /api/apps/{id}/{action}`，`action` 为 `install` `remove` `start` `stop` `restart`。
 接受后立即返回 202，操作在后台执行，进度与结果从 `GET /api/apps` 的 `job` 读取。
