@@ -135,6 +135,10 @@ const hostApps = [
   { id: "vnstat", category: "tools", ports: [] as number[], service: true, installed: true, version: "2.12-1", status: "stopped" },
   { id: "iperf3", category: "tools", ports: [] as number[], service: false, installed: false, version: "", status: "" },
   { id: "htop", category: "tools", ports: [] as number[], service: false, installed: true, version: "3.4.1-5", status: "" },
+  { id: "claude-code", category: "ai", ports: [] as number[], service: false, installed: true, version: "2.1.211", status: "" },
+  { id: "codex", category: "ai", ports: [] as number[], service: false, installed: false, version: "", status: "" },
+  { id: "hermes-agent", category: "ai", ports: [] as number[], service: false, installed: false, version: "", status: "" },
+  { id: "openclaw", category: "ai", ports: [] as number[], service: false, installed: false, version: "", status: "" },
 ];
 let appJob: { app: string; action: string; state: string; startedAt: string; endedAt: string | null; error: string; log: string[] } | null = null;
 const appsReply = () => ({ supported: true, reason: "", apps: hostApps, job: appJob });
@@ -636,7 +640,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     });
   }
   if (path === "/api/apps" && method === "GET") return send(res, 200, appsReply());
-  const appMatch = /^\/api\/apps\/([a-z0-9]+)\/(install|remove|start|stop|restart)$/.exec(path);
+  const appMatch = /^\/api\/apps\/([a-z0-9-]+)\/(install|remove|start|stop|restart)$/.exec(path);
   if (appMatch && method === "POST") {
     const app = hostApps.find((a) => a.id === appMatch[1]);
     const action = appMatch[2] ?? "";
