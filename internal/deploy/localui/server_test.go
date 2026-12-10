@@ -718,6 +718,9 @@ func TestDeployWithMyntraFallbackAndRetry(t *testing.T) {
 		t.Fatalf("fallback link/QR/password missing: %+v", job.Result)
 	}
 
+	// The server was not deployed when the page connected, so there is nothing to re-pair.
+	expectError(t, f.do("POST", "/api/pair-myntra", map[string]any{"clientName": "Myntra", "skipVisitor": true}), http.StatusConflict, "not_deployed")
+
 	// Installing Myntra and retrying pairing succeeds without redeploying.
 	installed = true
 	resp := f.do("POST", "/api/pair-myntra", map[string]any{"clientName": "Myntra"})
@@ -725,7 +728,7 @@ func TestDeployWithMyntraFallbackAndRetry(t *testing.T) {
 		t.Fatalf("pair-myntra = %d", resp.StatusCode)
 	}
 	paired := decodeBody[myntraResultDTO](t, resp)
-	if !paired.OK || paired.ServerID != "srv-ui" || paired.ImportedLinks != 1 || paired.Previous != nil {
+	if !paired.OK || paired.ServerID != "srv-ui" || paired.ImportedLinks != 1 || paired.Previous != nil || paired.VisitorSkipped {
 		t.Fatalf("paired = %+v", paired)
 	}
 	st := decodeBody[stateDTO](t, f.do("GET", "/api/state", nil))
@@ -740,5 +743,170 @@ func TestDeployWithMyntraFallbackAndRetry(t *testing.T) {
 	}
 	if names := v.APITokenNames(); len(names) != 1 {
 		t.Fatalf("tokens after pairing again = %v, want only the latest", names)
+	}
+}
+
+// reconnectDeployed deploys v with a visitor of its own and then connects to it afresh, as the
+// page finds a server its owner deployed on another day.
+func (f *fixture) reconnectDeployed(v *deploytest.VPS) connectionDTO {
+	f.t.Helper()
+	if conn := decodeBody[connectionDTO](f.t, f.do("POST", "/api/connect", connectBody(v))); conn.Deployed {
+		f.t.Fatalf("connection to a bare server = %+v, want it not deployed", conn)
+	}
+	f.do("POST", "/api/deploy", map[string]any{"region": "unsure", "clientName": "我的设备"})
+	if job := f.waitForDeploy(); job.Error != nil {
+		f.t.Fatalf("first deploy failed: %+v", job.Error)
+	}
+	f.do("POST", "/api/password-saved", nil)
+	f.do("POST", "/api/disconnect", nil)
+	return decodeBody[connectionDTO](f.t, f.do("POST", "/api/connect", connectBody(v)))
+}
+
+// expectMyntra checks a finished deploy that paired with Myntra on a server deployed before.
+func expectMyntra(t *testing.T, job *jobState, skipped bool, links int) {
+	t.Helper()
+	if job.Error != nil || job.Result == nil || !job.Result.AlreadyDeployed || job.Result.Link != "" {
+		t.Fatalf("job error %+v, result %+v; want the server left as it was", job.Error, job.Result)
+	}
+	m := job.Result.Myntra
+	if m == nil || !m.OK || m.VisitorSkipped != skipped || m.ImportedLinks != links {
+		t.Fatalf("myntra = %+v, want paired with visitorSkipped %v and %d link(s)", m, skipped, links)
+	}
+	if last := job.Steps[len(job.Steps)-1]; last.ID != deploy.StepMyntra || last.Status != deploy.StatusDone {
+		t.Fatalf("last step = %+v, want myntra done", last)
+	}
+}
+
+// "Re-pair only" pairs a server deployed before the page connected the way mintyx-deploy myntra
+// -no-client does: no visitor is reused or created and Myntra gets no links. Unticked, the deploy
+// pairs as it always has.
+func TestRepairOnly(t *testing.T) {
+	var bundles []deploy.PairingBundle
+	f := newFixtureWith(t, func(cfg *Config) {
+		cfg.Myntra = func() deploy.PairMyntraOptions {
+			return fakeMyntraInbox(t, func(b deploy.PairingBundle) { bundles = append(bundles, b) })
+		}
+	})
+	v := deploytest.New(t)
+	if conn := f.reconnectDeployed(v); !conn.Deployed {
+		t.Fatalf("connection to a deployed server = %+v, want it deployed", conn)
+	}
+	visitors := v.ClientNames()
+	if !slices.Equal(visitors, []string{"我的设备"}) {
+		t.Fatalf("visitors = %v", visitors)
+	}
+
+	t.Run("refused without Myntra", func(t *testing.T) {
+		for _, body := range []map[string]any{
+			{"region": "unsure", "skipVisitor": true},
+			{"region": "unsure", "pairMyntra": true, "skipFirstLine": true, "skipVisitor": true},
+		} {
+			if e := expectError(t, f.do("POST", "/api/deploy", body), http.StatusBadRequest, "invalid"); e.Field != "skipVisitor" {
+				t.Fatalf("%v: error field = %q, want skipVisitor", body, e.Field)
+			}
+		}
+	})
+
+	t.Run("ticked", func(t *testing.T) {
+		resp := f.do("POST", "/api/deploy", map[string]any{"region": "unsure", "clientName": "Myntra", "pairMyntra": true, "skipVisitor": true})
+		if resp.StatusCode != http.StatusAccepted {
+			t.Fatalf("deploy = %d", resp.StatusCode)
+		}
+		expectMyntra(t, f.waitForDeploy(), true, 0)
+		if b := bundles[len(bundles)-1]; b.Links == nil || len(b.Links) != 0 {
+			t.Fatalf("bundle links = %#v, want an empty array", b.Links)
+		}
+		if after := v.ClientNames(); !slices.Equal(after, visitors) {
+			t.Fatalf("visitors = %v, want %v as they were", after, visitors)
+		}
+	})
+
+	t.Run("unticked", func(t *testing.T) {
+		resp := f.do("POST", "/api/deploy", map[string]any{"region": "unsure", "clientName": "Myntra", "pairMyntra": true})
+		if resp.StatusCode != http.StatusAccepted {
+			t.Fatalf("deploy = %d", resp.StatusCode)
+		}
+		expectMyntra(t, f.waitForDeploy(), false, 1)
+		if b := bundles[len(bundles)-1]; len(b.Links) != 1 {
+			t.Fatalf("bundle links = %q, want the Myntra visitor's link", b.Links)
+		}
+		if after := v.ClientNames(); !slices.Equal(after, append(visitors, deploy.DefaultMyntraClientName)) {
+			t.Fatalf("visitors = %v, want the Myntra visitor added", after)
+		}
+	})
+
+	t.Run("refused for a server not deployed when connected", func(t *testing.T) {
+		f := newFixture(t)
+		v := deploytest.New(t)
+		f.do("POST", "/api/connect", connectBody(v))
+		ran := len(v.Ran())
+		expectError(t, f.do("POST", "/api/deploy", map[string]any{"region": "unsure", "pairMyntra": true, "skipVisitor": true}), http.StatusConflict, "not_deployed")
+		if st := decodeBody[stateDTO](t, f.do("GET", "/api/state", nil)); st.Deploy != nil || len(v.Ran()) != ran {
+			t.Fatalf("deploy %+v, scripts run %v; want nothing started", st.Deploy, v.RanNames())
+		}
+	})
+
+	// A deploy that set the password and then failed would be finished, line and visitor included,
+	// by a run given that password, so re-pair only waits until the password is saved.
+	t.Run("refused while a password from this session is unsaved", func(t *testing.T) {
+		f := newFixtureWith(t, func(cfg *Config) {
+			cfg.Myntra = func() deploy.PairMyntraOptions { return fakeMyntraInbox(t, nil) }
+		})
+		v := deploytest.New(t)
+		v.CoverSite = ""
+		f.do("POST", "/api/connect", connectBody(v))
+		f.do("POST", "/api/deploy", map[string]any{"region": "unsure", "pairMyntra": true})
+		if first := f.waitForDeploy(); first.Error == nil || first.Result == nil || first.Result.AdminPassword == "" {
+			t.Fatalf("first run = %+v / %+v, want an error with the password", first.Error, first.Result)
+		}
+		if conn := decodeBody[connectionDTO](t, f.do("POST", "/api/connect", connectBody(v))); !conn.Deployed {
+			t.Fatalf("reconnection = %+v, want the panel's admin seen", conn)
+		}
+		body := map[string]any{"region": "unsure", "clientName": "Myntra", "pairMyntra": true, "skipVisitor": true}
+		expectError(t, f.do("POST", "/api/deploy", body), http.StatusConflict, "password_unsaved")
+
+		f.do("POST", "/api/password-saved", nil)
+		if resp := f.do("POST", "/api/deploy", body); resp.StatusCode != http.StatusAccepted {
+			t.Fatalf("deploy = %d", resp.StatusCode)
+		}
+		expectMyntra(t, f.waitForDeploy(), true, 0)
+		if names := v.ClientNames(); len(names) != 0 {
+			t.Fatalf("visitors = %v, want none created", names)
+		}
+	})
+}
+
+// Retrying a failed "Re-pair only" keeps the choice: the page sends it back with the retry.
+func TestRepairOnlyRetry(t *testing.T) {
+	installed := false
+	f := newFixtureWith(t, func(cfg *Config) {
+		cfg.Myntra = func() deploy.PairMyntraOptions {
+			if !installed {
+				return deploy.PairMyntraOptions{CheckAvailable: func() error { return deploy.ErrMyntraNotInstalled }}
+			}
+			return fakeMyntraInbox(t, nil)
+		}
+	})
+	v := deploytest.New(t)
+	f.reconnectDeployed(v)
+	visitors := v.ClientNames()
+
+	f.do("POST", "/api/deploy", map[string]any{"region": "unsure", "clientName": "Myntra", "pairMyntra": true, "skipVisitor": true})
+	job := f.waitForDeploy()
+	if m := job.Result.Myntra; job.Error != nil || m == nil || m.OK || !m.VisitorSkipped || m.Error == nil || m.Error.Code != "myntra_not_installed" {
+		t.Fatalf("job error %+v, myntra %+v; want a failed re-pair only", job.Error, job.Result.Myntra)
+	}
+
+	installed = true
+	paired := decodeBody[myntraResultDTO](t, f.do("POST", "/api/pair-myntra", map[string]any{"clientName": "Myntra", "skipVisitor": true}))
+	if !paired.OK || !paired.VisitorSkipped || paired.ImportedLinks != 0 {
+		t.Fatalf("paired = %+v, want re-paired without links", paired)
+	}
+	st := decodeBody[stateDTO](t, f.do("GET", "/api/state", nil))
+	if m := st.Deploy.Result.Myntra; m == nil || !m.OK || !m.VisitorSkipped {
+		t.Fatalf("state after the retry = %+v", m)
+	}
+	if after := v.ClientNames(); !slices.Equal(after, visitors) {
+		t.Fatalf("visitors = %v, want %v as they were", after, visitors)
 	}
 }

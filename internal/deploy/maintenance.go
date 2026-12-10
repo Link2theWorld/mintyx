@@ -3,6 +3,8 @@ package deploy
 import (
 	"context"
 	"errors"
+	"net/http"
+	"time"
 
 	"github.com/Link2theWorld/mintyx/internal/hostcheck"
 )
@@ -28,6 +30,21 @@ func (c *Client) ResetAdminPassword(ctx context.Context) (user, password string,
 		return "", "", errors.New("reset-password: the panel program did not print the new password")
 	}
 	return v["user"], v["password"], nil
+}
+
+// Deployed reports whether the panel on the server answers and already has its admin, which is
+// when Deploy, given no admin password, leaves accounts and lines alone and reports
+// AlreadyDeployed. A panel that does not answer, such as one whose service is stopped, counts as
+// not deployed.
+func (c *Client) Deployed(ctx context.Context) bool {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	p := c.panel()
+	defer p.close()
+	var session struct {
+		NeedsSetup *bool `json:"needsSetup"`
+	}
+	return p.do(ctx, http.MethodGet, "/api/session", nil, &session) == nil && session.NeedsSetup != nil && !*session.NeedsSetup
 }
 
 // PasswordLogin reports whether the server's sshd accepts passwords, from `sshd -T` run as

@@ -983,8 +983,9 @@ func TestMyntraWithoutClient(t *testing.T) {
 	assertNoBundleSecrets(t, r2, bundle2)
 	noSecrets(t, r2.stderr, deploytest.Password)
 
-	// Pairing again without -name hands Myntra the -host value as the name, and Myntra shows the
-	// latest pairing's name, which is why docs/deployer.md says to repeat the earlier -name.
+	// Pairing again without -name hands Myntra the -host value as the name. Myntra keeps the name
+	// of a server it already lists under that host and port; older ones take the -host value, which
+	// is why docs/deployer.md says to repeat the earlier -name for them.
 	var bundle3 deploy.PairingBundle
 	h.myntraOpts = pairing(func(b deploy.PairingBundle) { bundle3 = b })
 	r3 := h.run(withPassword, "", h.cmd("myntra", "-json", "-no-client")...)

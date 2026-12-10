@@ -640,6 +640,35 @@ func TestResetAdminPasswordNeedsADeployedPanel(t *testing.T) {
 	}
 }
 
+// Deployed answers as Deploy would decide: a panel counts once it has its admin, not when it is
+// merely installed and running.
+func TestDeployedNeedsAPanelWithItsAdmin(t *testing.T) {
+	v := deploytest.New(t)
+	c := dialVPS(t, v, testKnownHosts(t))
+	if c.Deployed(testContext(t)) {
+		t.Fatal("a bare server counts as deployed")
+	}
+
+	ctx, cancel := context.WithCancel(testContext(t))
+	defer cancel()
+	_, _ = c.Deploy(ctx, Request{PanelBinary: fakePayload, Report: func(id StepID, status StepStatus, _ string) {
+		if id == StepService && status == StatusDone {
+			cancel()
+		}
+	}})
+	if c.Deployed(testContext(t)) {
+		t.Fatal("a running panel without its admin counts as deployed")
+	}
+
+	res, err := c.Deploy(testContext(t), Request{PanelBinary: fakePayload})
+	if err != nil || res.AlreadyDeployed {
+		t.Fatalf("Deploy = %+v, %v; want a fresh setup", res, err)
+	}
+	if !c.Deployed(testContext(t)) {
+		t.Fatal("a set-up panel does not count as deployed")
+	}
+}
+
 // An upgrade that uploads the new build and then stops (here: cancelled before the Xray step)
 // leaves the old process running. The retry finds the file already in place and must still
 // restart the service, or it reports success while the old version keeps serving.
