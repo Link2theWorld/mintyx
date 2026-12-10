@@ -108,6 +108,8 @@ func (s *Server) Close() {
 
 var errPasswordUnsaved = apiError{Code: "password_unsaved", Message: "save the panel password shown on the page first"}
 
+var errRepairNotDeployed = apiError{Code: "not_deployed", Message: "re-pair only is for a server that was already deployed when connected"}
+
 // holdsPasswordForOtherThan reports whether an unsaved password would be lost by leaving for addr ("" for none).
 func (s *Server) holdsPasswordForOtherThan(addr string) bool {
 	return s.unsavedPassword != "" && s.unsavedAddr != addr
@@ -282,6 +284,9 @@ type connectionDTO struct {
 	// SSHDPasswords says whether the server's sshd accepts passwords at all: "on", "off" or
 	// "unknown". The page only recommends key login while it is not "off".
 	SSHDPasswords hostcheck.PasswordLogin `json:"sshdPasswords"`
+	// Deployed says the panel already had its admin when the page connected, so a deploy leaves
+	// its accounts and lines alone; only then may the page offer "Re-pair only".
+	Deployed bool `json:"deployed"`
 }
 
 type stepDTO struct {
@@ -291,12 +296,15 @@ type stepDTO struct {
 }
 
 type myntraResultDTO struct {
-	OK            bool         `json:"ok"`
-	Name          string       `json:"name,omitempty"`
-	ServerID      string       `json:"serverId,omitempty"`
-	ImportedLinks int          `json:"importedLinks"`
-	Previous      *previousDTO `json:"previous,omitempty"`
-	Error         *apiError    `json:"error,omitempty"`
+	OK            bool   `json:"ok"`
+	Name          string `json:"name,omitempty"`
+	ServerID      string `json:"serverId,omitempty"`
+	ImportedLinks int    `json:"importedLinks"`
+	// VisitorSkipped means the pairing was "Re-pair only", also when it failed, so a retry pairs
+	// the same way.
+	VisitorSkipped bool         `json:"visitorSkipped,omitempty"`
+	Previous       *previousDTO `json:"previous,omitempty"`
+	Error          *apiError    `json:"error,omitempty"`
 }
 
 // previousDTO is what became of the token and key this computer's earlier pairing with the
@@ -496,7 +504,7 @@ func (s *Server) postConnect(w http.ResponseWriter, r *http.Request) {
 	conn := &connectionDTO{
 		Host: target.Host, Port: target.Port, User: target.User, Root: client.IsRoot(),
 		Fingerprint: client.Fingerprint(), FirstSeen: client.FirstSeen(), PasswordLogin: target.Password != "",
-		SSHDPasswords: client.PasswordLogin(ctx),
+		SSHDPasswords: client.PasswordLogin(ctx), Deployed: client.Deployed(ctx),
 	}
 	s.mu.Lock()
 	// Reconnecting to the server whose password is still unsaved keeps that deploy on the page.
@@ -601,6 +609,9 @@ func (s *Server) postDeploy(w http.ResponseWriter, r *http.Request) {
 		// PairMyntra runs local Myntra pairing after a successful deploy.
 		PairMyntra  bool   `json:"pairMyntra"`
 		DisplayName string `json:"displayName"`
+		// SkipVisitor is the page's "Re-pair only", for a server deployed before: pair as
+		// mintyx-deploy myntra -no-client does, with no visitor and no links.
+		SkipVisitor bool `json:"skipVisitor"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -619,6 +630,10 @@ func (s *Server) postDeploy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	doMyntra := in.PairMyntra && !in.SkipFirstLine
+	if in.SkipVisitor && !doMyntra {
+		writeErr(w, http.StatusBadRequest, apiError{Code: "invalid", Field: "skipVisitor", Message: "re-pair only needs Myntra as the client"})
+		return
+	}
 	if doMyntra && in.ClientName == "" {
 		in.ClientName = deploy.DefaultMyntraClientName
 	}
@@ -634,11 +649,22 @@ func (s *Server) postDeploy(w http.ResponseWriter, r *http.Request) {
 		s.mu.Unlock()
 		writeErr(w, http.StatusConflict, apiError{Code: "busy", Message: "another operation is still running"})
 		return
+	case in.SkipVisitor && !s.conn.Deployed:
+		s.mu.Unlock()
+		writeErr(w, http.StatusConflict, errRepairNotDeployed)
+		return
 	}
 	addr := net.JoinHostPort(s.conn.Host, strconv.Itoa(s.conn.Port))
 	earlier := ""
 	if s.unsavedAddr == addr {
 		earlier = s.unsavedPassword
+	}
+	if in.SkipVisitor && earlier != "" {
+		// With the password a deploy would finish this session's unfinished one, line and visitor
+		// included, which re-pair only promises not to do.
+		s.mu.Unlock()
+		writeErr(w, http.StatusConflict, errPasswordUnsaved)
+		return
 	}
 	job := &jobState{Running: true}
 	for _, id := range deploy.Steps {
@@ -684,6 +710,7 @@ func (s *Server) postDeploy(w http.ResponseWriter, r *http.Request) {
 			}
 			opt.Name = in.DisplayName
 			opt.ClientName = in.ClientName
+			opt.SkipVisitor = in.SkipVisitor
 			pairRes, pairErr := client.PairMyntra(ctx, opt)
 			if dto == nil {
 				dto = &resultDTO{}
@@ -697,6 +724,7 @@ func (s *Server) postDeploy(w http.ResponseWriter, r *http.Request) {
 				dto.Myntra = pairedDTO(pairRes)
 				s.log.Info("myntra paired", "links", pairRes.ImportedLinks)
 			}
+			dto.Myntra.VisitorSkipped = opt.SkipVisitor
 		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -877,6 +905,8 @@ func (s *Server) postPairMyntra(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		ClientName  string `json:"clientName"`
 		DisplayName string `json:"displayName"`
+		// SkipVisitor is "Re-pair only", as on /api/deploy; the page repeats the failed pairing's choice.
+		SkipVisitor bool `json:"skipVisitor"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -895,6 +925,7 @@ func (s *Server) postPairMyntra(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	client, job := s.client, s.job
 	ready := panelReady(job)
+	deployed := s.conn != nil && s.conn.Deployed
 	s.mu.Unlock()
 	if client == nil {
 		writeErr(w, http.StatusConflict, apiError{Code: "not_connected", Message: "connect to the server first"})
@@ -902,6 +933,10 @@ func (s *Server) postPairMyntra(w http.ResponseWriter, r *http.Request) {
 	}
 	if !ready {
 		writeErr(w, http.StatusConflict, apiError{Code: "deploy_first", Message: "run the deploy first, so the server has a panel ready to pair"})
+		return
+	}
+	if in.SkipVisitor && !deployed {
+		writeErr(w, http.StatusConflict, errRepairNotDeployed)
 		return
 	}
 	if !s.begin(w) {
@@ -917,6 +952,7 @@ func (s *Server) postPairMyntra(w http.ResponseWriter, r *http.Request) {
 	}
 	opt.Name = in.DisplayName
 	opt.ClientName = in.ClientName
+	opt.SkipVisitor = in.SkipVisitor
 	pairRes, pairErr := client.PairMyntra(ctx, opt)
 
 	var out *myntraResultDTO
@@ -927,6 +963,7 @@ func (s *Server) postPairMyntra(w http.ResponseWriter, r *http.Request) {
 		out = pairedDTO(pairRes)
 		s.log.Info("myntra paired", "links", pairRes.ImportedLinks)
 	}
+	out.VisitorSkipped = opt.SkipVisitor
 
 	s.mu.Lock()
 	if s.client == client && s.job == job {

@@ -148,7 +148,7 @@ button { font: inherit; cursor: pointer; }
 .chip input:checked + span { background: var(--blossom-soft); border: 1.5px solid var(--blossom); color: var(--blossom-deep); font-weight: 600; }
 .chip input:disabled { cursor: default; }
 .chip input:disabled + span { opacity: .45; }
-/* "Moving from 3x-ui" is a switch, not one more region: it sits below a dashed rule and gets a tick. */
+/* "Moving from 3x-ui" and "Re-pair only" are switches, not one more choice: each sits below a dashed rule and gets a tick. */
 .migrate { border-top: 1.5px dashed var(--hairline); padding-top: 14px; margin-bottom: 14px; }
 .migrate .chip { display: inline-block; margin-bottom: 8px; }
 .migrate p { margin: 0; }
@@ -289,6 +289,10 @@ footer .prefs { display: flex; align-items: center; gap: 8px; flex-basis: 100%; 
         <h2 data-i18n="clientTitle"></h2>
         <p class="muted" data-i18n="clientHint"></p>
         <div class="chips" id="clients" role="radiogroup"></div>
+        <div class="migrate" id="repairBox" hidden>
+          <label class="chip"><input type="checkbox" id="repairOnly"><span data-i18n="repairOnly"></span></label>
+          <p class="muted" data-i18n="repairOnlyHint"></p>
+        </div>
       </div>
       <div class="card">
         <h2 data-i18n="regionTitle"></h2>
@@ -328,7 +332,7 @@ footer .prefs { display: flex; align-items: center; gap: 8px; flex-basis: 100%; 
         <button class="btn small" type="button" id="copyApply" data-i18n="copyLine"></button></div>
 
       <div class="card" id="myntraCard" hidden>
-        <h2 data-i18n="myntraOkTitle"></h2>
+        <h2 id="myntraOkTitle"></h2>
         <p id="myntraOkBody"></p>
         <p class="muted" id="myntraFwNote" hidden></p>
         <p class="muted" id="myntraPrevNote" hidden></p>
@@ -442,6 +446,8 @@ const TEXT = {
     clientTitle: "选择客户端",
     clientHint: "选 Myntra 时，部署完会自动把服务器和线路配对到这台电脑上的 Myntra；选其他客户端则显示分享链接和二维码。",
     client_myntra: "Myntra", client_other: "其他客户端",
+    repairOnly: "只重新配对",
+    repairOnlyHint: "只把服务器重新配对到本机 Myntra：面板里的访客和线路保持原样，Myntra 也不导入线路。",
     regionTitle: "服务器在哪个地区？", regionHint: "用来给线路挑一个合适的伪装站点。不确定就选“不确定”。",
     region_jp: "日本", region_kr: "韩国", region_hk: "香港", region_tw: "台湾", region_sg: "新加坡",
     region_us: "美国", region_eu: "欧洲", region_other: "其他", region_unsure: "不确定",
@@ -463,6 +469,8 @@ const TEXT = {
     panelUser: "用户名", copy: "复制", copied: "已复制", passwordSaved: "我已保存",
     myntraOkTitle: "已添加到本机 Myntra",
     myntraOkBody: "服务器「{name}」和它的线路已经添加到这台电脑上的 Myntra，可以直接在 Myntra 里管理面板和使用线路。",
+    myntraRepairedTitle: "已重新配对到本机 Myntra",
+    myntraRepairedBody: "服务器「{name}」已经重新配对到这台电脑上的 Myntra。面板里没有新建访客，Myntra 也没有导入线路。",
     prevDone: "这台电脑上次配对留下的令牌「{token}」和密钥已经失效。",
     prevTokenKept: "上次配对留下的令牌「{token}」没能自动撤销，请在面板的「设置 → API 令牌」里撤销它。",
     prevKeyKept: "上次配对留下的密钥没能自动删除，请在服务器上从 /var/lib/mintyx-link/.ssh/authorized_keys 里删掉它那一行。",
@@ -539,6 +547,8 @@ const TEXT = {
     clientTitle: "Choose a client",
     clientHint: "With Myntra, the server and its line are paired straight into Myntra on this computer after deployment; other clients get a share link and QR code.",
     client_myntra: "Myntra", client_other: "Other clients",
+    repairOnly: "Re-pair only",
+    repairOnlyHint: "Only pairs the server with Myntra on this computer again: the panel's visitors and lines stay as they are, and Myntra imports no nodes.",
     regionTitle: "Where is the server?", regionHint: "Used to pick a suitable cover site for the line. Choose “Not sure” if you do not know.",
     region_jp: "Japan", region_kr: "Korea", region_hk: "Hong Kong", region_tw: "Taiwan", region_sg: "Singapore",
     region_us: "United States", region_eu: "Europe", region_other: "Other", region_unsure: "Not sure",
@@ -560,6 +570,8 @@ const TEXT = {
     panelUser: "User name", copy: "Copy", copied: "Copied", passwordSaved: "I saved it",
     myntraOkTitle: "Added to Myntra on this computer",
     myntraOkBody: "Server “{name}” and its line have been added to Myntra on this computer. You can manage the panel and use the line straight from Myntra.",
+    myntraRepairedTitle: "Paired again with Myntra on this computer",
+    myntraRepairedBody: "Server “{name}” has been paired with Myntra on this computer again. No visitor was added to the panel and no node was added to Myntra.",
     prevDone: "The token “{token}” and the key from this computer's earlier pairing no longer work.",
     prevTokenKept: "The token “{token}” from the earlier pairing could not be revoked automatically; revoke it in the panel under Settings → API tokens.",
     prevKeyKept: "The key from the earlier pairing could not be removed automatically; delete its line from /var/lib/mintyx-link/.ssh/authorized_keys on the server.",
@@ -638,6 +650,8 @@ let clientMode = "myntra";
 let region = "unsure";
 /* "Moving from 3x-ui": deploy without a line; the region then goes unused. */
 let fromXui = false;
+/* "Re-pair only": pair as mintyx-deploy myntra -no-client does; offered by repairOffered(). */
+let repairOnly = false;
 let pairingRetry = false;
 let osTab = detectOS();
 let pollTimer = 0;
@@ -773,6 +787,7 @@ async function connect(input) {
   /* The secrets are in the program's memory now; the page has no further use for them. */
   for (const id of ["password", "privateKey", "passphrase", "sudoPassword"]) $(id).value = "";
   lastInput = null;
+  repairOnly = false;
   await refresh();
 }
 
@@ -796,11 +811,23 @@ function renderClients() {
   box.replaceChildren();
   const running = !!(state && state.deploy && state.deploy.running);
   for (const mode of ["myntra", "other"]) {
-    const input = el("input", { type: "radio", name: "client", value: mode, onchange: () => { clientMode = mode; } });
+    const input = el("input", { type: "radio", name: "client", value: mode, onchange: () => { clientMode = mode; renderRepair(); } });
     input.checked = mode === clientMode;
     input.disabled = fromXui || running;
     box.append(el("label", { class: "chip" }, input, el("span", { text: t("client_" + mode) })));
   }
+}
+
+/* Only a server that already had its admin when connected is left alone by a deploy, so only
+   there does pairing alone make sense. */
+function repairOffered() {
+  return !!(state && state.connection && state.connection.deployed) && clientMode === "myntra" && !fromXui;
+}
+
+function renderRepair() {
+  $("repairBox").hidden = !repairOffered();
+  $("repairOnly").checked = repairOnly;
+  $("repairOnly").disabled = !!(state && state.deploy && state.deploy.running);
 }
 
 function renderRegions() {
@@ -865,7 +892,9 @@ function renderResult(job) {
 
   $("myntraCard").hidden = !myntraOK;
   if (myntraOK) {
-    $("myntraOkBody").textContent = t("myntraOkBody", { name: myntra.name || (state && state.connection ? state.connection.host : "") });
+    const name = myntra.name || (state && state.connection ? state.connection.host : "");
+    $("myntraOkTitle").textContent = t(myntra.visitorSkipped ? "myntraRepairedTitle" : "myntraOkTitle");
+    $("myntraOkBody").textContent = t(myntra.visitorSkipped ? "myntraRepairedBody" : "myntraOkBody", { name });
     if (res.port) {
       const fw = res.firewall && res.firewall !== "none" ? t("fwOpened", { fw: res.firewall, port: res.port }) : t("fwNone");
       $("myntraFwNote").textContent = fw + " " + t("fwCloud", { port: res.port });
@@ -980,6 +1009,7 @@ function render() {
     $("serverFingerprint").textContent = t("fingerprint") + " " + conn.fingerprint + (conn.firstSeen ? " (" + t("fingerprintNew") + ")" : "");
   }
   renderClients();
+  renderRepair();
   renderRegions();
   renderProgress(job);
   const deployBtn = $("deployBtn");
@@ -1031,12 +1061,15 @@ function setAuthMode(mode) {
 }
 
 async function retryPairMyntra() {
+  /* Taken from the failed pairing, not the checkbox, so it holds after a reload too. */
+  const result = state && state.deploy && state.deploy.result;
+  const skipVisitor = !!(result && result.myntra && result.myntra.visitorSkipped);
   pairingRetry = true;
   render();
-  const res = await api("POST", "/api/pair-myntra", { clientName: "Myntra" });
+  const res = await api("POST", "/api/pair-myntra", { clientName: "Myntra", skipVisitor });
   pairingRetry = false;
   if (!res.ok && res.error && res.error.code !== "not_connected" && state && state.deploy && state.deploy.result) {
-    state.deploy.result.myntra = { ok: false, error: res.error };
+    state.deploy.result.myntra = { ok: false, error: res.error, visitorSkipped: skipVisitor };
     render();
     return;
   }
@@ -1057,13 +1090,15 @@ function wire() {
     ev.target.value = "";
   });
   $("connectForm").addEventListener("submit", (ev) => { ev.preventDefault(); connect(connectInput()); });
-  $("fromXui").addEventListener("change", (ev) => { fromXui = ev.target.checked; renderClients(); renderRegions(); });
+  $("fromXui").addEventListener("change", (ev) => { fromXui = ev.target.checked; renderClients(); renderRepair(); renderRegions(); });
+  $("repairOnly").addEventListener("change", (ev) => { repairOnly = ev.target.checked; });
   $("disconnectBtn").addEventListener("click", async () => { await api("POST", "/api/disconnect"); await refresh(); });
   $("deployBtn").addEventListener("click", async () => {
     $("deployBtn").disabled = true;
     const pairMyntra = clientMode === "myntra" && !fromXui;
     const clientName = pairMyntra ? "Myntra" : (lang === "zh" ? "我的设备" : "My device");
-    const res = await api("POST", "/api/deploy", { region, clientName, skipFirstLine: fromXui, pairMyntra });
+    const skipVisitor = repairOffered() && repairOnly;
+    const res = await api("POST", "/api/deploy", { region, clientName, skipFirstLine: fromXui, pairMyntra, skipVisitor });
     if (!res.ok) { showError($("deployError"), res.error, true); $("deployBtn").disabled = false; if (res.error.code === "not_connected") await refresh(); return; }
     await refresh();
   });
