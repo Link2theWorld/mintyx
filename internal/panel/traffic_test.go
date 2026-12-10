@@ -15,20 +15,20 @@ func TestTrafficPolicyDefaultsAndSaves(t *testing.T) {
 	c := f.setup()
 
 	got := decodeBody[trafficDTO](t, f.do("GET", "/api/settings/traffic", nil, withCookie(c)))
-	want := trafficDTO{BlockChina: true, BlockBitTorrent: true, BlockIPv6: true, IPv4Only: true,
+	want := trafficDTO{BlockBitTorrent: true, BlockIPv6: true, IPv4Only: true,
 		DNSServers: model.DefaultDNSServers(), DefaultDNSServers: model.DefaultDNSServers()}
 	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("fresh panel: %+v, want every block and IPv4 only on: %+v", got, want)
+		t.Fatalf("fresh panel: %+v, want every block but mainland China and IPv4 only on: %+v", got, want)
 	}
 
 	syncs := f.eng.syncCount()
 	w := f.do("PUT", "/api/settings/traffic", map[string]any{
-		"blockChina": false, "blockBitTorrent": true, "blockIPv6": false, "ipv4Only": true,
+		"blockChina": true, "blockBitTorrent": true, "blockIPv6": false, "ipv4Only": true,
 		"dnsServers": []string{" https://dns.example/dns-query ", "", "9.9.9.9"},
 	}, withCookie(c))
 	expectStatus(t, w, http.StatusOK)
 	saved := decodeBody[trafficDTO](t, w)
-	if saved.BlockChina || !saved.BlockBitTorrent || saved.BlockIPv6 || !saved.IPv4Only ||
+	if !saved.BlockChina || !saved.BlockBitTorrent || saved.BlockIPv6 || !saved.IPv4Only ||
 		!reflect.DeepEqual(saved.DNSServers, []string{"https://dns.example/dns-query", "9.9.9.9"}) {
 		t.Fatalf("saved %+v", saved)
 	}
@@ -39,14 +39,14 @@ func TestTrafficPolicyDefaultsAndSaves(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stored.BlockChina || stored.BlockIPv6 || !reflect.DeepEqual(stored.DNSServers, saved.DNSServers) {
+	if !stored.BlockChina || stored.BlockIPv6 || !reflect.DeepEqual(stored.DNSServers, saved.DNSServers) {
 		t.Fatalf("stored %+v", stored)
 	}
 	entries, err := f.st.ListAudit(t.Context(), 1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e := entries[0]; e.Action != "settings.traffic" || e.Detail != "blockChina=off, blockIPv6=off, dnsServers=https://dns.example/dns-query 9.9.9.9" {
+	if e := entries[0]; e.Action != "settings.traffic" || e.Detail != "blockChina=on, blockIPv6=off, dnsServers=https://dns.example/dns-query 9.9.9.9" {
 		t.Errorf("audit = %+v", e)
 	}
 
