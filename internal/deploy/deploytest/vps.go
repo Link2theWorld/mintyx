@@ -14,6 +14,7 @@ import (
 	"io"
 	"net"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,10 +22,12 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 
 	"github.com/Link2theWorld/mintyx/internal/app"
+	"github.com/Link2theWorld/mintyx/internal/certauto"
 	"github.com/Link2theWorld/mintyx/internal/deploy/sshtest"
 	"github.com/Link2theWorld/mintyx/internal/hostfw"
 	"github.com/Link2theWorld/mintyx/internal/hostport"
@@ -79,6 +82,9 @@ type VPS struct {
 	CaddyUnreachable bool
 	// CaddyInstalled is the digest of the caddy-naive on the server, "" for none.
 	CaddyInstalled string
+	// CertProblem makes the panel fail to get a certificate for that reason (a certauto.Problem);
+	// "" gets every certificate asked for.
+	CertProblem certauto.Problem
 	// PanelListenAddr is the loopback address the fake panel answers on; empty means "127.0.0.1:8088".
 	PanelListenAddr string
 	// PanelTooOld emulates an older panel binary that lacks `mintyx token create`.
@@ -119,6 +125,8 @@ type VPS struct {
 	// st is the panel's database, which the reset-password script edits the way the real
 	// panel program does from a second process.
 	st *store.Store
+	// certs are the domains the panel got a certificate for, in order.
+	certs []string
 }
 
 // New starts the VPS with a non-root login that may sudo with its password.
@@ -151,6 +159,7 @@ func New(t testing.TB) *VPS {
 		// and its firewall is left alone.
 		Ports:    freePorts{},
 		Firewall: noFirewall{},
+		Certs:    vpsCerts{v},
 		CoverSite: func(context.Context, string) string {
 			v.mu.Lock()
 			defer v.mu.Unlock()
@@ -181,6 +190,46 @@ func New(t testing.TB) *VPS {
 	return v
 }
 
+// vpsCerts gets certificates without Let's Encrypt, or fails as CertProblem says.
+type vpsCerts struct{ v *VPS }
+
+func (c vpsCerts) Paths(domain string) (string, string) {
+	return "/var/lib/mintyx/certs/" + domain + "/fullchain.pem", "/var/lib/mintyx/certs/" + domain + "/privkey.pem"
+}
+
+func (c vpsCerts) Due(domain string) bool {
+	c.v.mu.Lock()
+	defer c.v.mu.Unlock()
+	return !slices.Contains(c.v.certs, domain)
+}
+
+func (c vpsCerts) NotAfter(domain string) (time.Time, error) {
+	if c.Due(domain) {
+		return time.Time{}, os.ErrNotExist
+	}
+	return time.Now().Add(90 * 24 * time.Hour), nil
+}
+
+func (c vpsCerts) Ensure(_ context.Context, domain string, _ []netip.Addr) (bool, error) {
+	c.v.mu.Lock()
+	defer c.v.mu.Unlock()
+	if p := c.v.CertProblem; p != "" {
+		return false, &certauto.Error{Problem: p, Domain: domain, Detail: "deploytest"}
+	}
+	if slices.Contains(c.v.certs, domain) {
+		return false, nil
+	}
+	c.v.certs = append(c.v.certs, domain)
+	return true, nil
+}
+
+// Certs are the domains the panel got a certificate for, in order.
+func (v *VPS) Certs() []string {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return slices.Clone(v.certs)
+}
+
 type idleEngine struct{}
 
 func (idleEngine) Sync(context.Context) error                                { return nil }
@@ -188,7 +237,7 @@ func (idleEngine) Check(context.Context) error                               { r
 func (idleEngine) Restart(context.Context) error                             { return nil }
 func (idleEngine) Traffic(context.Context) (map[string]model.Traffic, error) { return nil, nil }
 func (idleEngine) Status(context.Context) panel.EngineStatus {
-	return panel.EngineStatus{Running: true, BinaryFound: true}
+	return panel.EngineStatus{Running: true, BinaryFound: true, Naive: &panel.NaiveStatus{BinaryFound: true}}
 }
 func (idleEngine) Logs() []string { return nil }
 

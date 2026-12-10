@@ -84,8 +84,9 @@ xattr -d com.apple.quarantine ~/Downloads/mintyx-deploy
 3. 通过 SSH 隧道调用面板自己的接口：创建管理员、填入服务器地址、新建一条 REALITY 线路和一个访客，
    取回分享链接。创建管理员要用面板的一次性设置密钥，部署器以 root 从 `/var/lib/mintyx/setup-key` 读出。
 4. 如果服务器上启用了 ufw 或 firewalld，放行这条线路的 TCP 端口。
-5. 如果部署前选了 **Myntra**（默认选中），继续在服务器上建受限 SSH 账户 `mintyx-link` 和 API 令牌，端到端验证受限隧道后再把配对包交给本机 Myntra，页面显示“已添加到本机 Myntra”；如果配对失败（比如本机还没装 Myntra），页面会提示原因并退回显示二维码和分享链接，同时提供“重试配对”。
-6. 显示结果：Myntra 配对结果（或二维码与链接）、面板管理员密码（只在这时显示，部署器不保存）；选其他客户端时还会提示该装哪个 App。
+5. 如果填了域名（见下面的“用域名再建 Naive 和 Hysteria2 线路”），再建一条 Naive 线路和一条同域名的 Hysteria2 线路。
+6. 如果部署前选了 **Myntra**（默认选中），继续在服务器上建受限 SSH 账户 `mintyx-link` 和 API 令牌，端到端验证受限隧道后再把配对包交给本机 Myntra，页面显示“已添加到本机 Myntra”；如果配对失败（比如本机还没装 Myntra），页面会提示原因并退回显示二维码和分享链接，同时提供“重试配对”。
+7. 显示结果：Myntra 配对结果（或二维码与链接）、面板管理员密码（只在这时显示，部署器不保存）；选其他客户端时还会提示该装哪个 App。
 
 面板只监听服务器的 `127.0.0.1:8088`，不对公网开放。要打开面板，点页面上的“打开面板”，
 部署器会建一条只有本机能用的 SSH 隧道；关掉部署器，隧道就断开。
@@ -111,7 +112,28 @@ ExecStart=/usr/local/bin/mintyx -data /var/lib/mintyx -listen 127.0.0.1:8088 -xr
 请先查清是谁、怎么拿到 root 的，最好重装系统后再部署。
 
 勾了“从 3x-ui 搬过来”（命令行是 `-no-line`）时，第 3 步建好管理员、填好服务器地址就结束：
-不建线路和访客，第 4 步也跳过，结果页上只有管理员密码和接下来要在服务器上运行的命令，见下面的“从 3x-ui 搬过来”。
+不建线路和访客，第 4、5 步也跳过，结果页上只有管理员密码和接下来要在服务器上运行的命令，见下面的“从 3x-ui 搬过来”。
+
+### 用域名再建 Naive 和 Hysteria2 线路
+
+客户端选 Myntra、连上的服务器还没部署过时，页面上多一个“域名（可选）”（命令行是 `-domain`，不限客户端）。
+有一个已经解析到这台服务器的域名时填上，部署器在 REALITY 线路之后再通过面板接口建两条线路：
+
+- 一条 Naive 线路，域名就是填的这个，证书选“自动申请”；
+- 一条 Hysteria2 线路，域名和服务器地址都是填的这个，证书同样自动申请，和 Naive 线路共用一张。
+  Myntra 按服务器地址把 Naive 节点的 UDP 交给同一台服务器的 Hysteria2 节点，所以服务器地址要和 Naive 的域名一样。
+
+证书由面板自己向 Let's Encrypt 申请：先确认域名解析到了这台服务器，再用 80 端口完成验证，大约半分钟，到期前自动续签
+（细节见 [API.md](../API.md) 的“自动申请证书”）。面板会在 ufw / firewalld 里放行 80/tcp 和两条线路的端口；
+云服务商控制台里的安全组要自己放行 TCP 80、Naive 的 TCP 端口和 Hysteria2 的 UDP 端口，结果页上写着具体端口。
+填域名即表示同意 Let's Encrypt 的订户协议。域名前面不能开 Cloudflare 一类的 CDN 代理，否则验证到不了这台服务器。
+
+申请不到证书不算部署失败：部署照常完成，REALITY 线路和 Myntra 配对都不受影响，结果页写明原因
+（域名没有解析记录、解析到了别处、80 端口被别的程序占着、Let's Encrypt 连不上 80 端口、申请太频繁等）。
+处理好之后，到面板里用这个域名新建还没有的线路（申请不到证书时两条都没有），证书选“自动申请”即可。
+部署中途失败后点“重试”时，已经建好的域名线路会保留，不会重复新建。
+
+已经部署过的服务器不提供这个选项，部署器也不会去动它的线路；命令行对这样的服务器加 `-domain` 时，这一步报告 `skipped`。
 
 “改用密钥登录”的建议只在服务器仍接受密码登录时出现：连接时部署器以 root 运行 `sshd -T` 查看实际配置。
 查不出结果时，如果你是用密码连上来的，照样给出建议。
@@ -139,7 +161,7 @@ Myntra 里的服务器显示“需要重新配对”时，用部署器连上这�
 页面最后显示“已重新配对到本机 Myntra”。配对失败时点“重试配对”，也还是只重新配对。
 
 服务器地址和 SSH 端口要和上次配对时填得一样：Myntra 按这两项认出是同一台服务器，写法不同（比如上次用 IP、这次用域名）
-就会当成另一台再添加一台。
+就会当成另一台再添加一台。认出是同一台时，新版 Myntra 保留服务器原来的名称；较早的 Myntra 会把名称改成服务器地址。
 
 “只重新配对”只在连上的服务器已经部署过、客户端选了 Myntra 时出现：部署器连接时通过 SSH 隧道问一下面板是否已经有了管理员。
 面板服务没在运行时问不到，这个选项也就不出现；这时先选“其他客户端”点一次“开始部署”：已部署的服务器照样不改账号和线路，
@@ -176,7 +198,8 @@ sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -apply && su
 | `/var/lib/mintyx/` | 面板数据（权限 0700） |
 | `/var/lib/mintyx/setup-key` | 面板还没有管理员时的一次性设置密钥（权限 0600），设置完成后面板自己删掉 |
 | `/etc/systemd/system/mintyx.service` | 开机自启的服务 |
-| ufw / firewalld | 仅在已启用时，放行线路的端口（Hysteria2 放 UDP，其余放 TCP）；之后在面板里新建、改端口、删除线路时，面板自己放行或撤掉它加的规则；从不放行面板端口 |
+| ufw / firewalld | 仅在已启用时，放行线路的端口（Hysteria2 放 UDP，其余放 TCP）；之后在面板里新建、改端口、删除线路时，面板自己放行或撤掉它加的规则；填了域名时面板还放行 80/tcp 用来申请证书，最后一条自动申请证书的线路删掉时撤掉；从不放行面板端口 |
+| `/var/lib/mintyx/certs/` | 仅在填了域名时：面板为它申请的证书和私钥（私钥权限 0600），以及面板的 Let's Encrypt 账户密钥 |
 | 缺少时安装的软件包 | `curl`、`unzip`（只有在服务器上没有可用的下载或解压工具时） |
 
 选择“一键改用密钥登录”时还会：
@@ -299,6 +322,8 @@ mintyx-deploy myntra -host 203.0.113.7 -name 东京 -no-client -json  # 重新�
   给要从 3x-ui 搬过来的服务器用，见上面的“从 3x-ui 搬过来”。也可以写成 `--no-line`。
 - `-myntra`：部署完成后立即把这台服务器配对到本机 Myntra（默认复用或新建名为 `Myntra` 的访客；如果服务器已经部署过，也会直接完成配对而不改动已有账号和线路）。
 - `-name 名称`：配合 `-myntra` 使用，在 Myntra 里显示的服务器名称（默认用 `-host`）。
+- `-domain 域名`：已经解析到服务器的域名，再建一条 Naive 线路和一条同域名的 Hysteria2 线路，
+  见上面的“用域名再建 Naive 和 Hysteria2 线路”。给了它即表示同意 Let's Encrypt 的订户协议。不能和 `-no-line` 一起用。
 
 `myntra` 命令支持登录参数以及：
 
@@ -306,7 +331,8 @@ mintyx-deploy myntra -host 203.0.113.7 -name 东京 -no-client -json  # 重新�
 - `-no-client`：只配对。照常建 SSH 通道（`mintyx-link`）和面板令牌、验证隧道后交给 Myntra，但不复用也不新建访客，也不导入链接，`-client-name` 用不上。
   网页上的“只重新配对”做的是同一件事，见上面的“重新配对到 Myntra”。
   给节点本来就从别的订阅来的服务器用：用它重新配对，面板的访客列表和 Myntra 的订阅列表都不变。
-  Myntra 里显示的名称则换成这次的 `-name`，所以重新配对时要带上原来的 `-name`，否则会变成 `-host` 的值。
+  不带 `-name` 时，部署器把 `-host` 的值当作名称交给 Myntra；新版 Myntra 认出是已有的服务器时保留它原来的名称，
+  较早的 Myntra 则会把名称改成 `-host` 的值，这时重新配对要带上原来的 `-name`。带了 `-name` 就换成这个名称。
   `-host`、`-port` 也要和上次配对时写得一样：Myntra 按 SSH 地址和端口认出是同一台服务器，写法不同（比如上次用 IP、这次用域名）就会当成另一台再添加一台，
   原来那一台不会更新，部署器这次也收不回上次配对留下的令牌和公钥。也可以写成 `--no-client`。
 - `-name 名称`：在 Myntra 里显示的服务器名称（默认用 `-host`）。
@@ -332,6 +358,16 @@ mintyx-deploy myntra -host 203.0.113.7 -name 东京 -no-client -json  # 重新�
 
 加了 `-no-line` 时，`line` 和 `firewall` 两步的 `status` 是 `skipped`，没有 `link`、`lineName`、`port`、`firewall`，
 多一个 `"lineSkipped":true`；`ok` 照样是 `true`，退出码 0。
+
+加了 `-domain` 时，`steps` 在 `firewall` 之后多一个 `domain` 步骤，输出里多一个 `domain` 对象：
+
+```json
+"domain":{"ok":true,"name":"naive.example.com","naivePort":8443,"hysteria2Port":443}
+```
+
+申请不到证书时 `domain.ok` 为 `false`，`domain.error` 的 `code` 是 `certificate`，`field` 说明原因
+（`no_address`、`elsewhere`、`port80_busy`、`unreachable`、`wrong_answer`、`rate_limited`、`ca_unreachable`、`ca_refused`），
+多数还有 `hint`；整个输出的 `ok` 照样是 `true`，退出码 0。
 
 `myntra -json` 成功时的输出（一行 JSON，**绝不含私钥或 API 令牌**）：
 
