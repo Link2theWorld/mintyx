@@ -43,10 +43,12 @@ export const xhttpSchema = z.object({
   keyFile: z.string(),
 });
 
+/** autoCert has the panel get and renew the certificate for domain; certFile and keyFile then say where it keeps it. */
 export const hysteria2Schema = z.object({
   domain: z.string(),
   certFile: z.string(),
   keyFile: z.string(),
+  autoCert: z.boolean().optional(),
   obfsPassword: z.string(),
 });
 
@@ -55,8 +57,12 @@ export const naiveSchema = z.object({
   domain: z.string(),
   certFile: z.string(),
   keyFile: z.string(),
+  autoCert: z.boolean().optional(),
   cover: z.string(),
 });
+
+/** In the line list only, for a line whose certificate the panel keeps: when it expires and why its last renewal failed. */
+const certStatus = { certExpiresAt: z.string().optional(), certProblem: z.string().optional() };
 
 /**
  * A forward line passes what reaches its port on to host:port, over one network. sources, when not
@@ -118,11 +124,11 @@ const saved = {
 export const lineSchema = z.discriminatedUnion("protocol", [
   lineVariants[0].extend(saved),
   lineVariants[1].extend(saved),
-  lineVariants[2].extend(saved),
+  lineVariants[2].extend({ ...saved, hysteria2: hysteria2Schema.extend(certStatus) }),
   lineVariants[3].extend({
     ...saved,
     /** frontLineId, in the line list only, is the REALITY line that hands this line connections, whose port visitors dial. */
-    naive: naiveSchema.extend({ frontLineId: z.number().int().optional() }),
+    naive: naiveSchema.extend({ frontLineId: z.number().int().optional(), ...certStatus }),
   }),
   lineVariants[4].extend(saved),
   lineVariants[5].extend(saved),

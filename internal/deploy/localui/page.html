@@ -293,6 +293,11 @@ footer .prefs { display: flex; align-items: center; gap: 8px; flex-basis: 100%; 
           <label class="chip"><input type="checkbox" id="repairOnly"><span data-i18n="repairOnly"></span></label>
           <p class="muted" data-i18n="repairOnlyHint"></p>
         </div>
+        <div class="field migrate" id="domainBox" hidden>
+          <label for="domain" data-i18n="domainLabel"></label>
+          <input type="text" id="domain" autocomplete="off" spellcheck="false" placeholder="naive.example.com">
+          <p class="muted" data-i18n="domainHint"></p>
+        </div>
       </div>
       <div class="card">
         <h2 data-i18n="regionTitle"></h2>
@@ -338,6 +343,8 @@ footer .prefs { display: flex; align-items: center; gap: 8px; flex-basis: 100%; 
         <p class="muted" id="myntraPrevNote" hidden></p>
       </div>
       <div class="note err" id="myntraFailNote" hidden role="alert"></div>
+      <div class="note ok" id="domainOkNote" hidden></div>
+      <div class="note warn" id="domainFailNote" hidden role="alert"></div>
 
       <div class="card" id="shareCard" hidden>
         <h2 data-i18n="shareTitle"></h2>
@@ -448,6 +455,8 @@ const TEXT = {
     client_myntra: "Myntra", client_other: "其他客户端",
     repairOnly: "只重新配对",
     repairOnlyHint: "只把服务器重新配对到本机 Myntra：面板里的访客和线路保持原样，Myntra 也不导入线路。",
+    domainLabel: "域名（可选）",
+    domainHint: "有一个已经解析到这台服务器的域名时填上：除了 REALITY 线路，还会建一条 Naive 线路和一条同域名的 Hysteria2 线路，一起配对到 Myntra。面板用 80 端口向 Let's Encrypt 申请证书，到期前自动续签；填写即表示同意 Let's Encrypt 的订户协议。这个域名不能开着 Cloudflare 一类的 CDN 代理。",
     regionTitle: "服务器在哪个地区？", regionHint: "用来给线路挑一个合适的伪装站点。不确定就选“不确定”。",
     region_jp: "日本", region_kr: "韩国", region_hk: "香港", region_tw: "台湾", region_sg: "新加坡",
     region_us: "美国", region_eu: "欧洲", region_other: "其他", region_unsure: "不确定",
@@ -456,7 +465,7 @@ const TEXT = {
     deploy: "开始部署", deploying: "正在部署…", retry: "重试",
     deployNote: "会在服务器上安装 Mintyx 面板和 Xray，并注册为开机自启的服务。面板只监听服务器本机，不对外开放。",
     s_inspect: "检查系统", s_panel: "上传面板程序", s_xray: "安装 Xray 和 Caddy", s_service: "启动面板服务",
-    s_setup: "创建管理员", s_line: "创建线路", s_firewall: "放行线路端口", s_myntra: "配对到本机 Myntra",
+    s_setup: "创建管理员", s_line: "创建线路", s_firewall: "放行线路端口", s_domain: "建 Naive 和 Hysteria2 线路", s_myntra: "配对到本机 Myntra",
     d_unchanged: "已是最新", d_uploaded: "已上传", d_started: "已启动", d_restarted: "已重启",
     d_none: "没有启用的防火墙，无需改动", d_ufw: "已在 ufw 放行", d_firewalld: "已在 firewalld 放行",
     alreadyTitle: "这台服务器已经装过 Mintyx。", alreadyBody: "没有改动任何账号和线路。用你当初保存的密码打开面板即可继续管理；忘了密码可以在下面重置。",
@@ -481,6 +490,17 @@ const TEXT = {
     copyLink: "复制链接", lineInfo: "端口 TCP {port}",
     fwOpened: "已在服务器防火墙（{fw}）放行 TCP {port}。", fwNone: "服务器上没有启用防火墙。",
     fwCloud: "如果服务商控制台里还有“安全组”或“防火墙”，请在那里也放行 TCP {port}。",
+    domainOk: "已为 {domain} 建好 Naive 线路（TCP {naive}）和 Hysteria2 线路（UDP {hy2}），证书由面板申请，到期前自动续签。如果服务商控制台里还有“安全组”或“防火墙”，请在那里也放行 TCP 80、TCP {naive} 和 UDP {hy2}。",
+    domainFail: "{domain} 的 Naive 和 Hysteria2 线路没有全部建成。",
+    domainFailHint: "REALITY 线路照常能用。处理好之后，到面板里看看这个域名的线路，还没有的那条用这个域名新建，证书选“自动申请”。",
+    c_no_address: "这个域名还没有解析记录。先在域名服务商那里把它解析到这台服务器的 IP。",
+    c_elsewhere: "这个域名没有解析到这台服务器。检查解析记录；开着 Cloudflare 一类的 CDN 代理时，先把这个域名的代理关掉。",
+    c_port80_busy: "这台服务器的 80 端口被别的程序占着（比如 Nginx），申请证书要用它。",
+    c_unreachable: "Let's Encrypt 从外面连不上这台服务器的 80 端口。服务器防火墙已经放行了它；请到云服务商的控制台，在安全组（云防火墙）里放行 80/tcp。",
+    c_wrong_answer: "Let's Encrypt 访问这个域名的 80 端口时，响应的不是这台服务器。检查域名是不是还指向别的服务器，或者前面有 CDN。",
+    c_rate_limited: "申请得太频繁，Let's Encrypt 暂时不给这个域名发证书了。过一段时间（通常一小时）再试。",
+    c_ca_unreachable: "这台服务器连不上 Let's Encrypt，稍后再试。",
+    c_ca_refused: "Let's Encrypt 没有给这个域名发证书。",
     appsTitle: "用哪个 App？", appsHint: "下面这些客户端可以直接导入上面的链接或二维码。",
     appsGuide: "各平台下载与导入步骤",
     panelTitle: "打开管理面板", panelHint: "面板不对公网开放。点下面的按钮，部署器会通过 SSH 建立一条隧道，只有这台电脑能访问；关闭本程序后隧道即断开。",
@@ -549,6 +569,8 @@ const TEXT = {
     client_myntra: "Myntra", client_other: "Other clients",
     repairOnly: "Re-pair only",
     repairOnlyHint: "Only pairs the server with Myntra on this computer again: the panel's visitors and lines stay as they are, and Myntra imports no nodes.",
+    domainLabel: "Domain (optional)",
+    domainHint: "Fill this in when you have a domain that already points at this server: besides the REALITY line, a Naive line and a Hysteria2 line on the same domain are made and paired with Myntra too. The panel gets their certificate from Let's Encrypt over port 80 and renews it before it expires; filling this in means you accept the Let's Encrypt Subscriber Agreement. The domain must not sit behind a CDN proxy such as Cloudflare's.",
     regionTitle: "Where is the server?", regionHint: "Used to pick a suitable cover site for the line. Choose “Not sure” if you do not know.",
     region_jp: "Japan", region_kr: "Korea", region_hk: "Hong Kong", region_tw: "Taiwan", region_sg: "Singapore",
     region_us: "United States", region_eu: "Europe", region_other: "Other", region_unsure: "Not sure",
@@ -557,7 +579,7 @@ const TEXT = {
     deploy: "Deploy", deploying: "Deploying…", retry: "Try again",
     deployNote: "This installs the Mintyx panel and Xray on the server as a service that starts at boot. The panel listens on the server's own loopback only.",
     s_inspect: "Check the system", s_panel: "Upload the panel", s_xray: "Install Xray and Caddy", s_service: "Start the panel service",
-    s_setup: "Create the admin", s_line: "Create the line", s_firewall: "Open the line's port", s_myntra: "Pair with Myntra on this computer",
+    s_setup: "Create the admin", s_line: "Create the line", s_firewall: "Open the line's port", s_domain: "Make the Naive and Hysteria2 lines", s_myntra: "Pair with Myntra on this computer",
     d_unchanged: "already up to date", d_uploaded: "uploaded", d_started: "started", d_restarted: "restarted",
     d_none: "no active firewall, nothing to change", d_ufw: "allowed in ufw", d_firewalld: "allowed in firewalld",
     alreadyTitle: "Mintyx is already installed on this server.", alreadyBody: "No account or line was touched. Open the panel with the password you saved back then; if you lost it, reset it below.",
@@ -582,6 +604,17 @@ const TEXT = {
     copyLink: "Copy link", lineInfo: "TCP port {port}",
     fwOpened: "TCP {port} was allowed in the server's firewall ({fw}).", fwNone: "No firewall is active on the server.",
     fwCloud: "If your provider's console has a “security group” or “firewall”, allow TCP {port} there too.",
+    domainOk: "A Naive line (TCP {naive}) and a Hysteria2 line (UDP {hy2}) were made for {domain}; the panel got their certificate and renews it before it expires. If your provider's console has a “security group” or “firewall”, allow TCP 80, TCP {naive} and UDP {hy2} there too.",
+    domainFail: "Not all of the Naive and Hysteria2 lines for {domain} were made.",
+    domainFailHint: "The REALITY line works all the same. Once this is fixed, look at the panel's lines for this domain and make whichever of the two is missing, with this domain and the certificate set to “Get one automatically”.",
+    c_no_address: "The domain has no DNS record yet. Point it at this server's IP address at your domain provider first.",
+    c_elsewhere: "The domain does not point at this server. Check its DNS records; if a CDN proxy such as Cloudflare's is on for it, turn the proxy off for this domain.",
+    c_port80_busy: "Another program on this server, such as Nginx, holds port 80, which getting a certificate needs.",
+    c_unreachable: "Let's Encrypt cannot reach port 80 on this server from outside. The server's firewall already allows it; allow 80/tcp in your cloud provider's security group too.",
+    c_wrong_answer: "When Let's Encrypt fetched the domain on port 80, something other than this server answered. Check whether the domain still points at another server or sits behind a CDN.",
+    c_rate_limited: "Let's Encrypt is turning away requests for this domain for a while because there were too many. Try again later, usually after an hour.",
+    c_ca_unreachable: "This server cannot reach Let's Encrypt. Try again later.",
+    c_ca_refused: "Let's Encrypt did not issue a certificate for this domain.",
     appsTitle: "Which app?", appsHint: "These clients can import the link or QR code above directly.",
     appsGuide: "Download and import steps for each platform",
     panelTitle: "Open the admin panel", panelHint: "The panel is not exposed to the internet. The button opens an SSH tunnel that only this computer can use; it closes when this program exits.",
@@ -825,9 +858,18 @@ function repairOffered() {
 }
 
 function renderRepair() {
+  const running = !!(state && state.deploy && state.deploy.running);
   $("repairBox").hidden = !repairOffered();
   $("repairOnly").checked = repairOnly;
-  $("repairOnly").disabled = !!(state && state.deploy && state.deploy.running);
+  $("repairOnly").disabled = running;
+  $("domainBox").hidden = !domainOffered();
+  $("domain").disabled = running;
+}
+
+/* The Naive and Hysteria2 lines for a domain are made with the first line, so only a deploy that
+   makes it, and pairs with Myntra, takes one. */
+function domainOffered() {
+  return !(state && state.connection && state.connection.deployed) && clientMode === "myntra" && !fromXui;
 }
 
 function renderRegions() {
@@ -911,6 +953,20 @@ function renderResult(job) {
       $("myntraPrevNote").textContent = notes.length ? notes.join(" ") : t("prevDone", { token: prev.tokenName });
     }
   }
+  const domainOk = !!(res && res.domain && !res.domainError);
+  $("domainOkNote").hidden = !domainOk;
+  if (domainOk) $("domainOkNote").textContent = t("domainOk", { domain: res.domain, naive: res.naivePort, hy2: res.hysteria2Port });
+  const domainBox = $("domainFailNote");
+  domainBox.replaceChildren();
+  domainBox.hidden = !(res && res.domainError);
+  if (res && res.domainError) {
+    const err = res.domainError;
+    const certKey = "c_" + (err.field || "");
+    const reason = err.code === "certificate" && TEXT[lang][certKey] !== undefined ? t(certKey) : errorText(err);
+    domainBox.append(el("strong", { text: t("domainFail", { domain: res.domain }) }), el("span", { text: reason + " " + t("domainFailHint") }));
+    if (err.message) domainBox.append(el("span", { class: "mono", text: err.message }));
+  }
+
   const failBox = $("myntraFailNote");
   failBox.replaceChildren();
   failBox.hidden = !myntraFail;
@@ -1098,7 +1154,8 @@ function wire() {
     const pairMyntra = clientMode === "myntra" && !fromXui;
     const clientName = pairMyntra ? "Myntra" : (lang === "zh" ? "我的设备" : "My device");
     const skipVisitor = repairOffered() && repairOnly;
-    const res = await api("POST", "/api/deploy", { region, clientName, skipFirstLine: fromXui, pairMyntra, skipVisitor });
+    const domain = domainOffered() ? $("domain").value.trim() : "";
+    const res = await api("POST", "/api/deploy", { region, clientName, skipFirstLine: fromXui, pairMyntra, skipVisitor, domain });
     if (!res.ok) { showError($("deployError"), res.error, true); $("deployBtn").disabled = false; if (res.error.code === "not_connected") await refresh(); return; }
     await refresh();
   });

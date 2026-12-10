@@ -260,6 +260,9 @@ func classify(err error) *cliError {
 		e.Code, e.Hint = "sshd_forwarding_disabled", "allow local TCP forwarding for mintyx-link in /etc/ssh/sshd_config (Match User mintyx-link / AllowTcpForwarding local), reload sshd, and try again"
 	case errors.As(err, &verifyErr):
 		e.Code, e.Hint = "link_verify_failed", "check sshd configuration on the server (e.g. AllowUsers/AllowGroups) and verify the panel service is running"
+	case errors.As(err, &panelErr) && panelErr.Code == "certificate":
+		// The panel could not get a certificate; its field names why, as certauto does.
+		e.Code, e.Field, e.Hint = "certificate", panelErr.Field, certHints[panelErr.Field]
 	case errors.As(err, &panelErr):
 		e.Code = "panel"
 	case errors.Is(err, context.DeadlineExceeded):
@@ -268,6 +271,17 @@ func classify(err error) *cliError {
 		e.Code = "canceled"
 	}
 	return e
+}
+
+// certHints is what to do about each reason the panel gives for not getting a certificate.
+var certHints = map[string]string{
+	"no_address":     "add a DNS record pointing the domain at the server, wait a few minutes, then make the lines in the panel",
+	"elsewhere":      "point the domain at this server; with a CDN proxy such as Cloudflare's on, turn it off for this domain",
+	"port80_busy":    "stop the program on the server that holds port 80, then make the lines in the panel",
+	"unreachable":    "the server's firewall allows 80/tcp; allow it in the cloud provider's security group too",
+	"wrong_answer":   "check whether the domain still points at another server or sits behind a CDN",
+	"rate_limited":   "Let's Encrypt is turning requests for this domain away for now; try again in an hour or so",
+	"ca_unreachable": "the server could not reach Let's Encrypt; try again later",
 }
 
 // reporter prints one command's outcome: as JSON for programs, as text for people.
@@ -734,6 +748,17 @@ type deployOut struct {
 	LineSkipped bool `json:"lineSkipped,omitempty"`
 	// Myntra holds the pairing outcome when -myntra was given; it never contains any private key or token.
 	Myntra *myntraDeployOut `json:"myntra,omitempty"`
+	// Domain is what came of -domain, when the deploy got that far.
+	Domain *domainOut `json:"domain,omitempty"`
+}
+
+// domainOut is the Naive and Hysteria2 lines -domain asked for. Error does not fail the deploy.
+type domainOut struct {
+	OK            bool      `json:"ok"`
+	Name          string    `json:"name"`
+	NaivePort     int       `json:"naivePort,omitempty"`
+	Hysteria2Port int       `json:"hysteria2Port,omitempty"`
+	Error         *cliError `json:"error,omitempty"`
 }
 
 func validateLabel(field, value string) (string, *cliError) {
@@ -759,7 +784,11 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 			"addresses set in the panel stay as they are.\n"+
 			"With -no-line the deploy ends once the admin is created: no line, no visitor, no firewall\n"+
 			"change. That is for moving over from 3x-ui, whose data mintyx import-3xui then writes into the\n"+
-			"empty panel on the server; 3x-ui keeps running meanwhile. Give -no-line again when resuming.")
+			"empty panel on the server; 3x-ui keeps running meanwhile. Give -no-line again when resuming.\n"+
+			"With -domain, a domain already pointing at the server, it also makes a Naive line and a\n"+
+			"Hysteria2 line for that domain, whose certificate the panel gets from Let's Encrypt and renews;\n"+
+			"-myntra then pairs all three. Not getting the certificate leaves the deploy a success, with the\n"+
+			"reason under \"domain\": the REALITY line works, and the panel can make the two lines later.")
 	var l loginFlags
 	l.register(fs)
 	adminUser := fs.String("admin-user", deploy.AdminUser, "the panel admin a fresh server gets, and the one $"+envAdminPassword+" signs in as")
@@ -771,6 +800,7 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 	noLine := fs.Bool("no-line", false, "stop after creating the admin: no line, no visitor, no firewall change, for moving over from 3x-ui with mintyx import-3xui; -region and -client-name go unused")
 	myntra := fs.Bool("myntra", false, "after deploying, pair this server with Myntra on this computer")
 	displayName := fs.String("name", "", "display name for this server in Myntra, used with -myntra (default: the -host value)")
+	domain := fs.String("domain", "", "a domain pointing at the server, for a Naive line and a Hysteria2 line besides the REALITY one; giving it accepts the Let's Encrypt Subscriber Agreement")
 	timeout := fs.Duration("timeout", 20*time.Minute, "give up after this long")
 	if exit, ok := r.parse(fs, args); !ok {
 		return exit
@@ -794,6 +824,13 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 	} else if *myntra {
 		// Pairing creates a visitor, and mintyx import-3xui only goes into a panel without one.
 		return r.fail(usageError("myntra", "-myntra does not go with -no-line: import from 3x-ui first, then run mintyx-deploy myntra"))
+	}
+	dom := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(*domain), "."))
+	if dom != "" && *noLine {
+		return r.fail(usageError("domain", "-domain does not go with -no-line: make the Naive and Hysteria2 lines in the panel after the import"))
+	}
+	if dom != "" && !deploy.ValidDomain(dom) {
+		return r.fail(usageError("domain", "-domain %q is not a domain name; give one such as naive.example.com, without https:// or a port", *domain))
 	}
 	if *myntra {
 		var e *cliError
@@ -834,6 +871,9 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 	defer client.Close()
 	out.Server = srv
 	for _, id := range deploy.Steps {
+		if id == deploy.StepDomain && dom == "" {
+			continue
+		}
 		out.Steps = append(out.Steps, stepOut{ID: id, Status: "pending"})
 	}
 	if *myntra {
@@ -856,12 +896,18 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 	earlier := env.getenv(envAdminPassword)
 	res, err := client.Deploy(ctx, deploy.Request{
 		Region: reg, ClientName: name, PanelBinary: pl.binary, Report: report, AdminPassword: earlier, AdminUser: admin,
-		GeoDir: *geoDir, UpdateGeo: *updateGeo, SkipFirstLine: *noLine,
+		GeoDir: *geoDir, UpdateGeo: *updateGeo, SkipFirstLine: *noLine, Domain: dom,
 	})
 	if res != nil {
 		out.AlreadyDeployed, out.Arch, out.AdminUser, out.AdminPassword = res.AlreadyDeployed, res.Arch, res.AdminUser, res.AdminPassword
 		out.Link, out.LineName, out.Port, out.Firewall = res.Link, res.LineName, res.Port, res.Firewall
 		out.LineSkipped = res.LineSkipped
+		switch {
+		case res.DomainError != nil:
+			out.Domain = &domainOut{Name: dom, Error: classify(res.DomainError)}
+		case res.DomainLines != "":
+			out.Domain = &domainOut{OK: true, Name: res.DomainLines, NaivePort: res.NaivePort, Hysteria2Port: res.Hysteria2Port}
+		}
 	}
 	t := client.Target()
 	rerun := "deploy"
@@ -938,6 +984,16 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 		}
 		if out.Firewall != "" {
 			fmt.Fprintf(w, "Firewall  %s\n", out.Firewall)
+		}
+		if d := out.Domain; d != nil && d.OK {
+			fmt.Fprintf(w, "Domain    %s: Naive on TCP %d, Hysteria2 on UDP %d, certificate renewed by the panel\n", d.Name, d.NaivePort, d.Hysteria2Port)
+			fmt.Fprintf(w, "          a cloud security group must allow TCP 80, TCP %d and UDP %d too\n", d.NaivePort, d.Hysteria2Port)
+		} else if d != nil {
+			fmt.Fprintf(w, "Domain    not all of the Naive and Hysteria2 lines for %s were made: %s\n", d.Name, d.Error.Message)
+			if d.Error.Hint != "" {
+				fmt.Fprintf(w, "          %s\n", d.Error.Hint)
+			}
+			fmt.Fprintln(w, "          the REALITY line works all the same")
 		}
 		if out.AdminPassword != "" {
 			fmt.Fprintf(w, "Admin     %s\nPassword  %s\n", out.AdminUser, out.AdminPassword)

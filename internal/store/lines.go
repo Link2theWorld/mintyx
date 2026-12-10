@@ -35,6 +35,7 @@ type hysteria2JSON struct {
 	CertFile     string `json:"cert_file"`
 	KeyFile      string `json:"key_file"`
 	ObfsPassword string `json:"obfs_password"`
+	AutoCert     bool   `json:"auto_cert,omitempty"`
 }
 
 type naiveJSON struct {
@@ -43,6 +44,7 @@ type naiveJSON struct {
 	KeyFile   string `json:"key_file"`
 	Cover     string `json:"cover"`
 	RelayPort int    `json:"relay_port"`
+	AutoCert  bool   `json:"auto_cert,omitempty"`
 }
 
 type forwardJSON struct {
@@ -81,10 +83,10 @@ func encodeParams(l *model.Line) (string, error) {
 		v = xhttpJSON{x.Path, x.Domain, string(x.Security), x.CertFile, x.KeyFile}
 	case l.Protocol == model.Hysteria2 && l.Hysteria2 != nil:
 		h := l.Hysteria2
-		v = hysteria2JSON{h.Domain, h.CertFile, h.KeyFile, h.ObfsPassword}
+		v = hysteria2JSON{h.Domain, h.CertFile, h.KeyFile, h.ObfsPassword, h.AutoCert}
 	case l.Protocol == model.Naive && l.Naive != nil:
 		n := l.Naive
-		v = naiveJSON{n.Domain, n.CertFile, n.KeyFile, n.Cover, n.RelayPort}
+		v = naiveJSON{n.Domain, n.CertFile, n.KeyFile, n.Cover, n.RelayPort, n.AutoCert}
 	case l.Protocol == model.Forward && l.Forward != nil:
 		f := l.Forward
 		sources := slices.Clone(f.Sources)
@@ -119,12 +121,12 @@ func decodeParams(l *model.Line, raw string) error {
 	case model.Hysteria2:
 		var h hysteria2JSON
 		if err = json.Unmarshal([]byte(raw), &h); err == nil {
-			l.Hysteria2 = &model.Hysteria2Params{Domain: h.Domain, CertFile: h.CertFile, KeyFile: h.KeyFile, ObfsPassword: h.ObfsPassword}
+			l.Hysteria2 = &model.Hysteria2Params{Domain: h.Domain, CertFile: h.CertFile, KeyFile: h.KeyFile, ObfsPassword: h.ObfsPassword, AutoCert: h.AutoCert}
 		}
 	case model.Naive:
 		var n naiveJSON
 		if err = json.Unmarshal([]byte(raw), &n); err == nil {
-			l.Naive = &model.NaiveParams{Domain: n.Domain, CertFile: n.CertFile, KeyFile: n.KeyFile, Cover: n.Cover, RelayPort: n.RelayPort}
+			l.Naive = &model.NaiveParams{Domain: n.Domain, CertFile: n.CertFile, KeyFile: n.KeyFile, Cover: n.Cover, RelayPort: n.RelayPort, AutoCert: n.AutoCert}
 		}
 	case model.Forward:
 		var f forwardJSON

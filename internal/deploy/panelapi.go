@@ -65,6 +65,15 @@ func newPanelClient(addr, bearer string, dial func(context.Context, string) (net
 
 func (p *panelClient) close() { p.http.CloseIdleConnections() }
 
+// patient is p, sign-in included, waiting up to wait for each answer instead of a minute.
+func (p *panelClient) patient(wait time.Duration) *panelClient {
+	c := *p
+	h := *p.http
+	h.Timeout = wait
+	c.http = &h
+	return &c
+}
+
 func (p *panelClient) do(ctx context.Context, method, path string, in, out any) error {
 	var body io.Reader
 	if in != nil {

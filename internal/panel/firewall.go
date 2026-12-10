@@ -75,25 +75,29 @@ func lineFirewall(snap hostfw.Snapshot, l model.Line) string {
 // a port the firewall let in already is someone else's and is left alone. Failing to open one does
 // not undo the line: the line list then shows the port as closed. Callers hold s.mu.
 func (s *Server) openFirewall(r *http.Request, l model.Line) {
-	ctx := context.WithoutCancel(r.Context())
+	s.openRules(context.WithoutCancel(r.Context()), func(action, detail string) { s.audit(r, action, l.Name, detail) }, lineRules(l))
+}
+
+// openRules is openFirewall for any rules; note writes the audit log entries. Callers hold s.mu.
+func (s *Server) openRules(ctx context.Context, note func(action, detail string), rules []hostfw.Rule) {
 	snap := s.fw.Look(ctx)
 	if snap.Backend == hostfw.None {
 		return
 	}
-	for _, rule := range lineRules(l) {
+	for _, rule := range rules {
 		if snap.Allows(rule) {
 			continue
 		}
 		defer s.forgetFirewall()
 		if err := s.fw.Open(ctx, snap.Backend, rule); err != nil {
 			s.log.Error("panel: open the firewall", "rule", rule.String(), "err", err)
-			s.audit(r, "firewall.open.fail", l.Name, rule.String()+": "+err.Error())
+			note("firewall.open.fail", rule.String()+": "+err.Error())
 			continue
 		}
 		if err := s.st.AddFirewallRule(ctx, rule.Port, model.Network(rule.Proto), string(snap.Backend)); err != nil {
 			s.log.Error("panel: record a firewall rule", "rule", rule.String(), "err", err)
 		}
-		s.audit(r, "firewall.open", l.Name, rule.String()+" ("+string(snap.Backend)+")")
+		note("firewall.open", rule.String()+" ("+string(snap.Backend)+")")
 	}
 }
 

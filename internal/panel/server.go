@@ -15,6 +15,7 @@ import (
 	"net/netip"
 	"net/url"
 	"path"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -23,6 +24,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/Link2theWorld/mintyx/internal/attack"
+	"github.com/Link2theWorld/mintyx/internal/certauto"
 	"github.com/Link2theWorld/mintyx/internal/hostapps"
 	"github.com/Link2theWorld/mintyx/internal/hostcheck"
 	"github.com/Link2theWorld/mintyx/internal/hostfw"
@@ -164,7 +166,10 @@ type Config struct {
 	// SetupKeyFile is where a panel without an admin keeps the key its setup asks for; "" keeps
 	// the key in memory alone, which only tests can read.
 	SetupKeyFile string
-	Logger       *slog.Logger
+	// Certs gets the certificates of lines that ask the panel for one; nil keeps them under
+	// DataDir/certs, from Let's Encrypt, and with no DataDir lines must bring their own.
+	Certs  Certs
+	Logger *slog.Logger
 }
 
 // PanelCert is the certificate the panel terminates TLS with.
@@ -294,6 +299,9 @@ type Server struct {
 
 	hostHealth *hosthealth.Reader
 	health     healthState
+
+	certs     Certs
+	certState certState
 }
 
 func New(cfg Config) (*Server, error) {
@@ -367,6 +375,9 @@ func New(cfg Config) (*Server, error) {
 	}
 	if s.fw == nil {
 		s.fw = hostfw.New(hostfw.Options{})
+	}
+	if s.certs = cfg.Certs; s.certs == nil && cfg.DataDir != "" {
+		s.certs = certauto.New(certauto.Options{Dir: filepath.Join(cfg.DataDir, "certs")})
 	}
 	if s.exitRTT = cfg.ExitRTT; s.exitRTT == nil {
 		s.exitRTT = func(ctx context.Context, host string, port int) (time.Duration, error) {

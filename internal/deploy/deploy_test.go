@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Link2theWorld/mintyx/internal/certauto"
 	"github.com/Link2theWorld/mintyx/internal/deploy/deploytest"
 )
 
@@ -799,6 +800,174 @@ func TestDeployRejectsAnUnsafeGeoDir(t *testing.T) {
 	for _, dir := range []string{"/usr/local/share/xray", "/opt/geo-files_2", "/srv/geo.d"} {
 		if !ValidGeoDir(dir) {
 			t.Errorf("GeoDir %q was refused", dir)
+		}
+	}
+}
+
+// domainLineView is a panel line with what the domain step sets.
+type domainLineView struct {
+	Protocol string `json:"protocol"`
+	Host     string `json:"host"`
+	Port     int    `json:"port"`
+	Naive    *struct {
+		Domain   string `json:"domain"`
+		AutoCert bool   `json:"autoCert"`
+	} `json:"naive"`
+	Hysteria2 *struct {
+		Domain   string `json:"domain"`
+		AutoCert bool   `json:"autoCert"`
+	} `json:"hysteria2"`
+}
+
+func panelLines(t *testing.T, c *Client, user, password string) []domainLineView {
+	t.Helper()
+	ctx := testContext(t)
+	p := c.panel()
+	defer p.close()
+	if err := p.do(ctx, http.MethodPost, "/api/login", map[string]string{"username": user, "password": password}, nil); err != nil {
+		t.Fatalf("login: %v", err)
+	}
+	var l struct {
+		Lines []domainLineView `json:"lines"`
+	}
+	if err := p.do(ctx, http.MethodGet, "/api/lines", nil, &l); err != nil {
+		t.Fatal(err)
+	}
+	return l.Lines
+}
+
+// A domain adds a Naive line and a Hysteria2 line dialled by the same domain, so Myntra pairs
+// them, and both use the one certificate the panel got.
+func TestDeployWithADomain(t *testing.T) {
+	v := deploytest.New(t)
+	c := dialVPS(t, v, testKnownHosts(t))
+	var log stepLog
+	res, err := c.Deploy(testContext(t), Request{PanelBinary: fakePayload, Report: log.report, Domain: " Naive.Example.com. "})
+	if err != nil {
+		t.Fatalf("Deploy: %v", err)
+	}
+	if n := len(log.events); n < 4 || !slices.Equal(log.events[n-4:], []string{"firewall:running", "firewall:done", "domain:running", "domain:done"}) {
+		t.Fatalf("progress = %v, want it to end with the domain step done", log.events)
+	}
+	if res.DomainError != nil || res.DomainLines != "naive.example.com" || res.NaivePort == 0 || res.Hysteria2Port == 0 {
+		t.Fatalf("result = %+v, want both lines for naive.example.com", res)
+	}
+	if !strings.HasPrefix(res.Link, "vless://") {
+		t.Fatalf("link = %q, want the REALITY line's all the same", res.Link)
+	}
+	if got := v.Certs(); !slices.Equal(got, []string{"naive.example.com"}) {
+		t.Fatalf("certificates got = %v, want one for the domain", got)
+	}
+	lines := panelLines(t, c, res.AdminUser, res.AdminPassword)
+	var naive, hy2 *domainLineView
+	for i, l := range lines {
+		switch l.Protocol {
+		case "naive":
+			naive = &lines[i]
+		case "hysteria2":
+			hy2 = &lines[i]
+		}
+	}
+	if len(lines) != 3 || naive == nil || hy2 == nil {
+		t.Fatalf("lines = %+v, want REALITY, Naive and Hysteria2", lines)
+	}
+	if naive.Naive.Domain != "naive.example.com" || !naive.Naive.AutoCert || naive.Port != res.NaivePort {
+		t.Fatalf("naive line = %+v, want the domain with an automatic certificate on port %d", naive, res.NaivePort)
+	}
+	if hy2.Hysteria2.Domain != "naive.example.com" || !hy2.Hysteria2.AutoCert || hy2.Host != "naive.example.com" || hy2.Port != res.Hysteria2Port {
+		t.Fatalf("hysteria2 line = %+v, want the domain as its host and SNI with an automatic certificate", hy2)
+	}
+
+	t.Run("a retry keeps the lines it made", func(t *testing.T) {
+		again, err := c.Deploy(testContext(t), Request{PanelBinary: fakePayload, AdminPassword: res.AdminPassword, Domain: "naive.example.com"})
+		if err != nil || again.DomainLines != "naive.example.com" || again.NaivePort != res.NaivePort || again.Hysteria2Port != res.Hysteria2Port {
+			t.Fatalf("retry = %+v, %v; want the same two lines", again, err)
+		}
+		if n := len(panelLines(t, c, res.AdminUser, res.AdminPassword)); n != 3 {
+			t.Fatalf("%d lines after the retry, want still 3", n)
+		}
+	})
+
+	t.Run("a deployed server is left alone", func(t *testing.T) {
+		var log stepLog
+		again, err := c.Deploy(testContext(t), Request{PanelBinary: fakePayload, Report: log.report, Domain: "other.example.com"})
+		if err != nil || !again.AlreadyDeployed || again.DomainLines != "" {
+			t.Fatalf("deploy = %+v, %v; want already deployed and no lines", again, err)
+		}
+		if !slices.Contains(log.events, "domain:skipped") {
+			t.Fatalf("progress = %v, want the domain step skipped", log.events)
+		}
+	})
+}
+
+// A domain that does not point at the server is the admin's to fix: the deploy still succeeds,
+// with the REALITY line and the panel's reason.
+func TestDeployDomainFailureKeepsTheDeploy(t *testing.T) {
+	v := deploytest.New(t)
+	v.Set(func(v *deploytest.VPS) { v.CertProblem = certauto.Elsewhere })
+	c := dialVPS(t, v, testKnownHosts(t))
+	var log stepLog
+	res, err := c.Deploy(testContext(t), Request{PanelBinary: fakePayload, Report: log.report, Domain: "naive.example.com"})
+	if err != nil {
+		t.Fatalf("Deploy: %v", err)
+	}
+	if !strings.HasPrefix(res.Link, "vless://") || res.DomainLines != "" {
+		t.Fatalf("result = %+v, want the REALITY link and no domain lines", res)
+	}
+	var pe *PanelError
+	if !errors.As(res.DomainError, &pe) || pe.Code != "certificate" || pe.Field != string(certauto.Elsewhere) {
+		t.Fatalf("domain error = %v, want the panel's certificate error naming elsewhere", res.DomainError)
+	}
+	if !slices.Contains(log.events, "domain:failed") {
+		t.Fatalf("progress = %v, want the domain step failed", log.events)
+	}
+	if lines := panelLines(t, c, res.AdminUser, res.AdminPassword); len(lines) != 1 {
+		t.Fatalf("lines = %+v, want only the REALITY line", lines)
+	}
+
+	t.Run("a retry once the domain points here makes them", func(t *testing.T) {
+		v.Set(func(v *deploytest.VPS) { v.CertProblem = "" })
+		again, err := c.Deploy(testContext(t), Request{PanelBinary: fakePayload, AdminPassword: res.AdminPassword, Domain: "naive.example.com"})
+		if err != nil || again.DomainError != nil || again.DomainLines != "naive.example.com" {
+			t.Fatalf("retry = %+v, %v; want the lines made", again, err)
+		}
+	})
+}
+
+func TestDeployWithoutADomainReportsNoDomainStep(t *testing.T) {
+	v := deploytest.New(t)
+	c := dialVPS(t, v, testKnownHosts(t))
+	var log stepLog
+	if _, err := c.Deploy(testContext(t), Request{PanelBinary: fakePayload, Report: log.report, SkipFirstLine: true}); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range log.events {
+		if strings.HasPrefix(e, "domain:") {
+			t.Fatalf("progress = %v, want no domain step without a domain", log.events)
+		}
+	}
+}
+
+func TestDeployRejectsABadDomain(t *testing.T) {
+	v := deploytest.New(t)
+	c := dialVPS(t, v, testKnownHosts(t))
+	if _, err := c.Deploy(testContext(t), Request{PanelBinary: fakePayload, Domain: "https://naive.example.com"}); err == nil || !strings.Contains(err.Error(), "not a domain name") {
+		t.Fatalf("err = %v, want not a domain name", err)
+	}
+	if len(v.Ran()) != 0 {
+		t.Fatalf("scripts ran for an invalid request: %v", v.RanNames())
+	}
+}
+
+func TestValidDomain(t *testing.T) {
+	for s, want := range map[string]bool{
+		"naive.example.com": true, "a-b.example.co.uk": true, "xn--fiqs8s.example": true, "1.example.com": true,
+		"example": false, "203.0.113.7": false, "naive.example.123": false, "-a.example.com": false,
+		"a..example.com": false, "naive.example.com:443": false, "https://naive.example.com": false,
+		"Naive.example.com": false, "*.example.com": false, "": false,
+	} {
+		if got := ValidDomain(s); got != want {
+			t.Errorf("ValidDomain(%q) = %v, want %v", s, got, want)
 		}
 	}
 }

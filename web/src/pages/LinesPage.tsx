@@ -10,6 +10,7 @@ import { Ticket } from "../components/Paper";
 import { QueryState } from "../components/QueryState";
 import { useI18n } from "../i18n/I18nProvider";
 import { errorText, isEngineError } from "../lib/errors";
+import { formatDate } from "../lib/format";
 import { readPref, writePref } from "../lib/storage";
 import { useIsMobile } from "../lib/useIsMobile";
 import { LineForm, type NaiveTarget } from "./LineForm";
@@ -90,6 +91,18 @@ function FrontTag({ l, lines }: { l: Line; lines: Line[] }) {
   return front.enabled
     ? <Tag color="processing" style={{ marginTop: 4, whiteSpace: "normal" }}>{t("lines.naive.front", { name: front.name, port: front.port })}</Tag>
     : <Tag color="warning" style={{ marginTop: 4, whiteSpace: "normal" }}>{t("lines.naive.frontOff", { name: front.name })}</Tag>;
+}
+
+/** For a line whose certificate the panel keeps: when it expires, or why renewing it failed. */
+function CertTag({ l }: { l: Line }) {
+  const { t } = useI18n();
+  const cert = l.protocol === "naive" ? l.naive : l.protocol === "hysteria2" ? l.hysteria2 : null;
+  if (!cert?.autoCert) return null;
+  if (cert.certProblem) {
+    return <Tag color="warning" style={{ marginTop: 4, whiteSpace: "normal" }}>{t("lines.cert.problem", { problem: cert.certProblem })}</Tag>;
+  }
+  if (!cert.certExpiresAt) return null;
+  return <Tag style={{ marginTop: 4, whiteSpace: "normal" }}>{t("lines.cert.auto", { date: formatDate(cert.certExpiresAt) })}</Tag>;
 }
 
 /** "8443/udp": the port as a firewall rule names it; "8388/tcp、8388/udp" for a line on both. */
@@ -243,6 +256,7 @@ export function LinesPage() {
                   </div>
                   {l.protocol === "forward" && <ForwardTarget l={l} />}
                   <FrontTag l={l} lines={data} />
+                  <CertTag l={l} />
                   {firewallTag(l)}
                 </div>
                 {statusTag(l)}
@@ -269,6 +283,7 @@ export function LinesPage() {
                 <>
                   <span style={{ overflowWrap: "anywhere" }}>{boundTo(l)}</span>
                   <div><FrontTag l={l} lines={data} /></div>
+                  <div><CertTag l={l} /></div>
                   {firewallTag(l) && <div>{firewallTag(l)}</div>}
                 </>
               ) },

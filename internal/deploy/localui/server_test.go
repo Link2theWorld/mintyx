@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Link2theWorld/mintyx/internal/certauto"
 	"github.com/Link2theWorld/mintyx/internal/deploy"
 	"github.com/Link2theWorld/mintyx/internal/deploy/deploytest"
 )
@@ -908,5 +909,100 @@ func TestRepairOnlyRetry(t *testing.T) {
 	}
 	if after := v.ClientNames(); !slices.Equal(after, visitors) {
 		t.Fatalf("visitors = %v, want %v as they were", after, visitors)
+	}
+}
+
+// A domain, given with Myntra on a fresh server, adds the Naive and Hysteria2 lines, and Myntra
+// gets all three links; without it the page shows no domain step at all.
+func TestDeployWithADomain(t *testing.T) {
+	var bundles []deploy.PairingBundle
+	f := newFixtureWith(t, func(cfg *Config) {
+		cfg.Myntra = func() deploy.PairMyntraOptions {
+			return fakeMyntraInbox(t, func(b deploy.PairingBundle) { bundles = append(bundles, b) })
+		}
+	})
+	v := deploytest.New(t)
+	f.do("POST", "/api/connect", connectBody(v))
+	ran := len(v.Ran())
+
+	for name, body := range map[string]map[string]any{
+		"without Myntra":  {"region": "unsure", "domain": "naive.example.com"},
+		"from 3x-ui":      {"region": "unsure", "pairMyntra": true, "skipFirstLine": true, "domain": "naive.example.com"},
+		"not a domain":    {"region": "unsure", "pairMyntra": true, "domain": "https://naive.example.com"},
+		"an IP address":   {"region": "unsure", "pairMyntra": true, "domain": "203.0.113.7"},
+		"with a port too": {"region": "unsure", "pairMyntra": true, "domain": "naive.example.com:443"},
+	} {
+		if e := expectError(t, f.do("POST", "/api/deploy", body), http.StatusBadRequest, "invalid"); e.Field != "domain" {
+			t.Fatalf("%s: error field = %q, want domain", name, e.Field)
+		}
+	}
+	if len(v.Ran()) != ran {
+		t.Fatalf("scripts ran for refused deploys: %v", v.RanNames())
+	}
+
+	resp := f.do("POST", "/api/deploy", map[string]any{"region": "unsure", "clientName": "Myntra", "pairMyntra": true, "domain": "Naive.Example.com"})
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("deploy = %d", resp.StatusCode)
+	}
+	job := f.waitForDeploy()
+	res := job.Result
+	if job.Error != nil || res == nil || res.Domain != "naive.example.com" || res.DomainError != nil || res.NaivePort == 0 || res.Hysteria2Port == 0 {
+		t.Fatalf("job error %+v, result %+v; want both lines for naive.example.com", job.Error, res)
+	}
+	var ids []deploy.StepID
+	for _, s := range job.Steps {
+		ids = append(ids, s.ID)
+		if s.ID == deploy.StepDomain && (s.Status != deploy.StatusDone || s.Detail != "naive.example.com") {
+			t.Fatalf("domain step = %+v, want done for the domain", s)
+		}
+	}
+	if want := append(slices.Clone(deploy.Steps), deploy.StepMyntra); !slices.Equal(ids, want) {
+		t.Fatalf("steps = %v, want %v", ids, want)
+	}
+	if res.Myntra == nil || !res.Myntra.OK || res.Myntra.ImportedLinks != 3 {
+		t.Fatalf("myntra = %+v, want three links imported", res.Myntra)
+	}
+	var schemes []string
+	for _, l := range bundles[len(bundles)-1].Links {
+		schemes = append(schemes, strings.SplitN(l, "://", 2)[0])
+	}
+	slices.Sort(schemes)
+	if !slices.Equal(schemes, []string{"hysteria2", "naive+https", "vless"}) {
+		t.Fatalf("Myntra got links %q, want REALITY, Naive and Hysteria2", bundles[len(bundles)-1].Links)
+	}
+
+	t.Run("refused for a server deployed when connected", func(t *testing.T) {
+		f.do("POST", "/api/password-saved", nil)
+		f.do("POST", "/api/disconnect", nil)
+		if conn := decodeBody[connectionDTO](t, f.do("POST", "/api/connect", connectBody(v))); !conn.Deployed {
+			t.Fatalf("connection = %+v, want deployed", conn)
+		}
+		body := map[string]any{"region": "unsure", "pairMyntra": true, "domain": "other.example.com"}
+		if e := expectError(t, f.do("POST", "/api/deploy", body), http.StatusConflict, "invalid"); e.Field != "domain" {
+			t.Fatalf("error field = %q, want domain", e.Field)
+		}
+	})
+}
+
+// The panel's reason for not getting the certificate reaches the page, and the deploy, the
+// REALITY line and the pairing stand.
+func TestDeployDomainFailureIsNotADeployFailure(t *testing.T) {
+	f := newFixtureWith(t, func(cfg *Config) {
+		cfg.Myntra = func() deploy.PairMyntraOptions { return fakeMyntraInbox(t, func(deploy.PairingBundle) {}) }
+	})
+	v := deploytest.New(t)
+	v.Set(func(v *deploytest.VPS) { v.CertProblem = certauto.Port80Busy })
+	f.do("POST", "/api/connect", connectBody(v))
+	f.do("POST", "/api/deploy", map[string]any{"region": "unsure", "clientName": "Myntra", "pairMyntra": true, "domain": "naive.example.com"})
+	job := f.waitForDeploy()
+	res := job.Result
+	if job.Error != nil || res == nil || res.Link == "" {
+		t.Fatalf("job error %+v, result %+v; want the deploy done with its REALITY link", job.Error, res)
+	}
+	if e := res.DomainError; e == nil || e.Code != "certificate" || e.Field != string(certauto.Port80Busy) || res.Domain != "naive.example.com" {
+		t.Fatalf("domain %q, error %+v; want the certificate error naming port80_busy", res.Domain, e)
+	}
+	if res.Myntra == nil || !res.Myntra.OK || res.Myntra.ImportedLinks != 1 {
+		t.Fatalf("myntra = %+v, want paired with the REALITY link", res.Myntra)
 	}
 }

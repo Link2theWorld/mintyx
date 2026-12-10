@@ -315,6 +315,9 @@ func run() error {
 	healthRunner := srv.NewHealthRunner(time.Minute)
 	healthRunner.Start(ctx)
 	defer healthRunner.Stop()
+	certRunner := srv.NewCertRunner(time.Hour)
+	certRunner.Start(ctx)
+	defer certRunner.Stop()
 	// Caddy reads the Naive lines' certificates only when it loads its config, unlike Xray,
 	// which rereads its own; a Sync notices one renewed in place and restarts Caddy with it.
 	go func() {

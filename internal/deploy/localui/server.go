@@ -336,6 +336,12 @@ type resultDTO struct {
 	Firewall      string `json:"firewall"`
 	// LineSkipped means the page's "Moving from 3x-ui" left the panel without a line.
 	LineSkipped bool `json:"lineSkipped"`
+	// Domain is the domain the Naive and Hysteria2 lines were made for, or with DomainError
+	// were not; NaivePort is TCP and Hysteria2Port UDP. A DomainError leaves the deploy a success.
+	Domain        string    `json:"domain,omitempty"`
+	NaivePort     int       `json:"naivePort,omitempty"`
+	Hysteria2Port int       `json:"hysteria2Port,omitempty"`
+	DomainError   *apiError `json:"domainError,omitempty"`
 	// Myntra holds the pairing outcome when Myntra was chosen; it never contains any private key or token.
 	Myntra *myntraResultDTO `json:"myntra,omitempty"`
 }
@@ -567,6 +573,16 @@ func deployError(err error) *apiError {
 	return e
 }
 
+// domainError is deployError, except that the panel's reason for not getting a certificate
+// is kept: its code is "certificate" and its field the problem, as certauto names it.
+func domainError(err error) *apiError {
+	var panelErr *deploy.PanelError
+	if errors.As(err, &panelErr) && panelErr.Code == "certificate" {
+		return &apiError{Code: "certificate", Field: panelErr.Field, Message: panelErr.Message}
+	}
+	return deployError(err)
+}
+
 func pairError(err error) *apiError {
 	var (
 		myntraRej *deploy.MyntraRejectedError
@@ -612,6 +628,8 @@ func (s *Server) postDeploy(w http.ResponseWriter, r *http.Request) {
 		// SkipVisitor is the page's "Re-pair only", for a server deployed before: pair as
 		// mintyx-deploy myntra -no-client does, with no visitor and no links.
 		SkipVisitor bool `json:"skipVisitor"`
+		// Domain, given with Myntra, adds a Naive line and a Hysteria2 line for it.
+		Domain string `json:"domain"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -637,6 +655,16 @@ func (s *Server) postDeploy(w http.ResponseWriter, r *http.Request) {
 	if doMyntra && in.ClientName == "" {
 		in.ClientName = deploy.DefaultMyntraClientName
 	}
+	in.Domain = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(in.Domain), "."))
+	switch {
+	case in.Domain == "":
+	case !doMyntra || in.SkipVisitor:
+		writeErr(w, http.StatusBadRequest, apiError{Code: "invalid", Field: "domain", Message: "a domain is for a deploy that pairs with Myntra"})
+		return
+	case !deploy.ValidDomain(in.Domain):
+		writeErr(w, http.StatusBadRequest, apiError{Code: "invalid", Field: "domain", Message: "give a domain such as naive.example.com, without https:// or a port"})
+		return
+	}
 
 	s.mu.Lock()
 	client := s.client
@@ -653,6 +681,11 @@ func (s *Server) postDeploy(w http.ResponseWriter, r *http.Request) {
 		s.mu.Unlock()
 		writeErr(w, http.StatusConflict, errRepairNotDeployed)
 		return
+	case in.Domain != "" && s.conn.Deployed:
+		// A deploy leaves a server it finds deployed alone, lines included.
+		s.mu.Unlock()
+		writeErr(w, http.StatusConflict, apiError{Code: "invalid", Field: "domain", Message: "the server already runs Mintyx; make the Naive and Hysteria2 lines in its panel"})
+		return
 	}
 	addr := net.JoinHostPort(s.conn.Host, strconv.Itoa(s.conn.Port))
 	earlier := ""
@@ -668,6 +701,9 @@ func (s *Server) postDeploy(w http.ResponseWriter, r *http.Request) {
 	}
 	job := &jobState{Running: true}
 	for _, id := range deploy.Steps {
+		if id == deploy.StepDomain && in.Domain == "" {
+			continue
+		}
 		job.Steps = append(job.Steps, stepDTO{ID: id})
 	}
 	if doMyntra {
@@ -690,13 +726,18 @@ func (s *Server) postDeploy(w http.ResponseWriter, r *http.Request) {
 		defer cancel()
 		res, err := client.Deploy(ctx, deploy.Request{
 			Region: in.Region, ClientName: in.ClientName, PanelBinary: s.cfg.PanelBinary, Report: report,
-			AdminPassword: earlier, SkipFirstLine: in.SkipFirstLine,
+			AdminPassword: earlier, SkipFirstLine: in.SkipFirstLine, Domain: in.Domain,
 		})
 		var dto *resultDTO
 		if res != nil {
 			dto = &resultDTO{
 				AlreadyDeployed: res.AlreadyDeployed, Arch: res.Arch, AdminUser: res.AdminUser, AdminPassword: res.AdminPassword,
 				Link: res.Link, LineName: res.LineName, Port: res.Port, Firewall: res.Firewall, LineSkipped: res.LineSkipped,
+				Domain: res.DomainLines, NaivePort: res.NaivePort, Hysteria2Port: res.Hysteria2Port,
+			}
+			if res.DomainError != nil {
+				dto.Domain, dto.DomainError = in.Domain, domainError(res.DomainError)
+				s.log.Info("domain lines failed", "code", dto.DomainError.Code, "problem", dto.DomainError.Field)
 			}
 			if res.Link != "" {
 				dto.QRSVG, _ = qrSVG(res.Link)

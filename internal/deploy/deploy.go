@@ -9,8 +9,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -29,12 +31,15 @@ const (
 	StepSetup    StepID = "setup"
 	StepLine     StepID = "line"
 	StepFirewall StepID = "firewall"
+	// StepDomain adds a Naive line and a Hysteria2 line for Request.Domain; a Request without
+	// one never reports it.
+	StepDomain StepID = "domain"
 	// StepMyntra is an optional post-deploy step run when pairing with local Myntra.
 	StepMyntra StepID = "myntra"
 )
 
 // Steps lists every step in the order Deploy runs them.
-var Steps = []StepID{StepInspect, StepPanel, StepXray, StepService, StepSetup, StepLine, StepFirewall}
+var Steps = []StepID{StepInspect, StepPanel, StepXray, StepService, StepSetup, StepLine, StepFirewall, StepDomain}
 
 type StepStatus string
 
@@ -97,6 +102,12 @@ type Request struct {
 	// data mintyx import-3xui is to move in: the import only fills an empty panel, and the panel
 	// would free 443 for the first line by stopping whatever holds it, likely 3x-ui's Xray.
 	SkipFirstLine bool
+	// Domain, when set, is a domain that points at the server. A deploy that makes the first line
+	// then also adds a Naive line and a Hysteria2 line for it, whose certificate the panel gets, so
+	// Myntra can pair the two: the Hysteria2 line is dialled by the domain too. Failing to does
+	// not fail the deploy (see Result.DomainError). Unused with SkipFirstLine or on a server
+	// deployed before.
+	Domain string
 }
 
 // Result is filled in as far as the deploy got, also when Deploy returns an error:
@@ -113,6 +124,15 @@ type Result struct {
 	Firewall string
 	// LineSkipped means the run stopped after the admin, as Request.SkipFirstLine asked.
 	LineSkipped bool
+	// DomainLines is the domain the Naive and Hysteria2 lines were added for, "" when none were.
+	// NaivePort (TCP) and Hysteria2Port (UDP) are theirs; the panel opened them and 80/tcp in the
+	// server's firewall, but not in a cloud provider's.
+	DomainLines   string
+	NaivePort     int
+	Hysteria2Port int
+	// DomainError is why not both could be, often a *PanelError with Code "certificate"; the
+	// REALITY line is there all the same, and so is a Naive line made before the Hysteria2 one failed.
+	DomainError error
 }
 
 type deployRun struct {
@@ -190,6 +210,10 @@ func (c *Client) Inspect(ctx context.Context) (Inspection, error) {
 func (c *Client) Deploy(ctx context.Context, req Request) (*Result, error) {
 	if !req.SkipFirstLine && req.Region != "" && !contains(Regions, req.Region) {
 		return nil, fmt.Errorf("unknown region %q", req.Region)
+	}
+	req.Domain = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(req.Domain), "."))
+	if req.Domain != "" && !ValidDomain(req.Domain) {
+		return nil, fmt.Errorf("%q is not a domain name; give one such as naive.example.com, without https:// or a port", req.Domain)
 	}
 	if req.GeoDir != "" && !ValidGeoDir(req.GeoDir) {
 		return nil, fmt.Errorf("geo directory %q must be an absolute path of letters, digits and ._-/", req.GeoDir)
@@ -322,7 +346,7 @@ func (d *deployRun) run(ctx context.Context) error {
 	if !session.NeedsSetup && d.req.AdminPassword == "" {
 		// Someone already chose this panel's password; the deployer has no business guessing it.
 		d.res.AlreadyDeployed = true
-		for _, id := range []StepID{StepSetup, StepLine, StepFirewall} {
+		for _, id := range d.req.steps(StepSetup, StepLine, StepFirewall, StepDomain) {
 			d.report(id, StatusSkipped, "")
 		}
 		return nil
@@ -377,7 +401,7 @@ func (d *deployRun) run(ctx context.Context) error {
 
 	if d.req.SkipFirstLine {
 		d.res.LineSkipped = true
-		for _, id := range []StepID{StepLine, StepFirewall} {
+		for _, id := range d.req.steps(StepLine, StepFirewall, StepDomain) {
 			d.report(id, StatusSkipped, "")
 		}
 		return nil
@@ -387,14 +411,118 @@ func (d *deployRun) run(ctx context.Context) error {
 		return err
 	}
 
-	return d.step(StepFirewall, func() (string, error) {
+	if err := d.step(StepFirewall, func() (string, error) {
 		out, err := d.c.RunRoot(ctx, Script{Name: "firewall", Body: firewallBody, Vars: []Var{{"PORT", strconv.Itoa(d.res.Port)}}})
 		if err != nil {
 			return "", err
 		}
 		d.res.Firewall = out.Values()["firewall"]
 		return d.res.Firewall, nil
-	})
+	}); err != nil {
+		return err
+	}
+	d.domainLines(ctx, p)
+	return nil
+}
+
+// domainLines adds the Naive and Hysteria2 lines for req.Domain. It never fails the deploy: the
+// REALITY line works without them, and a domain that does not point at the server yet is for the
+// admin to fix, after which the panel makes whichever line is missing.
+func (d *deployRun) domainLines(ctx context.Context, p *panelClient) {
+	if d.req.Domain == "" {
+		return
+	}
+	d.cur = StepDomain
+	d.report(StepDomain, StatusRunning, "")
+	if err := d.addDomainLines(ctx, p); err != nil {
+		d.res.DomainError = err
+		d.report(StepDomain, StatusFailed, err.Error())
+		return
+	}
+	d.res.DomainLines = d.req.Domain
+	d.report(StepDomain, StatusDone, d.req.Domain)
+}
+
+// steps is ids without StepDomain when r has no domain.
+func (r *Request) steps(ids ...StepID) []StepID {
+	if r.Domain == "" {
+		ids = slices.DeleteFunc(ids, func(id StepID) bool { return id == StepDomain })
+	}
+	return ids
+}
+
+// certWait is how long the panel may take to answer a new line that waits on Let's Encrypt.
+const certWait = 4 * time.Minute
+
+// addDomainLines is safe to repeat: a line for the domain made by an earlier run is kept.
+func (d *deployRun) addDomainLines(ctx context.Context, p *panelClient) error {
+	type domainLine struct {
+		Port      int                      `json:"port"`
+		Naive     *struct{ Domain string } `json:"naive"`
+		Hysteria2 *struct{ Domain string } `json:"hysteria2"`
+	}
+	var lines struct {
+		Lines []domainLine `json:"lines"`
+	}
+	if err := p.do(ctx, http.MethodGet, "/api/lines", nil, &lines); err != nil {
+		return err
+	}
+	ports := map[string]*int{"naive": &d.res.NaivePort, "hysteria2": &d.res.Hysteria2Port}
+	for _, l := range lines.Lines {
+		switch {
+		case l.Naive != nil && strings.EqualFold(l.Naive.Domain, d.req.Domain):
+			*ports["naive"] = l.Port
+		case l.Hysteria2 != nil && strings.EqualFold(l.Hysteria2.Domain, d.req.Domain):
+			*ports["hysteria2"] = l.Port
+		}
+	}
+	slow := p.patient(certWait)
+	// Naive first: it is the line wanted, and it gets the certificate the Hysteria2 line then shares.
+	for _, protocol := range []string{"naive", "hysteria2"} {
+		if *ports[protocol] != 0 {
+			continue
+		}
+		var draft map[string]any
+		if err := p.do(ctx, http.MethodPost, "/api/lines/draft", map[string]string{"protocol": protocol}, &draft); err != nil {
+			return err
+		}
+		block, _ := draft[protocol].(map[string]any)
+		if block == nil {
+			return fmt.Errorf("the panel's %s draft has no %q parameters", protocol, protocol)
+		}
+		block["domain"], block["autoCert"] = d.req.Domain, true
+		if protocol == "hysteria2" {
+			// Myntra hands a Naive line's UDP to the Hysteria2 line with the same server address.
+			draft["host"] = d.req.Domain
+		}
+		var made domainLine
+		if err := slow.do(ctx, http.MethodPost, "/api/lines", draft, &made); err != nil {
+			return err
+		}
+		*ports[protocol] = made.Port
+	}
+	return nil
+}
+
+// ValidDomain accepts a host name with at least two labels that is not an IP address, as
+// Let's Encrypt can issue for.
+func ValidDomain(s string) bool {
+	if len(s) > 253 || !strings.Contains(s, ".") || net.ParseIP(s) != nil {
+		return false
+	}
+	labels := strings.Split(s, ".")
+	for _, l := range labels {
+		if l == "" || len(l) > 63 || l[0] == '-' || l[len(l)-1] == '-' {
+			return false
+		}
+		for _, c := range l {
+			if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
+				return false
+			}
+		}
+	}
+	last := labels[len(labels)-1]
+	return strings.Trim(last, "0123456789") != ""
 }
 
 func xrayProblem(out Output, err error) error {

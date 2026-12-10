@@ -161,6 +161,9 @@ type Hysteria2Params struct {
 	Domain   string
 	CertFile string
 	KeyFile  string
+	// AutoCert has the panel get and renew a certificate for Domain from Let's Encrypt; CertFile
+	// and KeyFile then name where it keeps it.
+	AutoCert bool
 	// ObfsPassword enables Salamander obfuscation when non-empty.
 	ObfsPassword string
 }
@@ -171,6 +174,8 @@ type NaiveParams struct {
 	Domain   string
 	CertFile string
 	KeyFile  string
+	// AutoCert is as for Hysteria2Params.
+	AutoCert bool
 	// Cover is the site Caddy shows to anyone who is not a visitor: "https://host" for a public
 	// site, or a website on this server such as "https://127.0.0.1:9443" (see naive.ParseCover).
 	// Empty shows the empty page a bare Caddy server answers with.

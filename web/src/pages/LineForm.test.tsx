@@ -99,6 +99,30 @@ describe("LineForm for Naive", () => {
     expect(screen.getByText(/does not have the Caddy that Naive lines need/)).toBeInTheDocument();
   });
 
+  it("asks only for the domain when the panel gets the certificate", async () => {
+    const auto = { ...naiveDraft, naive: { ...naiveDraft.naive, autoCert: true, certFile: "", keyFile: "" } };
+    const onSubmit = renderForm(auto);
+    expect([has("Certificate file path"), has("Private key file path")]).toEqual([false, false]);
+    expect(screen.getByText(/gets a certificate from Let's Encrypt over port 80/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(auto));
+  });
+
+  it("asks for the files again when the line brings its own certificate", async () => {
+    const onSubmit = renderForm({ ...naiveDraft, naive: { ...naiveDraft.naive, autoCert: true } });
+    await userEvent.click(screen.getByLabelText("Use certificate files already on the server"));
+    expect([has("Certificate file path"), has("Private key file path")]).toEqual([true, true]);
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ ...naiveDraft, naive: { ...naiveDraft.naive, autoCert: false } }));
+  });
+
+  it("says why the certificate could not be got", async () => {
+    const onSubmit = vi.fn(() => Promise.reject(new ApiError(409, "certificate", "n.example.com does not point at this server: it resolves to 203.0.113.9", "elsewhere")));
+    renderForm({ ...naiveDraft, naive: { ...naiveDraft.naive, autoCert: true } }, onSubmit);
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    expect(await screen.findByText(/This domain does not point at this server\..*203\.0\.113\.9/)).toBeInTheDocument();
+  });
+
   it("explains the server's refusal for lack of Caddy", async () => {
     const onSubmit = vi.fn(() => Promise.reject(new ApiError(409, "conflict", "Naive lines need Caddy", "protocol")));
     renderForm(drafts.naive, onSubmit);

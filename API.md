@@ -33,7 +33,8 @@
 - 错误响应：`{"error": {"code": "<机器可读>", "message": "<英文说明>", "field": "<可选>"}}`。
   code 取值：`unauthorized`(401) `forbidden`(403) `not_found`(404) `conflict`(409，
   `field` 为 `port`/`name`/`secret`/`subToken`，应用接口另有 `job`/`state`/`host`) `invalid`(400，`field` 为出错字段)
-  `rate_limited`(429) `engine`(502，配置已保存但引擎应用失败) `internal`(500)。
+  `rate_limited`(429) `engine`(502，配置已保存但引擎应用失败) `internal`(500)
+  `certificate`(409，面板没能为线路申请到证书，`field` 是原因，见下面「自动申请证书」)。
 - `/api/` 下没有的接口（方法加路径对不上，包括老版本面板还没有的接口）一律 404 `not_found`，`message`
   固定为 `no such endpoint`，不带 `field`，也不检查登录或令牌（非 GET 请求仍先过上面的 `X-Mintyx`、同源检查）。
   面板从第一个版本起就这样回答，所以它也带上面的错误结构；路径里的 id 找不到时 `message` 是 `not found`。
@@ -224,8 +225,8 @@ myntra://panel?url=<面板地址>&token=<mtx_...>&name=<服务器名>[&fp=<证�
   "listen": "",    // 只监听的本机地址；"" 表示所有地址（IPv4 和 IPv6）
   "reality":   {"publicKey","shortIds","serverNames","shortId","serverName","target","targetLineId"}, // 不返回私钥
   "xhttp":     {"path","domain","security","certFile","keyFile"},  // security: "tls" | "none"
-  "hysteria2": {"domain","certFile","keyFile","obfsPassword"},
-  "naive":     {"domain","certFile","keyFile","cover","frontLineId"}, // cover: ""、"https://域名" 或本机网站 "https://127.0.0.1:端口"
+  "hysteria2": {"domain","certFile","keyFile","autoCert","obfsPassword","certExpiresAt","certProblem"},
+  "naive":     {"domain","certFile","keyFile","autoCert","cover","frontLineId","certExpiresAt","certProblem"}, // cover: ""、"https://域名" 或本机网站 "https://127.0.0.1:端口"
   "forward":   {"host","port","network","sources"},                // 转发目标；network: "tcp" | "udp"
   "shadowsocks": {"method"},                                     // 不返回服务器密钥 key
   "socks":     {},
@@ -257,9 +258,31 @@ REALITY 线路：
   只要有这样的 REALITY 线路启用，所有 REALITY 线路认不出的连接都不再记作探测（`line_probe`）：Naive 访客的
   连接也在其中，而 Xray 的日志分不出连接来自哪条线路。
 
+自动申请证书（Naive 和 Hysteria2 线路）：
+- `autoCert: true` 时面板自己向 Let's Encrypt 申请 `domain` 的证书、到期前自动续签，写入时不看 `certFile`、
+  `keyFile`，读出时它们是面板存放证书的位置（数据目录下的 `certs/<域名>/fullchain.pem`、`privkey.pem`）。
+  同一个域名的几条线路共用一份证书。Hysteria2 线路这时也必须填 `domain`，否则 400 `invalid`，`field` 为
+  `hysteria2.domain`。面板没有数据目录（只有测试里会这样）时 400 `invalid`，`field` 为 `<块>.autoCert`。
+  省略时为 `false`，即照旧使用服务器上的证书文件。新建草稿（`POST /api/lines/draft`）默认为 `true`。
+- 新建或保存时，先按其他规则检查线路，再申请证书，最后才保存，所以请求可能要等半分钟左右。已有一份离到期
+  还有 30 天以上的证书时直接沿用，不再申请。申请前面板确认域名解析到本机：解析结果是本机网卡上的地址、
+  设置里的 `publicHost`（或它解析出的地址），或者对 `http://域名/.well-known/acme-challenge/…` 的请求
+  回到了面板自己（NAT 后面的云主机）。验证用 HTTP-01：申请期间面板在 80/tcp 上临时监听，只回答验证请求；
+  服务器开着 ufw 或 firewalld 时面板放行 80/tcp 并记为自己加的规则，最后一条自动申请证书的线路删掉或改用
+  证书文件、又没有线路占用 80/tcp 时撤掉。443 通常被 REALITY 占着，所以不用 TLS-ALPN-01；也不做 DNS-01。
+- 申请失败时线路不保存，409 `certificate`，`message` 是英文说明（带上解析结果或 Let's Encrypt 的原话），
+  `field` 是原因：`no_address`（域名没有解析记录）、`elsewhere`（解析到了别处，或前面有 CDN 代理）、
+  `port80_busy`（本机 80 端口被别的程序占着）、`unreachable`（Let's Encrypt 连不上 80 端口，多半是云服务商
+  的安全组没放行）、`wrong_answer`（80 端口上回答的不是面板）、`rate_limited`（申请太频繁）、
+  `ca_unreachable`（面板连不上 Let's Encrypt）、`ca_refused`（其他原因，如 CAA 记录不允许）。
+- `certExpiresAt`、`certProblem` 只读，只在线路列表里、只对 `autoCert` 线路出现：证书何时到期，最近一次
+  自动续签失败的原因（续签成功后消失）。面板每小时看一次，离到期不足 30 天就续签，失败后 6 小时再试；
+  续签成功后 Caddy 重新加载，Xray 自己会重读证书。每次申请和续签在审计日志记一条（`cert.issue`、
+  `cert.issue.fail`、`cert.renew`、`cert.renew.fail`，`target` 为域名）。
+
 Naive 线路：
-- `host` 必须为空（客户端按 `domain` 连接），否则 400 `invalid`，`field` 为 `host`。`domain`、`certFile`、
-  `keyFile` 必填，缺了 400 `invalid`，`field` 为 `naive.<字段>`。
+- `host` 必须为空（客户端按 `domain` 连接），否则 400 `invalid`，`field` 为 `host`。`domain` 必填；
+  不是 `autoCert` 时 `certFile`、`keyFile` 也必填，缺了 400 `invalid`，`field` 为 `naive.<字段>`。
 - `cover` 是没带正确账号的连接看到的网站，留空时这类连接得到空页面。可以是：
   - 外部网站：`https://` 加域名（也可只写域名），不能带路径、端口、IP 或账号，不能是线路自己的 `domain`。
     保存后统一写成 `https://域名`。

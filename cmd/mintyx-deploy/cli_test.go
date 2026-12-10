@@ -21,6 +21,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	"github.com/Link2theWorld/mintyx/internal/certauto"
 	"github.com/Link2theWorld/mintyx/internal/deploy"
 	"github.com/Link2theWorld/mintyx/internal/deploy/deploytest"
 )
@@ -176,7 +177,8 @@ func TestDeployPrintsOneObjectAndIsSafeToRepeat(t *testing.T) {
 	if srv == nil || !srv.FirstSeen || srv.Root || srv.User != deploytest.User || srv.Fingerprint != h.vps.SSH.HostKeyFingerprint() {
 		t.Fatalf("server = %+v, want a first, non-root login with the VPS's fingerprint", srv)
 	}
-	if len(first.Steps) != len(deploy.Steps) {
+	// Every step but the domain one, which only a deploy with -domain lists.
+	if len(first.Steps) != len(deploy.Steps)-1 || slices.ContainsFunc(first.Steps, func(s stepOut) bool { return s.ID == deploy.StepDomain }) {
 		t.Fatalf("steps = %+v", first.Steps)
 	}
 	for _, s := range first.Steps {
@@ -405,6 +407,57 @@ func TestDeployWithoutALine(t *testing.T) {
 		}
 		if !strings.Contains(r.stderr, "line: skipped") || !strings.Contains(r.stderr, "firewall: skipped") || slices.Contains(h.vps.RanNames(), "firewall") {
 			t.Fatalf("stderr %q, scripts run %v; want the line and firewall skipped again", r.stderr, h.vps.RanNames())
+		}
+	})
+}
+
+// -domain adds a Naive and a Hysteria2 line; not getting their certificate is reported under
+// "domain" and leaves the deploy a success.
+func TestDeployWithADomain(t *testing.T) {
+	t.Run("usage", func(t *testing.T) {
+		h := newHarness(t)
+		for _, args := range [][]string{{"-domain", "https://naive.example.com"}, {"-domain", "203.0.113.7"}, {"-no-line", "-domain", "naive.example.com"}} {
+			if e := expectFailure(t, h.run(withPassword, "", h.cmd("deploy", append([]string{"-json"}, args...)...)...), exitUsage, "usage"); e.Field != "domain" {
+				t.Fatalf("%v: field = %q, want domain", args, e.Field)
+			}
+		}
+	})
+
+	t.Run("made", func(t *testing.T) {
+		h := newHarness(t)
+		r := h.run(withPassword, "", h.cmd("deploy", "-json", "-domain", "Naive.Example.com")...)
+		out := decodeLine[deployOut](t, r)
+		d := out.Domain
+		if r.code != 0 || !out.OK || d == nil || !d.OK || d.Name != "naive.example.com" || d.NaivePort == 0 || d.Hysteria2Port == 0 || d.Error != nil {
+			t.Fatalf("exit %d, %+v, domain %+v; want both lines made", r.code, out.Error, d)
+		}
+		if last := out.Steps[len(out.Steps)-1]; last.ID != deploy.StepDomain || last.Status != "done" {
+			t.Fatalf("last step = %+v, want the domain step done", last)
+		}
+	})
+
+	t.Run("failed, for people", func(t *testing.T) {
+		h := newHarness(t)
+		h.vps.Set(func(v *deploytest.VPS) { v.CertProblem = certauto.Unreachable })
+		r := h.run(withPassword, "", h.cmd("deploy", "-domain", "naive.example.com")...)
+		if r.code != 0 {
+			t.Fatalf("exit %d, stderr %q", r.code, r.stderr)
+		}
+		for _, want := range []string{"Link      vless://", "Domain    not all of the Naive and Hysteria2 lines for naive.example.com were made", "security group", "the REALITY line works"} {
+			if !strings.Contains(r.stdout, want) {
+				t.Fatalf("stdout lacks %q:\n%s", want, r.stdout)
+			}
+		}
+	})
+
+	t.Run("failed, for programs", func(t *testing.T) {
+		h := newHarness(t)
+		h.vps.Set(func(v *deploytest.VPS) { v.CertProblem = certauto.NoAddress })
+		r := h.run(withPassword, "", h.cmd("deploy", "-json", "-domain", "naive.example.com")...)
+		out := decodeLine[deployOut](t, r)
+		d := out.Domain
+		if r.code != 0 || !out.OK || d == nil || d.OK || d.Error == nil || d.Error.Code != "certificate" || d.Error.Field != "no_address" || d.Error.Hint == "" {
+			t.Fatalf("exit %d, domain %+v; want success with the certificate error naming no_address", r.code, d)
 		}
 	})
 }
