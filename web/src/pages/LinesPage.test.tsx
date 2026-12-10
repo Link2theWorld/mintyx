@@ -255,3 +255,21 @@ describe("a REALITY line that handed probes to a website on this server", () => 
     expect(update).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("lines whose certificate the panel keeps", () => {
+  it("show when it expires, or why renewing it failed", async () => {
+    localStorage.setItem(LANG_KEY, "en");
+    const naive: Line = {
+      id: 1, name: "Naive", protocol: "naive", port: 8443, enabled: true, host: "", createdAt: "", exitId: null,
+      naive: { domain: "n.example.com", certFile: "/c", keyFile: "/k", cover: "", autoCert: true, certExpiresAt: "2027-03-01T12:00:00Z" },
+    };
+    const hy2: Line = {
+      id: 2, name: "UDP", protocol: "hysteria2", port: 443, enabled: true, host: "", createdAt: "", exitId: null,
+      hysteria2: { domain: "n.example.com", certFile: "/c", keyFile: "/k", obfsPassword: "", autoCert: true, certProblem: "port 80 is closed" },
+    };
+    vi.spyOn(api, "lines").mockResolvedValue([naive, hy2]);
+    renderWithProviders(<LinesPage />);
+    expect(await screen.findByText(/Certificate renews itself/)).toHaveTextContent("Certificate renews itself · expires 2027-03-01");
+    expect(screen.getByText("Certificate renewal failed: port 80 is closed")).toBeInTheDocument();
+  });
+});

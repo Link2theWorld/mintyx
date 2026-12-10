@@ -55,6 +55,12 @@ type hysteria2DTO struct {
 	CertFile     string `json:"certFile"`
 	KeyFile      string `json:"keyFile"`
 	ObfsPassword string `json:"obfsPassword"`
+	// AutoCert has the panel get and renew the certificate for Domain; certFile and keyFile are
+	// then ignored on write and say where it is kept. CertExpiresAt and CertProblem are read-only,
+	// filled in by the line list for such a line.
+	AutoCert      bool       `json:"autoCert"`
+	CertExpiresAt *time.Time `json:"certExpiresAt,omitempty"`
+	CertProblem   string     `json:"certProblem,omitempty"`
 }
 
 // naiveDTO has no field for the relay port: the panel picks it and nothing outside uses it.
@@ -62,7 +68,11 @@ type naiveDTO struct {
 	Domain   string `json:"domain"`
 	CertFile string `json:"certFile"`
 	KeyFile  string `json:"keyFile"`
-	Cover    string `json:"cover"`
+	// AutoCert, CertExpiresAt and CertProblem are as for hysteria2DTO.
+	AutoCert      bool       `json:"autoCert"`
+	CertExpiresAt *time.Time `json:"certExpiresAt,omitempty"`
+	CertProblem   string     `json:"certProblem,omitempty"`
+	Cover         string     `json:"cover"`
 	// FrontLineID is read-only: the REALITY line that hands this line connections, whose port
 	// visitors dial. Only the line list fills it in.
 	FrontLineID int64 `json:"frontLineId,omitempty"`
@@ -137,10 +147,10 @@ func lineToDTO(l model.Line) lineDTO {
 		d.XHTTP = &xhttpDTO{Path: x.Path, Domain: x.Domain, Security: string(x.Security), CertFile: x.CertFile, KeyFile: x.KeyFile}
 	case l.Protocol == model.Hysteria2 && l.Hysteria2 != nil:
 		h := l.Hysteria2
-		d.Hysteria2 = &hysteria2DTO{Domain: h.Domain, CertFile: h.CertFile, KeyFile: h.KeyFile, ObfsPassword: h.ObfsPassword}
+		d.Hysteria2 = &hysteria2DTO{Domain: h.Domain, CertFile: h.CertFile, KeyFile: h.KeyFile, ObfsPassword: h.ObfsPassword, AutoCert: h.AutoCert}
 	case l.Protocol == model.Naive && l.Naive != nil:
 		n := l.Naive
-		d.Naive = &naiveDTO{Domain: n.Domain, CertFile: n.CertFile, KeyFile: n.KeyFile, Cover: n.Cover}
+		d.Naive = &naiveDTO{Domain: n.Domain, CertFile: n.CertFile, KeyFile: n.KeyFile, AutoCert: n.AutoCert, Cover: n.Cover}
 	case l.Protocol == model.Forward && l.Forward != nil:
 		f := l.Forward
 		d.Forward = &forwardDTO{Host: f.Host, Port: f.Port, Network: string(f.Network), Sources: nonNil(f.Sources)}
@@ -275,14 +285,18 @@ func (s *Server) buildLine(d lineDTO, prev *model.Line) (model.Line, error) {
 			return l, invalid("hysteria2", "hysteria2 parameters are required")
 		}
 		p := model.Hysteria2Params{Domain: strings.TrimSpace(h.Domain), CertFile: strings.TrimSpace(h.CertFile),
-			KeyFile: strings.TrimSpace(h.KeyFile), ObfsPassword: h.ObfsPassword}
+			KeyFile: strings.TrimSpace(h.KeyFile), ObfsPassword: h.ObfsPassword, AutoCert: h.AutoCert}
 		if p.Domain != "" && !validHostname(p.Domain) {
 			return l, invalid("hysteria2.domain", "domain must be a domain name")
 		}
-		if p.CertFile == "" {
+		switch {
+		case p.AutoCert:
+			if err := s.autoCertPaths("hysteria2", p.Domain, &p.CertFile, &p.KeyFile); err != nil {
+				return l, err
+			}
+		case p.CertFile == "":
 			return l, invalid("hysteria2.certFile", "certificate file is required")
-		}
-		if p.KeyFile == "" {
+		case p.KeyFile == "":
 			return l, invalid("hysteria2.keyFile", "key file is required")
 		}
 		l.Hysteria2 = &p
@@ -297,14 +311,18 @@ func (s *Server) buildLine(d lineDTO, prev *model.Line) (model.Line, error) {
 			return l, invalid("host", "Naive lines are dialled by their domain; leave host empty")
 		}
 		p := model.NaiveParams{Domain: strings.TrimSpace(n.Domain), CertFile: strings.TrimSpace(n.CertFile),
-			KeyFile: strings.TrimSpace(n.KeyFile), Cover: strings.TrimSpace(n.Cover)}
+			KeyFile: strings.TrimSpace(n.KeyFile), AutoCert: n.AutoCert, Cover: strings.TrimSpace(n.Cover)}
 		if !validHostname(p.Domain) {
 			return l, invalid("naive.domain", "domain is required")
 		}
-		if p.CertFile == "" {
+		switch {
+		case p.AutoCert:
+			if err := s.autoCertPaths("naive", p.Domain, &p.CertFile, &p.KeyFile); err != nil {
+				return l, err
+			}
+		case p.CertFile == "":
 			return l, invalid("naive.certFile", "certificate file is required")
-		}
-		if p.KeyFile == "" {
+		case p.KeyFile == "":
 			return l, invalid("naive.keyFile", "key file is required")
 		}
 		if p.Cover != "" {
@@ -550,6 +568,7 @@ func (s *Server) listLines(w http.ResponseWriter, r *http.Request) {
 	for _, l := range lines {
 		d := lineToDTO(l)
 		d.Firewall = lineFirewall(fw, l)
+		s.fillCert(&d, l)
 		if f, ok := frontOf(lines, l.ID); ok && d.Naive != nil {
 			// Visitors come in through the REALITY line's port; this one listens on loopback.
 			d.Naive.FrontLineID, d.Firewall = f.ID, ""
@@ -943,9 +962,10 @@ func (s *Server) draftLine(w http.ResponseWriter, r *http.Request) {
 	case model.VLESSXHTTP:
 		l.XHTTP = &model.XHTTPParams{Path: "/" + s.keys.NewShortID(), Security: model.XHTTPTLS}
 	case model.Hysteria2:
-		l.Hysteria2 = &model.Hysteria2Params{}
+		// The panel getting the certificate is the way that needs nothing from the admin but a domain.
+		l.Hysteria2 = &model.Hysteria2Params{AutoCert: s.certs != nil}
 	case model.Naive:
-		l.Naive = &model.NaiveParams{}
+		l.Naive = &model.NaiveParams{AutoCert: s.certs != nil}
 	case model.Forward:
 		l.Forward = &model.ForwardParams{Network: model.TCP}
 	case model.Shadowsocks:
@@ -960,6 +980,10 @@ func (s *Server) draftLine(w http.ResponseWriter, r *http.Request) {
 func (s *Server) createLine(w http.ResponseWriter, r *http.Request) {
 	var d lineDTO
 	if !decodeJSON(w, r, &d) {
+		return
+	}
+	if err := s.prepareCert(r, d, nil); err != nil {
+		s.writeFail(w, err)
 		return
 	}
 	cdn := s.coverCDN(r.Context(), d, "")
@@ -1038,8 +1062,14 @@ func (s *Server) updateLine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	prevCover := ""
-	if prev, err := s.st.GetLine(r.Context(), id); err == nil && prev.Naive != nil {
-		prevCover = prev.Naive.Cover
+	if prev, err := s.st.GetLine(r.Context(), id); err == nil {
+		if prev.Naive != nil {
+			prevCover = prev.Naive.Cover
+		}
+		if err := s.prepareCert(r, d, &prev); err != nil {
+			s.writeFail(w, err)
+			return
+		}
 	}
 	cdn := s.coverCDN(r.Context(), d, prevCover)
 	s.mu.Lock()
@@ -1179,6 +1209,9 @@ func (s *Server) replaceLine(r *http.Request, lines []model.Line, prev model.Lin
 	if !slices.Equal(lineRules(prev), lineRules(*l)) {
 		s.closeLineFirewall(r, l.Name, prev)
 	}
+	if lineCertDomain(prev) != "" && lineCertDomain(*l) == "" {
+		s.closeCertPort(r)
+	}
 	// Also for a line kept on its port: saving one made before the panel opened ports opens its
 	// own. A Naive line a REALITY line fronts is reached through that line's port instead.
 	if !before[l.ID] {
@@ -1215,6 +1248,9 @@ func (s *Server) deleteLine(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, "line.delete", prev.Name, "")
 	s.closeLineFirewall(r, prev.Name, prev)
+	if lineCertDomain(prev) != "" {
+		s.closeCertPort(r)
+	}
 	s.refront(r, fronted(lines))
 	s.applyAndRespond(w, r, http.StatusNoContent, nil)
 }

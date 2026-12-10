@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/Link2theWorld/mintyx/internal/certauto"
 	"github.com/Link2theWorld/mintyx/internal/model"
 	"github.com/Link2theWorld/mintyx/internal/store"
 )
@@ -68,7 +69,10 @@ func (s *Server) writeFail(w http.ResponseWriter, err error) {
 	var fe *fieldError
 	var pc *conflictError
 	var ce *store.ConflictError
+	var certErr *certauto.Error
 	switch {
+	case errors.As(err, &certErr):
+		writeErr(w, http.StatusConflict, codeCertificate, certErr.Error(), string(certErr.Problem))
 	case errors.As(err, &fe):
 		writeErr(w, http.StatusBadRequest, codeInvalid, fe.msg, fe.field)
 	case errors.As(err, &pc):

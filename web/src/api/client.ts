@@ -68,6 +68,7 @@ export const serverErrorCodes = [
   "rate_limited",
   "engine",
   "internal",
+  "certificate",
 ] as const;
 /** Server codes from API.md plus two the client produces itself. */
 export type ErrorCode = (typeof serverErrorCodes)[number] | "network" | "bad_response";

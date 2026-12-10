@@ -21,8 +21,8 @@ const commonFields = ["name", "port", "enabled", "host", "listen"] as const;
 const blockFields: Record<Block, readonly string[]> = {
   reality: ["serverNames", "target", "targetLineId", "shortIds", "publicKey", "privateKey"],
   xhttp: ["domain", "path", "security", "certFile", "keyFile"],
-  hysteria2: ["domain", "certFile", "keyFile", "obfsPassword"],
-  naive: ["domain", "certFile", "keyFile", "cover"],
+  hysteria2: ["domain", "autoCert", "certFile", "keyFile", "obfsPassword"],
+  naive: ["domain", "autoCert", "certFile", "keyFile", "cover"],
   forward: ["host", "port", "network", "sources"],
   shadowsocks: ["method", "key"],
   socks: [],
@@ -107,8 +107,8 @@ interface FormValues {
   listen?: string;
   reality?: RealityValues;
   xhttp?: Record<string, string | undefined>;
-  hysteria2?: Record<string, string | undefined>;
-  naive?: Record<string, string | undefined>;
+  hysteria2?: Record<string, string | boolean | undefined>;
+  naive?: Record<string, string | boolean | undefined>;
   forward?: ForwardValues;
   shadowsocks?: ShadowsocksValues;
   /** A SOCKS5 line has nothing of its own to set. */
@@ -187,7 +187,7 @@ function buildShadowsocks(start: Shadowsocks, v: ShadowsocksValues): Shadowsocks
   return { method: (v.method ?? start.method) as Shadowsocks["method"], ...(key ? { key } : {}) };
 }
 
-function startBlockOf(l: Exclude<LineDraft, { protocol: "vless-reality" | "forward" | "shadowsocks" | "socks" }>): Record<string, string> {
+function startBlockOf(l: Exclude<LineDraft, { protocol: "vless-reality" | "forward" | "shadowsocks" | "socks" }>): Record<string, unknown> {
   switch (l.protocol) {
     case "vless-xhttp": return l.xhttp;
     case "hysteria2": return l.hysteria2;
@@ -209,8 +209,8 @@ export function buildLine(initial: LineDraft, v: FormValues): LineDraft {
     merged = {};
   } else {
     const edited = (block === "xhttp" || block === "hysteria2" || block === "naive" ? v[block] : undefined) ?? {};
-    const m: Record<string, string> = { ...startBlockOf(initial) };
-    for (const [k, val] of Object.entries(edited)) if (val !== undefined) m[k] = val.trim();
+    const m: Record<string, unknown> = { ...startBlockOf(initial) };
+    for (const [k, val] of Object.entries(edited)) if (val !== undefined) m[k] = typeof val === "string" ? val.trim() : val;
     merged = m;
   }
   return lineDraftSchema.parse({
@@ -233,6 +233,33 @@ function Optional({ k }: { k: MessageKey }) {
 function Help({ k }: { k: MessageKey }) {
   const { t } = useI18n();
   return <span className="field-help">{t(k)}</span>;
+}
+
+/**
+ * Where a Naive or Hysteria2 line's certificate comes from: the panel gets and renews one from
+ * Let's Encrypt, or the line names files already on the server.
+ */
+function CertFields({ block, auto, required }: { block: "naive" | "hysteria2"; auto: boolean; required: { required: boolean; whitespace: boolean; message: string }[] }) {
+  const { t } = useI18n();
+  return (
+    <>
+      <Form.Item name={[block, "autoCert"]} label={t("lineForm.cert.source")}>
+        <Radio.Group options={[{ value: true, label: t("lineForm.cert.auto") }, { value: false, label: t("lineForm.cert.files") }]} />
+      </Form.Item>
+      {auto ? (
+        <Alert type="info" showIcon style={{ marginBottom: 16 }} title={t("lineForm.cert.autoHelp")} />
+      ) : (
+        <>
+          <Form.Item name={[block, "certFile"]} label={t("lineForm.certFile")} extra={<Help k="lineForm.certFileHelp" />} rules={required}>
+            <Input placeholder="/etc/ssl/example.com/fullchain.pem" />
+          </Form.Item>
+          <Form.Item name={[block, "keyFile"]} label={t("lineForm.keyFile")} extra={<Help k="lineForm.keyFileHelp" />} rules={required}>
+            <Input placeholder="/etc/ssl/example.com/privkey.pem" />
+          </Form.Item>
+        </>
+      )}
+    </>
+  );
 }
 
 /** A Naive line of this server, which a REALITY line may hand what it does not recognise to. */
@@ -289,6 +316,7 @@ export function LineForm({ mode, initial, naiveLines = [], onProtocolChange, reg
   const [busy, setBusy] = useState(false);
   const protocol = initial.protocol;
   const xhttpSecurity = Form.useWatch(["xhttp", "security"], form) as string | undefined;
+  const autoCert = Form.useWatch([protocol === "naive" ? "naive" : "hysteria2", "autoCert"], form) as boolean | undefined;
   const required = [{ required: true, whitespace: true, message: t("auth.required") }];
 
   // A draft for another region arrives as a new `initial`; only its cover site may overwrite the form.
@@ -536,12 +564,7 @@ export function LineForm({ mode, initial, naiveLines = [], onProtocolChange, reg
           <Form.Item name={["hysteria2", "domain"]} label={t("lineForm.hy2.domain")} extra={<Help k="lineForm.hy2.domainHelp" />} rules={required}>
             <Input placeholder="example.com" />
           </Form.Item>
-          <Form.Item name={["hysteria2", "certFile"]} label={t("lineForm.certFile")} extra={<Help k="lineForm.certFileHelp" />} rules={required}>
-            <Input placeholder="/etc/ssl/example.com/fullchain.pem" />
-          </Form.Item>
-          <Form.Item name={["hysteria2", "keyFile"]} label={t("lineForm.keyFile")} extra={<Help k="lineForm.keyFileHelp" />} rules={required}>
-            <Input placeholder="/etc/ssl/example.com/privkey.pem" />
-          </Form.Item>
+          <CertFields block="hysteria2" auto={autoCert ?? false} required={required} />
           <Form.Item name={["hysteria2", "obfsPassword"]} label={<Optional k="lineForm.hy2.obfs" />} extra={<Help k="lineForm.hy2.obfsHelp" />}>
             <Input.Password autoComplete="off" visibilityToggle />
           </Form.Item>
@@ -553,12 +576,7 @@ export function LineForm({ mode, initial, naiveLines = [], onProtocolChange, reg
           <Form.Item name={["naive", "domain"]} label={t("lineForm.naive.domain")} extra={<Help k="lineForm.naive.domainHelp" />} rules={required}>
             <Input placeholder="example.com" />
           </Form.Item>
-          <Form.Item name={["naive", "certFile"]} label={t("lineForm.certFile")} extra={<Help k="lineForm.certFileHelp" />} rules={required}>
-            <Input placeholder="/etc/ssl/example.com/fullchain.pem" />
-          </Form.Item>
-          <Form.Item name={["naive", "keyFile"]} label={t("lineForm.keyFile")} extra={<Help k="lineForm.keyFileHelp" />} rules={required}>
-            <Input placeholder="/etc/ssl/example.com/privkey.pem" />
-          </Form.Item>
+          <CertFields block="naive" auto={autoCert ?? false} required={required} />
           <Form.Item name={["naive", "cover"]} label={<Optional k="lineForm.naive.cover" />} extra={<Help k="lineForm.naive.coverHelp" />}>
             <Input placeholder="https://www.example.com" />
           </Form.Item>
