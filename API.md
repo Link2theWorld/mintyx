@@ -814,12 +814,13 @@ PUT 时同样可以不带。
 `GET /api/settings/traffic` / `PUT /api/settings/traffic`：
 
 ```json
-{"blockChina": true, "blockBitTorrent": true, "blockIPv6": true, "ipv4Only": true,
+{"blockChina": false, "blockBitTorrent": true, "blockIPv6": true, "ipv4Only": true,
  "dnsServers": ["https+local://1.1.1.1/dns-query", "https+local://8.8.8.8/dns-query"],
  "defaultDnsServers": ["https+local://1.1.1.1/dns-query", "https+local://8.8.8.8/dns-query"]}
 ```
 
-对所有线路生效。从没保存过时 GET 返回上面的默认值（全开）。PUT 整体替换，`defaultDnsServers` 只读、PUT 时忽略。
+对所有线路生效。从没保存过时 GET 返回上面的默认值：除了 `blockChina` 全开。
+这一版之前已经在用、又没保存过流量规则的面板，升级时会把原来的默认值（`blockChina` 也开着）存下来，行为不变。PUT 整体替换，`defaultDnsServers` 只读、PUT 时忽略。
 
 - `blockChina`：拦截 `geosite:cn`、`geoip:cn`（两条规则），需要 Xray 读得到 geo 文件（见面板的 `-geo-dir`）。
 - `blockBitTorrent`：拦截嗅探出的 BitTorrent。

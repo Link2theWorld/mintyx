@@ -57,7 +57,8 @@ func TestPolicyBlockRules(t *testing.T) {
 		{"china", model.TrafficPolicy{BlockChina: true}, []any{chinaDomainRule, chinaIPRule}},
 		{"bittorrent", model.TrafficPolicy{BlockBitTorrent: true}, []any{btRule}},
 		{"ipv6", model.TrafficPolicy{BlockIPv6: true}, []any{ipv6Rule}},
-		{"all, in order", model.DefaultTrafficPolicy(), []any{chinaDomainRule, chinaIPRule, btRule, ipv6Rule}},
+		{"all, in order", model.TrafficPolicy{BlockChina: true, BlockBitTorrent: true, BlockIPv6: true}, []any{chinaDomainRule, chinaIPRule, btRule, ipv6Rule}},
+		{"default", model.DefaultTrafficPolicy(), []any{btRule, ipv6Rule}},
 		// IPv4Only changes outbounds and DNS, never the rules.
 		{"ipv4 only", model.TrafficPolicy{IPv4Only: true}, nil},
 	}

@@ -254,6 +254,15 @@ UPDATE audit_log SET last_at = at;
 CREATE INDEX audit_log_failures ON audit_log (id) WHERE action IN ('login.fail', 'token.refused');
 CREATE INDEX audit_log_others ON audit_log (id) WHERE action NOT IN ('login.fail', 'token.refused');
 `,
+	// The default traffic policy no longer blocks mainland China. A panel already in use that
+	// never saved its policy keeps the one it ran with, which did; a new database, with no
+	// settings and no lines yet, starts on the new default.
+	`
+INSERT INTO settings (key, value)
+SELECT 'traffic.policy', '{"blockChina":true,"blockBitTorrent":true,"blockIPv6":true,"ipv4Only":true,"dnsServers":["https+local://1.1.1.1/dns-query","https+local://8.8.8.8/dns-query"]}'
+WHERE NOT EXISTS (SELECT 1 FROM settings WHERE key = 'traffic.policy')
+AND (EXISTS (SELECT 1 FROM settings) OR EXISTS (SELECT 1 FROM lines));
+`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {

@@ -24,7 +24,9 @@ func DefaultDNSServers() []string {
 	return []string{"https+local://1.1.1.1/dns-query", "https+local://8.8.8.8/dns-query"}
 }
 
-// DefaultTrafficPolicy blocks mainland China, BitTorrent and IPv6, and reaches out over IPv4 only.
+// DefaultTrafficPolicy blocks BitTorrent and IPv6 and reaches out over IPv4 only. Mainland China
+// stays open, so a client that sends everything here still reaches Chinese sites, and they see
+// this server's address rather than the client's.
 func DefaultTrafficPolicy() TrafficPolicy {
-	return TrafficPolicy{BlockChina: true, BlockBitTorrent: true, BlockIPv6: true, IPv4Only: true, DNSServers: DefaultDNSServers()}
+	return TrafficPolicy{BlockBitTorrent: true, BlockIPv6: true, IPv4Only: true, DNSServers: DefaultDNSServers()}
 }

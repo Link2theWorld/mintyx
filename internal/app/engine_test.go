@@ -128,13 +128,16 @@ func TestSyncAppliesTheStoredTrafficPolicy(t *testing.T) {
 	if err := e.Sync(ctx); err != nil {
 		t.Fatal(err)
 	}
-	// Nothing saved yet: the default policy, which blocks mainland China.
-	for _, want := range []string{`"geosite:cn"`, `"bittorrent"`, `"::/0"`, `"ForceIPv4"`, `"UseIPv4"`} {
+	// Nothing saved yet: the default policy, which leaves mainland China open.
+	for _, want := range []string{`"bittorrent"`, `"::/0"`, `"ForceIPv4"`, `"UseIPv4"`} {
 		if !strings.Contains(string(proc.last), want) {
 			t.Errorf("default config lacks %s", want)
 		}
 	}
-	if err := st.SetTrafficPolicy(ctx, model.TrafficPolicy{BlockBitTorrent: true}); err != nil {
+	if strings.Contains(string(proc.last), `"geosite:cn"`) {
+		t.Error("default config blocks mainland China")
+	}
+	if err := st.SetTrafficPolicy(ctx, model.TrafficPolicy{BlockChina: true, BlockBitTorrent: true}); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.Sync(ctx); err != nil {
@@ -143,13 +146,15 @@ func TestSyncAppliesTheStoredTrafficPolicy(t *testing.T) {
 	if proc.applies != 2 {
 		t.Fatalf("applies = %d, want 2", proc.applies)
 	}
-	for _, gone := range []string{`"geosite:cn"`, `"::/0"`, `"ForceIPv4"`, `"dns"`} {
+	for _, gone := range []string{`"::/0"`, `"ForceIPv4"`, `"dns"`} {
 		if strings.Contains(string(proc.last), gone) {
 			t.Errorf("config still has %s after the policy turned it off", gone)
 		}
 	}
-	if !strings.Contains(string(proc.last), `"bittorrent"`) {
-		t.Error("config lost the BitTorrent block")
+	for _, want := range []string{`"geosite:cn"`, `"bittorrent"`} {
+		if !strings.Contains(string(proc.last), want) {
+			t.Errorf("config lacks %s the saved policy asks for", want)
+		}
 	}
 }
 

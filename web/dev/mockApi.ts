@@ -107,7 +107,7 @@ const state = {
   settings: { publicHost: "vps.example.com", subscriptionBaseUrl: "", timeZone: "Asia/Seoul", serverRegion: "jp" },
   connection: { connIdle: 0, handshake: 0 } as Json,
   traffic: {
-    blockChina: true, blockBitTorrent: true, blockIPv6: true, ipv4Only: true,
+    blockChina: false, blockBitTorrent: true, blockIPv6: true, ipv4Only: true,
     dnsServers: ["https+local://1.1.1.1/dns-query", "https+local://8.8.8.8/dns-query"],
   } as Json,
   reach: {
