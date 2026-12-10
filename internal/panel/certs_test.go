@@ -2,6 +2,7 @@ package panel
 
 import (
 	"context"
+	"encoding/json"
 	"io/fs"
 	"net/http"
 	"net/netip"
@@ -98,7 +99,7 @@ func TestAutoCertLinesShareOneCertificate(t *testing.T) {
 	w := f.do("POST", "/api/lines", autoNaiveLine("naive", 8443), withCookie(c))
 	expectStatus(t, w, http.StatusCreated)
 	naive := decodeBody[lineDTO](t, w)
-	if !naive.Naive.AutoCert || naive.Naive.CertFile != "/data/certs/n.example.com/fullchain.pem" ||
+	if !*naive.Naive.AutoCert || naive.Naive.CertFile != "/data/certs/n.example.com/fullchain.pem" ||
 		naive.Naive.KeyFile != "/data/certs/n.example.com/privkey.pem" {
 		t.Fatalf("naive = %+v", naive.Naive)
 	}
@@ -227,6 +228,45 @@ func TestAutoCertRenewal(t *testing.T) {
 	}
 }
 
+// Clients from before automatic certificates send a line back with the panel's certificate paths
+// and no autoCert; the line keeps getting its certificate renewed.
+func TestSaveWithoutAutoCertKeepsIt(t *testing.T) {
+	f, certs := newCertFixture(t)
+	c := f.setup()
+	f.fw.set(hostfw.UFW)
+	for _, line := range []map[string]any{autoNaiveLine("naive", 8443), autoHysteria2Line("hy2", 443)} {
+		made := decodeBody[lineDTO](t, f.do("POST", "/api/lines", line, withCookie(c)))
+		raw, err := json.Marshal(made)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var old map[string]any
+		if err := json.Unmarshal(raw, &old); err != nil {
+			t.Fatal(err)
+		}
+		block := old[string(made.Protocol)].(map[string]any)
+		delete(block, "autoCert")
+		old["name"] = made.Name + " renamed"
+
+		w := f.do("PUT", "/api/lines/"+itoa(made.ID), old, withCookie(c))
+		expectStatus(t, w, http.StatusOK)
+		saved := decodeBody[lineDTO](t, w)
+		if saved.Naive != nil && !*saved.Naive.AutoCert || saved.Hysteria2 != nil && !*saved.Hysteria2.AutoCert {
+			t.Errorf("%s answered %+v %+v", made.Protocol, saved.Naive, saved.Hysteria2)
+		}
+		stored, err := f.st.GetLine(t.Context(), made.ID)
+		if err != nil || lineCertDomain(stored) != "n.example.com" {
+			t.Errorf("%s stored %+v %+v, %v", made.Protocol, stored.Naive, stored.Hysteria2, err)
+		}
+	}
+	if got := certs.calls(); len(got) != 1 {
+		t.Errorf("certificates got = %q, want the first only", got)
+	}
+	if got := f.fw.took(); slices.Contains(got, "close ufw 80/tcp") {
+		t.Errorf("port 80 closed: %q", got)
+	}
+}
+
 func TestCertPortClosesWithTheLastAutoCertLine(t *testing.T) {
 	f, _ := newCertFixture(t)
 	c := f.setup()
@@ -240,6 +280,7 @@ func TestCertPortClosesWithTheLastAutoCertLine(t *testing.T) {
 	}
 	// The Hysteria2 line now brings its own certificate.
 	own := hysteria2Line("hy2", 443)
+	own["hysteria2"].(map[string]any)["autoCert"] = false
 	expectStatus(t, f.do("PUT", "/api/lines/"+itoa(hy2.ID), own, withCookie(c)), http.StatusOK)
 	if got := f.fw.took(); !slices.Contains(got, "close ufw 80/tcp") {
 		t.Fatalf("port 80 left open: %q", got)
@@ -251,7 +292,7 @@ func TestDraftsAskForAnAutomaticCertificate(t *testing.T) {
 	c := f.setup()
 	for _, p := range []string{"naive", "hysteria2"} {
 		d := decodeBody[lineDTO](t, f.do("POST", "/api/lines/draft", map[string]string{"protocol": p}, withCookie(c)))
-		if (d.Naive != nil && !d.Naive.AutoCert) || (d.Hysteria2 != nil && !d.Hysteria2.AutoCert) {
+		if (d.Naive != nil && !*d.Naive.AutoCert) || (d.Hysteria2 != nil && !*d.Hysteria2.AutoCert) {
 			t.Errorf("%s draft does not ask for an automatic certificate: %+v %+v", p, d.Naive, d.Hysteria2)
 		}
 	}
@@ -259,7 +300,7 @@ func TestDraftsAskForAnAutomaticCertificate(t *testing.T) {
 	plain := withCaddy(newFixture(t, nil))
 	pc := plain.setup()
 	d := decodeBody[lineDTO](t, plain.do("POST", "/api/lines/draft", map[string]string{"protocol": "naive"}, withCookie(pc)))
-	if d.Naive == nil || d.Naive.AutoCert {
+	if d.Naive == nil || *d.Naive.AutoCert {
 		t.Errorf("draft = %+v", d.Naive)
 	}
 }

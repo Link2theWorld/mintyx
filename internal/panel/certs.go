@@ -75,16 +75,25 @@ func (c *certState) waiting(domain string, now time.Time) bool {
 	return now.Before(c.retryAt[domain])
 }
 
-// autoCertDomain is the domain a saved line asks the panel to get a certificate for, "" when it
-// brings its own files.
-func autoCertDomain(d lineDTO) string {
+// autoCertDomain is the domain a line saved as d over prev (nil on create) asks the panel to get a
+// certificate for, "" when it brings its own files.
+func autoCertDomain(d lineDTO, prev *model.Line) string {
 	switch {
-	case d.Protocol == model.Naive && d.Naive != nil && d.Naive.AutoCert:
+	case d.Protocol == model.Naive && d.Naive != nil && autoCertOn(d.Naive.AutoCert, prev):
 		return strings.ToLower(strings.TrimSpace(d.Naive.Domain))
-	case d.Protocol == model.Hysteria2 && d.Hysteria2 != nil && d.Hysteria2.AutoCert:
+	case d.Protocol == model.Hysteria2 && d.Hysteria2 != nil && autoCertOn(d.Hysteria2.AutoCert, prev):
 		return strings.ToLower(strings.TrimSpace(d.Hysteria2.Domain))
 	}
 	return ""
+}
+
+// autoCertOn is a save's autoCert, or when the save leaves it out, whether prev (nil on create) had
+// the panel keep its certificate.
+func autoCertOn(v *bool, prev *model.Line) bool {
+	if v != nil {
+		return *v
+	}
+	return prev != nil && lineCertDomain(*prev) != ""
 }
 
 // lineCertDomain is the domain a stored line has the panel keep a certificate for, or "".
@@ -114,7 +123,7 @@ func (s *Server) autoCertPaths(block, domain string, cert, key *string) error {
 // runs before the save takes the lock, since it waits on Let's Encrypt, and checks the line first,
 // so a mistake in it costs nothing.
 func (s *Server) prepareCert(r *http.Request, d lineDTO, prev *model.Line) error {
-	domain := autoCertDomain(d)
+	domain := autoCertDomain(d, prev)
 	if domain == "" {
 		return nil
 	}

@@ -56,9 +56,10 @@ type hysteria2DTO struct {
 	KeyFile      string `json:"keyFile"`
 	ObfsPassword string `json:"obfsPassword"`
 	// AutoCert has the panel get and renew the certificate for Domain; certFile and keyFile are
-	// then ignored on write and say where it is kept. CertExpiresAt and CertProblem are read-only,
-	// filled in by the line list for such a line.
-	AutoCert      bool       `json:"autoCert"`
+	// then ignored on write and say where it is kept. A save that leaves it out keeps what the line
+	// had: clients from before it send the rest of the line back without it. CertExpiresAt and
+	// CertProblem are read-only, filled in by the line list for such a line.
+	AutoCert      *bool      `json:"autoCert"`
 	CertExpiresAt *time.Time `json:"certExpiresAt,omitempty"`
 	CertProblem   string     `json:"certProblem,omitempty"`
 }
@@ -69,7 +70,7 @@ type naiveDTO struct {
 	CertFile string `json:"certFile"`
 	KeyFile  string `json:"keyFile"`
 	// AutoCert, CertExpiresAt and CertProblem are as for hysteria2DTO.
-	AutoCert      bool       `json:"autoCert"`
+	AutoCert      *bool      `json:"autoCert"`
 	CertExpiresAt *time.Time `json:"certExpiresAt,omitempty"`
 	CertProblem   string     `json:"certProblem,omitempty"`
 	Cover         string     `json:"cover"`
@@ -147,10 +148,10 @@ func lineToDTO(l model.Line) lineDTO {
 		d.XHTTP = &xhttpDTO{Path: x.Path, Domain: x.Domain, Security: string(x.Security), CertFile: x.CertFile, KeyFile: x.KeyFile}
 	case l.Protocol == model.Hysteria2 && l.Hysteria2 != nil:
 		h := l.Hysteria2
-		d.Hysteria2 = &hysteria2DTO{Domain: h.Domain, CertFile: h.CertFile, KeyFile: h.KeyFile, ObfsPassword: h.ObfsPassword, AutoCert: h.AutoCert}
+		d.Hysteria2 = &hysteria2DTO{Domain: h.Domain, CertFile: h.CertFile, KeyFile: h.KeyFile, ObfsPassword: h.ObfsPassword, AutoCert: new(h.AutoCert)}
 	case l.Protocol == model.Naive && l.Naive != nil:
 		n := l.Naive
-		d.Naive = &naiveDTO{Domain: n.Domain, CertFile: n.CertFile, KeyFile: n.KeyFile, AutoCert: n.AutoCert, Cover: n.Cover}
+		d.Naive = &naiveDTO{Domain: n.Domain, CertFile: n.CertFile, KeyFile: n.KeyFile, AutoCert: new(n.AutoCert), Cover: n.Cover}
 	case l.Protocol == model.Forward && l.Forward != nil:
 		f := l.Forward
 		d.Forward = &forwardDTO{Host: f.Host, Port: f.Port, Network: string(f.Network), Sources: nonNil(f.Sources)}
@@ -285,7 +286,7 @@ func (s *Server) buildLine(d lineDTO, prev *model.Line) (model.Line, error) {
 			return l, invalid("hysteria2", "hysteria2 parameters are required")
 		}
 		p := model.Hysteria2Params{Domain: strings.TrimSpace(h.Domain), CertFile: strings.TrimSpace(h.CertFile),
-			KeyFile: strings.TrimSpace(h.KeyFile), ObfsPassword: h.ObfsPassword, AutoCert: h.AutoCert}
+			KeyFile: strings.TrimSpace(h.KeyFile), ObfsPassword: h.ObfsPassword, AutoCert: autoCertOn(h.AutoCert, prev)}
 		if p.Domain != "" && !validHostname(p.Domain) {
 			return l, invalid("hysteria2.domain", "domain must be a domain name")
 		}
@@ -311,7 +312,7 @@ func (s *Server) buildLine(d lineDTO, prev *model.Line) (model.Line, error) {
 			return l, invalid("host", "Naive lines are dialled by their domain; leave host empty")
 		}
 		p := model.NaiveParams{Domain: strings.TrimSpace(n.Domain), CertFile: strings.TrimSpace(n.CertFile),
-			KeyFile: strings.TrimSpace(n.KeyFile), AutoCert: n.AutoCert, Cover: strings.TrimSpace(n.Cover)}
+			KeyFile: strings.TrimSpace(n.KeyFile), AutoCert: autoCertOn(n.AutoCert, prev), Cover: strings.TrimSpace(n.Cover)}
 		if !validHostname(p.Domain) {
 			return l, invalid("naive.domain", "domain is required")
 		}

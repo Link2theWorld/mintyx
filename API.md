@@ -263,7 +263,9 @@ REALITY 线路：
   `keyFile`，读出时它们是面板存放证书的位置（数据目录下的 `certs/<域名>/fullchain.pem`、`privkey.pem`）。
   同一个域名的几条线路共用一份证书。Hysteria2 线路这时也必须填 `domain`，否则 400 `invalid`，`field` 为
   `hysteria2.domain`。面板没有数据目录（只有测试里会这样）时 400 `invalid`，`field` 为 `<块>.autoCert`。
-  省略时为 `false`，即照旧使用服务器上的证书文件。新建草稿（`POST /api/lines/draft`）默认为 `true`。
+  新建时省略为 `false`，即照旧使用服务器上的证书文件；修改（`PUT`）时省略则沿用线路原来的设置，因为不认识
+  这个字段的老客户端会把线路的其他字段原样送回，要改用证书文件得明确传 `false`。新建草稿
+  （`POST /api/lines/draft`）默认为 `true`。
 - 新建或保存时，先按其他规则检查线路，再申请证书，最后才保存，所以请求可能要等半分钟左右。已有一份离到期
   还有 30 天以上的证书时直接沿用，不再申请。申请前面板确认域名解析到本机：解析结果是本机网卡上的地址、
   设置里的 `publicHost`（或它解析出的地址），或者对 `http://域名/.well-known/acme-challenge/…` 的请求
