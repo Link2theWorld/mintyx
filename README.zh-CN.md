@@ -111,6 +111,9 @@ Windows 上双击 exe；macOS 上双击解压 zip，再双击 `mintyx-deploy`。
 ### 和 Myntra 客户端是什么关系？
 [Myntra](https://github.com/Link2theWorld/Myntra) 是同一作者开发的防 IP 泄露 NaiveProxy 桌面客户端（Windows / macOS）。Mintyx 负责把海外服务器搭得轻巧体面，Myntra 负责把本机流量严丝合缝送进隧道。部署时客户端选 Myntra，部署器会把服务器直接配对到这台电脑上的 Myntra，之后在 Myntra 里就能管理线路、访客和整台服务器。
 
+### 全局代理下国内网站打不开？
+面板默认打开了「设置 → 流量规则」里的“拦截发往中国大陆的流量”，按 `geosite:cn` 和 `geoip:cn` 拦，对所有线路生效。想让国内网站也经服务器访问，关掉这一项就行（在 Myntra 里是这台服务器的「管理」→「面板设置」）。用了中转的话，路上每台 Mintyx 服务器都要关。也可以在客户端里让国内网站直连，比如 Myntra 的「国内直连」，但对方会看到你的真实 IP。
+
 ## 文档
 
 - [部署器说明](docs/deployer.md)：部署器在服务器和你的电脑上改了什么、忘了密码怎么办、怎么卸载，
