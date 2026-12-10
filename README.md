@@ -62,11 +62,17 @@ See [Deployer Guide](docs/deployer.md#第一次打开被系统拦住) for antivi
 ### 3. Deploy in one click
 
 1. Enter your VPS IP, SSH port, username, and password (or private key), then click **Connect**.
-2. Pick the server's region and click **Deploy**. Mintyx checks the OS, uploads the panel, installs Xray-core and Caddy (for NaiveProxy), and registers the systemd service automatically.
-3. Scan the QR code or copy the subscription link directly into your client app.
-4. Save the one-time admin password shown at the end, then click **Open Panel**.
+2. Under **Choose a client**, pick the client you will use, then pick the server's region and click **Deploy**. Mintyx checks the OS, uploads the panel, installs Xray-core and Caddy (for NaiveProxy), and registers the systemd service automatically.
+3. When it finishes:
+   - **Myntra** (the default): the page reads **Added to Myntra on this computer**. The server and its line are already in [Myntra](https://github.com/Link2theWorld/Myntra) on this computer, so click **Connect** in Myntra and you are online. From then on, manage the server in Myntra under **Profiles › Servers**; you do not need the deployer again.
+   - **Other clients**: scan the QR code or copy the link into your client app. The page lists which app to install on each system.
+4. Save the one-time admin password shown at the end.
+5. If your provider's console has a "security group" or "firewall", allow the TCP port the page names there too, or the line will not connect.
+6. To manage the panel in a browser, click **Open panel**.
 
-**Server requirements**: 64-bit Linux (`x86_64` or `arm64`) with `systemd`, accessible via `root` or a `sudo`-capable user.
+For Myntra, install and open it once on the same computer before you deploy, so the deployer can add the server to it. Deployed first? Install Myntra, then click **Try pairing again** on the page.
+
+**Server requirements**: 64-bit Linux (`x86_64` or `arm64`) with `systemd`, accessible via `root` or a `sudo`-capable user. When renting a VPS, Debian 12 or Ubuntu 24.04 is the easiest pick.
 
 ## What's Inside
 
@@ -78,7 +84,7 @@ See [Deployer Guide](docs/deployer.md#第一次打开被系统拦住) for antivi
 - **Reachability &amp; Health Monitoring**: Periodic reachability probes distinguish network blocks from host outages, with email alerts for status changes, disk pressure, or memory pressure.
 - **Attack Log &amp; Abuse Reports**: Aggregates port scans and brute-force login attempts by source and type, with one-click English abuse report generation.
 - **One-Click Host Apps**: Install common host tools like Nginx and Docker, and AI agents like Claude Code and Codex, from the panel.
-- **Native [Myntra](https://github.com/Link2theWorld/Myntra) Pairing**: Generate a pairing code in Settings and paste it into the Myntra desktop client to manage this server directly from your desktop.
+- **Native [Myntra](https://github.com/Link2theWorld/Myntra) Pairing**: Choose Myntra when you deploy and the server and its line are paired straight into the Myntra desktop client on that computer, where you can manage the server from then on. When the panel is reachable from the internet (say, on your own domain over HTTPS), a connection code from Settings works too.
 - **Crafted Themes**: Light, Dark, Midnight, plus **Myntra Sky** (matching the Myntra client) and mobile-friendly layouts.
 
 ## How Mintyx Compares
@@ -101,7 +107,7 @@ Mintyx is written from scratch in Go and React with zero code or schema from `3x
 Yes. Mintyx includes a one-command importer that migrates your inbounds, clients, outbounds, and routing rules so existing devices keep working without re-importing links. See [Migrating from 3x-ui](docs/import-3xui.md).
 
 ### How does Mintyx work with Myntra?
-[Myntra](https://github.com/Link2theWorld/Myntra) is the companion leak-proof NaiveProxy desktop client for Windows and macOS. Generate a pairing code inside Mintyx Settings and paste it into Myntra to pair the server and manage lines directly—with shared **Myntra Sky** styling and automatic NaiveProxy + Hysteria2 UDP pairing.
+[Myntra](https://github.com/Link2theWorld/Myntra) is the companion leak-proof NaiveProxy desktop client for Windows and macOS. Leave the client on Myntra when you deploy and the deployer pairs the server straight into Myntra on that computer, where you can then manage its lines, visitors and the whole server. The two share the **Myntra Sky** theme.
 
 ### Does Mintyx work with scripts or AI agents?
 Yes. The deployer also exposes a non-interactive CLI documented in [Deployer CLI](docs/deployer.md#命令行给脚本和-ai-agent-用), and the panel ships a full [HTTP API](API.md).
