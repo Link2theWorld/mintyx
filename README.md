@@ -110,7 +110,7 @@ Yes. Mintyx includes a one-command importer that migrates your inbounds, clients
 [Myntra](https://github.com/Link2theWorld/Myntra) is the companion leak-proof NaiveProxy desktop client for Windows and macOS. Leave the client on Myntra when you deploy and the deployer pairs the server straight into Myntra on that computer, where you can then manage its lines, visitors and the whole server. The two share the **Myntra Sky** theme.
 
 ### Why won't Chinese websites open through the server?
-By default the panel turns on **Block traffic to mainland China** under **Settings → Traffic rules**, which blocks `geosite:cn` and `geoip:cn` on every line. Turn it off to reach Chinese websites through the server (in Myntra: that server's **Manage › Panel settings**). Behind a relay, turn it off on every Mintyx server along the way. You can also have your client send Chinese websites direct, such as Myntra's **China direct**, but those sites then see your real IP.
+The panel probably has **Block traffic to mainland China** on under **Settings → Traffic rules**. It blocks `geosite:cn` and `geoip:cn` on every line; panels deployed with earlier versions have it on by default, new ones have it off. Turn it off to reach Chinese websites through the server (in Myntra: that server's **Manage › Panel settings**). Behind a relay, turn it off on every Mintyx server along the way. You can also have your client send Chinese websites direct, such as Myntra's **China direct**, but those sites then see your real IP.
 
 ### Does Mintyx work with scripts or AI agents?
 Yes. The deployer also exposes a non-interactive CLI documented in [Deployer CLI](docs/deployer.md#命令行给脚本和-ai-agent-用), and the panel ships a full [HTTP API](API.md).
