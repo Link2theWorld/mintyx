@@ -531,6 +531,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/host/ssh", s.authed(s.getHostSSH))
 	m.HandleFunc("GET /api/host/health", s.authed(s.getHostHealth))
 	m.HandleFunc("GET /api/tls", s.authed(s.getTLS))
+	m.HandleFunc("GET /api/terminal", s.authed(s.terminal))
 	m.HandleFunc("GET /api/apps", s.authed(s.listApps))
 	m.HandleFunc("POST /api/apps/{id}/{action}", s.authed(s.postAppAction))
 

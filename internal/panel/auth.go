@@ -62,6 +62,7 @@ type caller struct {
 	session [32]byte
 	// key names the login key that opened the session, "" for the password.
 	key   string
+	scope model.TokenScope
 	token *model.APIToken
 	// audited is set once the handler wrote an audit entry, so a token's write call that
 	// logged nothing of its own still gets one.
@@ -210,7 +211,7 @@ func (s *Server) auth(h http.HandlerFunc, tokens bool) http.HandlerFunc {
 			writeErr(w, http.StatusForbidden, codeForbidden, "this sign-in may only read; sign in with a key that may write", "scope")
 			return
 		}
-		h(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, &caller{session: k, key: se.keyName})))
+		h(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, &caller{session: k, key: se.keyName, scope: se.scope})))
 	}
 }
 

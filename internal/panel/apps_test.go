@@ -101,7 +101,7 @@ func TestAppsInstall(t *testing.T) {
 	m.Wait()
 
 	after := decodeBody[appsBody](t, f.do("GET", "/api/apps", nil, withCookie(c)))
-	if a := appByID(t, after, "nginx"); !a.Installed || a.Version != "2.4-1" || a.Status != hostapps.ServiceRunning {
+	if a := appByID(t, after, "nginx"); !a.Installed || a.Version != "2.4-1" || a.Status != hostapps.ServiceRunning || a.Open == nil || a.Open.Kind != "web" || a.Open.Port != 80 {
 		t.Fatalf("nginx after install: %+v", a)
 	}
 	if j := after.Job; j == nil || j.State != hostapps.JobDone || j.App != "nginx" || j.EndedAt == nil {
