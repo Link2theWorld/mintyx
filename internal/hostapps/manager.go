@@ -167,6 +167,20 @@ func (m *Manager) List(ctx context.Context) []State {
 	return out
 }
 
+// Get reports the catalog entry id as List would, and false for an id not in the catalog.
+func (m *Manager) Get(ctx context.Context, id string) (State, bool) {
+	for _, a := range Catalog {
+		if a.ID != id {
+			continue
+		}
+		if m.Unsupported() != "" {
+			return State{App: a}, true
+		}
+		return m.inspect(ctx, a), true
+	}
+	return State{}, false
+}
+
 // Job returns a copy of the running or most recently finished job, nil when there was none.
 func (m *Manager) Job() *Job {
 	m.mu.Lock()

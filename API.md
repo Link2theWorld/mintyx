@@ -971,7 +971,7 @@ Xray 不接受新规则时（例如缺 geo 文件）不保存，400 `invalid`，
 也算已安装，`version` 为空。卸载后命令仍能运行（用别的方式另装过一份），
 操作算失败，`error` 写明那一份在哪。
 
-`open` 只给安装后的主要使用方式：`{"kind":"web","port":80}` 表示经 SSH 转发打开这个端口；
+`open` 只给安装后的主要使用方式：`{"kind":"web","port":80}` 表示经下面的应用隧道打开这个端口；
 `{"kind":"cli","command":"claude"}` 表示在终端里运行这条命令。目前 web 类应用是前者，
 AI 智能体和 htop 是后者；没有合适入口的应用（如 docker、vnstat）为 `null`。
 
@@ -989,13 +989,29 @@ AI 智能体和 htop 是后者；没有合适入口的应用（如 docker、vnst
 `start` 执行 `systemctl enable --now`，`stop` 执行 `systemctl disable --now`。
 审计动作为 `app.<action>`，对象是应用标识；后台操作失败时再记一条 `app.<action>.fail`。
 
+`GET /api/apps/{id}/tunnel` 升级为 WebSocket，把一条 TCP 连接接到这个应用 `open` 给出的
+`127.0.0.1` 端口，二进制帧双向都是这条连接的字节，任一端关闭另一端也关闭。端口只取
+`open`，调用方不能指定。Myntra 的配对账号只能转发到面板自己的端口，网页类应用要经这里打开；
+浏览器每开一条连接就开一个隧道，所以不记审计。
+
+| 情况 | 响应 |
+|---|---|
+| 只读登录密钥或只读 API 令牌 | 403 `forbidden`，`field` 为 `scope` |
+| 应用不存在 | 404 `not_found` |
+| 应用未安装，或 `open` 不是 `web` | 409 `conflict`，`field` 为 `state` |
+| 握手后端口连不上 | WebSocket 以 1013 关闭，原因写明端口 |
+
 ## 终端
 
 `GET /api/terminal` 升级为 WebSocket，在面板所在的服务器上以面板的运行用户开一个 PTY。
 查询参数 `command` 非空时用登录 shell 的 `-lc` 执行它，否则打开登录 shell；`cols`、`rows`
 给出初始尺寸，各自限制在 8 到 500。
 
-二进制帧双向都是终端字节；文本帧 `{"type":"resize","cols":N,"rows":N}` 调整 PTY。
+shell 的环境是面板的环境去掉 systemd 给服务的变量（如 `INVOCATION_ID`、`JOURNAL_STREAM`），
+`TERM` 固定为 `xterm-256color`、`COLORTERM` 为 `truecolor`，缺 `HOME` `USER` `LOGNAME`
+`SHELL` 时按运行用户补上，没有 `LANG` 时用 `C.UTF-8`；工作目录是 `HOME`，不存在时为 `/`。
+
+二进制帧双向都是终端字节，单帧最多 4 MiB；文本帧 `{"type":"resize","cols":N,"rows":N}` 调整 PTY。
 进程退出时服务端最后发 `{"type":"exit","code":N}` 并正常关闭；关闭 WebSocket 会结束进程。
 因为这个接口能执行命令，只读登录密钥和只读 API 令牌即使走 GET 也返回 403 `forbidden`，
 `field` 为 `scope`。打开时记审计 `terminal.open`，对象为 `shell` 或 `command`，不记录命令本身。

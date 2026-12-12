@@ -5,8 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
 	"os/exec"
+	"os/user"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/coder/websocket"
@@ -19,6 +23,9 @@ const (
 	terminalMinDimension = 8
 	terminalMaxDimension = 500
 	terminalWriteTimeout = 10 * time.Second
+	// terminalReadLimit bounds one frame of input; a large paste arrives as one frame, and the
+	// library's own default of 32 KiB would end the shell instead.
+	terminalReadLimit = 4 << 20
 )
 
 type terminalControl struct {
@@ -35,6 +42,50 @@ func terminalDimension(r *http.Request, name string, fallback int) int {
 	return min(max(n, terminalMinDimension), terminalMaxDimension)
 }
 
+// serviceOnlyEnv names what systemd tells the panel's service about itself, which means
+// nothing to a shell someone opens.
+var serviceOnlyEnv = []string{
+	"INVOCATION_ID", "JOURNAL_STREAM", "SYSTEMD_EXEC_PID", "NOTIFY_SOCKET",
+	"MEMORY_PRESSURE_WATCH", "MEMORY_PRESSURE_WRITE", "WATCHDOG_PID", "WATCHDOG_USEC",
+	"LISTEN_PID", "LISTEN_FDS", "LISTEN_FDNAMES", "MAINPID", "MANAGERPID",
+}
+
+// terminalEnv makes the panel's environment fit for an interactive shell. A service starts
+// without TERM, HOME or SHELL and in /, and full-screen programs such as htop refuse to run
+// without TERM. The returned directory is the shell's home when it has one.
+func terminalEnv(base []string, u *user.User, shell string) (env []string, dir string) {
+	vars := map[string]string{}
+	for _, kv := range base {
+		k, v, ok := strings.Cut(kv, "=")
+		if ok && k != "" && !slices.Contains(serviceOnlyEnv, k) {
+			vars[k] = v
+		}
+	}
+	fill := func(k, v string) {
+		if vars[k] == "" && v != "" {
+			vars[k] = v
+		}
+	}
+	vars["TERM"] = "xterm-256color"
+	vars["COLORTERM"] = "truecolor"
+	if u != nil {
+		fill("HOME", u.HomeDir)
+		fill("USER", u.Username)
+		fill("LOGNAME", u.Username)
+	}
+	fill("SHELL", shell)
+	fill("LANG", "C.UTF-8")
+	for k, v := range vars {
+		env = append(env, k+"="+v)
+	}
+	slices.Sort(env)
+	dir = "/"
+	if info, err := os.Stat(vars["HOME"]); err == nil && info.IsDir() {
+		dir = vars["HOME"]
+	}
+	return env, dir
+}
+
 func terminalCommand(command string) (string, []string) {
 	shell := "/bin/bash"
 	if _, err := exec.LookPath(shell); err != nil {
@@ -46,11 +97,9 @@ func terminalCommand(command string) (string, []string) {
 	return shell, []string{"-lc", command}
 }
 
-// terminal opens a shell in a PTY and carries it over one WebSocket. Binary
-// frames are terminal bytes in both directions; a text frame of
-// {"type":"resize","cols":N,"rows":N} resizes the PTY, and one of
-// {"type":"exit","code":N} is the last frame before the process ends.
-func (s *Server) terminal(w http.ResponseWriter, r *http.Request) {
+// mayWrite answers 403 unless the caller may change things. The terminal and the app tunnel
+// are reached with a GET, so the method alone would let a read-only sign-in through.
+func (s *Server) mayWrite(w http.ResponseWriter, r *http.Request) bool {
 	c := callerOf(r.Context())
 	write := c != nil && c.scope != model.TokenRead
 	if c != nil && c.token != nil {
@@ -61,6 +110,16 @@ func (s *Server) terminal(w http.ResponseWriter, r *http.Request) {
 			s.auditRefused(r, c.token, "read-only token")
 		}
 		writeErr(w, http.StatusForbidden, codeForbidden, "this sign-in may only read; sign in with a key that may write", "scope")
+	}
+	return write
+}
+
+// terminal opens a shell in a PTY and carries it over one WebSocket. Binary
+// frames are terminal bytes in both directions; a text frame of
+// {"type":"resize","cols":N,"rows":N} resizes the PTY, and one of
+// {"type":"exit","code":N} is the last frame before the process ends.
+func (s *Server) terminal(w http.ResponseWriter, r *http.Request) {
+	if !s.mayWrite(w, r) {
 		return
 	}
 	conn, err := websocket.Accept(w, r, nil)
@@ -68,10 +127,13 @@ func (s *Server) terminal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer conn.CloseNow()
+	conn.SetReadLimit(terminalReadLimit)
 
 	commandLine := r.URL.Query().Get("command")
 	name, args := terminalCommand(commandLine)
 	cmd := exec.Command(name, args...)
+	u, _ := user.Current()
+	cmd.Env, cmd.Dir = terminalEnv(os.Environ(), u, name)
 	ptyFile, err := pty.StartWithSize(cmd, &pty.Winsize{
 		Cols: uint16(terminalDimension(r, "cols", 80)),
 		Rows: uint16(terminalDimension(r, "rows", 24)),

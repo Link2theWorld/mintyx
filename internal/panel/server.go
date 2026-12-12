@@ -137,6 +137,8 @@ type Config struct {
 	HostHealth *hosthealth.Reader
 	// Apps installs extra software on this server; nil manages the real host.
 	Apps *hostapps.Manager
+	// AppDial connects to a port of this host for the app tunnel; nil dials 127.0.0.1.
+	AppDial func(ctx context.Context, port int) (net.Conn, error)
 	// Ports makes room on 443/tcp for a REALITY line; nil stops programs on the real host.
 	Ports PortFreer
 	// Firewall lets lines' ports in through the host's ufw or firewalld; nil drives the real host.
@@ -202,6 +204,7 @@ type Server struct {
 	coverSite  func(context.Context, string) string
 	hostCheck  *hostcheck.Checker
 	apps       *hostapps.Manager
+	appDial    func(context.Context, int) (net.Conn, error)
 	ports      PortFreer
 	fw         HostFirewall
 	// fwSeen is the firewall as the line list last saw it, at fwSeenAt; fwMu guards both.
@@ -317,6 +320,7 @@ func New(cfg Config) (*Server, error) {
 		coverSite:  cfg.CoverSite,
 		hostCheck:  cfg.HostCheck,
 		apps:       cfg.Apps,
+		appDial:    cfg.AppDial,
 		ports:      cfg.Ports,
 		fw:         cfg.Firewall,
 		cert:       cfg.TLS,
@@ -366,6 +370,9 @@ func New(cfg Config) (*Server, error) {
 	}
 	if s.hostHealth = cfg.HostHealth; s.hostHealth == nil {
 		s.hostHealth = hosthealth.New(hosthealth.Options{DataDir: cfg.DataDir})
+	}
+	if s.appDial == nil {
+		s.appDial = dialLoopback
 	}
 	if s.apps == nil {
 		s.apps = hostapps.New(hostapps.Options{})
@@ -533,6 +540,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/tls", s.authed(s.getTLS))
 	m.HandleFunc("GET /api/terminal", s.authed(s.terminal))
 	m.HandleFunc("GET /api/apps", s.authed(s.listApps))
+	m.HandleFunc("GET /api/apps/{id}/tunnel", s.authed(s.appTunnel))
 	m.HandleFunc("POST /api/apps/{id}/{action}", s.authed(s.postAppAction))
 
 	m.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -310,7 +311,10 @@ func newFixture(t *testing.T, mod func(*Config)) *fixture {
 		HostHealth: host.reader(),
 		// No test may reach the real package manager, nor stop anything on the real host, nor
 		// touch its firewall.
-		Apps:     hostapps.New(hostapps.Options{Unsupported: func() string { return hostapps.ReasonOS }}),
+		Apps: hostapps.New(hostapps.Options{Unsupported: func() string { return hostapps.ReasonOS }}),
+		AppDial: func(context.Context, int) (net.Conn, error) {
+			return nil, errors.New("no test may dial this host's ports")
+		},
 		Ports:    ports,
 		Firewall: fw,
 		// No test may ask real DNS; names under .example resolve to documentation addresses.
