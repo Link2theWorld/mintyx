@@ -10,10 +10,17 @@ import (
 	"github.com/Link2theWorld/mintyx/internal/model"
 )
 
+type appOpenDTO struct {
+	Kind    string `json:"kind"`
+	Command string `json:"command,omitempty"`
+	Port    int    `json:"port,omitempty"`
+}
+
 type appDTO struct {
-	ID       string `json:"id"`
-	Category string `json:"category"`
-	Ports    []int  `json:"ports"`
+	ID       string      `json:"id"`
+	Category string      `json:"category"`
+	Open     *appOpenDTO `json:"open"`
+	Ports    []int       `json:"ports"`
 	// Service says whether the app runs in the background, i.e. can be started and stopped.
 	Service   bool   `json:"service"`
 	Installed bool   `json:"installed"`
@@ -42,7 +49,7 @@ func (s *Server) listApps(w http.ResponseWriter, r *http.Request) {
 			ports = []int{}
 		}
 		apps = append(apps, appDTO{
-			ID: st.App.ID, Category: st.App.Category, Ports: ports, Service: len(st.App.Units) > 0,
+			ID: st.App.ID, Category: st.App.Category, Open: appOpen(st.App, st.Installed), Ports: ports, Service: len(st.App.Units) > 0,
 			Installed: st.Installed, Version: st.Version, Status: st.Service,
 		})
 	}
@@ -58,6 +65,24 @@ func (s *Server) listApps(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"supported": reason == "", "reason": reason, "apps": apps, "job": job})
+}
+
+// appOpen is how an installed app is meant to be used. A web service opens its
+// first port through the SSH forward; a terminal program runs as a shell command.
+func appOpen(a hostapps.App, installed bool) *appOpenDTO {
+	if !installed {
+		return nil
+	}
+	if len(a.Ports) > 0 {
+		return &appOpenDTO{Kind: "web", Port: a.Ports[0]}
+	}
+	if a.Vendor != nil {
+		return &appOpenDTO{Kind: "cli", Command: a.Vendor.Command}
+	}
+	if a.ID == "htop" {
+		return &appOpenDTO{Kind: "cli", Command: "htop"}
+	}
+	return nil
 }
 
 // postAppAction accepts the job and answers at once; the outcome is read from GET /api/apps.

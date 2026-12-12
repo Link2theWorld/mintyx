@@ -950,6 +950,7 @@ Xray 不接受新规则时（例如缺 geo 文件）不保存，400 `invalid`，
   "reason": "",          // 不支持时的原因：os（不是 Linux）| root（面板不是 root）| systemd | apt
   "apps": [{
     "id": "nginx", "category": "web",   // web | container | tools | ai
+    "open": {"kind": "web", "port": 80}, // 未安装或没有打开方式时为 null；cli 另带 command
     "ports": [80],                       // 装好后立即占用的 TCP 端口
     "service": true,                     // 有后台服务，可以启动、停止、重启
     "installed": false, "version": "",
@@ -970,6 +971,10 @@ Xray 不接受新规则时（例如缺 geo 文件）不保存，400 `invalid`，
 也算已安装，`version` 为空。卸载后命令仍能运行（用别的方式另装过一份），
 操作算失败，`error` 写明那一份在哪。
 
+`open` 只给安装后的主要使用方式：`{"kind":"web","port":80}` 表示经 SSH 转发打开这个端口；
+`{"kind":"cli","command":"claude"}` 表示在终端里运行这条命令。目前 web 类应用是前者，
+AI 智能体和 htop 是后者；没有合适入口的应用（如 docker、vnstat）为 `null`。
+
 `POST /api/apps/{id}/{action}`，`action` 为 `install` `remove` `start` `stop` `restart`。
 接受后立即返回 202，操作在后台执行，进度与结果从 `GET /api/apps` 的 `job` 读取。
 
@@ -983,3 +988,16 @@ Xray 不接受新规则时（例如缺 geo 文件）不保存，400 `invalid`，
 
 `start` 执行 `systemctl enable --now`，`stop` 执行 `systemctl disable --now`。
 审计动作为 `app.<action>`，对象是应用标识；后台操作失败时再记一条 `app.<action>.fail`。
+
+## 终端
+
+`GET /api/terminal` 升级为 WebSocket，在面板所在的服务器上以面板的运行用户开一个 PTY。
+查询参数 `command` 非空时用登录 shell 的 `-lc` 执行它，否则打开登录 shell；`cols`、`rows`
+给出初始尺寸，各自限制在 8 到 500。
+
+二进制帧双向都是终端字节；文本帧 `{"type":"resize","cols":N,"rows":N}` 调整 PTY。
+进程退出时服务端最后发 `{"type":"exit","code":N}` 并正常关闭；关闭 WebSocket 会结束进程。
+因为这个接口能执行命令，只读登录密钥和只读 API 令牌即使走 GET 也返回 403 `forbidden`，
+`field` 为 `scope`。打开时记审计 `terminal.open`，对象为 `shell` 或 `command`，不记录命令本身。
+
+WebSocket 握手仍按同源规则检查 `Origin`；桌面客户端不是浏览器、通常不带 `Origin`。
