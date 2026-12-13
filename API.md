@@ -973,7 +973,8 @@ Xray 不接受新规则时（例如缺 geo 文件）不保存，400 `invalid`，
 
 `open` 只给安装后的主要使用方式：`{"kind":"web","port":80}` 表示经下面的应用隧道打开这个端口；
 `{"kind":"cli","command":"claude"}` 表示在终端里运行这条命令。目前 web 类应用是前者，
-AI 智能体和 htop 是后者；没有合适入口的应用（如 docker、vnstat）为 `null`。
+AI 智能体、htop 和 fail2ban（`fail2ban-client status sshd`，列出被挡住的 IP）是后者；
+没有合适入口的应用（如 docker、vnstat）为 `null`。
 
 `POST /api/apps/{id}/{action}`，`action` 为 `install` `remove` `start` `stop` `restart`。
 接受后立即返回 202，操作在后台执行，进度与结果从 `GET /api/apps` 的 `job` 读取。

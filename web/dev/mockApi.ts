@@ -135,6 +135,7 @@ const hostApps = [
   { id: "vnstat", category: "tools", ports: [] as number[], service: true, installed: true, version: "2.12-1", status: "stopped" },
   { id: "iperf3", category: "tools", ports: [] as number[], service: false, installed: false, version: "", status: "" },
   { id: "htop", category: "tools", ports: [] as number[], service: false, installed: true, version: "3.4.1-5", status: "" },
+  { id: "fail2ban", category: "tools", ports: [] as number[], service: true, installed: false, version: "", status: "" },
   { id: "claude-code", category: "ai", ports: [] as number[], service: false, installed: true, version: "2.1.211", status: "" },
   { id: "codex", category: "ai", ports: [] as number[], service: false, installed: false, version: "", status: "" },
   { id: "hermes-agent", category: "ai", ports: [] as number[], service: false, installed: false, version: "", status: "" },

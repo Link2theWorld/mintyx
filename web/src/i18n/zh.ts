@@ -884,6 +884,8 @@ export const zh = {
   "apps.desc.iperf3": "测速工具，用来测服务器和另一台机器之间的带宽。",
   "apps.name.htop": "htop",
   "apps.desc.htop": "在终端里看 CPU、内存和进程的占用。",
+  "apps.name.fail2ban": "Fail2Ban",
+  "apps.desc.fail2ban": "拦住反复猜 SSH 密码的 IP：默认 10 分钟内登录失败 5 次，这个 IP 就有 10 分钟连不上 SSH。只管 SSH，不管线路。自己输错太多次也会被拦住，等 10 分钟就好。",
   "apps.name.claude-code": "Claude Code",
   "apps.desc.claude-code": "Anthropic 的编程智能体，在终端里用。装好后 SSH 登录服务器，运行 claude 按提示登录。",
   "apps.name.codex": "Codex",

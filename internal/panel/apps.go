@@ -79,8 +79,8 @@ func appOpen(a hostapps.App, installed bool) *appOpenDTO {
 	if a.Vendor != nil {
 		return &appOpenDTO{Kind: "cli", Command: a.Vendor.Command}
 	}
-	if a.ID == "htop" {
-		return &appOpenDTO{Kind: "cli", Command: "htop"}
+	if a.Terminal != "" {
+		return &appOpenDTO{Kind: "cli", Command: a.Terminal}
 	}
 	return nil
 }

@@ -12,12 +12,28 @@ type App struct {
 	// RemoveToo are packages a removal names as well. Where Packages[0] is an empty package that
 	// only depends on the real ones, removing it alone would leave the program installed.
 	RemoveToo []string
+	// With are packages the install takes from apt as well, because the app does not work without
+	// them on every release though apt may not bring them along. A removal leaves them, as apt
+	// leaves what came with a package: something else may use them by then.
+	With []string
+	// Files are settings of the panel's own that the install writes before the package goes in,
+	// so the service starts with them. A removal leaves them, as apt leaves the package's own.
+	Files []File
 	// Units are the systemd units that make up the service, main one first. Empty for a plain tool.
 	Units []string
 	// Ports are the TCP ports the service binds as soon as it is installed.
 	Ports []int
+	// Terminal is the command line that shows a tool from apt at work in a terminal, "" when it
+	// has none. An AI agent is used through its Vendor.Command.
+	Terminal string
 	// Vendor is set, instead of Packages, for an app its maker ships outside apt.
 	Vendor *Vendor
+}
+
+// File is a whole file the install writes, readable by all, as root.
+type File struct {
+	Path string
+	Text string
 }
 
 // Vendor is an app installed through its maker's own documented channel rather than apt, which
@@ -84,7 +100,28 @@ var Catalog = []App{
 	{ID: "docker", Category: CategoryContainer, Packages: []string{"docker.io"}, Units: []string{"docker.service", "docker.socket"}},
 	{ID: "vnstat", Category: CategoryTools, Packages: []string{"vnstat"}, Units: []string{"vnstat.service"}},
 	{ID: "iperf3", Category: CategoryTools, Packages: []string{"iperf3"}},
-	{ID: "htop", Category: CategoryTools, Packages: []string{"htop"}},
+	{ID: "htop", Category: CategoryTools, Packages: []string{"htop"}, Terminal: "htop"},
+	// fail2ban's own sshd jail, which Debian and Ubuntu turn on: an address that fails to log in
+	// to SSH maxretry times within findtime is shut out of the SSH port for bantime (5, 10 min and
+	// 10 min upstream). It does not watch the lines: shutting out the addresses that probe them
+	// would answer a censor's probe unlike the site REALITY passes it to.
+	//
+	// Debian 12's fail2ban 1.0.2-2 reads sshd's messages from /var/log/auth.log, which Debian 12
+	// does not keep, and so does not start (Debian bug 1037437). Debian's fix in 1.0.2-3, which
+	// Debian 13 and Ubuntu 24.04 ship, is to read them from the journal; the file below does the
+	// same everywhere. Where python3-systemd, which reading the journal needs, is only a
+	// recommendation (Debian 12, Ubuntu 22.04), a server set to skip recommendations goes without.
+	{ID: "fail2ban", Category: CategoryTools, Packages: []string{"fail2ban"}, With: []string{"python3-systemd"},
+		Files: []File{{
+			// jail.d/*.local is read last, after Debian's jail.d/defaults-debian.conf.
+			Path: "/etc/fail2ban/jail.d/mintyx.local",
+			Text: "# Written by Mintyx when it installed fail2ban: read sshd's messages from the systemd journal,\n" +
+				"# since not every release keeps /var/log/auth.log.\n" +
+				"[sshd]\n" +
+				"enabled = true\n" +
+				"backend = systemd\n",
+		}},
+		Units: []string{"fail2ban.service"}, Terminal: "fail2ban-client status sshd"},
 
 	// The AI agents are tools: no service, no port. Hermes Agent and OpenClaw can also run a
 	// gateway as a service; the user sets that up over SSH with their own commands.
