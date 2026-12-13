@@ -260,7 +260,7 @@
 
 ### 7. 应用
 - 像路由器固件的软件中心那样，给面板所在的服务器装常用软件：在「应用」页点安装，
-  不用敲命令。清单是固定的：Nginx、Caddy、Docker、vnStat、iPerf3、htop，
+  不用敲命令。清单是固定的：Nginx、Caddy、Docker、vnStat、iPerf3、htop、Fail2Ban，
   以及 AI 智能体 Claude Code、Codex、Hermes Agent、OpenClaw。
 - 软件用系统自带的包管理器安装，第一版只支持 apt（Debian、Ubuntu）。面板自己不下载
   任何东西，也不添加第三方软件源；下载由 apt 按服务器已配置的软件源完成。
@@ -276,6 +276,24 @@
   `openclaw onboard --install-daemon`，面板不管理网关，卸载时也不碰它。
 - 面板不替用户登录这些智能体，也不保存任何 API 密钥，登录和设置都由用户在 SSH 里完成。
   面板不提供远程命令行、MCP 或批量操作这类驱动它们的入口：这些入口会方便黑产。
+- Fail2Ban 是可选安装，部署时不预装。只用发行版自带、默认开启的 sshd 规则：默认 10 分钟内
+  SSH 登录失败 5 次的 IP 被挡在 SSH 端口外 10 分钟。不封线路探测和线路凭证无效的来源：
+  REALITY 把认不出的连接交给伪装的网站，封掉探测者反而让这台服务器和那个网站表现不同；
+  手机网络常常多人共用一个 IP，封了也可能挡住访客。界面说明它只管 SSH，以及自己输错密码
+  太多次也会被挡住、10 分钟后恢复。
+  - 安装前面板写入 `/etc/fail2ban/jail.d/mintyx.local`，让 sshd 规则从 systemd journal 读日志：
+    Debian 12 不保留 `/var/log/auth.log`，它的 fail2ban 1.0.2-2 默认读这个文件，装上就起不来
+    （Debian bug 1037437）。Debian 从 fail2ban 1.0.2-3 起改成读 journal，Debian 13、Ubuntu 24.04
+    带的都是这之后的版本，这个文件和它们一致。
+    读 journal 要 python3-systemd，在 Debian 12、Ubuntu 22.04 上它只是推荐依赖，面板一并安装。
+  - 同一个文件把封禁动作写明为上游默认的 `iptables-multiport`，面板一并安装 iptables（只有命令，
+    不带开机服务）：fail2ban 只推荐 `nftables | iptables`，Debian 12 自带 nftables，apt 就不装 iptables，
+    服务照常运行，却在第一次封禁时失败。Debian 13 默认改用 nftables，写明后各发行版都一样。
+  - 这个文件只在不存在时写入，写成后归用户：卸载留下它（还有 python3-systemd 和 iptables），
+    重新安装时保留原样，不覆盖用户的改动。
+  - 已知局限：sshd 改过端口时，规则仍只封 22 端口，要在 `mintyx.local` 的 `[sshd]` 里加上
+    `port = 实际端口`；在面板之外装好的 Fail2Ban，面板不改它的配置。
+  - 装好后的入口是在终端里运行 `fail2ban-client status sshd`，列出被挡住的 IP。
 - 带后台服务的应用可以启动、停止、重启。启动同时设为开机自启，停止同时取消自启，
   界面上的状态重启服务器后依然成立。
 - 是否已安装、是否在运行，每次都从系统读取（dpkg、systemd；AI 智能体看它的命令能否运行

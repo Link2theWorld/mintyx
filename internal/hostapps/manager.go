@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -77,7 +79,10 @@ type Options struct {
 	Unsupported func() string
 	// PortFree says whether a TCP port can still be bound; nil tries to bind it.
 	PortFree func(port int) bool
-	Now      func() time.Time
+	// WriteFile puts a catalog file in place unless one is already there, when it returns an
+	// error matching fs.ErrExist and changes nothing; nil writes it on this host.
+	WriteFile func(path string, data []byte) error
+	Now       func() time.Time
 }
 
 // State is one catalog entry as found on this host.
@@ -121,6 +126,7 @@ type Manager struct {
 	fileID      func(string) (string, bool)
 	unsupported func() string
 	portFree    func(int) bool
+	writeFile   func(string, []byte) error
 	now         func() time.Time
 
 	mu   sync.Mutex
@@ -131,7 +137,7 @@ type Manager struct {
 }
 
 func New(opts Options) *Manager {
-	m := &Manager{exec: opts.Exec, fileID: opts.FileID, unsupported: opts.Unsupported, portFree: opts.PortFree, now: opts.Now}
+	m := &Manager{exec: opts.Exec, fileID: opts.FileID, unsupported: opts.Unsupported, portFree: opts.PortFree, writeFile: opts.WriteFile, now: opts.Now}
 	if m.exec == nil {
 		m.exec = runCommand
 	}
@@ -143,6 +149,9 @@ func New(opts Options) *Manager {
 	}
 	if m.portFree == nil {
 		m.portFree = canBind
+	}
+	if m.writeFile == nil {
+		m.writeFile = writeFile
 	}
 	if m.now == nil {
 		m.now = time.Now
@@ -325,6 +334,8 @@ func parseVersion(out []byte) string {
 
 type step struct {
 	argv []string
+	// file, when set instead of argv, is written in place.
+	file *File
 	// optional steps only prepare the ground; their failure is logged and the job goes on.
 	optional bool
 	// unless is a check: when it succeeds, the step is not needed and is skipped.
@@ -358,7 +369,11 @@ func plan(a App, action string) []step {
 	disable := append([]string{"systemctl", "disable", "--now"}, a.Units...)
 	switch action {
 	case ActionInstall:
-		steps := aptInstall(a.Packages)
+		var steps []step
+		for _, f := range a.Files {
+			steps = append(steps, step{file: &f})
+		}
+		steps = append(steps, aptInstall(slices.Concat(a.Packages, a.With))...)
 		if len(a.Units) > 0 {
 			steps = append(steps, step{argv: enable})
 		}
@@ -487,9 +502,24 @@ func (m *Manager) run(job *Job, a App, steps []step, idle chan struct{}, done fu
 			m.mu.Unlock()
 			continue
 		}
-		out, err := m.exec(ctx, s.argv[0], s.argv[1:]...)
+		argv := s.argv
+		var out []byte
+		var err error
+		if s.file != nil {
+			argv = []string{"write", s.file.Path}
+			err = m.writeFile(s.file.Path, []byte(s.file.Text))
+			if errors.Is(err, fs.ErrExist) {
+				// Left by an earlier install and perhaps edited since: the user's now.
+				m.mu.Lock()
+				job.Log = appendLog(job.Log, "- "+s.file.Path+" is already there, so it is kept")
+				m.mu.Unlock()
+				continue
+			}
+		} else {
+			out, err = m.exec(ctx, argv[0], argv[1:]...)
+		}
 		m.mu.Lock()
-		job.Log = appendLog(job.Log, "$ "+strings.Join(s.argv, " "))
+		job.Log = appendLog(job.Log, "$ "+strings.Join(argv, " "))
 		for line := range strings.Lines(string(out)) {
 			// dpkg redraws its progress with carriage returns; only what ends up on screen is kept.
 			line = strings.TrimRight(line, "\r\n")
@@ -505,7 +535,7 @@ func (m *Manager) run(job *Job, a App, steps []step, idle chan struct{}, done fu
 		}
 		m.mu.Unlock()
 		if err != nil && !s.optional {
-			failed = fmt.Sprintf("%s: %v", commandName(s.argv), err)
+			failed = fmt.Sprintf("%s: %v", commandName(argv), err)
 			break
 		}
 	}
@@ -582,6 +612,34 @@ func runCommand(ctx context.Context, name string, args ...string) ([]byte, error
 }
 
 // lookPath finds name on commandPath. A name with a slash is a path and is taken as it is.
+// writeFile puts data at path whole, readable by all, unless something is there already: a
+// service starting at that moment reads either no file or all of it, and an existing file,
+// whoever wrote it, is never replaced.
+func writeFile(path string, data []byte) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+".*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Chmod(0o644); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	// Unlike a rename, a link fails rather than replace what is at path.
+	return os.Link(f.Name(), path)
+}
+
 func lookPath(name string) (string, error) {
 	if strings.Contains(name, "/") {
 		if !isExecutable(name) {

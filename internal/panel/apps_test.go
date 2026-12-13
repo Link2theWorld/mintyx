@@ -55,6 +55,8 @@ func appsFixture(t *testing.T, apt *fakeApt, busyPorts ...int) (*fixture, *hosta
 		Exec:        apt.exec,
 		Unsupported: func() string { return "" },
 		PortFree:    func(p int) bool { return !slices.Contains(busyPorts, p) },
+		// Never this machine's /etc.
+		WriteFile: func(string, []byte) error { return nil },
 	})
 	f := newFixture(t, func(c *Config) { c.Apps = m })
 	return f, m, f.setup()
@@ -109,6 +111,23 @@ func TestAppsInstall(t *testing.T) {
 	}
 	if got := auditActions(t, f); !slices.Equal(got, []string{"app.install nginx"}) {
 		t.Fatalf("audit = %q", got)
+	}
+}
+
+// A tool from apt that has a terminal command opens with it; one without has no entry point.
+func TestAppsOpenToolsInATerminal(t *testing.T) {
+	f, _, c := appsFixture(t, &fakeApt{installed: map[string]bool{"htop": true, "fail2ban": true, "docker.io": true}})
+	body := decodeBody[appsBody](t, f.do("GET", "/api/apps", nil, withCookie(c)))
+	for id, want := range map[string]string{"htop": "htop", "fail2ban": "fail2ban-client status sshd"} {
+		if a := appByID(t, body, id); a.Open == nil || a.Open.Kind != "cli" || a.Open.Command != want || a.Open.Port != 0 {
+			t.Errorf("%s opens with %+v, want the command %q", id, a.Open, want)
+		}
+	}
+	if a := appByID(t, body, "docker"); a.Open != nil {
+		t.Errorf("docker opens with %+v", a.Open)
+	}
+	if a := appByID(t, body, "iperf3"); a.Installed || a.Open != nil {
+		t.Errorf("iperf3, not installed: %+v", a)
 	}
 }
 

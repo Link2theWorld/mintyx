@@ -3,6 +3,7 @@ package hostapps
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"maps"
 	"net/url"
 	"os"
@@ -28,11 +29,12 @@ type fakeHost struct {
 	gate      chan struct{} // when set, apt-get install waits for it
 
 	// The files the AI agents' commands deal with.
-	links    map[string]string // path -> target
-	programs map[string]string // path -> what it prints for --version
-	files    map[string]string // any other file -> its content, e.g. the URL a script came from
-	slow     map[string]bool   // program -> its --version is still running at the deadline
-	checks   int               // --version runs
+	links     map[string]string // path -> target
+	programs  map[string]string // path -> what it prints for --version
+	files     map[string]string // any other file -> its content, e.g. the URL a script came from
+	slow      map[string]bool   // program -> its --version is still running at the deadline
+	failWrite error             // when set, writing a catalog file fails with it
+	checks    int               // --version runs
 	// makers do what a maker's installer or removal does, keyed by the script's URL or by the
 	// whole command line.
 	makers map[string]func(h *fakeHost)
@@ -230,6 +232,21 @@ func (h *fakeHost) exec(ctx context.Context, name string, args ...string) ([]byt
 	return nil, nil
 }
 
+// writeFile puts a catalog file in files, as the manager's own writeFile puts it on disk.
+func (h *fakeHost) writeFile(path string, data []byte) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.ran = append(h.ran, "write "+path)
+	if h.failWrite != nil {
+		return h.failWrite
+	}
+	if _, ok := h.files[path]; ok {
+		return &os.PathError{Op: "link", Path: path, Err: fs.ErrExist}
+	}
+	h.files[path] = string(data)
+	return nil
+}
+
 func (h *fakeHost) commands() []string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -242,6 +259,7 @@ func newManager(h *fakeHost, busyPorts ...int) *Manager {
 		FileID:      h.fileID,
 		Unsupported: func() string { return "" },
 		PortFree:    func(p int) bool { return !slices.Contains(busyPorts, p) },
+		WriteFile:   h.writeFile,
 	})
 }
 
@@ -481,6 +499,134 @@ func TestUnsupportedHostRunsNothing(t *testing.T) {
 	}
 }
 
+// fail2ban's settings go in before the package, whose own start then reads them, and stay
+// with python3-systemd when it is removed.
+func TestFail2banInstallThenRemove(t *testing.T) {
+	h := newFakeHost()
+	m := newManager(h)
+	ctx := context.Background()
+	const jail = "/etc/fail2ban/jail.d/mintyx.local"
+
+	if err := m.Begin(ctx, "fail2ban", ActionInstall, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	m.Wait()
+	if j := m.Job(); j.State != JobDone || !slices.Contains(j.Log, "$ write "+jail) {
+		t.Fatalf("install job = %+v", j)
+	}
+	want := []string{
+		"write " + jail,
+		"dpkg --configure -a",
+		"apt-get -o DPkg::Lock::Timeout=120 update",
+		"apt-get -o DPkg::Lock::Timeout=120 install --no-remove -y fail2ban python3-systemd iptables",
+		"systemctl enable --now fail2ban.service",
+	}
+	if got := h.commands(); !slices.Equal(got, want) {
+		t.Fatalf("install ran\n%q\nwant\n%q", got, want)
+	}
+	// The ban runs iptables, which the install brought along.
+	text := h.files[jail]
+	for _, line := range []string{"\n[sshd]\nenabled = true\n", "\nbackend = systemd\n", "\nbanaction = iptables-multiport\n"} {
+		if !strings.Contains(text, line) {
+			t.Fatalf("%s holds %q, without %q", jail, text, line)
+		}
+	}
+	if s := stateOf(t, m, "fail2ban"); !s.Installed || s.Service != ServiceRunning {
+		t.Fatalf("after install: %+v", s)
+	}
+
+	h.ran = nil
+	if err := m.Begin(ctx, "fail2ban", ActionRemove, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	m.Wait()
+	want = []string{
+		"systemctl disable --now fail2ban.service",
+		"apt-get -o DPkg::Lock::Timeout=120 remove -y fail2ban",
+	}
+	if got := h.commands(); !slices.Equal(got, want) {
+		t.Fatalf("remove ran\n%q\nwant\n%q", got, want)
+	}
+	for _, p := range []string{"python3-systemd", "iptables"} {
+		if _, ok := h.installed[p]; !ok {
+			t.Errorf("the removal took %s, which something else may use", p)
+		}
+	}
+	if _, ok := h.files[jail]; !ok {
+		t.Errorf("the removal took %s; apt leaves a package's settings", jail)
+	}
+}
+
+// The settings an earlier install left, which the user may have changed since, outlast removing
+// fail2ban and installing it again.
+func TestReinstallKeepsTheSettingsFile(t *testing.T) {
+	h := newFakeHost()
+	m := newManager(h)
+	ctx := context.Background()
+	const jail = "/etc/fail2ban/jail.d/mintyx.local"
+	edited := "[sshd]\nenabled = true\nbackend = systemd\nbanaction = iptables-multiport\nport = 2222\n"
+	h.files[jail] = edited
+
+	if err := m.Begin(ctx, "fail2ban", ActionInstall, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	m.Wait()
+	j := m.Job()
+	if j.State != JobDone || !slices.Contains(j.Log, "- "+jail+" is already there, so it is kept") || slices.Contains(j.Log, "$ write "+jail) {
+		t.Fatalf("install job = %+v", j)
+	}
+	if h.files[jail] != edited {
+		t.Fatalf("%s now holds %q", jail, h.files[jail])
+	}
+	if s := stateOf(t, m, "fail2ban"); !s.Installed || s.Service != ServiceRunning {
+		t.Fatalf("after install: %+v", s)
+	}
+}
+
+// A file that cannot be written stops the install before apt runs, and the job says which.
+func TestFailedWriteStopsTheInstall(t *testing.T) {
+	h := newFakeHost()
+	h.failWrite = errors.New("read-only file system")
+	m := newManager(h)
+	if err := m.Begin(context.Background(), "fail2ban", ActionInstall, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	m.Wait()
+	j := m.Job()
+	if j.State != JobFailed || j.Error != "write /etc/fail2ban/jail.d/mintyx.local: read-only file system" {
+		t.Fatalf("job = %+v", j)
+	}
+	if got := h.commands(); len(got) != 1 {
+		t.Fatalf("ran %q after the write failed", got)
+	}
+	if s := stateOf(t, m, "fail2ban"); s.Installed {
+		t.Fatalf("state = %+v", s)
+	}
+}
+
+func TestWriteFile(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "jail.d", "mintyx.local")
+	const text = "[sshd]\nbackend = systemd\n"
+	if err := writeFile(file, []byte(text)); err != nil {
+		t.Fatal(err)
+	}
+	// A second write finds the first and leaves it.
+	if err := writeFile(file, []byte("[sshd]\n")); !errors.Is(err, fs.ErrExist) {
+		t.Fatalf("writing over it: %v, want fs.ErrExist", err)
+	}
+	if got, err := os.ReadFile(file); err != nil || string(got) != text {
+		t.Fatalf("read back %q, %v; want %q", got, err, text)
+	}
+	if fi, err := os.Stat(file); err != nil || fi.Mode().Perm() != 0o644 {
+		t.Fatalf("mode = %v, %v", fi.Mode(), err)
+	}
+	// Nothing is left beside it, where fail2ban might read it.
+	if entries, _ := os.ReadDir(filepath.Dir(file)); len(entries) != 1 {
+		t.Fatalf("jail.d holds %v", entries)
+	}
+}
+
 func TestCatalogIsWellFormed(t *testing.T) {
 	seen := map[string]bool{}
 	unsafe := func(s string) bool { return strings.HasPrefix(s, "-") || strings.ContainsAny(s, " \t\n;&|$`'\"\\/") }
@@ -491,16 +637,27 @@ func TestCatalogIsWellFormed(t *testing.T) {
 		}
 		seen[a.ID] = true
 		// These strings become arguments of commands run as root.
-		for _, s := range slices.Concat(a.Packages, a.RemoveToo, a.Units) {
+		for _, s := range slices.Concat(a.Packages, a.RemoveToo, a.With, a.Units) {
 			if unsafe(s) {
 				t.Errorf("%s: unsafe package or unit name %q", a.ID, s)
 			}
+		}
+		for _, f := range a.Files {
+			// Settings, under /etc, each a whole file of lines.
+			if !path.IsAbs(f.Path) || path.Clean(f.Path) != f.Path || !strings.HasPrefix(f.Path, "/etc/") || !strings.HasSuffix(f.Text, "\n") {
+				t.Errorf("%s: bad file %+v", a.ID, f)
+			}
+		}
+		// The terminal runs it in a shell: a plain command and its arguments.
+		if a.Terminal != "" && (strings.HasPrefix(a.Terminal, "-") || strings.ContainsAny(a.Terminal, "\t\n;&|$`'\"\\<>(){}*?")) {
+			t.Errorf("%s: unsafe terminal command %q", a.ID, a.Terminal)
 		}
 		v := a.Vendor
 		if v == nil {
 			continue
 		}
-		if a.Category != CategoryAI || len(a.Units) > 0 || len(a.Ports) > 0 || len(v.Install) == 0 || len(v.Remove) == 0 ||
+		if a.Category != CategoryAI || len(a.Units) > 0 || len(a.Ports) > 0 || len(a.With) > 0 || len(a.Files) > 0 || a.Terminal != "" ||
+			len(v.Install) == 0 || len(v.Remove) == 0 ||
 			v.Command == "" || unsafe(v.Command) || v.NeedsFor != "" && unsafe(v.NeedsFor) {
 			t.Errorf("%s: an AI agent is a tool with its own install and removal: %+v", a.ID, v)
 		}
