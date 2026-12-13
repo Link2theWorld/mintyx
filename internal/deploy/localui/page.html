@@ -1042,7 +1042,7 @@ function render() {
   const job = state && state.deploy;
   const finished = !!(job && !job.running);
   const succeeded = finished && !job.error;
-  const serviceUp = !!(job && job.steps.some((s) => s.id === "service" && s.status === "done"));
+  const serviceUp = !!(job && (job.result?.alreadyDeployed || job.steps.some((s) => s.id === "service" && s.status === "done")));
 
   $("connectView").hidden = !!conn;
   $("serverCard").hidden = !conn;

@@ -809,11 +809,28 @@ func TestRepairOnly(t *testing.T) {
 	})
 
 	t.Run("ticked", func(t *testing.T) {
+		unit, ok := v.File(deploy.UnitPath)
+		if !ok {
+			t.Fatal("deployed server has no service unit")
+		}
+		unit = bytes.Replace(unit, []byte(" -xray "), []byte(" -geo-dir /opt/custom-geo -xray "), 1)
+		v.WriteFile(deploy.UnitPath, unit)
+		ran := len(v.Ran())
+
 		resp := f.do("POST", "/api/deploy", map[string]any{"region": "unsure", "clientName": "Myntra", "pairMyntra": true, "skipVisitor": true})
 		if resp.StatusCode != http.StatusAccepted {
 			t.Fatalf("deploy = %d", resp.StatusCode)
 		}
 		expectMyntra(t, f.waitForDeploy(), true, 0)
+		if got, _ := v.File(deploy.UnitPath); !bytes.Equal(got, unit) {
+			t.Fatal("re-pair only overwrote the customized service unit")
+		}
+		for _, name := range v.RanNames()[ran:] {
+			switch name {
+			case "inspect", "xray-install", "caddy-install", "service":
+				t.Errorf("re-pair only ran the deployment script %q", name)
+			}
+		}
 		if b := bundles[len(bundles)-1]; b.Links == nil || len(b.Links) != 0 {
 			t.Fatalf("bundle links = %#v, want an empty array", b.Links)
 		}
