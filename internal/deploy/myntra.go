@@ -436,6 +436,12 @@ func (c *Client) takeBackPrevious(ctx context.Context, opt PairMyntraOptions, in
 	return out
 }
 
+// PanelAddress returns the address to dial from the server, using its running panel's settings.
+func (c *Client) PanelAddress(ctx context.Context) (string, error) {
+	info, err := c.discoverPanelInfo(ctx)
+	return info.ListenAddr, err
+}
+
 func (c *Client) discoverPanelInfo(ctx context.Context) (panelInfo, error) {
 	out, err := c.RunRoot(ctx, Script{
 		Name: "panel-info",
