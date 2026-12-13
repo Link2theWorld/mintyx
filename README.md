@@ -63,20 +63,23 @@ See [Deployer Guide](docs/deployer.md#第一次打开被系统拦住) for antivi
 
 1. Enter your VPS IP, SSH port, username, and password (or private key), then click **Connect**.
 2. Under **Choose a client**, pick the client you will use, then pick the server's region and click **Deploy**. Mintyx checks the OS, uploads the panel, installs Xray-core and Caddy (for NaiveProxy), and registers the systemd service automatically.
+   Deploying a new server for Myntra, you can also enter a domain that already points at it under **Domain (optional)** (with no CDN proxy such as Cloudflare in front of it): the deployer then adds a NaiveProxy line and a Hysteria2 line on that domain, and the panel gets their certificate from Let's Encrypt.
 3. When it finishes:
    - **Myntra** (the default): the page reads **Added to Myntra on this computer**. The server and its line are already in [Myntra](https://github.com/Link2theWorld/Myntra) on this computer, so click **Connect** in Myntra and you are online. From then on, manage the server in Myntra under **Profiles › Servers**; you do not need the deployer again.
    - **Other clients**: scan the QR code or copy the link into your client app. The page lists which app to install on each system.
 4. Save the one-time admin password shown at the end.
-5. If your provider's console has a "security group" or "firewall", allow the TCP port the page names there too, or the line will not connect.
+5. If your provider's console has a "security group" or "firewall", allow the ports the page names there too (with a domain, also TCP 80 and the Hysteria2 UDP port), or the lines will not connect.
 6. To manage the panel in a browser, click **Open panel**.
 
 For Myntra, install and open it once on the same computer before you deploy, so the deployer can add the server to it. Deployed first? Install Myntra, then click **Try pairing again** on the page.
+
+If a server reads **Needs pairing again** in Myntra, connect to it in the deployer with the address and SSH port Myntra shows, leave the client on Myntra, tick **Re-pair only** and click **Deploy**. Its visitors and lines stay as they are; the server is only paired with Myntra again. See [Deployer Guide](docs/deployer.md#重新配对到-myntra).
 
 **Server requirements**: 64-bit Linux (`x86_64` or `arm64`) with `systemd`, accessible via `root` or a `sudo`-capable user. When renting a VPS, Debian 12 or Ubuntu 24.04 is the easiest pick.
 
 ## What's Inside
 
-- **Seven Inbound Protocols**: VLESS + REALITY, VLESS + XHTTP, Hysteria2, NaiveProxy (via managed Caddy with reproducible builds and zero-downtime unix-socket reloads), Shadowsocks 2022, SOCKS5, and TCP/UDP port forwarding. REALITY (`443/tcp`) and Hysteria2 (`443/udp`) coexist cleanly on the same server, and NaiveProxy can sit behind REALITY sharing port `443`.
+- **Seven Inbound Protocols**: VLESS + REALITY, VLESS + XHTTP, Hysteria2, NaiveProxy (via managed Caddy with reproducible builds and zero-downtime unix-socket reloads), Shadowsocks 2022, SOCKS5, and TCP/UDP port forwarding. REALITY (`443/tcp`) and Hysteria2 (`443/udp`) coexist cleanly on the same server, and NaiveProxy can sit behind REALITY sharing port `443`. NaiveProxy and Hysteria2 lines can have the panel get and renew their certificate from Let's Encrypt, or use certificate files already on the server.
 - **Self-Healing REALITY Cover Sites**: Automatically selects valid TLS 1.3 + HTTP/2 X25519 cover sites based on your server's region, excluding overused targets. Rechecks every 6 hours and rotates seamlessly without changing your keys or short IDs.
 - **Visual Route Graph**: Guests, lines, outbound exits, and the internet laid out on an interactive canvas—drag a line to reroute traffic through another server link, WireGuard (e.g. Cloudflare WARP config paste), or a secondary NIC.
 - **Ordered Routing Rules**: Route by guest, line, domain, IP, protocol, or source to Direct, Block, or a specific outbound exit, with per-guest defaults and fallback exits.
@@ -84,7 +87,7 @@ For Myntra, install and open it once on the same computer before you deploy, so 
 - **Reachability &amp; Health Monitoring**: Periodic reachability probes distinguish network blocks from host outages, with email alerts for status changes, disk pressure, or memory pressure.
 - **Attack Log &amp; Abuse Reports**: Aggregates port scans and brute-force login attempts by source and type, with one-click English abuse report generation.
 - **One-Click Host Apps**: Install common host tools like Nginx and Docker, and AI agents like Claude Code and Codex, from the panel.
-- **Native [Myntra](https://github.com/Link2theWorld/Myntra) Pairing**: Choose Myntra when you deploy and the server and its line are paired straight into the Myntra desktop client on that computer, where you can manage the server from then on. When the panel is reachable from the internet (say, on your own domain over HTTPS), a connection code from Settings works too.
+- **Native [Myntra](https://github.com/Link2theWorld/Myntra) Pairing**: Choose Myntra when you deploy and the server and its line are paired straight into the Myntra desktop client on that computer, where you can manage the server from then on: Myntra makes each server a desktop like macOS that also opens terminals and starts installed software from its icon. When the panel is reachable from the internet (say, on your own domain over HTTPS), a connection code from Settings works too.
 - **Crafted Themes**: Light, Dark, Midnight, plus **Myntra Sky** (matching the Myntra client) and mobile-friendly layouts.
 
 ## How Mintyx Compares
