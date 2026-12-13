@@ -701,7 +701,7 @@ func (s *Server) postDeploy(w http.ResponseWriter, r *http.Request) {
 	}
 	job := &jobState{Running: true}
 	for _, id := range deploy.Steps {
-		if id == deploy.StepDomain && in.Domain == "" {
+		if in.SkipVisitor || (id == deploy.StepDomain && in.Domain == "") {
 			continue
 		}
 		job.Steps = append(job.Steps, stepDTO{ID: id})
@@ -724,10 +724,14 @@ func (s *Server) postDeploy(w http.ResponseWriter, r *http.Request) {
 	}
 	go func() {
 		defer cancel()
-		res, err := client.Deploy(ctx, deploy.Request{
-			Region: in.Region, ClientName: in.ClientName, PanelBinary: s.cfg.PanelBinary, Report: report,
-			AdminPassword: earlier, SkipFirstLine: in.SkipFirstLine, Domain: in.Domain,
-		})
+		res := &deploy.Result{AlreadyDeployed: true}
+		var err error
+		if !in.SkipVisitor {
+			res, err = client.Deploy(ctx, deploy.Request{
+				Region: in.Region, ClientName: in.ClientName, PanelBinary: s.cfg.PanelBinary, Report: report,
+				AdminPassword: earlier, SkipFirstLine: in.SkipFirstLine, Domain: in.Domain,
+			})
+		}
 		var dto *resultDTO
 		if res != nil {
 			dto = &resultDTO{
@@ -876,11 +880,14 @@ func (s *Server) postKeyLogin(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// panelReady reports whether job got the panel service running. Only then does the server run
+// panelReady reports whether job used an already deployed panel or got the panel service running. Only then does the server run
 // the panel build this program carries, which knows how to reset its password.
 func panelReady(job *jobState) bool {
 	if job == nil || job.Running {
 		return false
+	}
+	if job.Result != nil && job.Result.AlreadyDeployed {
+		return true
 	}
 	for _, step := range job.Steps {
 		if step.ID == deploy.StepService {
