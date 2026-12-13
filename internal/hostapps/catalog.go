@@ -17,7 +17,8 @@ type App struct {
 	// leaves what came with a package: something else may use them by then.
 	With []string
 	// Files are settings of the panel's own that the install writes before the package goes in,
-	// so the service starts with them. A removal leaves them, as apt leaves the package's own.
+	// so the service starts with them. A removal leaves them, as apt leaves the package's own, and
+	// an install keeps one already there, edited or not, as apt keeps a changed configuration file.
 	Files []File
 	// Units are the systemd units that make up the service, main one first. Empty for a plain tool.
 	Units []string
@@ -111,15 +112,23 @@ var Catalog = []App{
 	// Debian 13 and Ubuntu 24.04 ship, is to read them from the journal; the file below does the
 	// same everywhere. Where python3-systemd, which reading the journal needs, is only a
 	// recommendation (Debian 12, Ubuntu 22.04), a server set to skip recommendations goes without.
-	{ID: "fail2ban", Category: CategoryTools, Packages: []string{"fail2ban"}, With: []string{"python3-systemd"},
+	//
+	// The ban itself is upstream's iptables-multiport, named here so that it is the same on every
+	// release (Debian 13 picks nftables) and comes with what it runs: fail2ban only recommends
+	// "nftables | iptables", and Debian 12 has nftables, so apt would leave iptables out and the
+	// first ban would fail. The iptables package is the command alone; it starts nothing.
+	{ID: "fail2ban", Category: CategoryTools, Packages: []string{"fail2ban"}, With: []string{"python3-systemd", "iptables"},
 		Files: []File{{
 			// jail.d/*.local is read last, after Debian's jail.d/defaults-debian.conf.
 			Path: "/etc/fail2ban/jail.d/mintyx.local",
-			Text: "# Written by Mintyx when it installed fail2ban: read sshd's messages from the systemd journal,\n" +
-				"# since not every release keeps /var/log/auth.log.\n" +
+			Text: "# Written by Mintyx when it installed fail2ban. Mintyx leaves this file alone from then on,\n" +
+				"# also when fail2ban is removed and installed again: change it as you need, e.g. add\n" +
+				"# port = 2222 when sshd listens there.\n" +
 				"[sshd]\n" +
 				"enabled = true\n" +
-				"backend = systemd\n",
+				"# Not every release keeps /var/log/auth.log.\n" +
+				"backend = systemd\n" +
+				"banaction = iptables-multiport\n",
 		}},
 		Units: []string{"fail2ban.service"}, Terminal: "fail2ban-client status sshd"},
 

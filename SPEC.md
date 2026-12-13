@@ -286,9 +286,13 @@
     （Debian bug 1037437）。Debian 从 fail2ban 1.0.2-3 起改成读 journal，Debian 13、Ubuntu 24.04
     带的都是这之后的版本，这个文件和它们一致。
     读 journal 要 python3-systemd，在 Debian 12、Ubuntu 22.04 上它只是推荐依赖，面板一并安装。
-    卸载留下这个文件和 python3-systemd。
-  - 已知局限：sshd 改过端口时，发行版的规则仍只封 22 端口，要自己改规则里的 `port`；
-    在面板之外装好的 Fail2Ban，面板不改它的配置。
+  - 同一个文件把封禁动作写明为上游默认的 `iptables-multiport`，面板一并安装 iptables（只有命令，
+    不带开机服务）：fail2ban 只推荐 `nftables | iptables`，Debian 12 自带 nftables，apt 就不装 iptables，
+    服务照常运行，却在第一次封禁时失败。Debian 13 默认改用 nftables，写明后各发行版都一样。
+  - 这个文件只在不存在时写入，写成后归用户：卸载留下它（还有 python3-systemd 和 iptables），
+    重新安装时保留原样，不覆盖用户的改动。
+  - 已知局限：sshd 改过端口时，规则仍只封 22 端口，要在 `mintyx.local` 的 `[sshd]` 里加上
+    `port = 实际端口`；在面板之外装好的 Fail2Ban，面板不改它的配置。
   - 装好后的入口是在终端里运行 `fail2ban-client status sshd`，列出被挡住的 IP。
 - 带后台服务的应用可以启动、停止、重启。启动同时设为开机自启，停止同时取消自启，
   界面上的状态重启服务器后依然成立。

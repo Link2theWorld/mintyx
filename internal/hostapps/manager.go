@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"os"
 	"os/exec"
@@ -78,7 +79,8 @@ type Options struct {
 	Unsupported func() string
 	// PortFree says whether a TCP port can still be bound; nil tries to bind it.
 	PortFree func(port int) bool
-	// WriteFile puts a catalog file in place; nil writes it on this host.
+	// WriteFile puts a catalog file in place unless one is already there, when it returns an
+	// error matching fs.ErrExist and changes nothing; nil writes it on this host.
 	WriteFile func(path string, data []byte) error
 	Now       func() time.Time
 }
@@ -506,6 +508,13 @@ func (m *Manager) run(job *Job, a App, steps []step, idle chan struct{}, done fu
 		if s.file != nil {
 			argv = []string{"write", s.file.Path}
 			err = m.writeFile(s.file.Path, []byte(s.file.Text))
+			if errors.Is(err, fs.ErrExist) {
+				// Left by an earlier install and perhaps edited since: the user's now.
+				m.mu.Lock()
+				job.Log = appendLog(job.Log, "- "+s.file.Path+" is already there, so it is kept")
+				m.mu.Unlock()
+				continue
+			}
 		} else {
 			out, err = m.exec(ctx, argv[0], argv[1:]...)
 		}
@@ -603,8 +612,9 @@ func runCommand(ctx context.Context, name string, args ...string) ([]byte, error
 }
 
 // lookPath finds name on commandPath. A name with a slash is a path and is taken as it is.
-// writeFile puts data at path whole, readable by all: a service starting at that moment reads
-// either the old file or the new one, never part of it.
+// writeFile puts data at path whole, readable by all, unless something is there already: a
+// service starting at that moment reads either no file or all of it, and an existing file,
+// whoever wrote it, is never replaced.
 func writeFile(path string, data []byte) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -626,7 +636,8 @@ func writeFile(path string, data []byte) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
-	return os.Rename(f.Name(), path)
+	// Unlike a rename, a link fails rather than replace what is at path.
+	return os.Link(f.Name(), path)
 }
 
 func lookPath(name string) (string, error) {
