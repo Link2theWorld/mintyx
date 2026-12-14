@@ -249,6 +249,21 @@ fi
 // The panel program prints `username: ...` and `password: ...`; turned into key=value here.
 // set -e makes a failing command end the script with its own exit code and stderr.
 const resetPasswordBody = `
+if [ -n "$PROC" ]; then
+  # A configured path alone may point to a stale database; match an open file by inode.
+  pid=$(systemctl show --value -p MainPID mintyx.service 2>/dev/null) || pid=
+  verified=no
+  case "$pid" in
+    ''|0|*[!0-9]*) ;;
+    *) for fd in "$PROC/$pid/fd/"*; do
+         if [ "$fd" -ef "$DATA/mintyx.db" ]; then verified=yes; break; fi
+       done ;;
+  esac
+  if [ "$verified" != yes ]; then
+    echo "problem=unverified-store"
+    exit 0
+  fi
+fi
 if [ ! -x "$BIN" ] || [ ! -f "$DATA/mintyx.db" ]; then
   echo "problem=not-installed"
   exit 0

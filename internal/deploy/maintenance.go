@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"path"
 	"time"
 
 	"github.com/Link2theWorld/mintyx/internal/hostcheck"
@@ -12,12 +13,28 @@ import (
 // ErrNotDeployed means there is no Mintyx panel on the server to act on.
 var ErrNotDeployed = errors.New("this server has no Mintyx panel installed")
 
+// ErrPanelStoreUnverified means the deployer could not identify the running panel's database.
+var ErrPanelStoreUnverified = errors.New("could not verify the running panel's database; the password was not reset")
+
 // ResetAdminPassword gives the panel's admin account a new password, through the panel program
 // on the server, and returns the account name and that password. The server must run a panel
 // build that has the reset-password command, which every deploy from this program puts there.
 func (c *Client) ResetAdminPassword(ctx context.Context) (user, password string, err error) {
+	return c.resetAdminPassword(ctx, DataDir, "")
+}
+
+// ResetRunningPanelAdminPassword resets only the database in use by the running service.
+func (c *Client) ResetRunningPanelAdminPassword(ctx context.Context) (user, password string, err error) {
+	info, err := c.discoverPanelInfo(ctx)
+	if err != nil || !path.IsAbs(info.DataDir) {
+		return "", "", ErrPanelStoreUnverified
+	}
+	return c.resetAdminPassword(ctx, info.DataDir, "/proc")
+}
+
+func (c *Client) resetAdminPassword(ctx context.Context, dataDir, proc string) (user, password string, err error) {
 	out, err := c.RunRoot(ctx, Script{Name: "reset-password", Body: resetPasswordBody, Vars: []Var{
-		{"BIN", PanelBinaryPath}, {"DATA", DataDir},
+		{"BIN", PanelBinaryPath}, {"DATA", dataDir}, {"PROC", proc},
 	}})
 	if err != nil {
 		return "", "", err
@@ -25,6 +42,9 @@ func (c *Client) ResetAdminPassword(ctx context.Context) (user, password string,
 	v := out.Values()
 	if v["problem"] == "not-installed" {
 		return "", "", ErrNotDeployed
+	}
+	if v["problem"] == "unverified-store" {
+		return "", "", ErrPanelStoreUnverified
 	}
 	if v["user"] == "" || v["password"] == "" {
 		return "", "", errors.New("reset-password: the panel program did not print the new password")
