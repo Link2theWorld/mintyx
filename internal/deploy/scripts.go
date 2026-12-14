@@ -260,7 +260,9 @@ if [ -n "$PROC" ]; then
          if [ "$fd" -ef "$DATA/mintyx.db" ]; then verified=yes; break; fi
        done ;;
   esac
-  if [ "$verified" != yes ]; then
+  # Use the running build so reset cannot migrate its database to a different version.
+  BIN="$PROC/$pid/exe"
+  if [ "$verified" != yes ] || [ ! -x "$BIN" ]; then
     echo "problem=unverified-store"
     exit 0
   fi

@@ -854,13 +854,14 @@ func unitValues(unit, section, key string) []string {
 func TestResetPasswordChecksOpenStore(t *testing.T) {
 	requireSh(t)
 	for _, tc := range []struct {
-		name, data, pid string
-		wantWrite       bool
+		name, data, pid, wantUser string
+		noExe                     bool
 	}{
-		{"ordinary reset", "old", "", true},
-		{"running store", "current", "987", true},
-		{"stale store", "old", "987", false},
-		{"stopped service", "current", "0", false},
+		{"ordinary reset", "old", "", "installed-admin", false},
+		{"running store", "current", "987", "running-admin", false},
+		{"stale store", "old", "987", "", false},
+		{"stopped service", "current", "0", "", false},
+		{"no running executable", "current", "987", "", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -888,11 +889,15 @@ func TestResetPasswordChecksOpenStore(t *testing.T) {
 [ "$*" = 'show -p MainPID mintyx.service' ] || exit 1
 printf 'MainPID=%s\n' "$STUB_PID"
 `)
-			writeStub(t, dir, "mintyx", `
+			const resetStub = `
 [ "$1" = reset-password ] && [ "$2" = -data ] || exit 1
-printf '%s' "$3" > "$STUB/writes"
-printf 'username: test-admin\npassword: synthetic\n'
-`)
+printf '%%s' "$3" > "$STUB/writes"
+printf 'username: %s\npassword: synthetic\n'
+`
+			writeStub(t, dir, "mintyx", fmt.Sprintf(resetStub, "installed-admin"))
+			if !tc.noExe {
+				writeStub(t, filepath.Dir(fdDir), "exe", fmt.Sprintf(resetStub, "running-admin"))
+			}
 			data := filepath.Join(dir, tc.data)
 			r := runLocally(t, Script{Name: "reset-password", Body: resetPasswordBody, Vars: []Var{
 				{"BIN", filepath.Join(dir, "mintyx")}, {"DATA", data}, {"PROC", proc},
@@ -901,10 +906,10 @@ printf 'username: test-admin\npassword: synthetic\n'
 			if r.code != 0 {
 				t.Fatalf("reset script exited %d: %s", r.code, r.stderr)
 			}
-			t.Logf("candidate=%s, invoked reset=%t, problem=%q", tc.data, err == nil, r.value("problem"))
-			if tc.wantWrite {
-				if err != nil || string(wrote) != data || r.value("user") != "test-admin" {
-					t.Fatalf("want one stub reset at %q, got %q (%v), stdout %q", data, wrote, err, r.stdout)
+			t.Logf("candidate=%s, invoked reset=%t, user=%q, problem=%q", tc.data, err == nil, r.value("user"), r.value("problem"))
+			if tc.wantUser != "" {
+				if err != nil || string(wrote) != data || r.value("user") != tc.wantUser {
+					t.Fatalf("want stub reset for %q at %q, got %q (%v), stdout %q", tc.wantUser, data, wrote, err, r.stdout)
 				}
 			} else if !os.IsNotExist(err) || r.value("problem") != "unverified-store" {
 				t.Fatalf("want no reset invocation, got %q (%v), stdout %q", wrote, err, r.stdout)
