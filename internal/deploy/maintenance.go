@@ -29,7 +29,8 @@ func (c *Client) ResetRunningPanelAdminPassword(ctx context.Context) (user, pass
 	if err != nil || !path.IsAbs(info.DataDir) {
 		return "", "", ErrPanelStoreUnverified
 	}
-	return c.resetAdminPassword(ctx, info.DataDir, "/proc")
+	// Match the path cleaning done by the panel's reset command.
+	return c.resetAdminPassword(ctx, path.Clean(info.DataDir), "/proc")
 }
 
 func (c *Client) resetAdminPassword(ctx context.Context, dataDir, proc string) (user, password string, err error) {

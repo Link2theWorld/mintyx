@@ -776,12 +776,12 @@ func TestConnectDetectsExistingPanel(t *testing.T) {
 
 func TestRepairOnlyResetTargetsRunningPanel(t *testing.T) {
 	for _, tc := range []struct {
-		name, listen, data, openData string
-		want                         int
+		name, listen, data, openData, wantData string
+		want                                   int
 	}{
-		{"default", deploy.PanelAddr, deploy.DataDir, deploy.DataDir, http.StatusNoContent},
-		{"custom", "127.0.0.1:9090", "/srv/current", "/srv/current", http.StatusNoContent},
-		{"different store", "127.0.0.1:9090", deploy.DataDir, "/srv/current", http.StatusBadGateway},
+		{"default", deploy.PanelAddr, deploy.DataDir, deploy.DataDir, deploy.DataDir, http.StatusNoContent},
+		{"custom", "127.0.0.1:9090", "/srv/./current", "/srv/current", "/srv/current", http.StatusNoContent},
+		{"different store", "127.0.0.1:9090", deploy.DataDir, "/srv/current", deploy.DataDir, http.StatusBadGateway},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			v := deploytest.New(t)
@@ -815,8 +815,8 @@ func TestRepairOnlyResetTargetsRunningPanel(t *testing.T) {
 				}
 			}
 			t.Logf("POST /api/reset-password = HTTP %d, requested store %q, verification required=%t", resp.StatusCode, data, verified)
-			if resp.StatusCode != tc.want || data != tc.data || !verified {
-				t.Fatalf("want HTTP %d and verification of %q", tc.want, tc.data)
+			if resp.StatusCode != tc.want || data != tc.wantData || !verified {
+				t.Fatalf("want HTTP %d and verification of %q", tc.want, tc.wantData)
 			}
 		})
 	}
