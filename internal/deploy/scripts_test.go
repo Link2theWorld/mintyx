@@ -884,7 +884,10 @@ func TestResetPasswordChecksOpenStore(t *testing.T) {
 			if tc.pid == "" {
 				proc = ""
 			}
-			writeStub(t, dir, "systemctl", `printf '%s\n' "$STUB_PID"`)
+			writeStub(t, dir, "systemctl", `
+[ "$*" = 'show -p MainPID mintyx.service' ] || exit 1
+printf 'MainPID=%s\n' "$STUB_PID"
+`)
 			writeStub(t, dir, "mintyx", `
 [ "$1" = reset-password ] && [ "$2" = -data ] || exit 1
 printf '%s' "$3" > "$STUB/writes"

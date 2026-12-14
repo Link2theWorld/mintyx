@@ -251,7 +251,8 @@ fi
 const resetPasswordBody = `
 if [ -n "$PROC" ]; then
   # A configured path alone may point to a stale database; match an open file by inode.
-  pid=$(systemctl show --value -p MainPID mintyx.service 2>/dev/null) || pid=
+  pid=$(systemctl show -p MainPID mintyx.service 2>/dev/null) || pid=
+  pid=${pid#MainPID=}
   verified=no
   case "$pid" in
     ''|0|*[!0-9]*) ;;
