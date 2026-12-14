@@ -747,6 +747,33 @@ func TestDeployWithMyntraFallbackAndRetry(t *testing.T) {
 	}
 }
 
+func TestConnectDetectsExistingPanel(t *testing.T) {
+	for _, tc := range []struct {
+		name, listen string
+		deployed     bool
+	}{
+		{name: "default", listen: deploy.PanelAddr, deployed: true},
+		{name: "custom", listen: "127.0.0.1:9090", deployed: true},
+		{name: "absent"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := deploytest.New(t)
+			if tc.deployed {
+				newFixture(t).reconnectDeployed(v)
+				v.SetPanelListenAddr(tc.listen)
+			}
+
+			f := newFixture(t)
+			resp := f.do("POST", "/api/connect", connectBody(v))
+			conn := decodeBody[connectionDTO](t, resp)
+			t.Logf("listen=%q: POST /api/connect = HTTP %d, deployed=%t", tc.listen, resp.StatusCode, conn.Deployed)
+			if resp.StatusCode != http.StatusOK || conn.Deployed != tc.deployed {
+				t.Fatalf("want HTTP 200 and deployed=%t", tc.deployed)
+			}
+		})
+	}
+}
+
 // reconnectDeployed deploys v with a visitor of its own and then connects to it afresh, as the
 // page finds a server its owner deployed on another day.
 func (f *fixture) reconnectDeployed(v *deploytest.VPS) connectionDTO {

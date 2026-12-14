@@ -39,7 +39,11 @@ func (c *Client) ResetAdminPassword(ctx context.Context) (user, password string,
 func (c *Client) Deployed(ctx context.Context) bool {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	p := c.panel()
+	addr, err := c.PanelAddress(ctx)
+	if err != nil {
+		return false
+	}
+	p := newPanelClient(addr, "", c.DialRemote)
 	defer p.close()
 	var session struct {
 		NeedsSetup *bool `json:"needsSetup"`
