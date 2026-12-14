@@ -807,7 +807,7 @@ func (s *Server) postPasswordSaved(w http.ResponseWriter, _ *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *Server) postTunnel(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) postTunnel(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.client == nil {
@@ -815,12 +815,28 @@ func (s *Server) postTunnel(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	if s.tunnel == nil {
-		f, err := s.client.Forward(deploy.PanelAddr)
-		if err != nil {
-			writeErr(w, http.StatusInternalServerError, apiError{Code: "error", Message: err.Error()})
+		client := s.client
+		s.mu.Unlock()
+		ctx, cancel := context.WithTimeout(r.Context(), connectTimeout)
+		defer cancel()
+		addr, err := client.PanelAddress(ctx)
+		s.mu.Lock()
+		if s.client != client {
+			writeErr(w, http.StatusConflict, apiError{Code: "not_connected", Message: "the server connection has changed"})
 			return
 		}
-		s.tunnel = f
+		if err != nil {
+			writeErr(w, http.StatusBadGateway, apiError{Code: "error", Message: err.Error()})
+			return
+		}
+		if s.tunnel == nil {
+			f, err := client.Forward(addr)
+			if err != nil {
+				writeErr(w, http.StatusInternalServerError, apiError{Code: "error", Message: err.Error()})
+				return
+			}
+			s.tunnel = f
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"url": "http://" + s.tunnel.Addr() + "/"})
 }
