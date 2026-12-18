@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- glyph.svg's geometry; the state shows only in the colors. -->
+<svg width="240" height="240" viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">
+  <title>status_1</title>
+  <g fill="none" stroke-width="39" stroke-linecap="round">
+    <path d="M34,190L70.5,50" stroke="#9AA5B5"/>
+    <path d="M70.5,50L120,143.5" stroke="#66728A"/>
+    <path d="M120,143.5L169.5,50" stroke="#9AA5B5"/>
+    <path d="M169.5,50L206,190" stroke="#66728A"/>
+  </g>
+</svg>

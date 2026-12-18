@@ -1,0 +1,9 @@
+# Inputs (location, sha256) and outputs (sha256) of cn_domain.mrs and cn_ip.mrs; tool/update_china_geodata.sh reads and rewrites this file.
+# These inputs are the GEOSITE.dat and GEOIP.metadb that assets/data bundled before the core embedded the sets.
+# Upstream FlClash added both in ed7868282a94 (2025-07-31) without recording their source or version; that
+# commit's geox-url defaults point at the moving `latest` release of MetaCubeX/meta-rules-dat. They are pinned
+# here as blobs of 832d01761c25, the main commit the embedded sets were cut from.
+geosite git:832d01761c253d260d6dde991de285ab2984d61e:assets/data/GEOSITE.dat 098b98841c252e4b0c83cfea9fae19a97b018e142070406f019f7343b9784ad5
+geoip git:832d01761c253d260d6dde991de285ab2984d61e:assets/data/GEOIP.metadb 7722ab3c5518a27de61f4d444528dbdf3d6067d1614b6c84c66b732fbf9021d7
+cn_domain.mrs 82530d1f2d1386b601119f610cde3b2d297b31e9789a94ba995dbac38fdfc458
+cn_ip.mrs 224919fbd9705bcfcd4b0429100da7435a288e83c3a795515777c01ae6dd2a0d

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Logo glyph: an M folded from one ribbon. Four 39-wide round-capped strokes run feet (34, 190) and
+     (206, 190), peaks (70.5, 50) and (169.5, 50), valley (120, 143.5); each is drawn over the one before it, and
+     the two falling strokes are the darker side of the fold.
+     The Android notification drawables ic.xml and ic_service.xml carry the same paths. -->
+<svg width="240" height="240" viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">
+  <title>glyph</title>
+  <g fill="none" stroke-width="39" stroke-linecap="round">
+    <path d="M34,190L70.5,50" stroke="#7C6CF5"/>
+    <path d="M70.5,50L120,143.5" stroke="#3E36B8"/>
+    <path d="M120,143.5L169.5,50" stroke="#4A95F8"/>
+    <path d="M169.5,50L206,190" stroke="#C9507F"/>
+  </g>
+</svg>
