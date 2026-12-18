@@ -229,7 +229,7 @@ sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -apply && su
 
 - **最小权限**：`mintyx-link` 没有密码、shell 为 `nologin`，公钥带 `restrict,port-forwarding,permitopen="<面板监听地址>"`，sshd 里再把这个账户固定为 `AllowTcpForwarding local`。这把密钥只能向面板监听地址建立 TCP 转发，不能开终端、不能执行命令、不能转发到其他端口或地址，也不能在服务器上开远程监听。部署器不会复用主目录不是 `/var/lib/mintyx-link` 的同名账户，也不会顺着符号链接写文件。
 - **交接前自检**：交给 Myntra 之前，部署器会从本机以 `mintyx-link` 和新私钥连接服务器（固定校验本次会话确认过的主机公钥），通过 `direct-tcpip` 隧道携带新令牌调用 `GET /api/status` 确认通畅，并确认命令执行被拒绝；验证失败、Myntra 没收件或拒收时，会删掉刚写入的公钥行并撤销刚建的令牌（`mintyx token revoke`），失败的尝试不会留下能用的凭据，也不会占满 50 个令牌名额。
-- **重新配对时收回旧凭据**：同一台电脑再次配对同一台服务器（SSH 地址加端口相同，主机指纹也没变），并且 Myntra 已经收下新凭据之后，部署器会撤销这台电脑上一次配对留下的令牌（按令牌的 SHA-256 指认，`mintyx token revoke -sha256`，面板数据库重建过也不会撤到别人的令牌），并删掉那次写入的公钥（按公钥本身认，那一行的选项或注释被人改过也照删）。别的电脑的配对不会被碰到；新的配对失败时什么都不动。面板程序太旧、不能按 SHA-256 撤销时只删公钥，令牌留着，结果里会说明。同一台电脑上同一台服务器同时只能有一次配对，第二次会立即返回 `pairing_in_progress`，不碰服务器：两次交接若同时进行，读到回执的先后未必是 Myntra 收下的先后，可能撤掉 Myntra 正在用的那一套。
+- **重新配对时收回旧凭据**：同一台电脑再次把同一台服务器配对到同一版 Myntra（SSH 地址加端口相同，主机指纹也没变），并且 Myntra 已经收下新凭据之后，部署器会撤销这台电脑上一次配对留下的令牌（按令牌的 SHA-256 指认，`mintyx token revoke -sha256`，面板数据库重建过也不会撤到别人的令牌），并删掉那次写入的公钥（按公钥本身认，那一行的选项或注释被人改过也照删）。别的电脑的配对、配到另一版 Myntra 的配对都不会被碰到；新的配对失败时什么都不动。面板程序太旧、不能按 SHA-256 撤销时只删公钥，令牌留着，结果里会说明。同一台电脑上同一台服务器同时只能有一次配对，第二次会立即返回 `pairing_in_progress`，不碰服务器：两次交接若同时进行，读到回执的先后未必是 Myntra 收下的先后，可能撤掉 Myntra 正在用的那一套。
 - **如何撤销某台电脑的 Myntra 访问权限**：
   1. 在服务器上编辑 `/var/lib/mintyx-link/.ssh/authorized_keys`，删掉对应那台电脑的一行（每行末尾带有 `myntra <名称> <日期>` 便于区分）。
   2. 打开面板的“设置 → API 令牌”，撤销对应的 `Myntra` 令牌。
@@ -240,9 +240,9 @@ sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -apply && su
 
 部署器与本机 Myntra 通过「配对收件箱」交接，不在 URL 里传递任何秘密：
 
-- **收件箱目录**：Windows 为 `%LOCALAPPDATA%\Myntra\pairing\`，macOS 为 `~/Library/Application Support/Myntra/pairing/`（仅当前用户可读写，macOS 目录 0700、文件 0600；Linux 暂不支持，返回 `myntra_unsupported_os`）。
+- **收件箱目录**：Myntra Concord 版在 Windows 为 `%LOCALAPPDATA%\Myntra Concord\pairing\`，macOS 为 `~/Library/Application Support/Myntra Concord/pairing/`；标准版把其中的 `Myntra Concord` 换成 `Myntra`。仅当前用户可读写，macOS 目录 0700、文件 0600；Linux 暂不支持，返回 `myntra_unsupported_os`。
 - **请求文件**：`<id>.json`（`id` 为 32 位小写十六进制随机数），先写成 `<id>.json.tmp` 再原子改名。内容为 v1 UTF-8 JSON，包含 `version`、`id`、`createdAt`、`name`、`ssh`（`host`、`port`、`user`、本次核验过的主机公钥 `hostKey`、新生成的未加密 OpenSSH ed25519 `privateKey`）、`panel`（`address`、`token`）与 `links`（可为空数组）。`links` 为空时（比如面板里还没有线路，或者命令行加了 `-no-client`、网页上勾了“只重新配对”），Myntra 只保存配对，不导入订阅。
-- **唤起**：写完后打开无参数的 `myntra://pair`（Windows 先检查注册表 `HKCU`/`HKCR` 下的 `myntra` URL 处理器再唤起，macOS 用 `open`）；本机未安装处理器时删除请求文件并返回 `myntra_not_installed`。
+- **唤起**：写完后打开无参数的 `myntra-concord://pair`（Concord 版）或 `myntra://pair`（标准版）。先试 Concord 版：Windows 先查注册表 `HKCU`/`HKCR` 下有没有对应的 URL 处理器，macOS 用 `open` 打开，打不开说明没装。没装就删掉请求文件和为它新建的目录，再交给标准版。两版都装了时只交给 Concord 版，Concord 版要 3.1.0 或更新才收配对。两版都没装时返回 `myntra_not_installed`。
 - **结果与清理**：Myntra 读入并立即删除 `<id>.json`，将私钥和令牌存入系统凭据库（Windows 凭据管理器 / macOS 钥匙串），随后原子写入不含任何秘密的 `<id>.result.json`（成功含 `serverId`、`importedLinks`，失败含 `error.code` 与 `error.message`）。部署器最多等待 90 秒：读到结果后立即删除结果文件；超时则删除残留的请求文件并返回 `myntra_not_responding`。部署器的 JSON 输出和日志里绝不出现私钥或令牌。
 
 卸载：`systemctl disable --now mintyx`，然后删除上面表格里的文件和目录（如有配对过 Myntra，另删 `mintyx-link` 用户、`/var/lib/mintyx-link` 和 `/etc/ssh/sshd_config.d/05-mintyx-link.conf`）。
@@ -252,10 +252,10 @@ sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -apply && su
 | 位置 | 内容 |
 |---|---|
 | 用户配置目录下的 `mintyx/known_hosts.json` | 连接过的服务器的主机指纹（macOS 在 `~/Library/Application Support`，Windows 在 `%AppData%`，Linux 在 `~/.config`） |
-| `mintyx/myntra_pairings.json`（Windows 在 `%LOCALAPPDATA%`，不随漫游配置文件到别的电脑；macOS 在 `~/Library/Application Support`） | 每台服务器最近一次从这台电脑配对到 Myntra 的记录：主机指纹、令牌名称和令牌的 SHA-256、写入的公钥，供下次重新配对时收回旧凭据；不含私钥和令牌 |
+| `mintyx/myntra_pairings.json`（Windows 在 `%LOCALAPPDATA%`，不随漫游配置文件到别的电脑；macOS 在 `~/Library/Application Support`） | 每台服务器最近一次从这台电脑配对到 Myntra 的记录：主机指纹、令牌名称和令牌的 SHA-256、写入的公钥，供下次重新配对时收回旧凭据；Concord 版和标准版分开记，配到一版不会收回另一版在用的凭据；不含私钥和令牌 |
 | 同一目录下的 `mintyx/myntra_pairing-<编号>.lock` | 每台服务器一个，配对期间锁住，让同一台服务器同时只有一次配对；程序退出时系统自动放开 |
 | `~/.ssh/mintyx_<服务器地址>_ed25519` 和 `.pub` | 只有在改用密钥登录时才生成；已有同名文件时换一个名字，从不覆盖 |
-| Myntra 配对收件箱临时文件 | Windows 在 `%LOCALAPPDATA%\Myntra\pairing\`，macOS 在 `~/Library/Application Support/Myntra/pairing/`；仅在配对交接期间短暂存在，读完或超时后立即删除 |
+| Myntra 配对收件箱临时文件 | Windows 在 `%LOCALAPPDATA%\Myntra Concord\pairing\` 或 `%LOCALAPPDATA%\Myntra\pairing\`，macOS 在 `~/Library/Application Support/Myntra Concord/pairing/` 或 `~/Library/Application Support/Myntra/pairing/`；仅在配对交接期间短暂存在，读完或超时后立即删除 |
 
 SSH 密码、私钥、面板管理员密码只存在于程序运行期间的内存里，不写入硬盘，也不写入日志。
 
@@ -418,7 +418,7 @@ mintyx-deploy myntra -host 203.0.113.7 -name 东京 -no-client -json  # 重新�
 | `panel_too_old` | 服务器上的面板版本较旧，缺少 `mintyx token create`；先运行一次 `deploy` 更新面板程序即可 |
 | `too_many_tokens` | 面板已有 50 个 API 令牌，请先在面板设置里撤销不用的令牌 |
 | `panel_tls` | 面板自己开了 HTTPS（`-tls-cert`），SSH 隧道里走的是明文 HTTP，不能这样配对；在 Myntra 里用面板公网地址和 API 令牌手动添加 |
-| `myntra_not_installed` | 本机没有注册 `myntra://` 协议处理器（未安装 Myntra） |
+| `myntra_not_installed` | 本机没有注册 `myntra-concord://` 或 `myntra://` 协议处理器（未安装 Myntra） |
 | `myntra_not_responding` | 90 秒内未收到 Myntra 写入的配对结果，已清理请求文件 |
 | `myntra_unsupported_os` | 本机系统不支持 Myntra 桌面配对（仅支持 Windows 和 macOS，Linux 请使用分享链接或订阅） |
 | `myntra_rejected` | Myntra 读入配对包后返回失败，`message` 里带有 Myntra 报的错误码和说明 |
