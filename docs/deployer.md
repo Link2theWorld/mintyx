@@ -493,11 +493,11 @@ Linux 的 `mintyx-deploy-linux.tar.gz`，以及两个独立服务端程序 `mint
 仓库支持三种并存的发布方案：
 
 1. **统一同版本号发布（`v2.0.0+` 标签，`.github/workflows/unified-release.yml`）**：
-   推送 `v2.*`（`v[2-9]*`）标签时，工作流先构建服务端面板与部署器，取出 `mintyx-linux-amd64` 和 `mintyx-linux-arm64` 的精确 SHA-256，通过 `--dart-define` 注入 `client/` 客户端打包，在 `Link2theWorld/mintyx` 发布包含服务端、部署器与签名客户端安装包的统一 Release，并在配置了 `MYNTRA_MIRROR_TOKEN` 时自动把客户端安装包镜像到 `Link2theWorld/Myntra`。
+   推送 `v2.*`（`v[2-9]*`）标签时，工作流先构建服务端面板与部署器，取出 `mintyx-linux-amd64` 和 `mintyx-linux-arm64` 的精确 SHA-256，通过 `--dart-define` 注入 `client/` 客户端打包，在 `Link2theWorld/mintyx` 发布包含服务端、部署器与签名客户端安装包的统一 Release。
 2. **独立服务端与部署器发布（`mintyx-v*` / `server-v*` / `v0.*` / `v1.*` 标签或手动触发，`.github/workflows/build.yml`）**：
    跑 Go 与 `web/` 测试，在 macOS 机器上构建并打包 `mintyx-linux-{amd64,arm64}`、`mintyx-deploy-*` 与 `SHA256SUMS.txt`，建一个独立服务端 Release（说明文字取自 `.github/release-notes.md`）。
-3. **独立客户端发布与镜像同步（`client-v*` 标签 / 手动触发，`.github/workflows/client.yml` + `sync-client.yml`）**：
-   单独构建发布 `client/` 客户端，且在 `main` 分支 `client/**` 更新时通过 `scripts/sync-client-mirror.sh` 自动单向同步至 `Link2theWorld/Myntra`。
+3. **独立客户端发布与同步（`client-v*` 标签 / 手动触发，`.github/workflows/client.yml` + `sync-client.yml`）**：
+   单独构建发布 `client/` 客户端。`client/` 以 `Link2theWorld/Myntra` 的 `main` 为准，`sync-client.yml` 每小时用 `scripts/import-client.sh` 同步一次，直接改 `client/` 的 PR 会被拦下。
 
 ```sh
 git tag v2.0.0 && git push origin v2.0.0               # 统一发布服务端 + 部署器 + Myntra 客户端

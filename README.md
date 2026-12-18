@@ -40,7 +40,7 @@ https://github.com/user-attachments/assets/86d28c96-c89a-4ff3-a594-acabcf82d8ec
 
 ### Option A — Deploy directly inside Myntra (Recommended for Myntra users)
 
-[Myntra](https://github.com/Link2theWorld/Myntra) (whose source lives in [`client/`](client/) of this monorepo and is mirrored to `Link2theWorld/Myntra`) includes a **built-in SSH server deployer**—no separate deployer download is needed:
+[Myntra](https://github.com/Link2theWorld/Myntra) (developed in `Link2theWorld/Myntra`; [`client/`](client/) here is a copy synced from its `main` every hour) includes a **built-in SSH server deployer**—no separate deployer download is needed:
 
 1. Download **Myntra** (`Myntra-*-windows-*-setup.exe` or `Myntra-*-macos-*.dmg`) from [GitHub Releases](https://github.com/Link2theWorld/mintyx/releases) (or [Link2theWorld/Myntra Releases](https://github.com/Link2theWorld/Myntra/releases)).
 2. Open **Add Server → Deploy New Server**, enter your VPS IP, SSH port, root/sudo credentials, region, and an optional domain (pointing directly to the VPS for automatic Let's Encrypt NaiveProxy + Hysteria2 lines).
@@ -140,10 +140,10 @@ Yes. The deployer also exposes a non-interactive CLI documented in [Deployer CLI
 
 ## Repository Layout, Build &amp; Release Modes
 
-This repository serves as the unified monorepo for both the Mintyx server and the Myntra client, while preserving standalone builds and dual-repo compatibility:
+This repository serves as the unified monorepo for both the Mintyx server and the Myntra client, while the client itself is developed and released in `Link2theWorld/Myntra`:
 
 - **Root (`cmd/`, `internal/`, `web/`, `go.mod`)**: Clean-room Mintyx server, embedded React web panel (`web/` embedded into `cmd/mintyx`), and standalone `mintyx-deploy` SSH deployer—kept 100% free of GPL/AGPL dependencies so the server remains MIT-relicensable.
-- **`client/`**: The [Myntra](https://github.com/Link2theWorld/Myntra) multi-platform client (under `client/LICENSE`, GPLv3), imported via `scripts/import-client.sh` and mirrored one-way to `Link2theWorld/Myntra` via `scripts/sync-client-mirror.sh`.
+- **`client/`**: The [Myntra](https://github.com/Link2theWorld/Myntra) multi-platform client (under `client/LICENSE`, GPLv3), a copy of `Link2theWorld/Myntra` `main` (Concord edition, with its `concord` core submodule). `.github/workflows/sync-client.yml` refreshes it every hour with `scripts/import-client.sh` and fails pull requests that edit `client/` here; make client changes in Myntra.
 
 ### Build from Source
 
@@ -164,9 +164,9 @@ build/caddy-naive/build.sh --check
 
 ### Release Workflows
 
-- **Unified Same-Version Release (`v2.0.0+` tags, `.github/workflows/unified-release.yml`)**: Builds the server + web panel + `mintyx-deploy`, pins the exact `mintyx-linux-{amd64,arm64}` SHA-256 digests into the Myntra `client/` build via `--dart-define`, publishes the unified Server + Client release on `Link2theWorld/mintyx`, and mirrors signed client installers (`Myntra-*`, `MyntraRepair-*`, `Myntra-*-SHA256SUMS*`) to `Link2theWorld/Myntra` so installed clients auto-update seamlessly.
+- **Unified Same-Version Release (`v2.0.0+` tags, `.github/workflows/unified-release.yml`)**: Builds the server + web panel + `mintyx-deploy`, pins the exact `mintyx-linux-{amd64,arm64}` SHA-256 digests into the Myntra `client/` build via `--dart-define`, publishes the unified Server + Client release on `Link2theWorld/mintyx`. Myntra's own releases are unchanged.
 - **Standalone Server &amp; Deployer Release (`mintyx-v*` / `server-v*` / `v0.*` / `v1.*` tags or `workflow_dispatch`, `.github/workflows/build.yml`)**: Publishes standalone `mintyx-linux-amd64`, `mintyx-linux-arm64`, `mintyx-deploy-*`, and `SHA256SUMS.txt`.
-- **Standalone Client Release &amp; Mirror (`client-v*` tags / `workflow_dispatch`, `.github/workflows/client.yml` + `sync-client.yml`)**: Runs Myntra client checks when `client/**` changes, automatically mirrors `client/` to `Link2theWorld/Myntra` on `main`, and keeps `client/.github/workflows/build.yaml` intact for native standalone `v*` releases on `Link2theWorld/Myntra`.
+- **Standalone Client Release &amp; Sync (`client-v*` tags / `workflow_dispatch`, `.github/workflows/client.yml` + `sync-client.yml`)**: Runs Myntra client checks when `client/**` changes and builds client releases from the monorepo; `sync-client.yml` pulls `Link2theWorld/Myntra` `main` into `client/` every hour. Myntra stays the source of the client and keeps its own `v*` and `concord-v*` releases.
 
 ## Feedback &amp; Contact
 

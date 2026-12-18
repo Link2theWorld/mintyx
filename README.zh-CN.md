@@ -38,7 +38,7 @@ https://github.com/user-attachments/assets/86d28c96-c89a-4ff3-a594-acabcf82d8ec
 
 ### 方式一：直接在 Myntra 客户端内一键部署（Myntra 用户推荐）
 
-新版 [Myntra](https://github.com/Link2theWorld/Myntra)（源码位于本仓库 [`client/`](client/)，并自动镜像同步至 `Link2theWorld/Myntra`）已内置原生 SSH 部署、重新配对、组件升级与面板密码重置功能，无需单独下载部署器：
+新版 [Myntra](https://github.com/Link2theWorld/Myntra)（在 `Link2theWorld/Myntra` 开发，本仓库的 [`client/`](client/) 每小时从它的 `main` 同步一次）已内置原生 SSH 部署、重新配对、组件升级与面板密码重置功能，无需单独下载部署器：
 
 1. 在 [Releases 页面](https://github.com/Link2theWorld/mintyx/releases)（或 [Myntra Releases](https://github.com/Link2theWorld/Myntra/releases)）下载安装 **Myntra**（Windows 安装包或 macOS DMG）。
 2. 在 Myntra 中打开「添加服务器 → 部署新服务器」，填入服务器 IP、SSH 端口、root/sudo 登录凭据、地区及可选域名（已解析到服务器时会自动配置 Let's Encrypt 证书的 NaiveProxy + Hysteria2 线路），点击「开始部署」。
@@ -140,10 +140,10 @@ Myntra 里的服务器显示“需要重新配对”时，用部署器连上这�
 
 ## 仓库结构、源码构建与三种发布方式
 
-本仓库是 Mintyx 服务端与 Myntra 客户端的主单仓（monorepo），同时完整保留独立服务端发布和独立客户端镜像仓库：
+本仓库是 Mintyx 服务端与 Myntra 客户端的主单仓（monorepo），客户端本身仍在 `Link2theWorld/Myntra` 开发和发布：
 
 - **根目录（`cmd/`、`internal/`、`web/`、`go.mod`）**：完全从零编写（clean-room）的 Mintyx 服务端、内嵌 React Web 面板（`web/` 内嵌进 `cmd/mintyx`）与独立部署器 `mintyx-deploy`，第三方依赖 100% 与 MIT 兼容（不含任何 GPL/AGPL 依赖），便于服务端随时切换为 MIT 许可证。
-- **`client/`**：多平台客户端 **Myntra**（遵循 `client/LICENSE` 的 GPLv3 许可证），通过 `scripts/import-client.sh` 导入更新，并通过 `scripts/sync-client-mirror.sh` 单向同步回独立仓库 `Link2theWorld/Myntra`。
+- **`client/`**：多平台客户端 **Myntra**（遵循 `client/LICENSE` 的 GPLv3 许可证），是 `Link2theWorld/Myntra` `main`（Concord 版，带 `concord` 内核子模块）的副本。`.github/workflows/sync-client.yml` 每小时用 `scripts/import-client.sh` 同步一次，并拦下在本仓库直接改 `client/` 的 PR；客户端改动请提到 Myntra。
 
 ### 从源码构建
 
@@ -164,9 +164,9 @@ build/caddy-naive/build.sh --check
 
 ### 三种 CI 与发布方案
 
-- **统一同版本号发布（`v2.0.0+` 标签，`.github/workflows/unified-release.yml`）**：先构建服务端与部署器，计算 `mintyx-linux-{amd64,arm64}` 的精确 SHA-256 并通过 `--dart-define` 注入 `client/` 客户端打包，在 `Link2theWorld/mintyx` 发布服务端 + 客户端统一 Release，同时将签名后的客户端安装包镜像发布到 `Link2theWorld/Myntra`，让已安装的 Myntra 客户端无缝自动更新。
+- **统一同版本号发布（`v2.0.0+` 标签，`.github/workflows/unified-release.yml`）**：先构建服务端与部署器，计算 `mintyx-linux-{amd64,arm64}` 的精确 SHA-256 并通过 `--dart-define` 注入 `client/` 客户端打包，在 `Link2theWorld/mintyx` 发布服务端 + 客户端统一 Release。Myntra 自己的发布不受影响。
 - **独立服务端与部署器发布（`mintyx-v*` / `server-v*` / `v0.*` / `v1.*` 标签或手动触发，`.github/workflows/build.yml`）**：单独测试并发布 `mintyx-linux-amd64`、`mintyx-linux-arm64`、`mintyx-deploy-*` 与 `SHA256SUMS.txt`。
-- **独立客户端发布与双仓自动镜像（`client-v*` 标签 / 手动触发，`.github/workflows/client.yml` + `sync-client.yml`）**：`client/**` 改动时运行客户端全套检查，`main` 分支合入后自动将 `client/` 同步至 `Link2theWorld/Myntra`（完整保留 `client/.github/workflows/build.yaml` 以支持镜像仓原生 `v*` 发布）。
+- **独立客户端发布与同步（`client-v*` 标签 / 手动触发，`.github/workflows/client.yml` + `sync-client.yml`）**：`client/**` 改动时运行客户端全套检查，也可从本仓库构建客户端发布；`sync-client.yml` 每小时把 `Link2theWorld/Myntra` 的 `main` 同步进 `client/`。客户端以 Myntra 为准，Myntra 继续自己发布 `v*` 和 `concord-v*`。
 
 ## 反馈与联系
 

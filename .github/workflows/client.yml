@@ -2,9 +2,9 @@
 #
 # Runs all Myntra client verification suites (Dart, Plugins, Desktop debug builds, Go core,
 # Go desktop, Android JVM unit tests, Rust crates, Windows helper) whenever client/** changes,
-# and supports standalone client releases from the monorepo on client-v* tags or workflow_dispatch
-# (while keeping client/.github/workflows/build.yaml intact so the synced Link2theWorld/Myntra
-# mirror repository continues building standalone v* releases natively).
+# and supports standalone client releases from the monorepo on client-v* tags or workflow_dispatch.
+# client/ is a copy of Link2theWorld/Myntra main kept current by sync-client.yml; Myntra keeps
+# its own CI and releases.
 name: client
 
 on:
@@ -23,11 +23,6 @@ on:
         description: "Optional standalone client release tag (e.g. client-v0.9.6 or client-v0.9.6-pre.1)"
         required: false
         default: ""
-      mirror_to_myntra:
-        description: "Also publish signed client installers to Link2theWorld/Myntra when MYNTRA_MIRROR_TOKEN is set"
-        type: boolean
-        required: false
-        default: true
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -755,8 +750,6 @@ jobs:
             dart run tool/changelog.dart render release --out release_base.md
           fi
           version="$(jq -r '.artifacts[0].version' dist/manifest.json)"
-          cp release_base.md release_myntra.md
-          sed -e "s|TAG|$CLIENT_TAG|g" -e "s|VERSION|$version|g" ./.github/release_template.md >> release_myntra.md
           cp release_base.md release_monorepo.md
           sed -e "s|Link2theWorld/Myntra|${GITHUB_REPOSITORY}|g" -e "s|TAG|$RELEASE_TAG|g" -e "s|VERSION|$version|g" \
             ./.github/release_template.md >> release_monorepo.md
@@ -802,34 +795,3 @@ jobs:
               --notes-file release_monorepo.md \
               "${flags[@]}"
           fi
-
-      - name: Mirror standalone client release to Link2theWorld/Myntra
-        if: ${{ inputs.mirror_to_myntra != false }}
-        env:
-          MYNTRA_MIRROR_TOKEN: ${{ secrets.MYNTRA_MIRROR_TOKEN }}
-          CLIENT_TAG: ${{ needs.version.outputs.client_tag }}
-          IS_STABLE: ${{ needs.version.outputs.is_stable }}
-        run: |
-          if [[ -z "$MYNTRA_MIRROR_TOKEN" ]]; then
-            echo "::notice::MYNTRA_MIRROR_TOKEN is not configured; skipping release mirror to Link2theWorld/Myntra."
-            exit 0
-          fi
-          export GH_TOKEN="$MYNTRA_MIRROR_TOKEN"
-          mirror_repo="Link2theWorld/Myntra"
-          flags=()
-          if [[ "$IS_STABLE" == "true" ]]; then
-            flags+=(--latest)
-          else
-            flags+=(--prerelease)
-          fi
-          if gh release view "$CLIENT_TAG" --repo "$mirror_repo" >/dev/null 2>&1; then
-            gh release upload "$CLIENT_TAG" dist/* repair/* --clobber --repo "$mirror_repo"
-          else
-            gh release create "$CLIENT_TAG" dist/* repair/* \
-              --repo "$mirror_repo" \
-              --title "$CLIENT_TAG" \
-              --notes-file release_myntra.md \
-              "${flags[@]}"
-          fi
-          gh api --paginate "repos/$mirror_repo/releases?per_page=100" | jq -s add > releases.json
-          dart tool/publish.dart prune "$CLIENT_TAG" --releases releases.json

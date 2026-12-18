@@ -8,9 +8,8 @@
 #      --dart-define=MINTYX_RELEASE_TAG=$TAG, --dart-define=MINTYX_LINUX_AMD64_SHA256=..., and
 #      --dart-define=MINTYX_LINUX_ARM64_SHA256=... into the Myntra client release packaging jobs.
 #   3. Signs & notarizes macOS client DMGs, signs Myntra-*-SHA256SUMS with MYNTRA_UPDATE_SIGNING_KEY,
-#      publishes the unified Server + Client release on Link2theWorld/mintyx, and mirrors the signed
-#      client installers to Link2theWorld/Myntra when MYNTRA_MIRROR_TOKEN is set so existing
-#      installed Myntra clients auto-update seamlessly.
+#      and publishes the unified Server + Client release on Link2theWorld/mintyx. Myntra keeps its
+#      own releases; client/ is a copy of Link2theWorld/Myntra main kept current by sync-client.yml.
 name: unified-release
 
 on:
@@ -23,11 +22,6 @@ on:
       tag:
         description: "Unified release tag (e.g. v2.0.0 or v2.0.0-pre.1)"
         required: true
-      mirror_to_myntra:
-        description: "Mirror signed client installers & release notes to Link2theWorld/Myntra when MYNTRA_MIRROR_TOKEN is set"
-        type: boolean
-        required: false
-        default: true
 
 concurrency:
   group: unified-release-${{ github.ref }}
@@ -694,9 +688,6 @@ jobs:
               dart run tool/changelog.dart render release --out release_base.md
             fi
             version="$(jq -r '.artifacts[0].version' dist/manifest.json)"
-            cp release_base.md release_myntra.md
-            sed -e "s|TAG|$TAG|g" -e "s|VERSION|$version|g" ./.github/release_template.md >> release_myntra.md
-
             cp release_base.md ../release_unified.md
             sed -e "s|Link2theWorld/Myntra|${GITHUB_REPOSITORY}|g" -e "s|TAG|$TAG|g" -e "s|VERSION|$version|g" \
               ./.github/release_template.md >> ../release_unified.md
@@ -737,39 +728,3 @@ jobs:
           fi
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -s add > client/mintyx-releases.json
           (cd client && dart tool/publish.dart prune "$TAG" --releases mintyx-releases.json)
-
-      - name: Mirror signed Client installers to Link2theWorld/Myntra for seamless auto-update
-        if: ${{ inputs.mirror_to_myntra != false }}
-        env:
-          MYNTRA_MIRROR_TOKEN: ${{ secrets.MYNTRA_MIRROR_TOKEN }}
-          TAG: ${{ needs.version.outputs.tag }}
-          IS_STABLE: ${{ needs.version.outputs.is_stable }}
-        run: |
-          if [[ -z "$MYNTRA_MIRROR_TOKEN" ]]; then
-            echo "::notice::MYNTRA_MIRROR_TOKEN is not configured; skipping client release mirror to Link2theWorld/Myntra."
-            exit 0
-          fi
-          auth_b64="$(printf 'x-access-token:%s' "$MYNTRA_MIRROR_TOKEN" | base64 | tr -d '\n')"
-          git config --global "http.https://github.com/.extraheader" "AUTHORIZATION: basic ${auth_b64}"
-          trap 'git config --global --unset-all "http.https://github.com/.extraheader" || true' EXIT
-          scripts/sync-client-mirror.sh "https://github.com/Link2theWorld/Myntra.git" --branch main
-
-          export GH_TOKEN="$MYNTRA_MIRROR_TOKEN"
-          mirror_repo="Link2theWorld/Myntra"
-          flags=()
-          if [[ "$IS_STABLE" == "true" ]]; then
-            flags+=(--latest)
-          else
-            flags+=(--prerelease)
-          fi
-          if gh release view "$TAG" --repo "$mirror_repo" >/dev/null 2>&1; then
-            gh release upload "$TAG" client/dist/* client/repair/* --clobber --repo "$mirror_repo"
-          else
-            gh release create "$TAG" client/dist/* client/repair/* \
-              --repo "$mirror_repo" \
-              --title "$TAG" \
-              --notes-file client/release_myntra.md \
-              "${flags[@]}"
-          fi
-          gh api --paginate "repos/$mirror_repo/releases?per_page=100" | jq -s add > client/myntra-releases.json
-          (cd client && dart tool/publish.dart prune "$TAG" --releases myntra-releases.json)
