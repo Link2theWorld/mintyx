@@ -33,8 +33,34 @@ const (
 	DefaultPairWaitTimeout = 90 * time.Second
 
 	defaultPairPollInterval = 200 * time.Millisecond
-	myntraPairURL           = "myntra://pair"
 	maxPairingResultBytes   = 64 << 10
+)
+
+// myntraEdition is one Myntra app a pairing can go to: the URL scheme it registers and the folder
+// its pairing inbox is in. The editions keep their data, keychain items and inboxes apart.
+type myntraEdition struct {
+	Scheme string
+	Folder string
+}
+
+func (e myntraEdition) pairURL() string { return e.Scheme + "://pair" }
+
+// recordKey names the server in the pairing records. The standard edition keeps the bare key it
+// always had, and Concord's pairings are remembered apart, so pairing a server into one edition
+// never takes back the credentials the other still uses.
+func (e myntraEdition) recordKey(host string, port int) string {
+	if e == standardMyntra {
+		return pairingKey(host, port)
+	}
+	return e.Scheme + " " + pairingKey(host, port)
+}
+
+var (
+	concordMyntra  = myntraEdition{Scheme: "myntra-concord", Folder: "Myntra Concord"}
+	standardMyntra = myntraEdition{Scheme: "myntra", Folder: "Myntra"}
+	// myntraEditions are tried in order: Concord, Myntra's current edition, first, so a computer
+	// that has both gets the pairing in Concord.
+	myntraEditions = []myntraEdition{concordMyntra, standardMyntra}
 )
 
 var (
@@ -148,7 +174,8 @@ type PairMyntraOptions struct {
 	InboxDir string
 	// CheckAvailable overrides the platform availability check (for tests).
 	CheckAvailable func() error
-	// OpenPair overrides launching myntra://pair (for tests).
+	// OpenPair overrides launching myntra://pair (for tests). With InboxDir or OpenPair set, the
+	// pairing goes to that one inbox, as the standard edition's.
 	OpenPair func(ctx context.Context) error
 	// WaitTimeout overrides DefaultPairWaitTimeout (for tests).
 	WaitTimeout time.Duration
@@ -198,9 +225,6 @@ type panelInfo struct {
 
 // CheckMyntraAvailable checks whether this computer can hand off a pairing bundle to Myntra.
 func CheckMyntraAvailable() error { return checkMyntraAvailable() }
-
-// DefaultPairingInboxDir returns the platform pairing inbox directory for Myntra.
-func DefaultPairingInboxDir() (string, error) { return defaultPairingInboxDir() }
 
 func (opt PairMyntraOptions) report(stage string) {
 	if opt.Report != nil {
@@ -352,7 +376,7 @@ func (c *Client) PairMyntra(ctx context.Context, opt PairMyntraOptions) (*PairMy
 		undo()
 		return nil, err
 	}
-	pairRes, reqUnconsumed, err := handoffToMyntra(ctx, bundle, opt)
+	pairRes, edition, reqUnconsumed, err := handoffToMyntra(ctx, bundle, opt)
 	if err != nil {
 		var rejected *MyntraRejectedError
 		if reqUnconsumed || errors.Is(err, ErrMyntraNotInstalled) || errors.As(err, &rejected) {
@@ -362,7 +386,7 @@ func (c *Client) PairMyntra(ctx context.Context, opt PairMyntraOptions) (*PairMy
 	}
 
 	tokenSum := sha256.Sum256([]byte(tok.Token))
-	previous := c.takeBackPrevious(ctx, opt, info, recordsPath, PairingRecord{
+	previous := c.takeBackPrevious(ctx, opt, info, recordsPath, edition.recordKey(c.target.Host, c.target.Port), PairingRecord{
 		HostKey:     ssh.FingerprintSHA256(c.hostKey),
 		TokenName:   tok.Name,
 		TokenSHA256: hex.EncodeToString(tokenSum[:]),
@@ -385,11 +409,11 @@ func (c *Client) PairMyntra(ctx context.Context, opt PairMyntraOptions) (*PairMy
 // takeBackPrevious remembers this pairing in the records at path and, when this computer paired
 // the same server before, revokes that pairing's token and removes its key, which Myntra has just
 // replaced. Pairings from other computers are not on record here, so they are never touched.
-func (c *Client) takeBackPrevious(ctx context.Context, opt PairMyntraOptions, info panelInfo, path string, cur PairingRecord) *PreviousPairing {
+func (c *Client) takeBackPrevious(ctx context.Context, opt PairMyntraOptions, info panelInfo, path, key string, cur PairingRecord) *PreviousPairing {
 	if path == "" {
 		return nil
 	}
-	prev, found, err := OpenPairingRecords(path).Swap(pairingKey(c.target.Host, c.target.Port), cur)
+	prev, found, err := OpenPairingRecords(path).Swap(key, cur)
 	if err != nil {
 		opt.report("could not remember this pairing: " + err.Error())
 		return nil
@@ -1001,18 +1025,53 @@ func removeIfExists(path string) bool {
 	return os.Remove(path) == nil
 }
 
-func handoffToMyntra(ctx context.Context, bundle PairingBundle, opt PairMyntraOptions) (PairingResult, bool, error) {
-	inboxDir := opt.InboxDir
-	if inboxDir == "" {
-		var err error
-		inboxDir, err = defaultPairingInboxDir()
-		if err != nil {
-			return PairingResult{}, true, err
+// pairTarget is an inbox a bundle can be written to and the launch that has its Myntra read it.
+type pairTarget struct {
+	edition myntraEdition
+	inbox   string
+	open    func(ctx context.Context) error
+}
+
+func (opt PairMyntraOptions) pairTargets() ([]pairTarget, error) {
+	if opt.InboxDir != "" || opt.OpenPair != nil {
+		t := pairTarget{edition: standardMyntra, inbox: opt.InboxDir, open: opt.OpenPair}
+		if t.inbox == "" {
+			var err error
+			if t.inbox, err = pairingInboxDir(standardMyntra); err != nil {
+				return nil, err
+			}
 		}
+		if t.open == nil {
+			t.open = func(ctx context.Context) error { return openMyntraPair(ctx, standardMyntra) }
+		}
+		return []pairTarget{t}, nil
 	}
-	openFn := opt.OpenPair
-	if openFn == nil {
-		openFn = openMyntraPair
+	var targets []pairTarget
+	for _, e := range myntraEditions {
+		if !myntraMayHandle(e) {
+			continue
+		}
+		inbox, err := pairingInboxDir(e)
+		if err != nil {
+			return nil, err
+		}
+		targets = append(targets, pairTarget{
+			edition: e,
+			inbox:   inbox,
+			open:    func(ctx context.Context) error { return openMyntraPair(ctx, e) },
+		})
+	}
+	if len(targets) == 0 {
+		return nil, ErrMyntraNotInstalled
+	}
+	return targets, nil
+}
+
+// handoffToMyntra also answers which edition took the bundle.
+func handoffToMyntra(ctx context.Context, bundle PairingBundle, opt PairMyntraOptions) (PairingResult, myntraEdition, bool, error) {
+	targets, err := opt.pairTargets()
+	if err != nil {
+		return PairingResult{}, myntraEdition{}, true, err
 	}
 	waitTimeout := opt.WaitTimeout
 	if waitTimeout <= 0 {
@@ -1022,16 +1081,48 @@ func handoffToMyntra(ctx context.Context, bundle PairingBundle, opt PairMyntraOp
 	if poll <= 0 {
 		poll = defaultPairPollInterval
 	}
+	return handoffTo(ctx, bundle, targets, waitTimeout, poll)
+}
 
-	reqPath, err := writePairingBundle(inboxDir, bundle)
-	if err != nil {
-		return PairingResult{}, true, fmt.Errorf("write pairing bundle: %w", err)
+// handoffTo writes the bundle to the first target whose Myntra is installed. A target found
+// missing only when launched leaves no request behind, nor the folders written for it.
+func handoffTo(ctx context.Context, bundle PairingBundle, targets []pairTarget, waitTimeout, poll time.Duration) (PairingResult, myntraEdition, bool, error) {
+	for _, t := range targets {
+		created := missingDirs(t.inbox)
+		reqPath, err := writePairingBundle(t.inbox, bundle)
+		if err != nil {
+			return PairingResult{}, t.edition, true, fmt.Errorf("write pairing bundle: %w", err)
+		}
+		if err := t.open(ctx); err != nil {
+			_ = os.Remove(reqPath)
+			if errors.Is(err, ErrMyntraNotInstalled) {
+				for _, dir := range created {
+					_ = os.Remove(dir)
+				}
+				continue
+			}
+			return PairingResult{}, t.edition, true, err
+		}
+		res, unconsumed, err := waitForPairingResult(ctx, t.inbox, bundle.ID, waitTimeout, poll)
+		return res, t.edition, unconsumed, err
 	}
-	if err := openFn(ctx); err != nil {
-		_ = os.Remove(reqPath)
-		return PairingResult{}, true, err
+	return PairingResult{}, myntraEdition{}, true, ErrMyntraNotInstalled
+}
+
+// missingDirs lists dir and those of its parents that do not exist yet, innermost first.
+func missingDirs(dir string) []string {
+	var missing []string
+	for d := filepath.Clean(dir); ; {
+		if _, err := os.Lstat(d); !errors.Is(err, fs.ErrNotExist) {
+			return missing
+		}
+		missing = append(missing, d)
+		parent := filepath.Dir(d)
+		if parent == d {
+			return missing
+		}
+		d = parent
 	}
-	return waitForPairingResult(ctx, inboxDir, bundle.ID, waitTimeout, poll)
 }
 
 func waitForPairingResult(ctx context.Context, inboxDir, id string, timeout, poll time.Duration) (PairingResult, bool, error) {
