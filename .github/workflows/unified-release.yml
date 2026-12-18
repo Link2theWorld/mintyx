@@ -457,6 +457,17 @@ jobs:
         if: startsWith(matrix.os, 'windows')
         run: git config --global core.longpaths true
 
+      # Git for Windows 2.56.1.windows.2 no longer puts unzip on Git Bash's PATH,
+      # which subosito/flutter-action needs to unpack the Windows SDK zip.
+      - name: Ensure unzip for Flutter (Windows)
+        if: matrix.platform == 'windows'
+        shell: bash
+        run: |
+          if ! command -v unzip >/dev/null; then
+            choco install unzip --version 6.0.0.20250209 --yes --no-progress
+            echo "C:/ProgramData/chocolatey/bin" >> "$GITHUB_PATH"
+          fi
+
       - name: Setup Flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
