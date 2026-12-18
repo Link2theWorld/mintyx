@@ -1,0 +1,88 @@
+# Scheme 2 (Part B) — Automatic One-Way Client Mirror Sync (mintyx/client -> Link2theWorld/Myntra).
+#
+# Whenever pushes to main touch client/** or .gitmodules (and MYNTRA_MIRROR_TOKEN is configured),
+# extracts client/ back into a standalone root-level Myntra commit (restoring root .gitmodules
+# with core/Clash.Meta and plugins/prism_ui paths and 160000 gitlinks) and pushes to Link2theWorld/Myntra.
+name: sync-client
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "client/**"
+      - ".gitmodules"
+      - "scripts/sync-client-mirror.sh"
+      - ".github/workflows/sync-client.yml"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Verify standalone mirror extraction without pushing"
+        type: boolean
+        required: false
+        default: false
+      target_repo:
+        description: "Target GitHub repository (owner/name)"
+        required: false
+        default: "Link2theWorld/Myntra"
+      target_branch:
+        description: "Target branch in the mirror repository"
+        required: false
+        default: "main"
+
+concurrency:
+  group: sync-client-${{ inputs.target_branch || 'main' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    name: Sync client/ to Myntra mirror
+    if: github.event_name == 'workflow_dispatch' || github.repository == 'Link2theWorld/mintyx'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout monorepo
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Check client tree presence
+        id: check
+        run: |
+          if [[ ! -f client/pubspec.yaml ]]; then
+            echo "::notice::client/pubspec.yaml is not present on this branch yet; skipping mirror sync."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Dry-run or push client mirror
+        if: steps.check.outputs.present == 'true'
+        env:
+          MYNTRA_MIRROR_TOKEN: ${{ secrets.MYNTRA_MIRROR_TOKEN }}
+          TARGET_REPO: ${{ inputs.target_repo || 'Link2theWorld/Myntra' }}
+          TARGET_BRANCH: ${{ inputs.target_branch || 'main' }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: |
+          if [[ ! "$TARGET_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+            echo "::error::Invalid target_repo '$TARGET_REPO'"
+            exit 1
+          fi
+          if [[ "$DRY_RUN" == "true" ]]; then
+            scripts/sync-client-mirror.sh "https://github.com/${TARGET_REPO}.git" \
+              --branch "$TARGET_BRANCH" --dry-run
+            exit 0
+          fi
+          if [[ -z "$MYNTRA_MIRROR_TOKEN" ]]; then
+            echo "::notice::MYNTRA_MIRROR_TOKEN secret is not configured; verifying extraction via local bare repo dry-run."
+            tmp_bare="$(mktemp -d)"
+            trap 'rm -rf "$tmp_bare"' EXIT
+            git init -q --bare "$tmp_bare/myntra.git"
+            scripts/sync-client-mirror.sh "$tmp_bare/myntra.git" --branch "$TARGET_BRANCH" --dry-run
+            exit 0
+          fi
+          auth_b64="$(printf 'x-access-token:%s' "$MYNTRA_MIRROR_TOKEN" | base64 | tr -d '\n')"
+          git config --global "http.https://github.com/.extraheader" "AUTHORIZATION: basic ${auth_b64}"
+          trap 'git config --global --unset-all "http.https://github.com/.extraheader" || true' EXIT
+          scripts/sync-client-mirror.sh "https://github.com/${TARGET_REPO}.git" --branch "$TARGET_BRANCH"

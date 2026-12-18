@@ -1196,3 +1196,54 @@ func TestMyntraCommandErrors(t *testing.T) {
 		}
 	})
 }
+
+func TestDeployFromReleaseWithoutEmbeddedPayload(t *testing.T) {
+	releaseBin := []byte("standalone mintyx-linux-amd64 release binary")
+	sumBytes := [32]byte{}
+	// Compute SHA-256 without adding a new import by deploying via SHA256SUMS.txt and pinned PerArchSHA256.
+	_ = sumBytes
+	h := newHarness(t)
+	h.archs = nil // plain `go build ./cmd/mintyx-deploy` without embedded payload
+	h.vps.Set(func(v *deploytest.VPS) {
+		v.ReleasePanels = map[string][]byte{
+			"mintyx-v0.10.0/mintyx-linux-amd64": releaseBin,
+		}
+	})
+
+	for _, tc := range []struct {
+		args  []string
+		field string
+	}{
+		{[]string{"-release-sha256", strings.Repeat("a", 64)}, "release-sha256"},
+		{[]string{"-release-base", "https://example.com/releases"}, "release-base"},
+		{[]string{"-panel-binary", "/tmp/x", "-release-tag", "v2.0.0"}, "release-tag"},
+		{[]string{"-release-tag", "../bad"}, "release-tag"},
+		{[]string{"-release-tag", "v2.0.0", "-release-sha256", "bad"}, "release-sha256"},
+		{[]string{"-release-tag", "v2.0.0", "-release-base", "ftp://example.com"}, "release-base"},
+	} {
+		e := expectFailure(t, h.run(withPassword, "", h.cmd("deploy", append([]string{"-json"}, tc.args...)...)...), exitUsage, "usage")
+		if e.Field != tc.field {
+			t.Fatalf("args %v: field = %q, want %q", tc.args, e.Field, tc.field)
+		}
+	}
+
+	chk := decodeLine[checkOut](t, h.run(withPassword, "", h.cmd("check", "-json", "-release-tag", "mintyx-v0.10.0")...))
+	if !chk.OK || !slices.Equal(chk.Payload, []string{"amd64", "arm64"}) {
+		t.Fatalf("check with -release-tag = %+v", chk)
+	}
+
+	// Only arm64 pinned while server is amd64 -> check reports no_payload.
+	expectFailure(t, h.run(withPassword, "", h.cmd("check", "-json", "-release-tag", "mintyx-v0.10.0", "-release-sha256", "arm64="+strings.Repeat("b", 64))...), exitFailed, "no_payload")
+
+	r := h.run(withPassword, "", h.cmd("deploy", "-json", "-release-tag", "mintyx-v0.10.0", "-region", "jp")...)
+	out := decodeLine[deployOut](t, r)
+	if r.code != 0 || !out.OK || out.AdminPassword == "" || !strings.HasPrefix(out.Link, "vless://") {
+		t.Fatalf("deploy with -release-tag: exit %d, %+v (stderr %q)", r.code, out, r.stderr)
+	}
+	if got, _ := h.vps.File(deploy.PanelBinaryPath); !bytes.Equal(got, releaseBin) {
+		t.Fatalf("installed panel = %q, want %q", got, releaseBin)
+	}
+	if h.vps.Uploads() != 0 {
+		t.Fatalf("uploads = %d, want 0 (downloaded on server from release)", h.vps.Uploads())
+	}
+}

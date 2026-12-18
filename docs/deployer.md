@@ -1,6 +1,9 @@
 # 本地部署器 mintyx-deploy
 
-刚买了一台 VPS，不想碰命令行？在你自己的电脑上运行 `mintyx-deploy`，它会打开一个本地网页：
+刚买了一台 VPS，不想碰命令行？
+
+- **如果用 Myntra 客户端**：新版 Myntra（`client/`）已经内置了原生 SSH 部署、重新配对、组件升级和重置管理员密码界面——直接在 Myntra 里点「添加服务器 → 部署新服务器」即可，不用另外下载 `mintyx-deploy`。Myntra 会让服务器从 GitHub Releases 下载独立面板程序 `mintyx-linux-amd64` / `mintyx-linux-arm64` 并校验 SHA-256，装好后直接在内存里完成配对。
+- **如果用其他客户端、脚本 / AI Agent，或者想在本地网页里独立部署**：在你自己的电脑上运行 `mintyx-deploy`，它会打开一个本地网页：
 填入服务器的 IP、SSH 端口、用户名和密码（或粘贴私钥），选好客户端（默认 Myntra，也可选择其他客户端）和服务器所在地区，点“开始部署”。
 几分钟后，选 Myntra 的话服务器和线路会自动配对到你电脑上的 Myntra；选其他客户端则会出现一条 VLESS + REALITY 线路的二维码和分享链接。
 
@@ -10,11 +13,12 @@
 
 在 [Releases 页面](https://github.com/Link2theWorld/mintyx/releases/latest) 按自己电脑的系统下载：
 
-| 你的电脑 | 下载这个文件 | 怎么打开 |
+| 你的电脑 / 服务器 | 下载这个文件 | 怎么用 |
 |---|---|---|
 | Windows 10 / 11 | `mintyx-deploy-windows.exe` | 双击 |
 | macOS（Apple 芯片和 Intel 都能用） | `mintyx-deploy-macos.zip` | 双击解压，再双击解压出来的 `mintyx-deploy` |
 | Linux（x86_64） | `mintyx-deploy-linux.tar.gz` | 在终端里运行 `tar xzf mintyx-deploy-linux.tar.gz && ./mintyx-deploy` |
+| Linux VPS（`x86_64` / `arm64` 独立面板程序） | `mintyx-linux-amd64` / `mintyx-linux-arm64` | 已内嵌 Web 面板前端，供手动部署或 Myntra 内置部署器下载并对照 `SHA256SUMS.txt` 校验 |
 
 打开后先出现一个命令行窗口（macOS 上是“终端”），接着浏览器自动打开部署页面。
 部署和使用面板期间别关这个窗口，关掉它部署器就退出了。
@@ -269,6 +273,7 @@ SSH 密码、私钥、面板管理员密码只存在于程序运行期间的内�
 mintyx-deploy                 # 启动并打开浏览器
 mintyx-deploy -no-browser     # 只打印地址，自己复制到浏览器
 mintyx-deploy -panel-binary ./mintyx-linux-amd64   # 改用指定的面板程序
+mintyx-deploy -release-tag v2.0.0                  # 不带内嵌面板时，让服务器从该 Release 下载 mintyx-linux-<arch> 并校验 SHA-256
 ```
 
 不想开网页的话，同样的事也能用命令做，见下一节。
@@ -312,7 +317,7 @@ mintyx-deploy myntra -host 203.0.113.7 -name 东京 -no-client -json  # 重新�
 
 `deploy` 还有 `-region`（`jp`、`kr`、`hk`、`tw`、`sg`、`us`、`eu`、`other`，不确定就不填）、
 `-client-name`（第一个访客的名字，默认 `Device 1`）、`-admin-user`（管理员账号名，默认 `admin`）、
-`-panel-binary`、`-timeout`（默认 20 分钟），以及：
+`-panel-binary`、`-release-tag`（配合可选的 `-release-sha256`、`-release-base`，供不含内嵌面板的编译产物让服务器直接从指定 Release 下载 `mintyx-linux-<arch>` 并校验 SHA-256）、`-timeout`（默认 20 分钟），以及：
 
 - `-geo-dir 目录`：服务器上放着自己的 `geoip.dat`、`geosite.dat` 的绝对路径。面板以 `-geo-dir` 启动，
   Xray 从这里读 geo 文件（`XRAY_LOCATION_ASSET`），部署器从不写这个目录。服务单元每次部署都会重写，
@@ -472,27 +477,32 @@ agent 读 `mintyx-deploy help` 就能知道全部命令和参数。
 scripts/build-deployer.sh
 ```
 
-脚本依次构建网页前端、交叉编译两种架构的面板（纯 Go，`CGO_ENABLED=0`）、再把它们打包进部署器，
-在 `dist/` 下生成 macOS（arm64、amd64）、Windows（amd64）、Linux（amd64）四个版本。
-`dist/` 和打包用的面板文件都不提交到仓库。
+脚本依次构建网页前端、交叉编译两种架构的面板（纯 Go，`CGO_ENABLED=0`），把 `mintyx-linux-amd64` 和 `mintyx-linux-arm64` 放进 `dist/`，同时内嵌打包进部署器，
+在 `dist/` 下生成 macOS（arm64、amd64）、Windows（amd64）、Linux（amd64）四个版本的部署器。
+`dist/` 和内嵌用的临时面板文件都不提交到仓库。
 
-直接 `go build ./cmd/mintyx-deploy` 也能编译，但得到的程序里没有面板文件，启动时会说明这一点，
-此时需要用 `-panel-binary` 指定。
+直接 `go build ./cmd/mintyx-deploy` 也能编译：得到的轻量程序里没有内嵌面板文件（内嵌版本在有内嵌面板时始终作为默认），
+此时可以用 `-panel-binary` 指定本地 Linux 面板文件，或者用 `-release-tag <标签>`（可再加 `-release-sha256 <SHA256>` 固定摘要，不加则校验同 Release 的 `SHA256SUMS.txt`）让服务器直接下载安装。
 
-在 Mac 上接着运行 `scripts/package-release.sh`，会在 `dist/release/` 下生成发布用的三个文件和
-`SHA256SUMS.txt`：Windows 的 exe、把两种 CPU 合成一个程序的 macOS zip（要用 Xcode 命令行工具里的 `lipo`），
-以及 Linux 的 tar.gz。
+在 Mac 上接着运行 `scripts/package-release.sh`，会在 `dist/release/` 下生成发布用的五个文件和
+`SHA256SUMS.txt`：Windows 的 `mintyx-deploy-windows.exe`、把两种 CPU 合成一个程序的 `mintyx-deploy-macos.zip`（要用 Xcode 命令行工具里的 `lipo`）、
+Linux 的 `mintyx-deploy-linux.tar.gz`，以及两个独立服务端程序 `mintyx-linux-amd64` 和 `mintyx-linux-arm64`。
 
 ## 发布
 
-推一个 `v` 开头的 tag（如 `v0.1.0`），GitHub Actions（`.github/workflows/build.yml`）会跑测试、
-在 macOS 机器上构建并打包，再用这个 tag 建一个 Release，附上上面那几个文件。
-Release 的说明文字取自 `.github/release-notes.md`。平时的推送和 PR 也会跑同样的测试和构建，
-打好的文件作为 Actions 的产物保留，但不发布。
+仓库支持三种并存的发布方案：
+
+1. **统一同版本号发布（`v2.0.0+` 标签，`.github/workflows/unified-release.yml`）**：
+   推送 `v2.*`（`v[2-9]*`）标签时，工作流先构建服务端面板与部署器，取出 `mintyx-linux-amd64` 和 `mintyx-linux-arm64` 的精确 SHA-256，通过 `--dart-define` 注入 `client/` 客户端打包，在 `Link2theWorld/mintyx` 发布包含服务端、部署器与签名客户端安装包的统一 Release，并在配置了 `MYNTRA_MIRROR_TOKEN` 时自动把客户端安装包镜像到 `Link2theWorld/Myntra`。
+2. **独立服务端与部署器发布（`mintyx-v*` / `server-v*` / `v0.*` / `v1.*` 标签或手动触发，`.github/workflows/build.yml`）**：
+   跑 Go 与 `web/` 测试，在 macOS 机器上构建并打包 `mintyx-linux-{amd64,arm64}`、`mintyx-deploy-*` 与 `SHA256SUMS.txt`，建一个独立服务端 Release（说明文字取自 `.github/release-notes.md`）。
+3. **独立客户端发布与镜像同步（`client-v*` 标签 / 手动触发，`.github/workflows/client.yml` + `sync-client.yml`）**：
+   单独构建发布 `client/` 客户端，且在 `main` 分支 `client/**` 更新时通过 `scripts/sync-client-mirror.sh` 自动单向同步至 `Link2theWorld/Myntra`。
 
 ```sh
-git tag v0.1.0
-git push origin v0.1.0
+git tag v2.0.0 && git push origin v2.0.0               # 统一发布服务端 + 部署器 + Myntra 客户端
+git tag mintyx-v0.11.0 && git push origin mintyx-v0.11.0   # 仅发布独立服务端 + 部署器
+git tag client-v2.0.1 && git push origin client-v2.0.1     # 仅发布独立客户端
 ```
 
 Naive 线路用的 Caddy 单独发布。`build/caddy-naive/build.sh` 从固定版本的源码可复现地构建它，

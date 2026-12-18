@@ -50,7 +50,10 @@ type Config struct {
 	KeyDir string
 	// PanelBinary supplies the panel build for the server's CPU.
 	PanelBinary func(arch string) ([]byte, error)
-	// PayloadArchs lists the CPUs PanelBinary can serve, so the page can warn before connecting.
+	// PanelRelease optionally names a published Mintyx release to download on the server when
+	// PanelBinary is nil or carries no embedded payload.
+	PanelRelease *deploy.PanelRelease
+	// PayloadArchs lists the CPUs PanelBinary or PanelRelease can serve, so the page can warn before connecting.
 	PayloadArchs []string
 	// Myntra supplies pairing options for tests; nil uses the platform defaults.
 	Myntra func() deploy.PairMyntraOptions
@@ -80,8 +83,8 @@ type Server struct {
 
 // New builds the handler for a listener on addr ("127.0.0.1:port"); requests for any other Host are refused.
 func New(cfg Config, addr string) (*Server, error) {
-	if cfg.KnownHosts == nil || cfg.PanelBinary == nil || cfg.KeyDir == "" {
-		return nil, errors.New("localui: KnownHosts, PanelBinary and KeyDir are required")
+	if cfg.KnownHosts == nil || (cfg.PanelBinary == nil && cfg.PanelRelease == nil) || cfg.KeyDir == "" {
+		return nil, errors.New("localui: KnownHosts, KeyDir and PanelBinary or PanelRelease are required")
 	}
 	var raw [32]byte
 	if _, err := rand.Read(raw[:]); err != nil {
@@ -728,8 +731,8 @@ func (s *Server) postDeploy(w http.ResponseWriter, r *http.Request) {
 		var err error
 		if !in.SkipVisitor {
 			res, err = client.Deploy(ctx, deploy.Request{
-				Region: in.Region, ClientName: in.ClientName, PanelBinary: s.cfg.PanelBinary, Report: report,
-				AdminPassword: earlier, SkipFirstLine: in.SkipFirstLine, Domain: in.Domain,
+				Region: in.Region, ClientName: in.ClientName, PanelBinary: s.cfg.PanelBinary, PanelRelease: s.cfg.PanelRelease,
+				Report: report, AdminPassword: earlier, SkipFirstLine: in.SkipFirstLine, Domain: in.Domain,
 			})
 		}
 		var dto *resultDTO
