@@ -7,7 +7,7 @@ import (
 	"os"
 )
 
-func defaultPairingInboxDir() (string, error) {
+func pairingInboxDir(myntraEdition) (string, error) {
 	return "", ErrMyntraUnsupportedOS
 }
 
@@ -17,6 +17,9 @@ func checkMyntraAvailable() error {
 	return ErrMyntraUnsupportedOS
 }
 
-func openMyntraPair(context.Context) error {
+// myntraMayHandle leaves the refusal to pairingInboxDir.
+func myntraMayHandle(myntraEdition) bool { return true }
+
+func openMyntraPair(context.Context, myntraEdition) error {
 	return ErrMyntraUnsupportedOS
 }

@@ -37,22 +37,26 @@ func localAppDataDir() (string, error) {
 	return filepath.Join(home, "AppData", "Local"), nil
 }
 
-func defaultPairingInboxDir() (string, error) {
+func pairingInboxDir(e myntraEdition) (string, error) {
 	base, err := localAppDataDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(base, "Myntra", "pairing"), nil
+	return filepath.Join(base, e.Folder, "pairing"), nil
 }
 
 func pairingRecordsDir() (string, error) { return localAppDataDir() }
 
 func checkMyntraAvailable() error {
-	if !hasWindowsURLHandler("myntra") {
-		return ErrMyntraNotInstalled
+	for _, e := range myntraEditions {
+		if myntraMayHandle(e) {
+			return nil
+		}
 	}
-	return nil
+	return ErrMyntraNotInstalled
 }
+
+func myntraMayHandle(e myntraEdition) bool { return hasWindowsURLHandler(e.Scheme) }
 
 // hasWindowsURLHandler reports whether Windows has a registered URL protocol handler for scheme
 // under HKCU\Software\Classes\<scheme> or HKCR\<scheme>.
@@ -87,18 +91,19 @@ func hasWindowsURLHandler(scheme string) bool {
 	return false
 }
 
-func openMyntraPair(ctx context.Context) error {
+func openMyntraPair(ctx context.Context, e myntraEdition) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if !hasWindowsURLHandler("myntra") {
+	if !myntraMayHandle(e) {
 		return ErrMyntraNotInstalled
 	}
+	url := e.pairURL()
 	verb, err := windows.UTF16PtrFromString("open")
 	if err != nil {
 		return err
 	}
-	target, err := windows.UTF16PtrFromString(myntraPairURL)
+	target, err := windows.UTF16PtrFromString(url)
 	if err != nil {
 		return err
 	}
@@ -114,7 +119,7 @@ func openMyntraPair(ctx context.Context) error {
 		if r == seErrNoAssoc || r == seErrFileNotFound {
 			return ErrMyntraNotInstalled
 		}
-		return fmt.Errorf("launch %s failed (ShellExecute code %d: %v)", myntraPairURL, r, callErr)
+		return fmt.Errorf("launch %s failed (ShellExecute code %d: %v)", url, r, callErr)
 	}
 	return nil
 }

@@ -11,12 +11,12 @@ import (
 	"strings"
 )
 
-func defaultPairingInboxDir() (string, error) {
+func pairingInboxDir(e myntraEdition) (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, "Library", "Application Support", "Myntra", "pairing"), nil
+	return filepath.Join(home, "Library", "Application Support", e.Folder, "pairing"), nil
 }
 
 func pairingRecordsDir() (string, error) { return os.UserConfigDir() }
@@ -25,8 +25,12 @@ func checkMyntraAvailable() error {
 	return nil
 }
 
-func openMyntraPair(ctx context.Context) error {
-	out, err := exec.CommandContext(ctx, "open", myntraPairURL).CombinedOutput()
+// myntraMayHandle is always true on macOS: open finds out whether an app takes the URL.
+func myntraMayHandle(myntraEdition) bool { return true }
+
+func openMyntraPair(ctx context.Context, e myntraEdition) error {
+	url := e.pairURL()
+	out, err := exec.CommandContext(ctx, "open", url).CombinedOutput()
 	if err != nil {
 		msg := strings.TrimSpace(string(out))
 		if strings.Contains(msg, "-10814") ||
@@ -35,9 +39,9 @@ func openMyntraPair(ctx context.Context) error {
 			return ErrMyntraNotInstalled
 		}
 		if msg != "" {
-			return fmt.Errorf("open %s: %w (%s)", myntraPairURL, err, msg)
+			return fmt.Errorf("open %s: %w (%s)", url, err, msg)
 		}
-		return fmt.Errorf("open %s: %w", myntraPairURL, err)
+		return fmt.Errorf("open %s: %w", url, err)
 	}
 	return nil
 }

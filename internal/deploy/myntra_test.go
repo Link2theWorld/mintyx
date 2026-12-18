@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -272,7 +273,7 @@ func TestHandoffToMyntra(t *testing.T) {
 				return nil
 			},
 		}
-		res, unconsumed, err := handoffToMyntra(testContext(t), b, opt)
+		res, _, unconsumed, err := handoffToMyntra(testContext(t), b, opt)
 		if err != nil || unconsumed || !opened {
 			t.Fatalf("handoff = %+v, unconsumed=%v, opened=%v, err=%v", res, unconsumed, opened, err)
 		}
@@ -300,7 +301,7 @@ func TestHandoffToMyntra(t *testing.T) {
 				return nil
 			},
 		}
-		_, _, err := handoffToMyntra(testContext(t), b, opt)
+		_, _, _, err := handoffToMyntra(testContext(t), b, opt)
 		var rej *MyntraRejectedError
 		if !errors.As(err, &rej) || rej.Code != "ssh" || rej.Message != "host key mismatch" {
 			t.Fatalf("err = %v, want *MyntraRejectedError(ssh)", err)
@@ -319,7 +320,7 @@ func TestHandoffToMyntra(t *testing.T) {
 			PollInterval: 15 * time.Millisecond,
 			OpenPair:     func(context.Context) error { return nil },
 		}
-		_, unconsumed, err := handoffToMyntra(testContext(t), b, opt)
+		_, _, unconsumed, err := handoffToMyntra(testContext(t), b, opt)
 		if !errors.Is(err, ErrMyntraNotResponding) || !unconsumed {
 			t.Fatalf("err = %v, unconsumed = %v; want ErrMyntraNotResponding + unconsumed=true", err, unconsumed)
 		}
@@ -336,7 +337,7 @@ func TestHandoffToMyntra(t *testing.T) {
 			WaitTimeout: time.Second,
 			OpenPair:    func(context.Context) error { return ErrMyntraNotInstalled },
 		}
-		_, unconsumed, err := handoffToMyntra(testContext(t), b, opt)
+		_, _, unconsumed, err := handoffToMyntra(testContext(t), b, opt)
 		if !errors.Is(err, ErrMyntraNotInstalled) || !unconsumed {
 			t.Fatalf("err = %v, unconsumed = %v; want ErrMyntraNotInstalled", err, unconsumed)
 		}
@@ -344,6 +345,85 @@ func TestHandoffToMyntra(t *testing.T) {
 			t.Fatalf("request file left behind when opener failed: %v", entries)
 		}
 	})
+}
+
+func TestHandoffGoesToTheFirstInstalledEdition(t *testing.T) {
+	b, err := buildPairingBundle(time.Now(), "srv", "vps.example", 22, "ssh-ed25519 AAAA", "key", "127.0.0.1:8088", "mtx_token", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	support := t.TempDir()
+	concordInbox := filepath.Join(support, concordMyntra.Folder, "pairing")
+	standardInbox := filepath.Join(support, standardMyntra.Folder, "pairing")
+	var opened []string
+	targets := []pairTarget{
+		{edition: concordMyntra, inbox: concordInbox, open: func(context.Context) error {
+			opened = append(opened, concordMyntra.Scheme)
+			return ErrMyntraNotInstalled
+		}},
+		{edition: standardMyntra, inbox: standardInbox, open: func(context.Context) error {
+			opened = append(opened, standardMyntra.Scheme)
+			_ = os.Remove(filepath.Join(standardInbox, b.ID+".json"))
+			writeResultAtomically(t, standardInbox, b.ID, PairingResult{Version: 1, ID: b.ID, OK: true, ServerID: "srv-1"})
+			return nil
+		}},
+	}
+
+	res, edition, unconsumed, err := handoffTo(testContext(t), b, targets, 5*time.Second, 10*time.Millisecond)
+	if err != nil || unconsumed || res.ServerID != "srv-1" || edition != standardMyntra {
+		t.Fatalf("handoff = %+v, edition = %+v, unconsumed = %v, err = %v", res, edition, unconsumed, err)
+	}
+	if strings.Join(opened, ",") != "myntra-concord,myntra" {
+		t.Fatalf("opened %v, want Concord first and then the standard edition", opened)
+	}
+	if _, err := os.Lstat(filepath.Join(support, concordMyntra.Folder)); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("the folder written for the missing Concord is still there: %v", err)
+	}
+}
+
+func TestHandoffKeepsAnInboxThatWasAlreadyThere(t *testing.T) {
+	b, err := buildPairingBundle(time.Now(), "srv", "vps.example", 22, "ssh-ed25519 AAAA", "key", "127.0.0.1:8088", "mtx_token", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inbox := t.TempDir()
+	targets := []pairTarget{{edition: concordMyntra, inbox: inbox, open: func(context.Context) error {
+		return ErrMyntraNotInstalled
+	}}}
+
+	_, _, unconsumed, err := handoffTo(testContext(t), b, targets, time.Second, 10*time.Millisecond)
+	if !errors.Is(err, ErrMyntraNotInstalled) || !unconsumed {
+		t.Fatalf("err = %v, unconsumed = %v; want ErrMyntraNotInstalled", err, unconsumed)
+	}
+	entries, err := os.ReadDir(inbox)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("inbox = %v, %v; want it kept and empty", entries, err)
+	}
+}
+
+func TestPairTargetsWithOverridesUseTheStandardEdition(t *testing.T) {
+	inbox := t.TempDir()
+	targets, err := PairMyntraOptions{InboxDir: inbox, OpenPair: func(context.Context) error { return nil }}.pairTargets()
+	if err != nil || len(targets) != 1 || targets[0].edition != standardMyntra || targets[0].inbox != inbox {
+		t.Fatalf("targets = %+v, err = %v", targets, err)
+	}
+}
+
+func TestEditionsRememberPairingsApart(t *testing.T) {
+	if got := standardMyntra.recordKey("VPS.Example", 22); got != pairingKey("vps.example", 22) {
+		t.Fatalf("standard record key = %q, want the key earlier deployers wrote", got)
+	}
+	if concordMyntra.recordKey("vps.example", 22) == standardMyntra.recordKey("vps.example", 22) {
+		t.Fatal("Concord and the standard edition share a record key")
+	}
+	for _, e := range myntraEditions {
+		if u := e.pairURL(); !strings.HasSuffix(u, "://pair") || strings.ContainsAny(u, "?#") {
+			t.Fatalf("pair URL %q must carry no query or fragment", u)
+		}
+	}
+	if myntraEditions[0] != concordMyntra {
+		t.Fatalf("editions = %+v, want Concord first", myntraEditions)
+	}
 }
 
 // fakeMyntraInbox returns PairMyntraOptions backed by a temp inbox dir whose opener captures the
