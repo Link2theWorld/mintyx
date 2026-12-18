@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -719,6 +720,10 @@ func hostPortFree(listen string, port int, network model.Network) bool {
 		return false
 	}
 	l.Close()
+	// BSD/macOS SO_REUSEADDR lets a wildcard TCP bind succeed alongside a specific listener.
+	if listen == "" && runtime.GOOS != "linux" {
+		return loopbackPortFree(port) && hostPortFreeOffLoopback(port)
+	}
 	return true
 }
 

@@ -1,0 +1,1360 @@
+import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/common/mintyx.dart';
+import 'package:fl_clash/common/service_probe.dart' show routedOutbound;
+import 'package:fl_clash/core/controller.dart';
+import 'package:fl_clash/core/desktop/concord_service.dart';
+import 'package:fl_clash/core/desktop/lifecycle.dart';
+import 'package:fl_clash/core/desktop/model.dart';
+import 'package:fl_clash/core/interface.dart';
+import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/providers/outbound_ip.dart';
+import 'package:fl_clash/providers/panel.dart';
+import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/providers/routed_probe.dart';
+import 'package:fl_clash/ui/icons/icons.dart';
+import 'package:fl_clash/views/add_server.dart';
+import 'package:fl_clash/views/home.dart';
+import 'package:fl_clash/views/home_tips.dart';
+import 'package:fl_clash/views/server_quota.dart';
+import 'package:fl_clash/widgets/widgets.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+
+import '../core/desktop/fake_concord_helper.dart';
+import '../core/desktop/fakes.dart';
+import '../helpers/fake_panel.dart';
+import '../helpers/glyph_finders.dart';
+import '../helpers/test_app.dart';
+
+const _profile = Profile(id: 1, autoUpdateDuration: Duration.zero);
+
+const _servers = Group(
+  name: myntraGroup,
+  type: GroupType.Selector,
+  now: 'Tokyo',
+  hidden: false,
+  all: [
+    Proxy(name: 'Tokyo', type: 'Naive'),
+    Proxy(name: 'Osaka', type: 'Naive'),
+    Proxy(name: 'REJECT', type: 'Reject'),
+  ],
+);
+
+const _global = Group(
+  name: 'GLOBAL',
+  type: GroupType.Selector,
+  hidden: true,
+  all: [
+    Proxy(name: 'Tokyo', type: 'Naive'),
+    Proxy(name: 'Tokyo hy2', type: 'Hysteria2'),
+  ],
+);
+
+class _MockCore extends Mock implements CoreHandlerInterface {}
+
+class _Ips extends OutboundIpProbe {
+  @override
+  RoutedProbeState<String, IpInfo> build() => const RoutedProbeState({
+    routedOutbound: ProbeEntry(
+      phase: ProbePhase.fresh,
+      value: IpInfo(ip: '203.0.113.8', countryCode: 'JP'),
+    ),
+  });
+
+  @override
+  void watch(String target) {}
+
+  @override
+  void unwatch(String target) {}
+}
+
+class _RecordingCommonAction extends CommonAction {
+  var toggles = 0;
+  var directs = 0;
+
+  @override
+  void toggleRunning() => toggles++;
+
+  @override
+  void allowDirect() => directs++;
+}
+
+class _RecordingProxiesAction extends ProxiesAction {
+  final picks = <(String, String)>[];
+
+  @override
+  void changeProxyDebounce(String groupName, String proxyName) =>
+      picks.add((groupName, proxyName));
+}
+
+Widget _app({
+  required CoreHandlerInterface core,
+  bool running = true,
+  List<Profile> profiles = const [_profile],
+  List<Group> groups = const [_servers],
+  AppSettingProps settings = _seenTips,
+  List<Override> extra = const [],
+}) {
+  return TestApp(
+    locale: const Locale('en'),
+    overrides: [
+      isStartProvider.overrideWithValue(running),
+      profilesProvider.overrideWithValue(profiles),
+      currentProfileIdProvider.overrideWithBuild((_, _) => _profile.id),
+      coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
+      outboundIpProbeProvider.overrideWith(_Ips.new),
+      groupsProvider.overrideWithValue(groups),
+      _settings(settings),
+      ...extra,
+    ],
+    child: const HomeView(),
+  );
+}
+
+/// Matches a line by its words alone, so lines that carry a glyph count too.
+Finder _line(String text) => find.byWidgetPredicate(
+  (widget) =>
+      widget is RichText &&
+      widget.text.toPlainText(includePlaceholders: false) == text,
+);
+
+void _useView(WidgetTester tester, Size size) {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
+Override _settings(AppSettingProps settings) =>
+    appSettingProvider.overrideWithBuild((_, _) => settings);
+
+const _seenTips = AppSettingProps(
+  acceptedDisclaimerVersion: disclaimerVersion,
+  homeTipsShown: true,
+);
+
+void _useTallView(WidgetTester tester) {
+  tester.view.physicalSize = const Size(900, 1400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late _MockCore core;
+
+  setUp(() {
+    core = _MockCore();
+  });
+
+  void guard(GuardStatus status) {
+    when(() => core.getGuardStatus()).thenAnswer((_) async => status);
+  }
+
+  testWidgets('a protected connection names its exit and its UDP carrier', (
+    tester,
+  ) async {
+    _useTallView(tester);
+    guard(const GuardStatus(state: GuardState.protected, udp: 'Tokyo hy2'));
+    await tester.pumpWidget(
+      _app(core: core, groups: const [_servers, _global]),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    final l10n = currentAppLocalizations;
+    expect(find.text(l10n.guardProtected), findsOneWidget);
+    expect(find.text(l10n.exitAddress('203.0.113.8 · JP')), findsOneWidget);
+    expect(_line(l10n.currentNode('Tokyo')), findsOneWidget);
+    expect(_line(l10n.udpVia('Tokyo hy2')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byWidgetPredicate(
+          (widget) => widget is NodeText && widget.name == 'Tokyo',
+        ),
+        matching: find.byGlyph(ProtocolGlyphs.naive),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byWidgetPredicate(
+          (widget) => widget is NodeText && widget.name == 'Tokyo hy2',
+        ),
+        matching: find.byGlyph(ProtocolGlyphs.hysteria2),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text(l10n.udpPairHint), findsNothing);
+    expect(find.text(l10n.disconnect), findsOneWidget);
+  });
+
+  testWidgets('a server with no hy2 node says its UDP is blocked', (
+    tester,
+  ) async {
+    _useTallView(tester);
+    guard(const GuardStatus(state: GuardState.protected));
+    await tester.pumpWidget(_app(core: core));
+    await tester.pump();
+    await tester.pump();
+
+    final l10n = currentAppLocalizations;
+    expect(find.text(l10n.udpBlocked), findsOneWidget);
+    expect(find.text(l10n.udpPairHint), findsOneWidget);
+  });
+
+  testWidgets('the card names the saved pick as the node in use', (
+    tester,
+  ) async {
+    _useTallView(tester);
+    guard(const GuardStatus(state: GuardState.protected, udp: 'Osaka hy2'));
+    await tester.pumpWidget(
+      _app(
+        core: core,
+        profiles: [
+          _profile.copyWith(selectedMap: const {myntraGroup: 'Osaka'}),
+        ],
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    final l10n = currentAppLocalizations;
+    expect(_line(l10n.currentNode('Osaka')), findsOneWidget);
+    expect(_line(l10n.udpVia('Osaka hy2')), findsOneWidget);
+  });
+
+  testWidgets('a group left with only REJECT names no node', (tester) async {
+    _useTallView(tester);
+    guard(const GuardStatus(state: GuardState.protected));
+    await tester.pumpWidget(
+      _app(
+        core: core,
+        groups: const [
+          Group(
+            name: myntraGroup,
+            type: GroupType.Selector,
+            now: 'REJECT',
+            hidden: false,
+            all: [Proxy(name: 'REJECT', type: 'Reject')],
+          ),
+        ],
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(_line(currentAppLocalizations.currentNode('REJECT')), findsNothing);
+  });
+
+  testWidgets('a failed kill switch reads as a failure', (tester) async {
+    _useTallView(tester);
+    guard(const GuardStatus(state: GuardState.exposed, message: 'wfp'));
+    await tester.pumpWidget(
+      _app(
+        core: core,
+        extra: [
+          authorizedTunEnableProvider.overrideWithBuild(
+            (_, _) => TunAuthorizationState.authorized,
+          ),
+        ],
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    final l10n = currentAppLocalizations;
+    expect(find.text(l10n.guardExposed), findsOneWidget);
+    expect(find.byGlyph(AppGlyphs.warning), findsOneWidget);
+    expect(find.text('wfp'), findsOneWidget);
+    expect(find.text(l10n.reauthorizeCore), findsNothing);
+  });
+
+  testWidgets('a Core without administrator rights offers to authorize it '
+      'again instead of showing the raw error', (tester) async {
+    _useTallView(tester);
+    guard(
+      const GuardStatus(
+        state: GuardState.exposed,
+        message: 'pfctl: /dev/pf: Permission denied',
+      ),
+    );
+    final setup = _RecordingSetupAction();
+    await tester.pumpWidget(
+      _app(
+        core: core,
+        extra: [
+          setupActionProvider.overrideWith(() => setup),
+          authorizedTunEnableProvider.overrideWithBuild(
+            (_, _) => TunAuthorizationState.unauthorized,
+          ),
+        ],
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    final l10n = currentAppLocalizations;
+    expect(find.text(l10n.coreNotAuthorized), findsOneWidget);
+    expect(find.text('pfctl: /dev/pf: Permission denied'), findsNothing);
+
+    await tester.tap(find.text(l10n.reauthorizeCore));
+    expect(setup.reauthorizations, 1);
+  });
+
+  testWidgets('a Core no password can authorize says what to change and '
+      'offers no retry', (tester) async {
+    _useTallView(tester);
+    guard(
+      const GuardStatus(
+        state: GuardState.exposed,
+        message: 'pfctl: /dev/pf: Permission denied',
+      ),
+    );
+    await tester.pumpWidget(
+      _app(
+        core: core,
+        extra: [
+          authorizedTunEnableProvider.overrideWithBuild(
+            (_, _) => TunAuthorizationState.notAdmin,
+          ),
+        ],
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    final l10n = currentAppLocalizations;
+    expect(find.text(l10n.coreNeedsAdminAccount), findsOneWidget);
+    expect(find.text(l10n.coreNotAuthorized), findsNothing);
+    expect(find.text(l10n.reauthorizeCore), findsNothing);
+    expect(find.text('pfctl: /dev/pf: Permission denied'), findsNothing);
+  });
+
+  testWidgets('safe mode leaves the raw error and offers no authorization', (
+    tester,
+  ) async {
+    _useTallView(tester);
+    guard(const GuardStatus(state: GuardState.exposed, message: 'wfp'));
+    await tester.pumpWidget(
+      _app(core: core, extra: [safeModeProvider.overrideWithValue(true)]),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    final l10n = currentAppLocalizations;
+    expect(find.text('wfp'), findsOneWidget);
+    expect(find.text(l10n.coreNotAuthorized), findsNothing);
+    expect(find.text(l10n.reauthorizeCore), findsNothing);
+  });
+
+  testWidgets('stopped, the card offers to connect and asks the core nothing', (
+    tester,
+  ) async {
+    _useTallView(tester);
+    final common = _RecordingCommonAction();
+    await tester.pumpWidget(
+      _app(
+        core: core,
+        running: false,
+        extra: [commonActionProvider.overrideWith(() => common)],
+      ),
+    );
+    await tester.pump();
+
+    final l10n = currentAppLocalizations;
+    expect(find.text(l10n.guardOff), findsOneWidget);
+    expect(find.text(l10n.udpBlocked), findsNothing);
+    expect(_line(l10n.currentNode('Tokyo')), findsNothing);
+    await tester.pump(const Duration(seconds: 6));
+    verifyNever(() => core.getGuardStatus());
+
+    await tester.tap(find.text(l10n.connect));
+    expect(common.toggles, 1);
+  });
+
+  testWidgets('Concord shows a running listener even without a profile', (
+    tester,
+  ) async {
+    _useTallView(tester);
+    final common = _RecordingCommonAction();
+    final concord = CoreController.concord('concord');
+    addTearDown(concord.close);
+    await tester.pumpWidget(
+      _app(
+        core: concord,
+        profiles: const [],
+        extra: [commonActionProvider.overrideWith(() => common)],
+      ),
+    );
+    await tester.pump();
+
+    final l10n = currentAppLocalizations;
+    expect(find.text(l10n.connected), findsOneWidget);
+    expect(find.text(l10n.guardOff), findsNothing);
+    expect(find.text(l10n.guardProtected), findsNothing);
+    expect(find.text(l10n.localProxyUnprotectedDesc), findsOneWidget);
+    expect(find.text(l10n.exitAddress('203.0.113.8 · JP')), findsOneWidget);
+    await tester.tap(find.text(l10n.disconnect));
+    expect(common.toggles, 1);
+  });
+
+  testWidgets('Concord shows the block its Helper keeps', (tester) async {
+    _useTallView(tester);
+    final transport = FakeDesktopCoreTransport.connected();
+    final concord = ConcordService.test(
+      DesktopCoreLifecycle(
+        transport: transport,
+        launcherResolver: MutableLauncherResolver(
+          FakeLauncher(owner: CoreProcessOwner.helper, pid: 1),
+        ),
+      ),
+      transport,
+      guard: (FakeConcordHelper()..state = 'protected').client,
+    );
+    addTearDown(concord.close);
+    await tester.pumpWidget(_app(core: concord));
+    for (var frame = 0; frame < 5; frame++) {
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+
+    final l10n = currentAppLocalizations;
+    expect(find.text(l10n.guardProtected), findsOneWidget);
+    expect(find.text(l10n.connected), findsNothing);
+    expect(find.text(l10n.exitAddress('203.0.113.8 · JP')), findsOneWidget);
+  });
+
+  testWidgets('Direct mode shows as Global, the way both Cores route it', (
+    tester,
+  ) async {
+    final concord = CoreController.concord('concord');
+    addTearDown(concord.close);
+    await tester.pumpWidget(
+      _app(
+        core: concord,
+        extra: [
+          patchClashConfigProvider.overrideWithBuild(
+            (_, _) => defaultClashConfig.copyWith(mode: Mode.direct),
+          ),
+        ],
+      ),
+    );
+    final control = tester.widget<SkySegmented<Mode>>(
+      find.byType(SkySegmented<Mode>),
+    );
+    expect(control.selected, Mode.global);
+    expect(control.values, [Mode.global, Mode.rule]);
+  });
+
+  group('stopped once started up', () {
+    Future<_RecordingCommonAction> pumpStopped(
+      WidgetTester tester, {
+      AppSettingProps settings = _seenTips,
+      List<Override> extra = const [],
+    }) async {
+      _useTallView(tester);
+      final common = _RecordingCommonAction();
+      await tester.pumpWidget(
+        _app(
+          core: core,
+          running: false,
+          settings: settings,
+          extra: [
+            commonActionProvider.overrideWith(() => common),
+            initProvider.overrideWithBuild((_, _) => true),
+            ...extra,
+          ],
+        ),
+      );
+      await tester.pump();
+      return common;
+    }
+
+    testWidgets('with no pause, the card warns that traffic may leave '
+        'outside the tunnel', (tester) async {
+      final common = await pumpStopped(
+        tester,
+        extra: [
+          authorizedTunEnableProvider.overrideWithBuild(
+            (_, _) => TunAuthorizationState.authorized,
+          ),
+        ],
+      );
+
+      final l10n = currentAppLocalizations;
+      expect(find.byGlyph(AppGlyphs.warning), findsOneWidget);
+      expect(find.text(l10n.guardOff), findsOneWidget);
+      expect(find.text(l10n.guardOffUnprotectedDesc), findsOneWidget);
+      expect(find.text(l10n.reauthorizeCore), findsNothing);
+      await tester.tap(find.text(l10n.connect));
+      expect(common.toggles, 1);
+    });
+
+    testWidgets('with no pause and a Core without administrator rights, the '
+        'card offers to authorize it again', (tester) async {
+      final setup = _RecordingSetupAction();
+      await pumpStopped(
+        tester,
+        extra: [
+          setupActionProvider.overrideWith(() => setup),
+          authorizedTunEnableProvider.overrideWithBuild(
+            (_, _) => TunAuthorizationState.unauthorized,
+          ),
+        ],
+      );
+
+      final l10n = currentAppLocalizations;
+      expect(find.byGlyph(AppGlyphs.warning), findsOneWidget);
+      expect(find.text(l10n.coreNotAuthorized), findsOneWidget);
+      await tester.tap(find.text(l10n.reauthorizeCore));
+      expect(setup.reauthorizations, 1);
+    });
+
+    testWidgets('a pause the user chose raises no warning', (tester) async {
+      await pumpStopped(
+        tester,
+        settings: _seenTips.copyWith(protectionPaused: true),
+        extra: [
+          authorizedTunEnableProvider.overrideWithBuild(
+            (_, _) => TunAuthorizationState.unauthorized,
+          ),
+        ],
+      );
+
+      final l10n = currentAppLocalizations;
+      expect(find.text(l10n.protectionPaused), findsOneWidget);
+      expect(find.byGlyph(AppGlyphs.warning), findsNothing);
+      expect(find.text(l10n.reauthorizeCore), findsNothing);
+    });
+  });
+
+  group('strict mode', () {
+    Future<_RecordingCommonAction> pumpStopped(
+      WidgetTester tester,
+      GuardState state, {
+      bool opened = false,
+      List<Override> extra = const [],
+    }) async {
+      _useTallView(tester);
+      final common = _RecordingCommonAction();
+      await tester.pumpWidget(
+        _app(
+          core: core,
+          running: false,
+          extra: [
+            commonActionProvider.overrideWith(() => common),
+            strictHoldsProvider.overrideWithValue(true),
+            strictOpenedProvider.overrideWithValue(opened),
+            coreGuardStateProvider.overrideWithBuild((_, _) => state),
+            ...extra,
+          ],
+        ),
+      );
+      await tester.pump();
+      return common;
+    }
+
+    testWidgets('held, the card offers to let traffic out besides connecting', (
+      tester,
+    ) async {
+      final common = await pumpStopped(tester, GuardState.blocked);
+
+      final l10n = currentAppLocalizations;
+      expect(find.text(l10n.guardHeld), findsOneWidget);
+      await tester.tap(find.text(l10n.allowDirect));
+      await tester.tap(find.text(l10n.connect));
+      expect(common.directs, 1);
+      expect(common.toggles, 1);
+    });
+
+    testWidgets('opened by an administrator, the card says until when', (
+      tester,
+    ) async {
+      await pumpStopped(tester, GuardState.off, opened: true);
+
+      final l10n = currentAppLocalizations;
+      expect(find.text(l10n.guardAllowedUntilRestart), findsOneWidget);
+      expect(find.text(l10n.allowDirect), findsNothing);
+    });
+
+    testWidgets('a block the unprivileged Core cannot hold offers to '
+        'authorize it again', (tester) async {
+      for (final (authorization, offered) in [
+        (TunAuthorizationState.unauthorized, 1),
+        (TunAuthorizationState.authorized, 0),
+      ]) {
+        final setup = _RecordingSetupAction();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await pumpStopped(
+          tester,
+          GuardState.exposed,
+          extra: [
+            setupActionProvider.overrideWith(() => setup),
+            authorizedTunEnableProvider.overrideWithBuild(
+              (_, _) => authorization,
+            ),
+          ],
+        );
+
+        final l10n = currentAppLocalizations;
+        expect(find.text(l10n.guardExposed), findsOneWidget);
+        expect(
+          find.text(l10n.coreNotAuthorized),
+          findsNWidgets(offered),
+          reason: '$authorization',
+        );
+        final retry = find.text(l10n.reauthorizeCore);
+        expect(retry, findsNWidgets(offered), reason: '$authorization');
+        if (offered > 0) await tester.tap(retry);
+        expect(setup.reauthorizations, offered, reason: '$authorization');
+      }
+    });
+  });
+
+  testWidgets('changing selection rebuilds only the two affected server rows', (
+    tester,
+  ) async {
+    _useTallView(tester);
+    guard(const GuardStatus(state: GuardState.protected));
+    const manyServers = Group(
+      name: myntraGroup,
+      type: GroupType.Selector,
+      now: 'Tokyo',
+      hidden: false,
+      all: [
+        Proxy(name: 'Tokyo', type: 'Naive'),
+        Proxy(name: 'Osaka', type: 'Naive'),
+        Proxy(name: 'Seoul', type: 'Naive'),
+        Proxy(name: 'Singapore', type: 'Naive'),
+      ],
+    );
+    final profiles = _MutableProfiles([
+      _profile.copyWith(selectedMap: const {myntraGroup: 'Tokyo'}),
+    ]);
+    final container = ProviderContainer(
+      overrides: [
+        isStartProvider.overrideWithValue(true),
+        profilesProvider.overrideWith(() => profiles),
+        currentProfileIdProvider.overrideWithBuild((_, _) => _profile.id),
+        coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
+        outboundIpProbeProvider.overrideWith(_Ips.new),
+        groupsProvider.overrideWithValue(const [manyServers]),
+        _settings(_seenTips),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TestApp(locale: Locale('en'), child: HomeView()),
+      ),
+    );
+    await tester.pump();
+
+    var listRebuilds = 0;
+    final rebuiltRows = <String>[];
+    debugOnRebuildDirtyWidget = (element, _) {
+      final widget = element.widget;
+      if (widget is ServerList) {
+        listRebuilds++;
+      } else if (widget is ServerRow) {
+        rebuiltRows.add(widget.name);
+      }
+    };
+    addTearDown(() => debugOnRebuildDirtyWidget = null);
+
+    profiles.setProfiles([
+      _profile.copyWith(selectedMap: const {myntraGroup: 'Osaka'}),
+    ]);
+    await tester.pump();
+    debugOnRebuildDirtyWidget = null;
+
+    expect(listRebuilds, 0);
+    expect(rebuiltRows, unorderedEquals(['Tokyo', 'Osaka']));
+  });
+
+  testWidgets('lists the servers without the built-in outbounds', (
+    tester,
+  ) async {
+    _useTallView(tester);
+    guard(const GuardStatus(state: GuardState.protected));
+    final proxies = _RecordingProxiesAction();
+    await tester.pumpWidget(
+      _app(
+        core: core,
+        extra: [proxiesActionProvider.overrideWith(() => proxies)],
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Tokyo'), findsOneWidget);
+    expect(find.text('Osaka'), findsOneWidget);
+    expect(find.text('REJECT'), findsNothing);
+
+    await tester.tap(find.text('Osaka'));
+    expect(proxies.picks, [(myntraGroup, 'Osaka')]);
+  });
+
+  testWidgets('checks the saved pick, though the shown groups drop the '
+      "Core's", (tester) async {
+    _useTallView(tester);
+    guard(const GuardStatus(state: GuardState.protected));
+    await tester.pumpWidget(
+      _app(
+        core: core,
+        profiles: [
+          _profile.copyWith(selectedMap: const {myntraGroup: 'Osaka'}),
+        ],
+      ),
+    );
+    await tester.pump();
+
+    bool checked(String name) =>
+        tester.widget<ServerRow>(find.widgetWithText(ServerRow, name)).selected;
+    expect(checked('Osaka'), isTrue);
+    expect(checked('Tokyo'), isFalse);
+  });
+
+  testWidgets("with nothing saved, the Core's own pick is checked", (
+    tester,
+  ) async {
+    _useTallView(tester);
+    guard(const GuardStatus(state: GuardState.protected));
+    await tester.pumpWidget(_app(core: core));
+    await tester.pump();
+
+    expect(
+      tester
+          .widget<ServerRow>(find.widgetWithText(ServerRow, 'Tokyo'))
+          .selected,
+      isTrue,
+    );
+  });
+
+  testWidgets('each server leads with the glyph of its protocol', (
+    tester,
+  ) async {
+    _useTallView(tester);
+    guard(const GuardStatus(state: GuardState.protected));
+    await tester.pumpWidget(
+      _app(
+        core: core,
+        groups: const [
+          Group(
+            name: myntraGroup,
+            type: GroupType.Selector,
+            now: 'Tokyo',
+            hidden: false,
+            all: [
+              Proxy(name: 'Tokyo', type: 'Naive'),
+              Proxy(name: 'Seoul', type: 'Vless'),
+              Proxy(name: 'Lab', type: 'Socks5'),
+            ],
+          ),
+        ],
+      ),
+    );
+    await tester.pump();
+
+    Finder glyphOf(String server) => find.descendant(
+      of: find.widgetWithText(ServerRow, server),
+      matching: find.byType(GlyphIcon),
+    );
+    expect(
+      tester.widget<GlyphIcon>(glyphOf('Tokyo').first).glyph,
+      ProtocolGlyphs.naive,
+    );
+    expect(
+      tester.widget<GlyphIcon>(glyphOf('Seoul')).glyph,
+      ProtocolGlyphs.vless,
+    );
+    expect(
+      tester.widget<GlyphIcon>(glyphOf('Lab')).glyph,
+      ProtocolGlyphs.generic,
+    );
+  });
+
+  testWidgets('a row tells what its server is carrying and has carried', (
+    tester,
+  ) async {
+    _useTallView(tester);
+    guard(const GuardStatus(state: GuardState.protected));
+    await tester.pumpWidget(
+      _app(
+        core: core,
+        extra: [
+          nodeSpeedsProvider.overrideWithBuild(
+            (_, _) => const {'Tokyo': Traffic(up: 1536, down: 2097152)},
+          ),
+          nodeUsageProvider.overrideWithBuild(
+            (_, _) => const {
+              'Tokyo': Traffic(up: 1073741824, down: 2147483648),
+              'Osaka': Traffic(down: 512),
+            },
+          ),
+        ],
+      ),
+    );
+    await tester.pump();
+
+    final l10n = currentAppLocalizations;
+    Finder trafficOf(String server) => find.descendant(
+      of: find.widgetWithText(ServerRow, server),
+      matching: find.byType(NodeTrafficText),
+    );
+    expect(
+      find.descendant(
+        of: trafficOf('Tokyo'),
+        matching: find.text(
+          '↑ 1.5 KB/s  ↓ 2 MB/s  ·  ${l10n.nodeUsed('3 GB')}',
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: trafficOf('Osaka'),
+        matching: find.text(l10n.nodeUsed('512 B')),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('keeps the list to one protocol, offering only those present', (
+    tester,
+  ) async {
+    _useTallView(tester);
+    guard(const GuardStatus(state: GuardState.protected));
+    await tester.pumpWidget(
+      _app(
+        core: core,
+        groups: const [
+          Group(
+            name: myntraGroup,
+            type: GroupType.Selector,
+            now: 'Tokyo',
+            hidden: false,
+            all: [
+              Proxy(name: 'Tokyo', type: 'Naive'),
+              Proxy(name: 'Seoul', type: 'Vless', reality: true),
+              Proxy(name: 'Lab', type: 'Vless'),
+            ],
+          ),
+        ],
+      ),
+    );
+    await tester.pump();
+
+    final l10n = currentAppLocalizations;
+    expect(find.text(l10n.protocolAll), findsOneWidget);
+    expect(find.text('Naive'), findsOneWidget);
+    expect(find.text('REALITY'), findsOneWidget);
+    expect(find.text('Hysteria'), findsNothing);
+
+    await tester.tap(find.text('REALITY'));
+    await tester.pump();
+    expect(find.widgetWithText(ServerRow, 'Seoul'), findsOneWidget);
+    expect(find.widgetWithText(ServerRow, 'Tokyo'), findsNothing);
+    expect(find.widgetWithText(ServerRow, 'Lab'), findsNothing);
+
+    await tester.tap(find.text(l10n.protocolAll));
+    await tester.pump();
+    expect(find.byType(ServerRow), findsNWidgets(3));
+  });
+
+  testWidgets('a list of one protocol has nothing to filter', (tester) async {
+    _useTallView(tester);
+    guard(const GuardStatus(state: GuardState.protected));
+    await tester.pumpWidget(_app(core: core));
+    await tester.pump();
+
+    expect(find.text(currentAppLocalizations.protocolAll), findsNothing);
+  });
+
+  testWidgets('the last row opens the add-server sheet', (tester) async {
+    _useTallView(tester);
+    guard(const GuardStatus(state: GuardState.protected));
+    await tester.pumpWidget(_app(core: core, groups: const []));
+    await tester.pump();
+
+    final l10n = currentAppLocalizations;
+    expect(find.text(l10n.noServers), findsOneWidget);
+
+    await tester.tap(find.text(l10n.addServer));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AddServerForm), findsOneWidget);
+  });
+
+  testWidgets('with no server, the list offers to deploy one with Mintyx, '
+      'and drops the offer once a server is there', (tester) async {
+    _useTallView(tester);
+    guard(const GuardStatus(state: GuardState.protected));
+    final opened = <Uri>[];
+    final launch = launchMintyxGuide;
+    launchMintyxGuide = (uri) async {
+      opened.add(uri);
+      return true;
+    };
+    addTearDown(() => launchMintyxGuide = launch);
+    final panels = [secretStoreProvider.overrideWithValue(FakeSecretStore())];
+    await tester.pumpWidget(_app(core: core, groups: const [], extra: panels));
+    await tester.pump();
+
+    final l10n = currentAppLocalizations;
+    expect(find.text(l10n.mintyxDeployHint), findsOneWidget);
+    expect(find.text(l10n.mintyxDeploy), findsOneWidget);
+    await tester.tap(find.text(l10n.mintyxDeployGuide));
+    expect(opened, [mintyxQuickStart('en')]);
+
+    await tester.pumpWidget(_app(core: core, extra: panels));
+    await tester.pump();
+
+    expect(find.text(l10n.mintyxDeployHint), findsNothing);
+    expect(find.text(l10n.mintyxDeploy), findsNothing);
+  });
+
+  testWidgets('where no panel can be paired, an empty list offers no Mintyx', (
+    tester,
+  ) async {
+    _useTallView(tester);
+    guard(const GuardStatus(state: GuardState.protected));
+    await tester.pumpWidget(
+      _app(
+        core: core,
+        groups: const [],
+        extra: [secretStoreProvider.overrideWithValue(null)],
+      ),
+    );
+    await tester.pump();
+
+    final l10n = currentAppLocalizations;
+    expect(find.text(l10n.noServers), findsOneWidget);
+    expect(find.text(l10n.mintyxDeploy), findsNothing);
+  });
+
+  testWidgets('offers global and China direct, nothing else', (tester) async {
+    _useTallView(tester);
+    guard(const GuardStatus(state: GuardState.protected));
+    await tester.pumpWidget(_app(core: core));
+    await tester.pump();
+
+    final segmented = tester.widget<SkySegmented<Mode>>(
+      find.byType(SkySegmented<Mode>),
+    );
+    expect(segmented.values, [Mode.global, Mode.rule]);
+    final l10n = currentAppLocalizations;
+    expect(find.text(l10n.routingGlobal), findsOneWidget);
+    expect(find.text(l10n.routingChinaDirect), findsOneWidget);
+  });
+
+  testWidgets('the column fills the compact window beside the collapsed '
+      'sidebar, up to a reading width', (tester) async {
+    guard(const GuardStatus(state: GuardState.protected));
+    for (final (view, card) in const [
+      (Size(852, 608), HomeView.maxWidth),
+      (Size(700, 608), 660.0),
+      (Size(1400, 900), HomeView.maxWidth),
+    ]) {
+      _useView(tester, view);
+      await tester.pumpWidget(_app(core: core));
+      await tester.pump();
+      expect(tester.getSize(find.byType(StatusCard)).width, card);
+      expect(tester.getSize(find.byType(RoutingSwitch)).width, card);
+    }
+  });
+
+  group('warning marks', () {
+    const marked = Group(
+      name: myntraGroup,
+      type: GroupType.Selector,
+      now: 'LA direct',
+      hidden: false,
+      all: [
+        Proxy(name: 'Tokyo', type: 'Naive'),
+        Proxy(name: 'LA direct', type: 'Hysteria2', warning: 'Claude'),
+        Proxy(name: 'SF direct', type: 'Hysteria2', warning: 'Claude'),
+      ],
+    );
+
+    testWidgets('a node the subscription marks carries a red mark, and the '
+        'card repeats it while that node is picked', (tester) async {
+      _useTallView(tester);
+      guard(const GuardStatus(state: GuardState.protected));
+      await tester.pumpWidget(_app(core: core, groups: const [marked]));
+      await tester.pump();
+
+      final l10n = currentAppLocalizations;
+      Finder markOf(String server) => find.descendant(
+        of: find.widgetWithText(ServerRow, server),
+        matching: find.byType(NodeWarningTag),
+      );
+      expect(markOf('LA direct'), findsOneWidget);
+      expect(markOf('SF direct'), findsOneWidget);
+      expect(markOf('Tokyo'), findsNothing);
+      expect(find.text('! Claude'), findsNWidgets(2));
+      expect(
+        tester
+            .widget<Tooltip>(
+              find.ancestor(
+                of: markOf('LA direct'),
+                matching: find.byType(Tooltip),
+              ),
+            )
+            .message,
+        l10n.nodeWarningHint('Claude'),
+      );
+      expect(find.text('! ${l10n.nodeWarningHint('Claude')}'), findsOneWidget);
+    });
+
+    testWidgets('an unmarked pick shows no warning on the card', (
+      tester,
+    ) async {
+      _useTallView(tester);
+      guard(const GuardStatus(state: GuardState.protected));
+      await tester.pumpWidget(
+        _app(
+          core: core,
+          groups: [marked.copyWith(now: 'Tokyo')],
+        ),
+      );
+      await tester.pump();
+
+      expect(
+        find.text('! ${currentAppLocalizations.nodeWarningHint('Claude')}'),
+        findsNothing,
+      );
+    });
+  });
+
+  group('server quotas', () {
+    test('gathers the nodes of a server with a quota under its bar, where '
+        'its first node was', () {
+      const tokyoNaive = Proxy(name: 'T1', type: 'Naive', server: 'tokyo');
+      const osaka = Proxy(name: 'O1', type: 'Naive', server: 'osaka');
+      const tokyoReality = Proxy(name: 'T2', type: 'Vless', server: 'tokyo');
+      const servers = [tokyoNaive, osaka, tokyoReality];
+
+      expect(serverListEntries(servers, const {}), servers);
+      expect(serverListEntries(servers, const {'tokyo'}), [
+        'tokyo',
+        tokyoNaive,
+        tokyoReality,
+        osaka,
+      ]);
+      expect(serverListEntries(servers, const {'osaka', 'tokyo'}), [
+        'tokyo',
+        tokyoNaive,
+        tokyoReality,
+        'osaka',
+        osaka,
+      ]);
+    });
+
+    test('the bar turns from green to yellow at 70% and red at 90%', () {
+      final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFF3366FF));
+      const danger = Color(0xFFC0393B);
+
+      expect(ServerQuotaRow.colorOf(scheme, danger, 0.69), scheme.success);
+      expect(ServerQuotaRow.colorOf(scheme, danger, 0.7), scheme.warning);
+      expect(ServerQuotaRow.colorOf(scheme, danger, 0.89), scheme.warning);
+      expect(ServerQuotaRow.colorOf(scheme, danger, 0.9), danger);
+    });
+
+    testWidgets('a server with a quota shows what its nodes used together', (
+      tester,
+    ) async {
+      _useTallView(tester);
+      guard(const GuardStatus(state: GuardState.protected));
+      await tester.pumpWidget(
+        _app(
+          core: core,
+          groups: const [
+            Group(
+              name: myntraGroup,
+              type: GroupType.Selector,
+              now: 'T1',
+              hidden: false,
+              all: [
+                Proxy(name: 'T1', type: 'Naive', server: 'tokyo'),
+                Proxy(name: 'O1', type: 'Naive', server: 'osaka'),
+                Proxy(name: 'T2', type: 'Hysteria2', server: 'tokyo'),
+              ],
+            ),
+          ],
+          extra: [
+            serverQuotasProvider.overrideWithBuild(
+              (_, _) => {
+                'tokyo': const ServerQuota(
+                  resetDay: 1,
+                  limitGb: 10,
+                ).add({DateTime.now(): 3 * 1024 * 1024 * 1024 ~/ 2}),
+              },
+            ),
+          ],
+        ),
+      );
+      await tester.pump();
+
+      final l10n = currentAppLocalizations;
+      expect(find.byType(ServerQuotaRow), findsOneWidget);
+      expect(find.textContaining(l10n.quotaUsed('1.5', '10')), findsOneWidget);
+      expect(find.text(l10n.quotaLocalOnly), findsOneWidget);
+      final barTop = tester.getTopLeft(find.byType(ServerQuotaRow)).dy;
+      final rowTop = {
+        for (final name in ['T1', 'T2', 'O1'])
+          name: tester.getTopLeft(find.widgetWithText(ServerRow, name)).dy,
+      };
+      expect(barTop, lessThan(rowTop['T1']!));
+      expect(rowTop['T1']!, lessThan(rowTop['T2']!));
+      expect(rowTop['T2']!, lessThan(rowTop['O1']!));
+      final fill = tester.getSize(
+        find.descendant(
+          of: find.descendant(
+            of: find.byType(ServerQuotaRow),
+            matching: find.byType(FractionallySizedBox),
+          ),
+          matching: find.byType(DecoratedBox),
+        ),
+      );
+      expect(fill.height, 4);
+      expect(fill.width, greaterThan(0));
+    });
+
+    testWidgets('shows a small positive server quota without rounding it to '
+        'zero', (tester) async {
+      _useTallView(tester);
+      guard(const GuardStatus(state: GuardState.protected));
+      await tester.pumpWidget(
+        _app(
+          core: core,
+          groups: const [
+            Group(
+              name: myntraGroup,
+              type: GroupType.Selector,
+              now: 'T1',
+              hidden: false,
+              all: [Proxy(name: 'T1', type: 'Naive', server: 'tokyo')],
+            ),
+          ],
+          extra: [
+            serverQuotasProvider.overrideWithBuild(
+              (_, _) => const {
+                'tokyo': ServerQuota(resetDay: 1, limitGb: 0.025),
+              },
+            ),
+          ],
+        ),
+      );
+      await tester.pump();
+
+      final quotaRow = tester.widget<ServerQuotaRow>(
+        find.byType(ServerQuotaRow),
+      );
+      expect(quotaRow.host, 'tokyo');
+      final l10n = currentAppLocalizations;
+      expect(find.textContaining(l10n.quotaUsed('0', '0.025')), findsOneWidget);
+    }, timeout: const Timeout(Duration(seconds: 15)));
+
+    test('an edited limit starts from every digit it was saved with', () {
+      expect(editableGb(2.25), '2.25');
+      expect(editableGb(100), '100');
+      expect(parseLimitGb(editableGb(0.125)), 0.125);
+    });
+  });
+
+  group('first-run tips', () {
+    const fresh = AppSettingProps(acceptedDisclaimerVersion: disclaimerVersion);
+    const compact = Size(900, 640);
+
+    /// A tip is laid out unseen for a frame before it shows.
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 3; i++) {
+        await tester.pump();
+      }
+    }
+
+    Finder bubbleWith(String message) => find.ancestor(
+      of: find.textContaining(message),
+      matching: find.byType(HomeTipBubble),
+    );
+
+    void expectInside(WidgetTester tester, String message) {
+      final rect = tester.getRect(bubbleWith(message));
+      final window = Offset.zero & compact;
+      expect(
+        window.contains(rect.topLeft) && window.contains(rect.bottomRight),
+        isTrue,
+        reason: '$rect leaves the window',
+      );
+    }
+
+    testWidgets('three tips take turns in a compact window, each counted as '
+        'read once its control is used, without blocking it', (tester) async {
+      _useView(tester, compact);
+      guard(const GuardStatus(state: GuardState.protected));
+      final proxies = _RecordingProxiesAction();
+      final container = ProviderContainer(
+        overrides: [
+          isStartProvider.overrideWithValue(true),
+          profilesProvider.overrideWithValue(const [_profile]),
+          currentProfileIdProvider.overrideWithBuild((_, _) => _profile.id),
+          coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
+          outboundIpProbeProvider.overrideWith(_Ips.new),
+          groupsProvider.overrideWithValue(const [_servers]),
+          proxiesActionProvider.overrideWith(() => proxies),
+          setupActionProvider.overrideWith(_RecordingSetupAction.new),
+          _settings(fresh),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const TestApp(locale: Locale('en'), child: HomeView()),
+        ),
+      );
+      await settle(tester);
+
+      final l10n = currentAppLocalizations;
+      expect(find.byType(HomeTipBubble), findsOneWidget);
+      expectInside(tester, l10n.homeTipPurpose);
+
+      await tester.tap(find.text(l10n.homeTipNext));
+      await settle(tester);
+      expectInside(tester, l10n.homeTipRouting);
+
+      await tester.tap(find.text(l10n.routingChinaDirect));
+      await settle(tester);
+      expect(
+        (container.read(setupActionProvider.notifier) as _RecordingSetupAction)
+            .modes,
+        [Mode.rule],
+      );
+      expectInside(tester, l10n.homeTipServers);
+      expect(find.text(l10n.homeTipSkip), findsNothing);
+
+      await tester.tap(find.widgetWithText(ServerRow, 'Tokyo'));
+      await tester.pump();
+      expect(proxies.picks, [(myntraGroup, 'Tokyo')]);
+      expect(find.byType(HomeTipBubble), findsNothing);
+      expect(container.read(appSettingProvider).homeTipsShown, isTrue);
+    });
+
+    testWidgets('skip ends the tips, and the setting brings them back from '
+        'the first, seen through or not', (tester) async {
+      _useView(tester, compact);
+      guard(const GuardStatus(state: GuardState.protected));
+      final container = ProviderContainer(
+        overrides: [
+          isStartProvider.overrideWithValue(true),
+          profilesProvider.overrideWithValue(const [_profile]),
+          coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
+          outboundIpProbeProvider.overrideWith(_Ips.new),
+          groupsProvider.overrideWithValue(const [_servers]),
+          _settings(fresh),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const TestApp(locale: Locale('en'), child: HomeView()),
+        ),
+      );
+      await settle(tester);
+
+      final l10n = currentAppLocalizations;
+      await tester.tap(find.text(l10n.homeTipNext));
+      await settle(tester);
+      await tester.tap(find.text(l10n.homeTipSkip));
+      await tester.pump();
+      expect(find.byType(HomeTipBubble), findsNothing);
+      expect(container.read(appSettingProvider).homeTipsShown, isTrue);
+
+      container
+          .read(appSettingProvider.notifier)
+          .update((state) => state.copyWith(homeTipsShown: false));
+      await settle(tester);
+      expect(bubbleWith(l10n.homeTipPurpose), findsOneWidget);
+
+      await tester.tap(find.text(l10n.homeTipNext));
+      await settle(tester);
+      expect(bubbleWith(l10n.homeTipRouting), findsOneWidget);
+      container.read(homeTipsReplayProvider.notifier).replay();
+      await settle(tester);
+      expect(bubbleWith(l10n.homeTipPurpose), findsOneWidget);
+    });
+
+    testWidgets('no tip before the disclaimer is accepted or once they were '
+        'seen', (tester) async {
+      _useTallView(tester);
+      guard(const GuardStatus(state: GuardState.protected));
+      for (final settings in const [AppSettingProps(), _seenTips]) {
+        await tester.pumpWidget(_app(core: core, settings: settings));
+        await settle(tester);
+        expect(find.byType(HomeTipBubble), findsNothing);
+      }
+    });
+
+    testWidgets('the first tip names the LAN block and its allowlist on '
+        'desktop only', (tester) async {
+      late String desktop;
+      late String android;
+      await tester.pumpWidget(
+        TestApp(
+          locale: const Locale('en'),
+          child: Builder(
+            builder: (context) {
+              desktop = homeTipMessage(
+                context,
+                HomeTip.purpose,
+                isDesktop: true,
+              );
+              android = homeTipMessage(
+                context,
+                HomeTip.purpose,
+                isDesktop: false,
+              );
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+
+      final l10n = currentAppLocalizations;
+      expect(desktop, contains(l10n.lanAllowList));
+      expect(android, isNot(contains(l10n.lanAllowList)));
+      expect(android, l10n.homeTipPurpose);
+    });
+  });
+}
+
+class _RecordingSetupAction extends SetupAction {
+  final modes = <Mode>[];
+  var reauthorizations = 0;
+
+  @override
+  void changeMode(Mode mode) => modes.add(mode);
+
+  @override
+  Future<void> reauthorizeCore() async => reauthorizations++;
+}
+
+class _MutableProfiles extends Profiles {
+  _MutableProfiles(this._initial);
+
+  final List<Profile> _initial;
+
+  @override
+  List<Profile> build() => _initial;
+
+  void setProfiles(List<Profile> profiles) => state = profiles;
+}

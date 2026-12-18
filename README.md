@@ -38,17 +38,30 @@ https://github.com/user-attachments/assets/86d28c96-c89a-4ff3-a594-acabcf82d8ec
 
 ## Quick Start
 
-### 1. Download the desktop deployer
+### Option A — Deploy directly inside Myntra (Recommended for Myntra users)
 
-| Your computer | Download |
+[Myntra](https://github.com/Link2theWorld/Myntra) (developed in `Link2theWorld/Myntra`; [`client/`](client/) here is a copy synced from its `main` every hour) includes a **built-in SSH server deployer**—no separate deployer download is needed:
+
+1. Download **Myntra** (`Myntra-*-windows-*-setup.exe` or `Myntra-*-macos-*.dmg`) from [GitHub Releases](https://github.com/Link2theWorld/mintyx/releases) (or [Link2theWorld/Myntra Releases](https://github.com/Link2theWorld/Myntra/releases)).
+2. Open **Add Server → Deploy New Server**, enter your VPS IP, SSH port, root/sudo credentials, region, and an optional domain (pointing directly to the VPS for automatic Let's Encrypt NaiveProxy + Hysteria2 lines).
+3. Click **Deploy**. Myntra instructs your VPS to download the standalone `mintyx-linux-amd64` / `mintyx-linux-arm64` server binary directly from GitHub Releases, verifies its SHA-256 checksum, sets up Xray-core, Caddy, and `mintyx-link`, and pairs the server straight into Myntra in memory.
+4. Save the one-time admin password shown at the end. You can later re-pair SSH credentials, upgrade `mintyx` / `xray` / `caddy-naive`, or reset the admin password directly from the server's settings in Myntra.
+
+### Option B — Standalone desktop deployer or Linux server binary (any client, scripts, or browser-only panel)
+
+#### 1. Download the standalone deployer or server binary
+
+| Target | Download |
 |---|---|
-| Windows 10 / 11 | [mintyx-deploy-windows.exe](https://github.com/Link2theWorld/mintyx/releases/latest/download/mintyx-deploy-windows.exe) |
-| macOS (Apple Silicon &amp; Intel) | [mintyx-deploy-macos.zip](https://github.com/Link2theWorld/mintyx/releases/latest/download/mintyx-deploy-macos.zip) |
-| Linux (`x86_64`) | [mintyx-deploy-linux.tar.gz](https://github.com/Link2theWorld/mintyx/releases/latest/download/mintyx-deploy-linux.tar.gz) |
+| Windows 10 / 11 (desktop deployer) | [mintyx-deploy-windows.exe](https://github.com/Link2theWorld/mintyx/releases/latest/download/mintyx-deploy-windows.exe) |
+| macOS Apple Silicon &amp; Intel (desktop deployer) | [mintyx-deploy-macos.zip](https://github.com/Link2theWorld/mintyx/releases/latest/download/mintyx-deploy-macos.zip) |
+| Linux `x86_64` (desktop/CLI deployer) | [mintyx-deploy-linux.tar.gz](https://github.com/Link2theWorld/mintyx/releases/latest/download/mintyx-deploy-linux.tar.gz) |
+| Linux `x86_64` VPS (standalone server binary with embedded Web UI) | [mintyx-linux-amd64](https://github.com/Link2theWorld/mintyx/releases/latest/download/mintyx-linux-amd64) |
+| Linux `arm64` VPS (standalone server binary with embedded Web UI) | [mintyx-linux-arm64](https://github.com/Link2theWorld/mintyx/releases/latest/download/mintyx-linux-arm64) |
 
-All builds and `SHA256SUMS` are published on [GitHub Releases](https://github.com/Link2theWorld/mintyx/releases).
+All builds and `SHA256SUMS.txt` are published on [GitHub Releases](https://github.com/Link2theWorld/mintyx/releases).
 
-### 2. Launch the deployer
+#### 2. Launch the deployer
 
 Double-click the `.exe` on Windows, or unzip and double-click `mintyx-deploy` on macOS. A terminal window opens and launches the local deployment UI in your browser—keep the window open until deployment finishes.
 
@@ -59,7 +72,7 @@ First-launch OS prompts:
 
 See [Deployer Guide](docs/deployer.md#第一次打开被系统拦住) for antivirus false positives and checksum verification.
 
-### 3. Deploy in one click
+#### 3. Deploy in one click
 
 1. Enter your VPS IP, SSH port, username, and password (or private key), then click **Connect**.
 2. Under **Choose a client**, pick the client you will use, then pick the server's region and click **Deploy**. Mintyx checks the OS, uploads the panel, installs Xray-core and Caddy (for NaiveProxy), and registers the systemd service automatically.
@@ -125,15 +138,23 @@ Yes. The deployer also exposes a non-interactive CLI documented in [Deployer CLI
 - [SPEC.md](SPEC.md): Full functional specification
 - [API.md](API.md): Panel HTTP API reference
 
-## Build from Source
+## Repository Layout, Build &amp; Release Modes
 
-Requires Go 1.27 and Node.js 26:
+This repository serves as the unified monorepo for both the Mintyx server and the Myntra client, while the client itself is developed and released in `Link2theWorld/Myntra`:
+
+- **Root (`cmd/`, `internal/`, `web/`, `go.mod`)**: Clean-room Mintyx server, embedded React web panel (`web/` embedded into `cmd/mintyx`), and standalone `mintyx-deploy` SSH deployer—kept 100% free of GPL/AGPL dependencies so the server remains MIT-relicensable.
+- **`client/`**: The [Myntra](https://github.com/Link2theWorld/Myntra) multi-platform client (under `client/LICENSE`, GPLv3), a copy of `Link2theWorld/Myntra` `main` (Concord edition, with its `concord` core submodule). `.github/workflows/sync-client.yml` refreshes it every hour with `scripts/import-client.sh` and fails pull requests that edit `client/` here; make client changes in Myntra.
+
+### Build from Source
+
+Requires Go 1.27 and Node.js 26 for the server &amp; standalone deployer:
 
 ```sh
 scripts/build-deployer.sh
+scripts/package-release.sh   # macOS: produces dist/release/{mintyx-linux-*,mintyx-deploy-*,SHA256SUMS.txt}
 ```
 
-The resulting deployer binaries land in `dist/` with both `amd64` and `arm64` panel binaries embedded. See [Deployer Guide](docs/deployer.md#构建).
+`dist/` receives both `mintyx-linux-amd64` / `mintyx-linux-arm64` (with `web/dist` embedded) and the desktop `mintyx-deploy` binaries. If you build `go build ./cmd/mintyx-deploy` directly without embedding the payload, you can still deploy any published server version with `mintyx-deploy deploy -release-tag <tag> [-release-sha256 <sha256>]`. See [Deployer Guide](docs/deployer.md#构建).
 
 The Caddy binary used for NaiveProxy lines is built reproducibly and verified against `build/caddy-naive/SHA256SUMS`:
 
@@ -141,13 +162,19 @@ The Caddy binary used for NaiveProxy lines is built reproducibly and verified ag
 build/caddy-naive/build.sh --check
 ```
 
+### Release Workflows
+
+- **Unified Same-Version Release (`v2.0.0+` tags, `.github/workflows/unified-release.yml`)**: Builds the server + web panel + `mintyx-deploy`, pins the exact `mintyx-linux-{amd64,arm64}` SHA-256 digests into the Myntra `client/` build via `--dart-define`, publishes the unified Server + Client release on `Link2theWorld/mintyx`. Myntra's own releases are unchanged.
+- **Standalone Server &amp; Deployer Release (`mintyx-v*` / `server-v*` / `v0.*` / `v1.*` tags or `workflow_dispatch`, `.github/workflows/build.yml`)**: Publishes standalone `mintyx-linux-amd64`, `mintyx-linux-arm64`, `mintyx-deploy-*`, and `SHA256SUMS.txt`.
+- **Standalone Client Release &amp; Sync (`client-v*` tags / `workflow_dispatch`, `.github/workflows/client.yml` + `sync-client.yml`)**: Runs Myntra client checks when `client/**` changes and builds client releases from the monorepo; `sync-client.yml` pulls `Link2theWorld/Myntra` `main` into `client/` every hour. Myntra stays the source of the client and keeps its own `v*` and `concord-v*` releases.
+
 ## Feedback &amp; Contact
 
 Found a bug or want to propose a feature? Open an [Issue](https://github.com/Link2theWorld/mintyx/issues) or submit a Pull Request. For everything else, email [i@fand.dev](mailto:i@fand.dev).
 
 ## License
 
-[GPLv3](LICENSE). Bundled handwritten UI fonts (Long Cang, Caveat) are licensed under the SIL Open Font License 1.1 (`web/src/assets/fonts/`). Xray-core (MPL 2.0) and `caddy-naive` (Caddy + `klzgrad/forwardproxy`, Apache-2.0) are downloaded and run as separate binaries under their respective licenses.
+Root Mintyx server, React web panel, and `mintyx-deploy` (`cmd/`, `internal/`, `web/`): currently distributed under [GPLv3](LICENSE), authored clean-room with MIT-compatible dependencies only so the server remains MIT-relicensable; `client/` carries the Myntra client under `client/LICENSE` (GPLv3). Bundled handwritten UI fonts (Long Cang, Caveat) are licensed under the SIL Open Font License 1.1 (`web/src/assets/fonts/`). Xray-core (MPL 2.0) and `caddy-naive` (Caddy + `klzgrad/forwardproxy`, Apache-2.0) are downloaded and run as separate binaries under their respective licenses.
 
 ---
 

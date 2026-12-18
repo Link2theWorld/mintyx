@@ -1,0 +1,77 @@
+# client/ is a copy of Link2theWorld/Myntra main. The client is changed and
+# released in Myntra; this workflow brings every new Myntra main into client/
+# and fails pull requests whose client/ differs from Myntra main, since the next
+# sync would overwrite such edits.
+name: sync-client
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "client/**"
+      - ".gitmodules"
+      - "scripts/import-client.sh"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-client-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Bring Myntra main into client/
+    if: github.event_name != 'pull_request' && github.repository == 'Link2theWorld/mintyx'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+
+      - name: Fetch Myntra main
+        run: git clone -q --depth 1 https://github.com/Link2theWorld/Myntra.git "$RUNNER_TEMP/myntra"
+
+      - name: Import into client/
+        run: scripts/import-client.sh "$RUNNER_TEMP/myntra" HEAD
+
+      - name: Commit and push
+        run: |
+          sha="$(git -C "$RUNNER_TEMP/myntra" rev-parse HEAD)"
+          if git diff --cached --quiet; then
+            echo "client/ already matches Link2theWorld/Myntra@$sha"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "chore(client): sync Myntra ${sha:0:9}" \
+            -m "client/ now matches Link2theWorld/Myntra@$sha."
+          git push -q origin HEAD:main
+          echo "client/ synced to Link2theWorld/Myntra@$sha"
+
+  check:
+    name: client/ matches Myntra main
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Fetch Myntra main
+        run: git clone -q --depth 1 https://github.com/Link2theWorld/Myntra.git "$RUNNER_TEMP/myntra"
+
+      - name: Compare
+        run: |
+          sha="$(git -C "$RUNNER_TEMP/myntra" rev-parse HEAD)"
+          scripts/import-client.sh "$RUNNER_TEMP/myntra" HEAD >/dev/null
+          if ! git diff --cached --quiet -- client .gitmodules; then
+            git diff --cached --stat -- client .gitmodules | tail -20
+            echo "::error::client/ differs from Link2theWorld/Myntra@$sha. Make client changes in Link2theWorld/Myntra; sync-client brings them here within the hour."
+            exit 1
+          fi
+          echo "client/ matches Link2theWorld/Myntra@$sha"

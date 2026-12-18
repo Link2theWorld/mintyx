@@ -1,6 +1,7 @@
 #!/bin/sh
-# Builds release copies of mintyx-deploy into dist/: the web frontend first, then the panel
-# for both Linux CPUs (embedded into the deployer as its payload), then the deployer itself.
+# Builds release copies of the standalone Linux panel binaries and mintyx-deploy into dist/:
+# the web frontend first, then the panel for both Linux CPUs (copied to dist/ and embedded into
+# the deployer as its payload), then the deployer itself.
 # Needs Go and Node 26. Set SKIP_WEB=1 to reuse an existing web/dist build.
 set -eu
 
@@ -22,12 +23,14 @@ fi
 cleanup() { rm -f "$payload_dir/mintyx-linux-amd64" "$payload_dir/mintyx-linux-arm64"; }
 trap cleanup EXIT
 
+mkdir -p "$out_dir"
 for arch in amd64 arm64; do
   echo "==> panel linux/$arch"
   CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w" -o "$payload_dir/mintyx-linux-$arch" ./cmd/mintyx
+  cp "$payload_dir/mintyx-linux-$arch" "$out_dir/mintyx-linux-$arch"
+  chmod 755 "$out_dir/mintyx-linux-$arch"
 done
 
-mkdir -p "$out_dir"
 for target in darwin/arm64 darwin/amd64 windows/amd64 linux/amd64; do
   os=${target%/*}
   arch=${target#*/}

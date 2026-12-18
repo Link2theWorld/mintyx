@@ -43,7 +43,8 @@ const (
 )
 
 const helpText = `Usage:
-  mintyx-deploy [-no-browser] [-panel-binary FILE]   open the deployer page in a browser
+  mintyx-deploy [-no-browser] [-panel-binary FILE | -release-tag TAG]
+                                                      open the deployer page in a browser
   mintyx-deploy <command> [flags]                     do the same work from the command line
 
 Commands:
@@ -90,10 +91,11 @@ func osEnv() cliEnv {
 	}
 }
 
-// panelPayload is the panel builds the deployer can upload.
+// panelPayload is the panel builds or release source the deployer can install.
 type panelPayload struct {
-	binary func(arch string) ([]byte, error)
-	archs  []string
+	binary  func(arch string) ([]byte, error)
+	release *deploy.PanelRelease
+	archs   []string
 }
 
 // loadPayload returns the builds inside this program, or the one file given with -panel-binary.
@@ -106,6 +108,52 @@ func loadPayload(path string) (panelPayload, error) {
 		return panelPayload{}, err
 	}
 	return panelPayload{binary: file.Binary, archs: []string{file.Arch}}, nil
+}
+
+// resolvePayload chooses between an explicit -panel-binary, an explicit -release-tag, and the
+// embedded payload built into the program (which remains the default whenever embedded).
+func resolvePayload(env cliEnv, panelBinary, releaseTag, releaseSHA256, releaseBase string) (panelPayload, *cliError) {
+	tag := strings.TrimSpace(releaseTag)
+	sha := strings.TrimSpace(releaseSHA256)
+	base := strings.TrimSpace(releaseBase)
+	if panelBinary != "" && tag != "" {
+		return panelPayload{}, usageError("release-tag", "-release-tag cannot be combined with -panel-binary")
+	}
+	if tag == "" && sha != "" {
+		return panelPayload{}, usageError("release-sha256", "-release-sha256 requires -release-tag")
+	}
+	if tag == "" && base != "" {
+		return panelPayload{}, usageError("release-base", "-release-base requires -release-tag")
+	}
+	if panelBinary != "" {
+		pl, err := env.payload(panelBinary)
+		if err != nil {
+			return panelPayload{}, usageError("panel-binary", "-panel-binary: %v", err)
+		}
+		return pl, nil
+	}
+	if tag == "" {
+		pl, err := env.payload("")
+		if err != nil {
+			return panelPayload{}, &cliError{Code: "error", Message: err.Error()}
+		}
+		return pl, nil
+	}
+	if !deploy.ValidReleaseTag(tag) {
+		return panelPayload{}, usageError("release-tag", "-release-tag %q is not a valid release tag", releaseTag)
+	}
+	if base != "" && !deploy.ValidReleaseBase(base) {
+		return panelPayload{}, usageError("release-base", "-release-base %q must be an http:// or https:// URL without query or fragment", releaseBase)
+	}
+	single, perArch, err := deploy.ParseReleaseSHA256(sha)
+	if err != nil {
+		return panelPayload{}, usageError("release-sha256", "-release-sha256: %v", err)
+	}
+	rel := &deploy.PanelRelease{Tag: tag, BaseURL: base, SHA256: single, PerArchSHA256: perArch}
+	if err := rel.Validate(); err != nil {
+		return panelPayload{}, usageError("release-tag", "%v", err)
+	}
+	return panelPayload{release: rel, archs: rel.Archs()}, nil
 }
 
 type commandFunc func(ctx context.Context, args []string, env cliEnv) int
@@ -229,7 +277,7 @@ func classify(err error) *cliError {
 	case errors.As(err, &unsupported):
 		e.Code = "unsupported"
 	case errors.Is(err, deploy.ErrNoPayload):
-		e.Code, e.Hint = "no_payload", "use a release download of mintyx-deploy, or pass -panel-binary with a Linux build of the panel for the server's CPU"
+		e.Code, e.Hint = "no_payload", "use a release download of mintyx-deploy, pass -panel-binary with a Linux build of the panel for the server's CPU, or pass -release-tag"
 	case errors.Is(err, deploy.ErrNoCoverSite):
 		e.Code, e.Hint = "no_cover_site", "the server reached no cover site; try again later, or with another -region"
 	case errors.Is(err, deploy.ErrPanelNotAnswering):
@@ -626,15 +674,18 @@ func cmdCheck(ctx context.Context, args []string, env cliEnv) int {
 	var l loginFlags
 	l.register(fs)
 	panelBinary := fs.String("panel-binary", "", "check against this Linux build of the panel instead of the ones inside this program")
+	releaseTag := fs.String("release-tag", "", "check against mintyx-linux-<arch> from this GitHub release tag when no panel is inside this program")
+	releaseSHA256 := fs.String("release-sha256", "", "expected SHA-256 hex digest (or amd64=<hex>,arm64=<hex>) for -release-tag")
+	releaseBase := fs.String("release-base", "", "release download root URL for -release-tag (default: "+deploy.DefaultPanelReleaseBase+")")
 	if exit, ok := r.parse(fs, args); !ok {
 		return exit
 	}
 	if _, _, e := l.address(); e != nil {
 		return r.fail(e)
 	}
-	pl, err := env.payload(*panelBinary)
-	if err != nil {
-		return r.fail(usageError("panel-binary", "-panel-binary: %v", err))
+	pl, cliErr := resolvePayload(env, *panelBinary, *releaseTag, *releaseSHA256, *releaseBase)
+	if cliErr != nil {
+		return r.fail(cliErr)
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
@@ -795,6 +846,9 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 	region := fs.String("region", "", "where the server is, to pick a nearby cover site: "+strings.Join(deploy.Regions, ", ")+"; empty if unsure")
 	clientName := fs.String("client-name", "", `the first visitor's name (default "Device 1")`)
 	panelBinary := fs.String("panel-binary", "", "upload this Linux build of the panel instead of the one inside this program")
+	releaseTag := fs.String("release-tag", "", "download mintyx-linux-<arch> on the server from this GitHub release tag (verified with SHA-256) when no panel is inside this program")
+	releaseSHA256 := fs.String("release-sha256", "", "expected SHA-256 hex digest (or amd64=<hex>,arm64=<hex>) for -release-tag; otherwise verified against the release's SHA256SUMS.txt")
+	releaseBase := fs.String("release-base", "", "release download root URL for -release-tag (default: "+deploy.DefaultPanelReleaseBase+")")
 	geoDir := fs.String("geo-dir", "", "an absolute directory on the server whose geoip.dat and geosite.dat Xray reads instead of those beside it; never written to")
 	updateGeo := fs.Bool("update-geo", false, "replace the geo files beside Xray with the release's; without it, files already there are kept")
 	noLine := fs.Bool("no-line", false, "stop after creating the admin: no line, no visitor, no firewall change, for moving over from 3x-ui with mintyx import-3xui; -region and -client-name go unused")
@@ -851,9 +905,9 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 	if admin == "" {
 		return r.fail(usageError("admin-user", "-admin-user must not be empty"))
 	}
-	pl, err := env.payload(*panelBinary)
-	if err != nil {
-		return r.fail(usageError("panel-binary", "-panel-binary: %v", err))
+	pl, cliErr := resolvePayload(env, *panelBinary, *releaseTag, *releaseSHA256, *releaseBase)
+	if cliErr != nil {
+		return r.fail(cliErr)
 	}
 	if len(pl.archs) == 0 {
 		// Stop before logging in: there is nothing this build could upload.
@@ -895,7 +949,7 @@ func cmdDeploy(ctx context.Context, args []string, env cliEnv) int {
 	}
 	earlier := env.getenv(envAdminPassword)
 	res, err := client.Deploy(ctx, deploy.Request{
-		Region: reg, ClientName: name, PanelBinary: pl.binary, Report: report, AdminPassword: earlier, AdminUser: admin,
+		Region: reg, ClientName: name, PanelBinary: pl.binary, PanelRelease: pl.release, Report: report, AdminPassword: earlier, AdminUser: admin,
 		GeoDir: *geoDir, UpdateGeo: *updateGeo, SkipFirstLine: *noLine, Domain: dom,
 	})
 	if res != nil {
@@ -1275,7 +1329,7 @@ func cmdVersion(_ context.Context, args []string, env cliEnv) int {
 	out := &versionOut{status: status{OK: true}, Version: version, Payload: nonNil(pl.archs)}
 	return r.emit(out, func(w io.Writer) {
 		if len(out.Payload) == 0 {
-			fmt.Fprintf(w, "mintyx-deploy %s, without a panel inside: pass -panel-binary to deploy\n", out.Version)
+			fmt.Fprintf(w, "mintyx-deploy %s, without a panel inside: pass -panel-binary or -release-tag to deploy\n", out.Version)
 			return
 		}
 		fmt.Fprintf(w, "mintyx-deploy %s, deploys to linux/%s\n", out.Version, strings.Join(out.Payload, ", linux/"))

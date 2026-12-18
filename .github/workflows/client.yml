@@ -1,0 +1,797 @@
+# Scheme 2 (Part A) — Standalone Myntra Client CI + Standalone client-v* Release.
+#
+# Runs all Myntra client verification suites (Dart, Plugins, Desktop debug builds, Go core,
+# Go desktop, Android JVM unit tests, Rust crates, Windows helper) whenever client/** changes,
+# and supports standalone client releases from the monorepo on client-v* tags or workflow_dispatch.
+# client/ is a copy of Link2theWorld/Myntra main kept current by sync-client.yml; Myntra keeps
+# its own CI and releases.
+name: client
+
+on:
+  push:
+    branches: [main, dev]
+    tags:
+      - "client-v*"
+  pull_request:
+    paths:
+      - "client/**"
+      - ".gitmodules"
+      - ".github/workflows/client.yml"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional standalone client release tag (e.g. client-v0.9.6 or client-v0.9.6-pre.1)"
+        required: false
+        default: ""
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/client-v') }}
+
+env:
+  BRANCH_CACHE: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  FLUTTER_VERSION: "3.50.1"
+  GO_VERSION: "1.27.1"
+  NDK_VERSION: r28c
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    name: Detect client scope
+    runs-on: ubuntu-latest
+    outputs:
+      run_checks: ${{ steps.scope.outputs.run_checks }}
+      is_release: ${{ steps.scope.outputs.is_release }}
+      release_tag: ${{ steps.scope.outputs.release_tag }}
+      client_tag: ${{ steps.scope.outputs.client_tag }}
+      is_stable: ${{ steps.scope.outputs.is_stable }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          IS_PRIVATE: ${{ github.event.repository.private }}
+          BEFORE_SHA: ${{ github.event.before }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          if [[ ! -f client/pubspec.yaml ]]; then
+            echo "run_checks=false" >> "$GITHUB_OUTPUT"
+            echo "is_release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          release_tag=""
+          if [[ "$REF_TYPE" == "tag" && "$REF_NAME" == client-v* ]]; then
+            release_tag="$REF_NAME"
+          elif [[ "$EVENT_NAME" == "workflow_dispatch" && -n "$INPUT_TAG" ]]; then
+            release_tag="$INPUT_TAG"
+          fi
+
+          client_tag="${release_tag#client-}"
+          is_release="false"
+          is_stable="false"
+          if [[ -n "$release_tag" ]]; then
+            is_release="true"
+            if [[ "$client_tag" != *-* ]]; then
+              is_stable="true"
+            fi
+          fi
+          {
+            echo "release_tag=$release_tag"
+            echo "client_tag=$client_tag"
+            echo "is_release=$is_release"
+            echo "is_stable=$is_stable"
+          } >> "$GITHUB_OUTPUT"
+
+          if [[ "$IS_PRIVATE" == "true" && "$EVENT_NAME" != "workflow_dispatch" && "$is_release" != "true" ]]; then
+            echo "run_checks=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ "$EVENT_NAME" != "push" || "$REF_TYPE" == "tag" ]]; then
+            echo "run_checks=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ -z "$BEFORE_SHA" || "$BEFORE_SHA" == "0000000000000000000000000000000000000000" ]] || \
+             ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+            echo "run_checks=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if git diff --name-only "$BEFORE_SHA" HEAD | grep -Eq '^(client/|\.gitmodules$|\.github/workflows/client\.yml$)'; then
+            echo "run_checks=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run_checks=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  dart:
+    name: Client Dart
+    needs: changes
+    if: needs.changes.outputs.run_checks == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          submodules: true
+
+      - name: Test git hooks
+        run: bash tool/hooks/test.sh
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: client/plugins/rust_api/rust
+          cache-directories: client/.dart_tool/hooks_runner
+          save-if: ${{ env.BRANCH_CACHE }}
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: ${{ env.BRANCH_CACHE }}
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Check format
+        run: dart format --output=none --set-exit-if-changed lib test tool plugins
+
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+
+      - name: Analyze with the rsFeature checks stripped
+        run: bash tool/strip_check.sh
+
+      - name: Skip the Go core build hook
+        run: |
+          yq -i '.hooks.user_defines.setup.build_assets = false' pubspec.yaml
+
+      - name: Run tests
+        run: dart run tool/test.dart -- --reporter expanded --coverage
+
+      - name: Check coverage
+        run: dart run tool/check_coverage.dart coverage/lcov.info 75
+
+  plugins:
+    name: Client Plugins
+    needs: changes
+    if: needs.changes.outputs.run_checks == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          submodules: true
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: ${{ env.BRANCH_CACHE }}
+
+      - name: Validate local Flutter packages
+        run: bash tool/check_plugins.sh
+
+      - name: Validate setup hooks package
+        working-directory: client/plugins/setup/setup_hooks
+        run: |
+          dart pub get
+          dart analyze
+          dart test
+
+  desktop:
+    name: Client Desktop ${{ matrix.platform }}
+    needs: changes
+    if: needs.changes.outputs.run_checks == 'true' && needs.changes.outputs.is_release != 'true'
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: client
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            os: windows-2022
+          - platform: macos
+            os: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          submodules: recursive
+
+      - name: Setup Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: |
+            client/core/go.sum
+            client/plugins/setup/setup_hooks/lib/src/go_builder.dart
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: client-desktop-${{ matrix.platform }}
+          workspaces: |
+            client/services/helper
+            client/plugins/rust_api/rust
+          cache-directories: client/.dart_tool/hooks_runner
+
+      # Git for Windows 2.56.1.windows.2 no longer puts unzip on Git Bash's PATH,
+      # which subosito/flutter-action needs to unpack the Windows SDK zip.
+      - name: Ensure unzip for Flutter (Windows)
+        if: matrix.platform == 'windows'
+        shell: bash
+        run: |
+          if ! command -v unzip >/dev/null; then
+            choco install unzip --version 6.0.0.20250209 --yes --no-progress
+            echo "C:/ProgramData/chocolatey/bin" >> "$GITHUB_PATH"
+          fi
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Setup Xcode
+        if: matrix.platform == 'macos'
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.3.app || sudo xcode-select -s /Applications/Xcode_26.2.app
+          xcodebuild -version
+
+      - name: Enable git long paths (Windows)
+        if: matrix.platform == 'windows'
+        run: git config --global core.longpaths true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build debug bundle
+        run: flutter build ${{ matrix.platform }} --debug
+
+  go:
+    name: Client Go core
+    needs: changes
+    if: needs.changes.outputs.run_checks == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          submodules: recursive
+
+      - name: Setup Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: ${{ env.BRANCH_CACHE }}
+          cache-dependency-path: client/core/go.sum
+
+      - name: Validate Go core wrapper
+        working-directory: client/core
+        env:
+          CGO_ENABLED: 0
+        run: |
+          if ! compgen -G '*_test.go' > /dev/null; then
+            echo 'No Go tests found in client/core/; the test step would pass vacuously.' >&2
+            exit 1
+          fi
+          test -z "$(gofmt -l ./*.go ./cmd ./killswitch ./mobile ./naive ./platform ./timezone ./tun)" || {
+            gofmt -l ./*.go ./cmd ./killswitch ./mobile ./naive ./platform ./timezone ./tun >&2
+            exit 1
+          }
+          go test -count=1 . ./killswitch ./naive
+          go vet . ./cmd/... ./killswitch ./naive
+          GOOS=linux go vet ./platform
+          GOOS=windows go vet . ./cmd/repair ./killswitch
+          GOOS=darwin go vet . ./killswitch
+
+      - name: Validate the Android core library
+        working-directory: client/core
+        env:
+          CGO_ENABLED: 0
+        run: |
+          tags="$(sed -n 's/^tags: *//p' ../build_config.yaml)"
+          test -n "$tags" || { echo 'Could not read tags from build_config.yaml' >&2; exit 1; }
+          GOOS=android GOARCH=arm64 go vet "-tags=$tags" . ./mobile ./tun ./platform
+
+  go-desktop:
+    name: Client Go core ${{ matrix.platform }}
+    needs: changes
+    if: needs.changes.outputs.run_checks == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            os: windows-2022
+          - platform: macos
+            os: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          submodules: recursive
+
+      - name: Setup Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: ${{ env.BRANCH_CACHE }}
+          cache-dependency-path: client/core/go.sum
+
+      - name: Run the kill switch, naive, host and reap tests
+        working-directory: client/core
+        shell: bash
+        env:
+          CGO_ENABLED: 0
+        run: |
+          go test -count=1 ./killswitch ./naive
+          go test -count=1 -run '^(TestHost|TestReap)' .
+          if [ "$RUNNER_OS" = Windows ]; then go test -count=1 ./cmd/repair; fi
+
+  android:
+    name: Client Android unit tests
+    needs: changes
+    if: needs.changes.outputs.run_checks == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          submodules: recursive
+
+      - name: Setup Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: ${{ env.BRANCH_CACHE }}
+          cache-dependency-path: |
+            client/core/go.sum
+            client/android/core/build.gradle.kts
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: ${{ env.BRANCH_CACHE }}
+
+      - name: Install dependencies
+        working-directory: client
+        run: flutter pub get
+
+      - name: Setup NDK
+        uses: nttld/setup-ndk@ed92fe6cadad69be94a966a7ee3271275e62f779 # v1.6.0
+        id: ndk
+        with:
+          ndk-version: ${{ env.NDK_VERSION }}
+          link-to-sdk: true
+
+      - name: Setup Java
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/dev' }}
+
+      - name: Run Android unit tests
+        working-directory: client/android
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          {
+            echo "flutter.sdk=$FLUTTER_ROOT"
+            echo "sdk.dir=$ANDROID_HOME"
+          } > local.properties
+          wrapper="$FLUTTER_ROOT/bin/cache/artifacts/gradle_wrapper"
+          test -d "$wrapper" || flutter precache
+          cp -R "$wrapper/." .
+          chmod +x gradlew
+          ./gradlew :common:testDebugUnitTest :service:testDebugUnitTest :app:testDebugUnitTest \
+            -Ptarget-platform=android-arm64 \
+            -x :app:compileFlutterBuildDebug -x :app:copyFlutterAssetsDebug
+
+  rust:
+    name: Client Rust
+    needs: changes
+    if: needs.changes.outputs.run_checks == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            client/services/helper
+            client/plugins/rust_api/rust
+          save-if: ${{ env.BRANCH_CACHE }}
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev
+
+      - name: Check format
+        run: |
+          cargo fmt --manifest-path services/helper/Cargo.toml -- --check
+          cargo fmt --manifest-path plugins/rust_api/rust/Cargo.toml -- --check
+
+      - name: Run tests
+        run: |
+          cargo test --manifest-path services/helper/Cargo.toml
+          cargo test --manifest-path plugins/rust_api/rust/Cargo.toml
+
+  windows-helper-test:
+    name: Client Windows helper test
+    needs: changes
+    if: needs.changes.outputs.run_checks == 'true'
+    runs-on: windows-2022
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            client/services/helper
+            client/plugins/rust_api/rust
+          save-if: ${{ env.BRANCH_CACHE }}
+
+      - name: Check format
+        run: cargo fmt --manifest-path services/helper/Cargo.toml -- --check
+
+      - name: Run Windows service tests
+        run: cargo test --manifest-path services/helper/Cargo.toml --features windows-service
+
+      - name: Run Windows IPC tests
+        run: cargo test --manifest-path plugins/rust_api/rust/Cargo.toml --lib ipc
+
+  version:
+    name: Resolve standalone client version
+    needs: changes
+    if: needs.changes.outputs.is_release == 'true' && (github.event_name == 'workflow_dispatch' || github.repository == 'Link2theWorld/mintyx')
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+      client_tag: ${{ steps.tag.outputs.client_tag }}
+      release_tag: ${{ needs.changes.outputs.release_tag }}
+      is_stable: ${{ needs.changes.outputs.is_stable }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: client/pubspec.yaml
+          sparse-checkout-cone-mode: false
+
+      - name: Resolve the version from the tag
+        id: tag
+        env:
+          RAW_TAG: ${{ needs.changes.outputs.release_tag }}
+        run: |
+          client_tag="${RAW_TAG#client-}"
+          if [[ ! "$client_tag" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)(-pre\.[0-9]+(\+[0-9]+)?)?$ ]]; then
+            echo "::error::$RAW_TAG must match client-vX.Y.Z or client-vX.Y.Z-pre.N[+M] (or vX.Y.Z via dispatch)"
+            exit 1
+          fi
+          name="${BASH_REMATCH[1]}"
+          committed="$(sed -n 's/^version: .*+\([0-9]*\)$/\1/p' client/pubspec.yaml)"
+          build="$(date -u +%Y%m%d%H)"
+          if ((build <= ${committed:-0})); then
+            build=$((committed + 1))
+          fi
+          echo "client_tag=$client_tag" >> "$GITHUB_OUTPUT"
+          echo "version=$name+$build" >> "$GITHUB_OUTPUT"
+          echo "$RAW_TAG ($client_tag) builds $name+$build"
+
+  build:
+    name: Build standalone client ${{ matrix.platform }}-${{ matrix.arch }}
+    needs: version
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: client
+    strategy:
+      matrix:
+        include:
+          - platform: windows
+            os: Windows-2022
+            arch: amd64
+          - platform: macos
+            os: macos-15-intel
+            arch: amd64
+          - platform: macos
+            os: macos-latest
+            arch: arm64
+          - platform: windows
+            os: windows-11-arm
+            arch: arm64
+            flutter-channel: master
+    steps:
+      - name: Setup rust
+        if: startsWith(matrix.os, 'windows-11-arm')
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://win.rustup.rs/aarch64" -OutFile rustup-init.exe
+          .\rustup-init.exe -y --default-toolchain stable
+          $cargoPath = "$env:USERPROFILE\.cargo\bin"
+          Add-Content $env:GITHUB_PATH $cargoPath
+
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          submodules: recursive
+
+      - name: Apply the tag's version
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          sed "s/^version: .*/version: $VERSION/" pubspec.yaml > pubspec.yaml.tmp
+          mv pubspec.yaml.tmp pubspec.yaml
+
+      - name: Setup Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: ${{ env.BRANCH_CACHE }}
+          cache-dependency-path: client/core/go.sum
+
+      - name: Enable git long paths (Windows)
+        if: startsWith(matrix.os, 'windows')
+        run: git config --global core.longpaths true
+
+      # Git for Windows 2.56.1.windows.2 no longer puts unzip on Git Bash's PATH,
+      # which subosito/flutter-action needs to unpack the Windows SDK zip.
+      - name: Ensure unzip for Flutter (Windows)
+        if: matrix.platform == 'windows'
+        shell: bash
+        run: |
+          if ! command -v unzip >/dev/null; then
+            choco install unzip --version 6.0.0.20250209 --yes --no-progress
+            echo "C:/ProgramData/chocolatey/bin" >> "$GITHUB_PATH"
+          fi
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: ${{ matrix.flutter-channel || 'stable' }}
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: ${{ env.BRANCH_CACHE }}
+
+      - name: Setup Xcode
+        if: startsWith(matrix.platform, 'macos')
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.3.app || sudo xcode-select -s /Applications/Xcode_26.2.app
+          xcodebuild -version
+
+      - name: Get Flutter Dependency
+        run: |
+          flutter --version
+          flutter pub get
+
+      - name: Disable Impeller on Intel macOS
+        if: matrix.platform == 'macos' && matrix.arch == 'amd64'
+        run: plutil -replace FLTEnableImpeller -bool NO macos/Runner/Info.plist
+
+      - name: Fetch CA certificates
+        shell: bash
+        env:
+          CA_BUNDLE: cacert-2026-09-25.pem
+          CA_BUNDLE_SHA256: a41b5d356aea97a529fe27e0f7316d2f9d946d75927476cf9cf1b90637d00505
+        run: |
+          bundle=core/Clash.Meta/component/ca/ca-certificates.crt
+          curl -fsSL --retry 3 -o "$bundle" "https://curl.se/ca/$CA_BUNDLE"
+          echo "$CA_BUNDLE_SHA256  $bundle" | sha256sum -c -
+
+      - name: Import the Developer ID certificate
+        if: startsWith(matrix.platform, 'macos')
+        env:
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          for name in MACOS_CERTIFICATE_P12 MACOS_CERTIFICATE_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::The $name secret is not set; see macOS Signing in client/.agents/commands.md"
+              exit 1
+            fi
+          done
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(openssl rand -base64 32)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          certificate="$RUNNER_TEMP/certificate.p12"
+          base64 --decode <<< "$MACOS_CERTIFICATE_P12" > "$certificate"
+          security import "$certificate" -k "$keychain" -P "$MACOS_CERTIFICATE_PASSWORD" -f pkcs12 -T /usr/bin/codesign
+          rm -f "$certificate"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          identity="$(security find-identity -v -p codesigning "$keychain" | awk '/"Developer ID Application: / { print $2; exit }')"
+          name="$(security find-identity -v -p codesigning "$keychain" | grep -m 1 -o '"Developer ID Application: .*"')"
+          team="$(sed -E 's/.*\(([A-Z0-9]{10})\)"$/\1/' <<< "$name")"
+          if [[ -z "$identity" || ! "$team" =~ ^[A-Z0-9]{10}$ ]]; then
+            echo "::error::MACOS_CERTIFICATE_P12 holds no Developer ID Application identity"
+            exit 1
+          fi
+          echo "Signing as $name"
+          xcrun notarytool store-credentials myntra-notary --apple-id "$APPLE_ID" --team-id "$team" \
+            --password "$APPLE_APP_SPECIFIC_PASSWORD" --keychain "$keychain"
+          {
+            echo "MYNTRA_MACOS_SIGNING_IDENTITY=$identity"
+            echo "MYNTRA_MACOS_NOTARY_PROFILE=myntra-notary"
+            echo "MYNTRA_MACOS_KEYCHAIN=$keychain"
+          } >> "$GITHUB_ENV"
+
+      - name: Package client
+        env:
+          FLUTTER_MACOS_ARM64_ONLY: ${{ matrix.platform == 'macos' && matrix.arch == 'arm64' }}
+          CLIENT_TAG: ${{ needs.version.outputs.client_tag }}
+          IS_STABLE: ${{ needs.version.outputs.is_stable }}
+        shell: bash
+        run: |
+          env_args=()
+          if [[ "$IS_STABLE" == "true" ]]; then
+            env_args=(--env stable)
+          fi
+          dart tool/package.dart ${{ matrix.platform }} --tag "$CLIENT_TAG" "${env_args[@]}" -v
+
+      - name: Upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: client-artifact-${{ matrix.platform }}-${{ matrix.arch }}
+          path: client/dist
+          overwrite: true
+
+      - name: Delete the signing keychain
+        if: always() && env.MYNTRA_MACOS_KEYCHAIN != ''
+        run: security delete-keychain "$MYNTRA_MACOS_KEYCHAIN"
+
+  upload:
+    name: Publish standalone client release
+    permissions:
+      contents: write
+    needs: [version, build, dart, plugins, go, go-desktop, android, rust, windows-helper-test]
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          submodules: true
+
+      - name: Apply the tag's version
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          sed -i "s/^version: .*/version: $VERSION/" pubspec.yaml
+
+      - name: Download
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: client/artifacts/
+          pattern: client-artifact-*
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: ${{ env.BRANCH_CACHE }}
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Skip native build hooks
+        run: |
+          yq -i '.hooks.user_defines.setup.build_assets = false | .hooks.user_defines.rust_api.build_assets = false' pubspec.yaml
+
+      - name: Merge the build manifests
+        run: dart run tool/package.dart merge artifacts/* --out dist
+
+      - name: Sign the checksums
+        env:
+          MYNTRA_UPDATE_SIGNING_KEY: ${{ secrets.MYNTRA_UPDATE_SIGNING_KEY }}
+        run: dart run tool/package.dart sign dist
+
+      - name: Generate release notes
+        shell: bash
+        env:
+          CLIENT_TAG: ${{ needs.version.outputs.client_tag }}
+          RELEASE_TAG: ${{ needs.version.outputs.release_tag }}
+        run: |
+          if jq -e --arg t "$CLIENT_TAG" '.versions[] | select(.tag == $t)' changelog.json >/dev/null 2>&1; then
+            dart run tool/changelog.dart render release --tag "$CLIENT_TAG" --out release_base.md
+          else
+            dart run tool/changelog.dart render release --out release_base.md
+          fi
+          version="$(jq -r '.artifacts[0].version' dist/manifest.json)"
+          cp release_base.md release_monorepo.md
+          sed -e "s|Link2theWorld/Myntra|${GITHUB_REPOSITORY}|g" -e "s|TAG|$RELEASE_TAG|g" -e "s|VERSION|$version|g" \
+            ./.github/release_template.md >> release_monorepo.md
+
+      - name: Check every file the release is looked up by
+        run: dart run tool/package.dart check dist
+
+      - name: Setup Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: ${{ env.BRANCH_CACHE }}
+          cache-dependency-path: client/core/go.sum
+
+      - name: Build the repair tools
+        working-directory: client/core
+        env:
+          CGO_ENABLED: 0
+        run: |
+          mkdir -p ../repair
+          for arch in amd64 arm64; do
+            GOOS=windows GOARCH="$arch" go build -trimpath -ldflags='-s -w' -o "../repair/MyntraRepair-windows-$arch.exe" ./cmd/repair
+          done
+          cd cmd/repair && zip -X ../../../repair/MyntraRepair-macos.zip MyntraRepair.command
+
+      - name: Publish standalone client release on monorepo
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.version.outputs.release_tag }}
+          IS_STABLE: ${{ needs.version.outputs.is_stable }}
+        run: |
+          flags=(--latest=false)
+          if [[ "$IS_STABLE" != "true" ]]; then
+            flags+=(--prerelease)
+          fi
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" dist/* repair/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$RELEASE_TAG" dist/* repair/* \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "Myntra ${RELEASE_TAG#client-}" \
+              --notes-file release_monorepo.md \
+              "${flags[@]}"
+          fi

@@ -78,7 +78,12 @@ type Request struct {
 	// ClientName names the first client; empty means "Device 1".
 	ClientName string
 	// PanelBinary returns the Linux panel executable for "amd64" or "arm64", or ErrNoPayload.
+	// When both PanelBinary and PanelRelease are set, an embedded PanelBinary takes precedence
+	// and PanelRelease is used only if PanelBinary returns ErrNoPayload.
 	PanelBinary func(arch string) ([]byte, error)
+	// PanelRelease, when set and no PanelBinary is available, tells the remote server to download
+	// mintyx-linux-<arch> from that release and verify its SHA-256 checksum before installing.
+	PanelRelease *PanelRelease
 	// Report is called as each step starts and ends; nil is allowed.
 	Report func(step StepID, status StepStatus, detail string)
 	// PanelWait bounds how long the freshly started panel may take to answer; zero means 45s.
@@ -218,7 +223,12 @@ func (c *Client) Deploy(ctx context.Context, req Request) (*Result, error) {
 	if req.GeoDir != "" && !ValidGeoDir(req.GeoDir) {
 		return nil, fmt.Errorf("geo directory %q must be an absolute path of letters, digits and ._-/", req.GeoDir)
 	}
-	if req.PanelBinary == nil {
+	if req.PanelRelease != nil {
+		if err := req.PanelRelease.Validate(); err != nil {
+			return nil, err
+		}
+	}
+	if req.PanelBinary == nil && req.PanelRelease == nil {
 		return nil, ErrNoPayload
 	}
 	d := &deployRun{c: c, req: req, res: &Result{}}
@@ -249,7 +259,11 @@ func contains(list []string, v string) bool {
 }
 
 func (d *deployRun) run(ctx context.Context) error {
-	var binary []byte
+	var (
+		binary         []byte
+		useRelease     bool
+		pinnedPanelSHA string
+	)
 	if err := d.step(StepInspect, func() (string, error) {
 		host, err := d.c.Inspect(ctx)
 		if err != nil {
@@ -260,8 +274,22 @@ func (d *deployRun) run(ctx context.Context) error {
 		}
 		d.res.Arch = host.Arch
 		// Asked for here so a build without the payload stops before anything is changed.
-		if binary, err = d.req.PanelBinary(host.Arch); err != nil {
-			return "", err
+		if d.req.PanelBinary != nil {
+			binary, err = d.req.PanelBinary(host.Arch)
+			if err != nil && errors.Is(err, ErrNoPayload) && d.req.PanelRelease != nil {
+				useRelease = true
+				err = nil
+			}
+			if err != nil {
+				return "", err
+			}
+		} else {
+			useRelease = true
+		}
+		if useRelease {
+			if pinnedPanelSHA, err = d.req.PanelRelease.PinnedFor(host.Arch); err != nil {
+				return "", err
+			}
 		}
 		return "linux/" + host.Arch, nil
 	}); err != nil {
@@ -270,6 +298,13 @@ func (d *deployRun) run(ctx context.Context) error {
 
 	restartService := false
 	if err := d.step(StepPanel, func() (string, error) {
+		if useRelease {
+			detail, replaced, err := d.installPanelFromRelease(ctx, d.res.Arch, pinnedPanelSHA)
+			if replaced {
+				restartService = true
+			}
+			return detail, err
+		}
 		sum := sha256.Sum256(binary)
 		have, err := d.c.remoteSHA256(ctx, PanelBinaryPath)
 		if err != nil {
