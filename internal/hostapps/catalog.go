@@ -48,6 +48,10 @@ type Vendor struct {
 	// Also are other places the maker's documentation installs the same app to, so that a copy
 	// put there by hand shows as installed too.
 	Also []string
+	// InHome are where the maker's installer puts Command when an account other than root runs
+	// it, relative to that account's home. Such a copy is the account's own: it is listed, run
+	// only as that account, and never removed by the panel.
+	InHome []string
 	// Needs are Debian packages the install takes from apt first. A removal leaves them, as an apt
 	// removal leaves what came with the package.
 	Needs []string
@@ -133,7 +137,8 @@ var Catalog = []App{
 		Units: []string{"fail2ban.service"}, Terminal: "fail2ban-client status sshd"},
 
 	// The AI agents are tools: no service, no port. Hermes Agent and OpenClaw can also run a
-	// gateway as a service; the user sets that up over SSH with their own commands.
+	// gateway as a service; the user sets that up over SSH with their own commands. The panel
+	// looks after the gateways of Hermes Agent it finds (hermes.go), never one of OpenClaw.
 
 	// https://code.claude.com/docs/en/setup: the recommended native installer. It checks the
 	// binary against the release manifest's SHA-256, puts it under ~/.local/share/claude with a
@@ -141,6 +146,7 @@ var Catalog = []App{
 	{ID: "claude-code", Category: CategoryAI, Vendor: &Vendor{
 		Command: "claude",
 		Home:    rootHome + "/.local/bin/claude",
+		InHome:  []string{".local/bin/claude"},
 		Needs:   []string{"curl", "ca-certificates"},
 		Install: script("claude-code", "https://claude.ai/install.sh"),
 		Remove: [][]string{
@@ -157,6 +163,7 @@ var Catalog = []App{
 	{ID: "codex", Category: CategoryAI, Vendor: &Vendor{
 		Command:  "codex",
 		Also:     []string{rootHome + "/.local/bin/codex"},
+		InHome:   []string{".local/bin/codex"},
 		Needs:    []string{"nodejs", "npm"},
 		NeedsFor: "npm",
 		Install:  [][]string{{"npm", "install", "-g", "--engine-strict", "@openai/codex"}},
@@ -171,6 +178,7 @@ var Catalog = []App{
 	{ID: "hermes-agent", Category: CategoryAI, Vendor: &Vendor{
 		Command: "hermes",
 		Home:    rootHome + "/.local/bin/hermes",
+		InHome:  []string{".local/bin/hermes"},
 		Needs:   []string{"git", "curl", "ca-certificates", "libatomic1"},
 		Install: script("hermes-agent", "https://hermes-agent.nousresearch.com/install.sh", "--non-interactive"),
 		Remove:  [][]string{{rootHome + "/.local/bin/hermes", "uninstall", "--yes"}},
@@ -186,6 +194,7 @@ var Catalog = []App{
 		Command: "openclaw",
 		Home:    "/opt/openclaw/bin/openclaw",
 		Also:    []string{rootHome + "/.openclaw/bin/openclaw"},
+		InHome:  []string{".openclaw/bin/openclaw"},
 		Needs:   []string{"git", "curl", "ca-certificates"},
 		Install: script("openclaw", "https://openclaw.ai/install-cli.sh", "--prefix", "/opt/openclaw", "--no-onboard"),
 		Remove:  [][]string{{"rm", "-rf", "/opt/openclaw"}},

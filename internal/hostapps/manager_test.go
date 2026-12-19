@@ -36,8 +36,17 @@ type fakeHost struct {
 	failWrite error             // when set, writing a catalog file fails with it
 	checks    int               // --version runs
 	// makers do what a maker's installer or removal does, keyed by the script's URL or by the
-	// whole command line.
+	// whole command line; a command run as an account is keyed "as <account>: <command line>".
 	makers map[string]func(h *fakeHost)
+
+	// What Hermes Agent's side of the panel reads.
+	root       string                       // FSRoot
+	accounts   []Account                    // the regular accounts
+	units      map[string]map[string]string // unit -> what systemctl show prints for it
+	oldSystemd bool                         // systemctl show refuses --timestamp=unix
+	journal    map[string]string            // unit -> its journal
+	agentFail  map[string]string            // "as <account>: <command line>" -> what it prints as it fails
+	asRan      []string                     // every runuser command line, whole
 }
 
 func newFakeHost() *fakeHost {
@@ -45,6 +54,7 @@ func newFakeHost() *fakeHost {
 		installed: map[string]string{}, active: map[string]bool{}, fail: map[string]error{},
 		links: map[string]string{}, programs: map[string]string{}, files: map[string]string{},
 		slow: map[string]bool{}, makers: maps.Clone(makers),
+		root: "/nonexistent/mintyx-test", units: map[string]map[string]string{}, journal: map[string]string{}, agentFail: map[string]string{},
 	}
 }
 
@@ -138,6 +148,9 @@ func (h *fakeHost) exec(ctx context.Context, name string, args ...string) ([]byt
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	line := name + " " + strings.Join(args, " ")
+	if name == "runuser" {
+		return h.runAs(args)
+	}
 	// Checking where an AI agent's command is: not a change, so not recorded.
 	if strings.HasPrefix(name, "/") && slices.Equal(args, []string{"--version"}) {
 		h.checks++
@@ -157,7 +170,12 @@ func (h *fakeHost) exec(ctx context.Context, name string, args ...string) ([]byt
 			return []byte("dpkg-query: no packages found"), errors.New("exit status 1")
 		}
 		return []byte("installed\n" + v), nil
+	case "journalctl":
+		return []byte(h.journal[args[1]]), nil
 	case "systemctl":
+		if args[0] == "show" {
+			return h.show(args[1:])
+		}
 		if args[0] == "is-active" {
 			if h.active[args[1]] {
 				return []byte("active\n"), nil
@@ -232,6 +250,56 @@ func (h *fakeHost) exec(ctx context.Context, name string, args ...string) ([]byt
 	return nil, nil
 }
 
+// runAs is runuser -u ACCOUNT -- env -i NAME=VALUE... PROGRAM ARGS...: a version check answers
+// as a check run by root does; any other command is recorded, and fails or acts as set up.
+func (h *fakeHost) runAs(args []string) ([]byte, error) {
+	h.asRan = append(h.asRan, "runuser "+strings.Join(args, " "))
+	if len(args) < 6 || args[0] != "-u" || args[2] != "--" || args[3] != "env" || args[4] != "-i" {
+		return nil, errors.New("unexpected runuser command")
+	}
+	i := 5
+	for i < len(args) && strings.Contains(args[i], "=") && !strings.HasPrefix(args[i], "/") {
+		i++
+	}
+	prog, rest := args[i], args[i+1:]
+	if slices.Equal(rest, []string{"--version"}) {
+		h.checks++
+		return h.version(prog)
+	}
+	line := "as " + args[1] + ": " + prog + " " + strings.Join(rest, " ")
+	h.ran = append(h.ran, line)
+	if out, ok := h.agentFail[line]; ok {
+		return []byte(out), errors.New("exit status 1")
+	}
+	if do := h.makers[line]; do != nil {
+		do(h)
+	}
+	return nil, nil
+}
+
+// show is systemctl show -p ... [--timestamp=unix] UNIT...
+func (h *fakeHost) show(args []string) ([]byte, error) {
+	unix := slices.Contains(args, "--timestamp=unix")
+	if unix && h.oldSystemd {
+		return []byte("systemctl: unrecognized option '--timestamp=unix'\n"), errors.New("exit status 1")
+	}
+	var blocks []string
+	for _, a := range args {
+		if !strings.HasSuffix(a, ".service") || slices.Contains([]string{"-p"}, a) {
+			continue
+		}
+		props := h.units[a]
+		b := "Id=" + a + "\nDescription=" + props["Description"] + "\nActiveState=" + props["ActiveState"] + "\nUnitFileState=" + props["UnitFileState"] + "\n"
+		if unix {
+			b += "ActiveEnterTimestamp=" + props["ActiveEnterTimestamp"] + "\n"
+		} else {
+			b += "ActiveEnterTimestamp=Mon 2026-12-14 14:21:37 UTC\n"
+		}
+		blocks = append(blocks, b)
+	}
+	return []byte(strings.Join(blocks, "\n")), nil
+}
+
 // writeFile puts a catalog file in files, as the manager's own writeFile puts it on disk.
 func (h *fakeHost) writeFile(path string, data []byte) error {
 	h.mu.Lock()
@@ -260,6 +328,8 @@ func newManager(h *fakeHost, busyPorts ...int) *Manager {
 		Unsupported: func() string { return "" },
 		PortFree:    func(p int) bool { return !slices.Contains(busyPorts, p) },
 		WriteFile:   h.writeFile,
+		Accounts:    func() []Account { return h.accounts },
+		FSRoot:      h.root,
 	})
 }
 

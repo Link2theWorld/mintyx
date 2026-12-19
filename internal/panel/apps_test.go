@@ -57,6 +57,8 @@ func appsFixture(t *testing.T, apt *fakeApt, busyPorts ...int) (*fixture, *hosta
 		PortFree:    func(p int) bool { return !slices.Contains(busyPorts, p) },
 		// Never this machine's /etc.
 		WriteFile: func(string, []byte) error { return nil },
+		Accounts:  func() []hostapps.Account { return nil },
+		FSRoot:    t.TempDir(),
 	})
 	f := newFixture(t, func(c *Config) { c.Apps = m })
 	return f, m, f.setup()

@@ -168,6 +168,11 @@ export function AppsPage() {
                   {app.installed && app.version && (
                     <Typography.Text type="secondary" style={{ fontSize: 12 }}>{t("apps.version", { version: app.version })}</Typography.Text>
                   )}
+                  {app.others.length > 0 && (
+                    <Typography.Text type="secondary" style={{ fontSize: 12 }} data-testid={`app-${app.id}-others`}>
+                      {t("apps.others", { accounts: app.others.map((o) => o.account).join(t("apps.othersSeparator")) })}
+                    </Typography.Text>
+                  )}
                   <div>{actions(app)}</div>
                 </Flex>
               </Card>
