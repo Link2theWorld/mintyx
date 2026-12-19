@@ -867,7 +867,7 @@ export const zh = {
   "audit.action.app.restart.fail": "重启应用失败",
   "audit.action.hermes.pause": "暂停 Hermes",
   "audit.action.hermes.resume": "恢复 Hermes",
-  "audit.action.hermes.model": "更改 Hermes 模型",
+  "audit.action.hermes.model": "更改 Hermes 默认用的 AI",
   "audit.action.hermes.soul": "更改 Hermes 人设",
   "audit.action.hermes.gateway.start": "启动 Hermes 网关",
   "audit.action.hermes.gateway.start.fail": "启动 Hermes 网关失败",
