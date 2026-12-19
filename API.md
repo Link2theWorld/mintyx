@@ -33,7 +33,7 @@
 - 错误响应：`{"error": {"code": "<机器可读>", "message": "<英文说明>", "field": "<可选>"}}`。
   code 取值：`unauthorized`(401) `forbidden`(403) `not_found`(404) `conflict`(409，
   `field` 为 `port`/`name`/`secret`/`subToken`，应用接口另有 `job`/`state`/`host`) `invalid`(400，`field` 为出错字段)
-  `rate_limited`(429) `engine`(502，配置已保存但引擎应用失败) `internal`(500)
+  `rate_limited`(429) `engine`(502，配置已保存但引擎应用失败) `agent`(502，Hermes Agent 自己的命令失败，见「Hermes Agent」) `internal`(500)
   `certificate`(409，面板没能为线路申请到证书，`field` 是原因，见下面「自动申请证书」)。
 - `/api/` 下没有的接口（方法加路径对不上，包括老版本面板还没有的接口）一律 404 `not_found`，`message`
   固定为 `no such endpoint`，不带 `field`，也不检查登录或令牌（非 GET 请求仍先过上面的 `X-Mintyx`、同源检查）。
@@ -954,11 +954,13 @@ Xray 不接受新规则时（例如缺 geo 文件）不保存，400 `invalid`，
     "ports": [80],                       // 装好后立即占用的 TCP 端口
     "service": true,                     // 有后台服务，可以启动、停止、重启
     "installed": false, "version": "",
-    "status": ""                         // running | stopped | failed；未安装或没有服务时为 ""
+    "status": "",                        // running | stopped | failed；未安装或没有服务时为 ""
+    "others": [{"account": "hermes", "version": "0.21.5"}] // 别的账户自己装的副本，见下文；没有时为 []
   }],
   "job": null            // 正在执行或最近一次结束的操作
-  // {"app","action","state": "running" | "done" | "failed","startedAt","endedAt": string | null,
+  // {"app","action","target","state": "running" | "done" | "failed","startedAt","endedAt": string | null,
   //  "error": "失败的那一步","log": ["命令及其输出，最多 200 行"]}
+  // target 是 Hermes Agent 网关操作的服务名（见「Hermes Agent」），应用本身的操作为 ""
 }
 ```
 
@@ -970,6 +972,13 @@ Xray 不接受新规则时（例如缺 geo 文件）不保存，400 `invalid`，
 不必每次请求都启动一遍；`--version` 10 秒内没结束（比如 Hermes Agent 在慢网络上检查更新）
 也算已安装，`version` 为空。卸载后命令仍能运行（用别的方式另装过一份），
 操作算失败，`error` 写明那一份在哪。
+
+`installed` 只指 root 的那一份，也就是面板能装能卸的那一份。别的普通账户（`/etc/passwd` 里 uid 1000
+到 65533、家目录是绝对路径的账户）按厂商安装脚本的默认位置在自己家目录里装的，列在 `others`：
+Claude Code、Codex、Hermes Agent 看 `~/.local/bin/<命令>`，OpenClaw 看 `~/.openclaw/bin/openclaw`。
+面板检查这一份时以那个账户的身份（`runuser`，环境只带它自己的 `HOME`、`USER`、`PATH`）运行
+`--version`，从不以 root 运行别的账户的程序：那个账户能改自己的文件，root 运行它就等于把 root 交给它。
+`version` 的规则同上。面板不卸载 `others` 里的副本，`installed` 为 false 时仍可以给 root 装一份。
 
 `open` 只给安装后的主要使用方式：`{"kind":"web","port":80}` 表示经下面的应用隧道打开这个端口；
 `{"kind":"cli","command":"claude"}` 表示在终端里运行这条命令。目前 web 类应用是前者，
@@ -1001,6 +1010,67 @@ AI 智能体、htop 和 fail2ban（`fail2ban-client status sshd`，列出被挡�
 | 应用不存在 | 404 `not_found` |
 | 应用未安装，或 `open` 不是 `web` | 409 `conflict`，`field` 为 `state` |
 | 握手后端口连不上 | WebSocket 以 1013 关闭，原因写明端口 |
+
+## Hermes Agent
+
+面板找到的每个 Hermes Agent（root 的那一份，以及「应用」里 `others` 列出的）都可以在这里看网关、
+急停、换默认模型、改人设。这些都是给一个人管自己的服务器用的：面板不替它登录服务商，不读写 API 密钥，
+不给它发消息，也不提供让脚本驱动它的入口。改动都调用 Hermes 自己的命令，以它所在账户的身份、
+带上 `HERMES_HOME=<家目录>/.hermes` 运行，由 Hermes 自己去改它的配置文件；只有人设文件由面板直接写。
+
+`GET /api/hermes` →
+
+```jsonc
+{
+  "supported": true, "reason": "",   // 同 GET /api/apps
+  "agents": [{
+    "account": "hermes",              // 所在账户，root 的那一份是 "root"
+    "home": "/home/hermes/.hermes",   // HERMES_HOME，固定是家目录下的 .hermes
+    "version": "0.21.5",
+    "model": "grok-4.7", "provider": "xai-oauth", // config.yaml 的 model.default、model.provider；读不到为 ""
+    "paused": false, "pauseReason": "", "pausedAt": null, // 急停：HERMES_HOME 下有 ESTOP 文件就算急停
+    "soul": true,                     // 人设文件 SOUL.md 在不在
+    "gateways": [{
+      "unit": "hermes-gateway.service", "description": "…",
+      "status": "running",            // running | stopped | failed
+      "enabled": true,                // 开机启动
+      "since": "2026-12-14T14:21:37Z" // 这次启动的时间；没在运行或 systemd 早于 251 时为 null
+    }]
+  }],
+  "job": null                         // 同 GET /api/apps 的 job
+}
+```
+
+网关是 `/etc/systemd/system` 下的系统服务（不认模板服务、被屏蔽的服务），满足三条才算这个 Hermes 的：
+服务的 `User=` 是它所在的账户（没写算 root），`ExecStart=` 启动的是它的 `hermes` 命令或它
+`HERMES_HOME` 里的程序，参数里有 `gateway`。`hermes gateway install` 和管理员手写的服务都在这个目录；
+`systemctl --user` 的用户级服务不在这里列出，要 SSH 登录管理。
+
+| 方法 | 路径 | 请求 | 响应 |
+|---|---|---|---|
+| POST | `/api/hermes/{account}/pause` | `{"reason": ""}` | 200，返回这个 Hermes（结构同上）。运行 `hermes pause [--reason …]`：定时任务、看板和网关的新对话先停下，正在进行的不打断。`reason` 最多 200 字、不能换行，否则 400 `invalid`（`field` 为 `reason`） |
+| POST | `/api/hermes/{account}/resume` | | 200，同上。运行 `hermes resume` |
+| PUT | `/api/hermes/{account}/model` | `{"model": "grok-4.7"}` | 200，同上。运行 `hermes config set model.default <model>`；服务商不变，换服务商要先登录它，在 SSH 里用 `hermes model`。`model` 只能是字母、数字和 `. _ : / @ + -`，以字母或数字开头，最多 128 字符，否则 400 `invalid`（`field` 为 `model`） |
+| GET | `/api/hermes/{account}/soul` | | `{"text": "…", "exists": bool}`，文件不在时 `text` 为 `""` |
+| PUT | `/api/hermes/{account}/soul` | `{"text": "…"}` | 204。整份替换 `SOUL.md`，最多 48 KiB 的 UTF-8 文本，否则 400 `invalid`（`field` 为 `text`） |
+| POST | `/api/hermes/{account}/gateways/{unit}/{action}` | | 202，`action` 为 `start` `stop` `restart`，在后台执行，进度看 `job` |
+| GET | `/api/hermes/{account}/gateways/{unit}/log` | | `{"lines": ["…"]}`，这个服务最近 200 行日志（`journalctl -o short-iso`），每行最多 400 字符 |
+
+- 人设和模型的改动，Hermes 在新对话（`/new`）或网关重启后才用上。
+- 写 `SOUL.md` 时先写同目录的临时文件再换名，新文件沿用原文件的属主和权限（比如有人把它交给 root、
+  只给 Hermes 读，那就还是这样）；原来没有时属于那个账户，权限 0600。面板读写都限定在那个账户的家目录里，
+  不跟随指向家目录外的链接：`SOUL.md` 本身是链接、不是普通文件、超过 48 KiB，或 `.hermes` 不是目录时
+  返回 409 `conflict`（`field` 为 `state`），不改任何东西。
+- 网关的 `start` 执行 `systemctl enable --now`，`stop` 执行 `systemctl disable --now`（停下后开机也不再启动），
+  `restart` 执行 `systemctl restart`。和应用的操作共用一个任务位：有任务在执行时 409 `conflict`（`field` 为 `job`）。
+- 日志里有人发给 Hermes 的内容，只读登录钥匙和只读 API 令牌读不了：403 `forbidden`（`field` 为 `scope`）。
+  `GET /api/hermes` 和读人设只读的也能调用；其余改动和应用接口一样要可写的登录。
+- `account` 不是面板找到的 Hermes、`unit` 不是它的网关、`action` 不对时 404 `not_found`。
+  服务器不能管理应用时 409 `conflict`（`field` 为 `host`）。Hermes 的命令执行失败（退出码不是 0，
+  或 60 秒没结束）时 502 `agent`，`message` 是它输出的最后几行。
+
+审计动作：`hermes.pause`、`hermes.resume`、`hermes.model`（`detail` 是新模型）、`hermes.soul`，对象是账户；
+`hermes.gateway.<action>`，对象是 `账户/服务名`，后台失败时再记一条 `hermes.gateway.<action>.fail`。
 
 ## 终端
 
