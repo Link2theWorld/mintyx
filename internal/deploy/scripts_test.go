@@ -518,7 +518,7 @@ func TestResetPasswordScript(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		return runLocally(t, Script{Name: "reset-password", Body: resetPasswordBody, Vars: []Var{{"BIN", bin}, {"DATA", data}}}, "")
+		return runLocally(t, Script{Name: "reset-password", Body: resetPasswordBody, Vars: []Var{{"BIN", bin}, {"DATA", data}, {"PROC", ""}}}, "")
 	}
 
 	t.Run("reports the new password", func(t *testing.T) {
@@ -850,6 +850,73 @@ func unitValues(unit, section, key string) []string {
 		}
 	}
 	return values
+}
+
+func TestResetPasswordChecksOpenStore(t *testing.T) {
+	requireSh(t)
+	for _, tc := range []struct {
+		name, data, pid, wantUser string
+		noExe                     bool
+	}{
+		{"ordinary reset", "old", "", "installed-admin", false},
+		{"running store", "current", "987", "running-admin", false},
+		{"stale store", "old", "987", "", false},
+		{"stopped service", "current", "0", "", false},
+		{"no running executable", "current", "987", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			proc := filepath.Join(dir, "proc")
+			fdDir := filepath.Join(proc, "987", "fd")
+			if err := os.MkdirAll(fdDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			for _, name := range []string{"old", "current"} {
+				data := filepath.Join(dir, name)
+				if err := os.Mkdir(data, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(data, "mintyx.db"), nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Symlink(filepath.Join(dir, "current", "mintyx.db"), filepath.Join(fdDir, "10")); err != nil {
+				t.Skipf("test requires symlinks: %v", err)
+			}
+			if tc.pid == "" {
+				proc = ""
+			}
+			writeStub(t, dir, "systemctl", `
+[ "$*" = 'show -p MainPID mintyx.service' ] || exit 1
+printf 'MainPID=%s\n' "$STUB_PID"
+`)
+			const resetStub = `
+[ "$1" = reset-password ] && [ "$2" = -data ] || exit 1
+printf '%%s' "$3" > "$STUB/writes"
+printf 'username: %s\npassword: synthetic\n'
+`
+			writeStub(t, dir, "mintyx", fmt.Sprintf(resetStub, "installed-admin"))
+			if !tc.noExe {
+				writeStub(t, filepath.Dir(fdDir), "exe", fmt.Sprintf(resetStub, "running-admin"))
+			}
+			data := filepath.Join(dir, tc.data)
+			r := runLocally(t, Script{Name: "reset-password", Body: resetPasswordBody, Vars: []Var{
+				{"BIN", filepath.Join(dir, "mintyx")}, {"DATA", data}, {"PROC", proc},
+			}}, dir, "STUB_PID="+tc.pid)
+			wrote, err := os.ReadFile(filepath.Join(dir, "writes"))
+			if r.code != 0 {
+				t.Fatalf("reset script exited %d: %s", r.code, r.stderr)
+			}
+			t.Logf("candidate=%s, invoked reset=%t, user=%q, problem=%q", tc.data, err == nil, r.value("user"), r.value("problem"))
+			if tc.wantUser != "" {
+				if err != nil || string(wrote) != data || r.value("user") != tc.wantUser {
+					t.Fatalf("want stub reset for %q at %q, got %q (%v), stdout %q", tc.wantUser, data, wrote, err, r.stdout)
+				}
+			} else if !os.IsNotExist(err) || r.value("problem") != "unverified-store" {
+				t.Fatalf("want no reset invocation, got %q (%v), stdout %q", wrote, err, r.stdout)
+			}
+		})
+	}
 }
 
 func TestPanelInfoScript(t *testing.T) {

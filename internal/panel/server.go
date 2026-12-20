@@ -542,6 +542,14 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/apps", s.authed(s.listApps))
 	m.HandleFunc("GET /api/apps/{id}/tunnel", s.authed(s.appTunnel))
 	m.HandleFunc("POST /api/apps/{id}/{action}", s.authed(s.postAppAction))
+	m.HandleFunc("GET /api/hermes", s.authed(s.listHermes))
+	m.HandleFunc("POST /api/hermes/{account}/pause", s.authed(s.pauseHermes))
+	m.HandleFunc("POST /api/hermes/{account}/resume", s.authed(s.resumeHermes))
+	m.HandleFunc("PUT /api/hermes/{account}/model", s.authed(s.putHermesModel))
+	m.HandleFunc("GET /api/hermes/{account}/soul", s.authed(s.getHermesSoul))
+	m.HandleFunc("PUT /api/hermes/{account}/soul", s.authed(s.putHermesSoul))
+	m.HandleFunc("GET /api/hermes/{account}/gateways/{unit}/log", s.authed(s.getGatewayLog))
+	m.HandleFunc("POST /api/hermes/{account}/gateways/{unit}/{action}", s.authed(s.postGatewayAction))
 
 	m.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, codeNotFound, "no such endpoint", "")

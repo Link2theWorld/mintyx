@@ -82,21 +82,37 @@ type Options struct {
 	// WriteFile puts a catalog file in place unless one is already there, when it returns an
 	// error matching fs.ErrExist and changes nothing; nil writes it on this host.
 	WriteFile func(path string, data []byte) error
-	Now       func() time.Time
+	// Accounts lists the regular accounts other than root; nil reads /etc/passwd.
+	Accounts func() []Account
+	// FSRoot is where the host's file system is found; "" is /. Tests point it at a directory.
+	FSRoot string
+	Now    func() time.Time
 }
 
-// State is one catalog entry as found on this host.
+// State is one catalog entry as found on this host. Installed is root's copy, the one the panel
+// installs and removes; Others are copies other accounts installed for themselves.
 type State struct {
 	App       App
 	Installed bool
 	Version   string
 	Service   string
+	Others    []Copy
+}
+
+// Copy is an AI agent an account other than root installed into its own home.
+type Copy struct {
+	Account string
+	Path    string
+	Version string
 }
 
 // Job is the one install/remove/service action in flight, or the last one that finished.
 type Job struct {
-	App       string
-	Action    string
+	App    string
+	Action string
+	// Target is what the action was for within the app, e.g. a Hermes Agent gateway's unit; ""
+	// for the app itself.
+	Target    string
 	State     string
 	StartedAt time.Time
 	EndedAt   time.Time
@@ -127,6 +143,8 @@ type Manager struct {
 	unsupported func() string
 	portFree    func(int) bool
 	writeFile   func(string, []byte) error
+	accounts    func() []Account
+	fsRoot      string
 	now         func() time.Time
 
 	mu   sync.Mutex
@@ -137,7 +155,13 @@ type Manager struct {
 }
 
 func New(opts Options) *Manager {
-	m := &Manager{exec: opts.Exec, fileID: opts.FileID, unsupported: opts.Unsupported, portFree: opts.PortFree, writeFile: opts.WriteFile, now: opts.Now}
+	m := &Manager{exec: opts.Exec, fileID: opts.FileID, unsupported: opts.Unsupported, portFree: opts.PortFree, writeFile: opts.WriteFile, accounts: opts.Accounts, fsRoot: opts.FSRoot, now: opts.Now}
+	if m.fsRoot == "" {
+		m.fsRoot = "/"
+	}
+	if m.accounts == nil {
+		m.accounts = func() []Account { return readAccounts(m.fsRoot) }
+	}
 	if m.exec == nil {
 		m.exec = runCommand
 	}
@@ -216,6 +240,7 @@ func (m *Manager) inspect(ctx context.Context, a App) State {
 	st := State{App: a}
 	if a.Vendor != nil {
 		_, st.Version, st.Installed = m.locate(ctx, a.Vendor)
+		st.Others = m.copies(ctx, a.Vendor)
 		return st
 	}
 	// Only what is on disk counts: a package removed with its config left behind reports
@@ -252,23 +277,67 @@ func (m *Manager) locate(ctx context.Context, v *Vendor) (path, version string, 
 		if !ok {
 			continue
 		}
-		if version, ok := m.versions.recall(p, file, m.now()); ok {
+		if version, ok := m.versionOf(ctx, p, file, []string{p, "--version"}); ok {
 			return p, version, true
-		}
-		check, cancel := context.WithTimeout(ctx, versionTimeout)
-		out, err := m.exec(check, p, "--version")
-		slow := errors.Is(check.Err(), context.DeadlineExceeded) && ctx.Err() == nil
-		cancel()
-		switch {
-		case err == nil:
-			version := parseVersion(out)
-			m.versions.remember(p, file, version, m.now())
-			return p, version, true
-		case slow:
-			return p, "", true
 		}
 	}
 	return "", "", false
+}
+
+// copies finds the agent in the homes of the other accounts, asking each copy for its version as
+// the account that owns it. The accounts are asked side by side: one agent's --version can take
+// all of versionTimeout.
+func (m *Manager) copies(ctx context.Context, v *Vendor) []Copy {
+	if len(v.InHome) == 0 {
+		return nil
+	}
+	accounts := m.accounts()
+	found := make([]*Copy, len(accounts))
+	var wg sync.WaitGroup
+	for i, acct := range accounts {
+		wg.Go(func() {
+			for _, rel := range v.InHome {
+				p := acct.Home + "/" + rel
+				file, ok := m.fileID(p)
+				if !ok {
+					continue
+				}
+				if version, ok := m.versionOf(ctx, p, file, asAccount(acct, nil, p, "--version")); ok {
+					found[i] = &Copy{Account: acct.Name, Path: p, Version: version}
+					return
+				}
+			}
+		})
+	}
+	wg.Wait()
+	var out []Copy
+	for _, c := range found {
+		if c != nil {
+			out = append(out, *c)
+		}
+	}
+	return out
+}
+
+// versionOf runs argv, which asks the program at path for its version. One that fails to answer
+// is not there; one still running at the deadline is, its version unknown.
+func (m *Manager) versionOf(ctx context.Context, path, file string, argv []string) (string, bool) {
+	if version, ok := m.versions.recall(path, file, m.now()); ok {
+		return version, true
+	}
+	check, cancel := context.WithTimeout(ctx, versionTimeout)
+	out, err := m.exec(check, argv[0], argv[1:]...)
+	slow := errors.Is(check.Err(), context.DeadlineExceeded) && ctx.Err() == nil
+	cancel()
+	switch {
+	case err == nil:
+		version := parseVersion(out)
+		m.versions.remember(path, file, version, m.now())
+		return version, true
+	case slow:
+		return "", true
+	}
+	return "", false
 }
 
 // versions remembers what each command answered to --version, and from which file. It has a

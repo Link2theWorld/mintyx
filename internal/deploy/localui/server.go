@@ -354,6 +354,8 @@ type jobState struct {
 	Steps   []stepDTO  `json:"steps"`
 	Error   *apiError  `json:"error"`
 	Result  *resultDTO `json:"result"`
+
+	repairOnly bool
 }
 
 type keyLoginDTO struct {
@@ -702,7 +704,7 @@ func (s *Server) postDeploy(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, errPasswordUnsaved)
 		return
 	}
-	job := &jobState{Running: true}
+	job := &jobState{Running: true, repairOnly: in.SkipVisitor}
 	for _, id := range deploy.Steps {
 		if in.SkipVisitor || (id == deploy.StepDomain && in.Domain == "") {
 			continue
@@ -924,6 +926,7 @@ func (s *Server) postResetPassword(w http.ResponseWriter, r *http.Request) {
 	client, job, conn := s.client, s.job, s.conn
 	// The deploy goroutine updates job's steps under s.mu, so read them under it too.
 	ready := panelReady(job)
+	repairOnly := ready && job.repairOnly
 	s.mu.Unlock()
 	if client == nil {
 		writeErr(w, http.StatusConflict, apiError{Code: "not_connected", Message: "connect to the server first"})
@@ -941,11 +944,17 @@ func (s *Server) postResetPassword(w http.ResponseWriter, r *http.Request) {
 	// Not tied to the request: once the server has a new password, it must reach the page.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), resetTimeout)
 	defer cancel()
-	user, password, err := client.ResetAdminPassword(ctx)
+	reset := client.ResetAdminPassword
+	if repairOnly {
+		reset = client.ResetRunningPanelAdminPassword
+	}
+	user, password, err := reset(ctx)
 	if err != nil {
 		e := apiError{Code: "error", Message: err.Error()}
 		if errors.Is(err, deploy.ErrNotDeployed) {
 			e.Code = "not_deployed"
+		} else if errors.Is(err, deploy.ErrPanelStoreUnverified) {
+			e.Code = "panel_store_unverified"
 		}
 		s.log.Info("reset password failed", "code", e.Code)
 		writeErr(w, http.StatusBadGateway, e)

@@ -26,11 +26,20 @@ type appDTO struct {
 	Installed bool   `json:"installed"`
 	Version   string `json:"version"`
 	Status    string `json:"status"`
+	// Others are copies of an AI agent other accounts installed for themselves.
+	Others []appCopyDTO `json:"others"`
+}
+
+type appCopyDTO struct {
+	Account string `json:"account"`
+	Version string `json:"version"`
 }
 
 type appJobDTO struct {
-	App       string     `json:"app"`
-	Action    string     `json:"action"`
+	App    string `json:"app"`
+	Action string `json:"action"`
+	// Target is the gateway unit of a Hermes Agent action, "" for one of the app itself.
+	Target    string     `json:"target"`
 	State     string     `json:"state"`
 	StartedAt time.Time  `json:"startedAt"`
 	EndedAt   *time.Time `json:"endedAt"`
@@ -48,23 +57,31 @@ func (s *Server) listApps(w http.ResponseWriter, r *http.Request) {
 		if ports == nil {
 			ports = []int{}
 		}
+		others := []appCopyDTO{}
+		for _, c := range st.Others {
+			others = append(others, appCopyDTO{Account: c.Account, Version: c.Version})
+		}
 		apps = append(apps, appDTO{
 			ID: st.App.ID, Category: st.App.Category, Open: appOpen(st.App, st.Installed), Ports: ports, Service: len(st.App.Units) > 0,
-			Installed: st.Installed, Version: st.Version, Status: st.Service,
+			Installed: st.Installed, Version: st.Version, Status: st.Service, Others: others,
 		})
 	}
-	var job *appJobDTO
-	if j := currentJob; j != nil {
-		job = &appJobDTO{App: j.App, Action: j.Action, State: j.State, StartedAt: j.StartedAt.UTC(), Error: j.Error, Log: j.Log}
-		if !j.EndedAt.IsZero() {
-			t := j.EndedAt.UTC()
-			job.EndedAt = &t
-		}
-		if job.Log == nil {
-			job.Log = []string{}
-		}
+	writeJSON(w, http.StatusOK, map[string]any{"supported": reason == "", "reason": reason, "apps": apps, "job": appJob(currentJob)})
+}
+
+func appJob(j *hostapps.Job) *appJobDTO {
+	if j == nil {
+		return nil
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"supported": reason == "", "reason": reason, "apps": apps, "job": job})
+	job := &appJobDTO{App: j.App, Action: j.Action, Target: j.Target, State: j.State, StartedAt: j.StartedAt.UTC(), Error: j.Error, Log: j.Log}
+	if !j.EndedAt.IsZero() {
+		t := j.EndedAt.UTC()
+		job.EndedAt = &t
+	}
+	if job.Log == nil {
+		job.Log = []string{}
+	}
+	return job
 }
 
 // appOpen is how an installed app is meant to be used. A web service opens its

@@ -747,6 +747,81 @@ func TestDeployWithMyntraFallbackAndRetry(t *testing.T) {
 	}
 }
 
+func TestConnectDetectsExistingPanel(t *testing.T) {
+	for _, tc := range []struct {
+		name, listen string
+		deployed     bool
+	}{
+		{name: "default", listen: deploy.PanelAddr, deployed: true},
+		{name: "custom", listen: "127.0.0.1:9090", deployed: true},
+		{name: "absent"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := deploytest.New(t)
+			if tc.deployed {
+				newFixture(t).reconnectDeployed(v)
+				v.SetPanelListenAddr(tc.listen)
+			}
+
+			f := newFixture(t)
+			resp := f.do("POST", "/api/connect", connectBody(v))
+			conn := decodeBody[connectionDTO](t, resp)
+			t.Logf("listen=%q: POST /api/connect = HTTP %d, deployed=%t", tc.listen, resp.StatusCode, conn.Deployed)
+			if resp.StatusCode != http.StatusOK || conn.Deployed != tc.deployed {
+				t.Fatalf("want HTTP 200 and deployed=%t", tc.deployed)
+			}
+		})
+	}
+}
+
+func TestRepairOnlyResetTargetsRunningPanel(t *testing.T) {
+	for _, tc := range []struct {
+		name, listen, data, openData, wantData string
+		want                                   int
+	}{
+		{"default", deploy.PanelAddr, deploy.DataDir, deploy.DataDir, deploy.DataDir, http.StatusNoContent},
+		{"custom", "127.0.0.1:9090", "/srv/./current", "/srv/current", "/srv/current", http.StatusNoContent},
+		{"different store", "127.0.0.1:9090", deploy.DataDir, "/srv/current", deploy.DataDir, http.StatusBadGateway},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := deploytest.New(t)
+			newFixture(t).reconnectDeployed(v)
+			v.SetPanelListenAddr(tc.listen)
+			unit, _ := v.File(deploy.UnitPath)
+			v.WriteFile(deploy.UnitPath, bytes.Replace(unit, []byte("-data "+deploy.DataDir), []byte("-data "+tc.data), 1))
+			f := newFixtureWith(t, func(cfg *Config) {
+				cfg.Myntra = func() deploy.PairMyntraOptions { return fakeMyntraInbox(t, nil) }
+			})
+			if conn := decodeBody[connectionDTO](t, f.do("POST", "/api/connect", connectBody(v))); !conn.Deployed {
+				t.Fatal("existing panel was not detected on first connect")
+			}
+			resp := f.do("POST", "/api/deploy", map[string]any{"region": "unsure", "pairMyntra": true, "skipVisitor": true})
+			if resp.StatusCode != http.StatusAccepted {
+				t.Fatalf("re-pair = HTTP %d", resp.StatusCode)
+			}
+			expectMyntra(t, f.waitForDeploy(), true, 0)
+			v.Set(func(v *deploytest.VPS) {
+				v.OnResetPassword = func(data string, verify bool) bool { return !verify || data == tc.openData }
+			})
+			resp = f.do("POST", "/api/reset-password", nil)
+			if tc.want == http.StatusBadGateway && resp.StatusCode == tc.want {
+				expectError(t, resp, tc.want, "panel_store_unverified")
+			}
+			var data string
+			var verified bool
+			for _, cmd := range v.Ran() {
+				if cmd.Name == "reset-password" {
+					data, verified = cmd.Vars["DATA"], cmd.Vars["PROC"] != ""
+				}
+			}
+			t.Logf("POST /api/reset-password = HTTP %d, requested store %q, verification required=%t", resp.StatusCode, data, verified)
+			if resp.StatusCode != tc.want || data != tc.wantData || !verified {
+				t.Fatalf("want HTTP %d and verification of %q", tc.want, tc.wantData)
+			}
+		})
+	}
+}
+
 // reconnectDeployed deploys v with a visitor of its own and then connects to it afresh, as the
 // page finds a server its owner deployed on another day.
 func (f *fixture) reconnectDeployed(v *deploytest.VPS) connectionDTO {

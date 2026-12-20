@@ -360,6 +360,8 @@ export const hostAppSchema = z.object({
   version: z.string(),
   // "" for a plain tool or an app that is not installed.
   status: z.enum(["", "running", "stopped", "failed"]),
+  // Copies of an AI agent other accounts installed for themselves; the panel does not remove them.
+  others: z.array(z.object({ account: z.string(), version: z.string() })).default([]),
 });
 export type HostApp = z.infer<typeof hostAppSchema>;
 export const appJobSchema = z.object({

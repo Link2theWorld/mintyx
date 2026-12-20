@@ -94,6 +94,8 @@ type VPS struct {
 	CertProblem certauto.Problem
 	// PanelListenAddr is the loopback address the fake panel answers on; empty means "127.0.0.1:8088".
 	PanelListenAddr string
+	// OnResetPassword substitutes for the password write; false means the store could not be verified.
+	OnResetPassword func(dataDir string, verifyRunning bool) bool
 	// PanelTooOld emulates an older panel binary that lacks `mintyx token create`.
 	PanelTooOld bool
 	// PanelRevokesByIDOnly emulates a panel binary whose `mintyx token revoke` lacks -sha256.
@@ -668,6 +670,15 @@ func (v *VPS) script(e *sshtest.Exec, in io.Reader, asRoot bool) int {
 		}
 		say("result=applied")
 	case "reset-password":
+		if v.OnResetPassword != nil {
+			if v.OnResetPassword(vars["DATA"], vars["PROC"] != "") {
+				say("user=test-admin")
+				say("password=synthetic")
+			} else {
+				say("problem=unverified-store")
+			}
+			break
+		}
 		if _, ok := v.files["/usr/local/bin/mintyx"]; !ok || !v.panelRunning {
 			say("problem=not-installed")
 			break

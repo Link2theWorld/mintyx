@@ -8,7 +8,7 @@ import { renderWithProviders } from "../test/render";
 import { AppsPage } from "./AppsPage";
 
 const app = (id: string, over: Partial<HostApp> = {}): HostApp => ({
-  id, category: "web", ports: [], service: true, installed: false, version: "", status: "", ...over,
+  id, category: "web", ports: [], service: true, installed: false, version: "", status: "", others: [], ...over,
 });
 
 const reply = (apps: HostApp[], job: AppJob | null = null, over: Partial<Apps> = {}): Apps => ({
@@ -63,6 +63,16 @@ describe("AppsPage", () => {
     expect(names("openclaw")).toEqual(["Install OpenClaw"]);
     expect(card("claude-code").getByText("Installed")).toBeInTheDocument();
     expect(card("claude-code").getByText("Version 2.1.211")).toBeInTheDocument();
+  });
+
+  it("names the accounts that installed an agent for themselves, still offering root's install", async () => {
+    renderPage(reply([
+      app("hermes-agent", { category: "ai", service: false, others: [{ account: "hermes", version: "0.21.5" }, { account: "opsbot", version: "" }] }),
+      app("codex", { category: "ai", service: false }),
+    ]));
+    expect(await screen.findByTestId("app-hermes-agent-others")).toHaveTextContent("Installed by hermes, opsbot for themselves");
+    expect(card("hermes-agent").getByRole("button", { name: "Install Hermes Agent" })).toBeInTheDocument();
+    expect(screen.queryByTestId("app-codex-others")).not.toBeInTheDocument();
   });
 
   it("installs, locks every other action while the job runs, then reports it done", async () => {
