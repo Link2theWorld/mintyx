@@ -1,0 +1,81 @@
+name: pages
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'site/**'
+      - 'tool/build_site.sh'
+      - 'tool/render_site.mjs'
+      - '.github/workflows/pages.yaml'
+  workflow_run:
+    workflows:
+      - build
+    types:
+      - completed
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    # head_branch also names a branch push's branch, so only a tag at the built commit counts as a release.
+    if: >-
+      github.repository == 'chen08209/FlClash' &&
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      startsWith(github.event.workflow_run.head_branch, 'v') &&
+      !contains(github.event.workflow_run.head_branch, '-')
+    runs-on: ubuntu-latest
+    outputs:
+      stable: ${{ steps.lookup.outputs.stable }}
+    steps:
+      - name: Look up the tag
+        id: lookup
+        env:
+          NAME: ${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          REMOTE: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          if git ls-remote --tags "$REMOTE" "refs/tags/$NAME" "refs/tags/$NAME^{}" | grep -q "^$SHA"; then
+            echo 'stable=true' >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy:
+    needs: tag
+    if: >-
+      github.repository == 'chen08209/FlClash' &&
+      !cancelled() &&
+      (github.event_name != 'workflow_run' || needs.tag.outputs.stable == 'true')
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Assemble site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tool/build_site.sh _site
+
+      - name: Configure Pages
+        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
+
+      - name: Upload
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
+        with:
+          path: _site
+
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5

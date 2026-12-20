@@ -69,7 +69,8 @@ func TestEveryScriptParses(t *testing.T) {
 	requireSh(t)
 	bodies := map[string]string{
 		"inspect": inspectBody, "install-file": installFileBody, "file-sha256": fileSHA256Body,
-		"xray-install": xrayInstallBody, "caddy-install": caddyInstallBody, "service": serviceBody, "service-log": serviceLogBody,
+		"panel-release-install": panelReleaseInstallBody,
+		"xray-install":          xrayInstallBody, "caddy-install": caddyInstallBody, "service": serviceBody, "service-log": serviceLogBody,
 		"firewall": firewallBody, "authorized-keys-add": authorizedKeysAddBody,
 		"authorized-keys-remove": authorizedKeysRemoveBody, "keylogin-apply": keyLoginApplyBody,
 		"keylogin-rollback": keyLoginRollbackBody, "reset-password": resetPasswordBody,

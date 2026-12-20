@@ -1,0 +1,3813 @@
+{
+  "rule": "Rule",
+  "rules": "Rules",
+  "global": "Global",
+  "direct": "Direct",
+  "dashboard": "Home",
+  "proxies": "Proxies",
+  "profile": "Profile",
+  "profiles": "Profiles",
+  "tools": "Settings",
+  "logs": "Logs",
+  "resources": "Resources",
+  "trafficUsage": "Traffic usage",
+  "networkSpeed": "Network speed",
+  "outboundMode": "Outbound mode",
+  "serviceStatus": "Service status",
+  "serviceRestricted": "Access restricted",
+  "serviceAvailable": "Available",
+  "serviceUnavailable": "Unavailable",
+  "serviceFailed": "Check failed",
+  "serviceDisallowedIsp": "Disallowed ISP",
+  "serviceBlocked": "Blocked",
+  "serviceUnsupportedRegion": "Region not supported",
+  "serviceOriginalsOnly": "Originals only",
+  "serviceComingSoon": "Coming soon",
+  "servicePending": "Not checked",
+  "serviceManage": "Manage services",
+  "serviceCheckAll": "Check all",
+  "upload": "Upload",
+  "download": "Download",
+  "usedTraffic": "Used traffic",
+  "totalTraffic": "Total traffic",
+  "expireTime": "Expiration time",
+  "nullProfileDesc": "Add a profile to get started",
+  "settings": "Settings",
+  "language": "Language",
+  "defaultText": "Default",
+  "more": "More",
+  "other": "Other",
+  "about": "About",
+  "en": "English",
+  "es": "Spanish",
+  "fr": "French",
+  "ja": "Japanese",
+  "ko": "Korean",
+  "ru": "Russian",
+  "zhCN": "Simplified Chinese",
+  "theme": "Theme",
+  "extend": "Extend",
+  "runtimeConfig": "Runtime config",
+  "allowLan": "Allow LAN",
+  "tun": "TUN",
+  "tunDesc": "TUN works only in administrator mode.",
+  "minimizeOnExit": "Minimize on exit",
+  "autoLaunch": "Auto launch",
+  "silentLaunch": "Silent launch",
+  "autoRun": "Auto run",
+  "autoRunDesc": "Auto run starts the proxy when the app opens.",
+  "logcat": "Logcat",
+  "logcatDesc": "Turning off Logcat hides the logs entry.",
+  "updateChannel": "Update channel",
+  "updateChannelStable": "Stable",
+  "updateChannelPre": "Prerelease",
+  "checkCertificate": "Verify TLS certificates",
+  "checkCertificateDesc": "With TLS verification off, subscriptions and backups are open to man-in-the-middle attacks.",
+  "accessControl": "Access control",
+  "edit": "Edit",
+  "confirm": "Confirm",
+  "update": "Update",
+  "add": "Add",
+  "save": "Save",
+  "delete": "Delete",
+  "seconds": "seconds",
+  "qrcode": "QR code",
+  "qrcodeDesc": "Scan a QR code to obtain a profile",
+  "url": "URL",
+  "link": "Link",
+  "file": "File",
+  "name": "Name",
+  "profileNameNullValidationDesc": "Please enter the profile name",
+  "rename": "Rename",
+  "profileUrlNullValidationDesc": "Please enter the profile URL",
+  "profileUrlInvalidValidationDesc": "Please enter a valid profile URL",
+  "autoUpdate": "Auto update",
+  "autoUpdateInterval": "Auto-update interval",
+  "profileAutoUpdateIntervalNullValidationDesc": "Please enter the auto-update interval",
+  "profileAutoUpdateIntervalInvalidValidationDesc": "Please enter a valid interval",
+  "themeMode": "Theme mode",
+  "themeColor": "Theme color",
+  "preview": "Preview",
+  "auto": "Auto",
+  "light": "Light",
+  "dark": "Dark",
+  "importFromLink": "Import from link",
+  "sendFromPhone": "Send from phone",
+  "sendFromPhoneTip": "Scan the code with your phone's camera and paste the link on the page that opens. Both devices need to be on the same network.",
+  "sendFromPhoneNoNetwork": "This device is not connected to a local network",
+  "sendFromPhonePermissionDenied": "Receiving a link from your phone needs the Nearby devices permission, which lets Myntra reach the local network. Turn it on in the app's settings.",
+  "sendFromPhonePageTitle": "Send a link to Myntra",
+  "sendFromPhonePageHint": "Subscription link or proxy share link",
+  "send": "Send",
+  "sendFromPhonePageSent": "Sent. Confirm the import on the other device.",
+  "sendFromPhoneConfirmTitle": "Import the link from your phone?",
+  "shareQrcodeTip": "Scan with Myntra on another device to import this profile.",
+  "qrcodeTooLongTip": "This link is too long for a QR code. Use Copy link instead.",
+  "submit": "Submit",
+  "createProfileFromUrlTip": "Do you want to create a profile from {url}?",
+  "create": "Create",
+  "pleaseUploadValidQrcode": "Please upload a valid QR code",
+  "blacklistMode": "Blacklist mode",
+  "whitelistMode": "Whitelist mode",
+  "selectAll": "Select all",
+  "cancelSelectAll": "Deselect all",
+  "appAccessControl": "App access control",
+  "accessControlAllowDesc": "Only selected apps go through the VPN",
+  "accessControlNotAllowDesc": "Selected apps are excluded from the VPN",
+  "accessControlDisabledDesc": "App access control is disabled",
+  "accessControlSelectedCount": "{count, plural, other{{count} selected}}",
+  "port": "Port",
+  "logLevel": "Log level",
+  "show": "Show",
+  "exit": "Exit",
+  "systemProxy": "System proxy",
+  "safeMode": "Safe mode",
+  "safeModeAppTitle": "{appName} (Safe mode)",
+  "project": "Project",
+  "core": "Core",
+  "tabAnimation": "Tab animation",
+  "desc": "A multi-platform proxy client based on ClashMeta, simple and easy to use, open-source and ad-free.",
+  "startVpn": "Starting VPN…",
+  "stopVpn": "Stopping VPN…",
+  "localNetworkDeniedTip": "Local network permission denied: using the gvisor stack, LAN is unreachable.",
+  "compatible": "Compatibility mode",
+  "notSelectedTip": "The current proxy group cannot be selected",
+  "changeProxyFailedTip": "Failed to switch proxy; the previous selection has been restored",
+  "databaseWriteFailedTip": "Failed to save the change; it has been rolled back",
+  "tip": "Tip",
+  "account": "Account",
+  "backup": "Backup",
+  "backupSuccess": "Backup successful",
+  "noInfo": "No info",
+  "pleaseBindWebDAV": "Please bind WebDAV",
+  "bind": "Bind",
+  "connectivity": "Connectivity: ",
+  "webDAVConfiguration": "WebDAV configuration",
+  "address": "Address",
+  "addressTip": "Please enter a valid WebDAV address",
+  "password": "Password",
+  "authentication": "Authentication",
+  "authenticationSystemProxyDesc": "The system proxy is not applied while authentication is on.",
+  "checkUpdate": "Check for updates",
+  "discoverNewVersion": "New version found",
+  "checkUpdateError": "The app is already up to date",
+  "goDownload": "Download",
+  "unknown": "Unknown",
+  "country": "Region",
+  "search": "Search",
+  "allowBypass": "Allow apps to bypass VPN",
+  "externalController": "External controller",
+  "externalControllerDesc": "The external controller listens on port 9090.",
+  "externalControllerSecret": "External controller secret",
+  "ipv6Desc": "IPv6 traffic is received only while IPv6 is on.",
+  "app": "App",
+  "general": "General",
+  "startupAndBackground": "Startup and background",
+  "logsAndDiagnostics": "Logs and diagnostics",
+  "userAgent": "User-Agent",
+  "unifiedDelay": "Unified delay",
+  "tcpConcurrent": "TCP concurrent",
+  "geodataLoader": "Geo low-memory mode",
+  "requests": "Requests",
+  "recentRequests": "Recent requests",
+  "alwaysFindProcess": "Always find process",
+  "init": "Init",
+  "infiniteTime": "Never expires",
+  "connections": "Connections",
+  "liveConnections": "Live connections",
+  "speed": "Speed",
+  "closeActiveConnections": "Close all active connections",
+  "closeActiveConnectionsTip": "{count, plural, =1{1 active connection will close.} other{{count} active connections will close.}} Apps using them reconnect on their own, though downloads and calls in progress may drop.",
+  "@closeActiveConnectionsTip": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "connectionsAll": "All",
+  "connectionsActive": "Active",
+  "connectionsFailed": "Failed",
+  "connectionsDecrypted": "Decrypted",
+  "connectionRuleGlobal": "Global mode",
+  "connectionRuleNone": "No rule",
+  "failureRefused": "Refused",
+  "failureUnreachable": "Unreachable",
+  "failureDns": "DNS failed",
+  "dnsNoSuchDomain": "No such domain",
+  "dnsServerFailure": "The upstream failed",
+  "dnsRefused": "Refused by the upstream",
+  "dnsTimedOut": "Query timed out",
+  "dnsBlockedByRule": "Blocked by a rule",
+  "failureHandshake": "Handshake failed",
+  "failureOther": "Other error",
+  "connectionClosed": "Closed",
+  "timeline": "Timeline",
+  "connectionInfo": "Info",
+  "decryption": "Decryption",
+  "connectionRuleIndex": "#{number}",
+  "handshake": "Handshake",
+  "now": "Now",
+  "mitmCertificateRefused": "Certificate refused",
+  "connectionEndLocal": "Closed locally",
+  "connectionEndRemote": "Closed by the remote",
+  "connectionEndFinished": "Finished",
+  "connectionEndReset": "Reset",
+  "connectionEndCore": "Closed by the Core",
+  "fakeIpMapping": "fake-ip mapping",
+  "dnsFromHosts": "From hosts",
+  "condition": "Condition",
+  "addCondition": "Add condition",
+  "conditionField": "Field",
+  "conditionContains": "Contains",
+  "conditionEquals": "Equals",
+  "conditionTip": "Conditions on one field match any of them, on different fields all. Search takes the same form, as in host:github.com -app:chrome.",
+  "conditionNotContains": "Excludes",
+  "conditionNotEquals": "Not equal",
+  "editCondition": "Edit condition",
+  "conditionValuesIn": "{field} in the list",
+  "@conditionValuesIn": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "conditionShows": "Connections shown: {count}",
+  "@conditionShows": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "conditionRows": "Any in a row, every row",
+  "clearAll": "Clear all",
+  "conditionOr": "or",
+  "selectConnection": "Select a connection",
+  "selectConnectionHint": "Its timeline, HTTP requests and connection details appear here",
+  "selectDnsQuery": "Select a query",
+  "selectDnsQueryHint": "Its answers, upstream and related connections appear here",
+  "relatedConnections": "Related connections",
+  "upstream": "Upstream",
+  "dnsQueryFields": "Query",
+  "dnsQueryAskedBy": "Asked by {initiator}",
+  "@dnsQueryAskedBy": {
+    "placeholders": {
+      "initiator": {
+        "type": "String"
+      }
+    }
+  },
+  "dnsConditionTip": "Conditions on one field match any of them, on different fields all.",
+  "dnsConditionValuesIn": "{field} in the list",
+  "@dnsConditionValuesIn": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "dnsConditionShows": "Queries shown: {count}",
+  "@dnsConditionShows": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "connectionPath": "Path",
+  "processPath": "Process path",
+  "proxyNode": "Node",
+  "closingTime": "Closed at",
+  "processUid": "UID {uid}",
+  "@processUid": {
+    "placeholders": {
+      "uid": {
+        "type": "int"
+      }
+    }
+  },
+  "onlyThisApp": "Only this app",
+  "onlyThisDomain": "Only this domain",
+  "hideThisHost": "Hide this host",
+  "copySummary": "Copy summary",
+  "copyDomain": "Copy domain",
+  "copyAnswers": "Copy answers",
+  "viewHttp": "View HTTP",
+  "inbound": "Inbound",
+  "intranetIP": "Intranet IP",
+  "view": "View",
+  "cut": "Cut",
+  "copy": "Copy",
+  "clipboardWriteFailed": "Couldn't copy to the clipboard. The selection may be too large",
+  "paste": "Paste",
+  "testUrl": "Test URL",
+  "delayTestTimeout": "Delay test timeout",
+  "sync": "Sync",
+  "exclude": "Hide from recent tasks",
+  "compact": "Compact",
+  "tab": "Tab",
+  "list": "List",
+  "delay": "Delay",
+  "style": "Style",
+  "size": "Size",
+  "sort": "Sort",
+  "columns": "Columns",
+  "proxyGroup": "Proxy group",
+  "go": "Go",
+  "externalLink": "External link",
+  "autoCloseConnections": "Auto close connections",
+  "onlyStatisticsProxy": "Only count proxy traffic",
+  "showNotificationStopAction": "Stop button in notification",
+  "pureBlackMode": "Pure black mode",
+  "sidebar": "Sidebar",
+  "backgroundBlur": "Background blur",
+  "liquidGlass": "Liquid Glass",
+  "keepAliveIntervalDesc": "TCP keep-alive interval",
+  "entries": " entries",
+  "local": "Local",
+  "remote": "Remote",
+  "mode": "Mode",
+  "time": "Time",
+  "source": "Source",
+  "action": "Action",
+  "intelligentSelected": "Smart selection",
+  "clipboardImport": "Import from clipboard",
+  "clipboardNoPackageNames": "No package names found in the clipboard",
+  "clipboardExport": "Export to clipboard",
+  "layout": "Layout",
+  "tight": "Tight",
+  "standard": "Standard",
+  "ultra": "Ultra",
+  "loose": "Loose",
+  "profilesSort": "Sort profiles",
+  "start": "Start",
+  "runTime": "Run time",
+  "stop": "Stop",
+  "key": "Key",
+  "value": "Value",
+  "options": "Options",
+  "enabled": "Enabled",
+  "disabled": "Disabled",
+  "loopback": "UWP loopback exemption",
+  "providers": "External resources",
+  "proxyProviders": "Proxy providers",
+  "ruleProviders": "Rule providers",
+  "providerUrlTip": "Only remote providers are supported",
+  "ruleSetEmptyTip": "The rule set has no usable entries",
+  "ruleSetMixedTip": "The rule set mixes domains and IP ranges, so its type cannot be told",
+  "ruleSetInvalidTip": "This mrs file cannot be read",
+  "subscriptionInfo": "Subscription info",
+  "server": "Server",
+  "ntpInterval": "Sync interval (minutes)",
+  "dialerProxy": "Dialer proxy",
+  "writeToSystem": "Write to system",
+  "writeToSystemDesc": "Write to system has no effect on Android.",
+  "sniffer": "Sniffer",
+  "overrideDestination": "Override destination",
+  "forceDnsMapping": "Force DNS mapping",
+  "parsePureIp": "Parse pure IP",
+  "forceDomain": "Force domains",
+  "forceDomainDesc": "Force domains are sniffed too; other connections that already have a domain are left alone.",
+  "skipDomain": "Skip domains",
+  "skipSrcAddress": "Skip source addresses",
+  "skipDstAddress": "Skip destination addresses",
+  "sniffProtocols": "Protocols",
+  "ports": "Ports",
+  "overrideEntries": "Override entries",
+  "addOverrideEntry": "Add override entry",
+  "dnsOverrideDesc": "Added entries replace the DNS of URL and file profiles.",
+  "settingEntries": "settings",
+  "addSettingEntry": "Add setting",
+  "profileSettingsDesc": "Applies to this profile only; anything not added uses its default.",
+  "healthCheck": "Health check",
+  "discardChanges": "Discard the changes?",
+  "quickEdit": "Quick edit",
+  "status": "Status",
+  "statusDesc": "With DNS off, the system DNS is used.",
+  "respectRules": "Respect rules",
+  "respectRulesDesc": "Respect rules needs a Proxy Server Nameserver.",
+  "dnsMode": "DNS mode",
+  "fakeipRange": "Fake-IP range",
+  "fakeipFilter": "Fake-IP filter",
+  "useHosts": "Use hosts",
+  "useSystemHosts": "Use system hosts",
+  "fallbackFilter": "Fallback filter",
+  "domain": "Domain",
+  "listenRoutingMark": "Listen routing mark",
+  "listenRoutingMarkDesc": "Listen routing mark works only on Linux.",
+  "ipv6Timeout": "IPv6 timeout (ms)",
+  "cacheAlgorithm": "Cache algorithm",
+  "cacheMaxSize": "Cache size",
+  "fakeipRange6": "Fake-IP range (IPv6)",
+  "fakeipFilterMode": "Fake-IP filter mode",
+  "fakeipTtl": "Fake-IP TTL",
+  "reset": "Reset",
+  "actionView": "Show/Hide",
+  "actionStart": "Start/Stop",
+  "actionMode": "Switch mode",
+  "actionProxy": "System proxy",
+  "actionTun": "TUN",
+  "actionRuleMode": "Rule mode",
+  "actionGlobalMode": "Global mode",
+  "actionDirectMode": "Direct mode",
+  "actionDelayTest": "Test all delays",
+  "actionUpdateProfiles": "Update profiles",
+  "disclaimer": "Disclaimer",
+  "disclaimerDesc": "Before using Myntra (\"the Software\"), please read this statement carefully and make sure you understand it. Tapping \"Agree\" means you have read and understood what follows. If you do not want to continue, tap \"Exit\".",
+  "disclaimerSoftwareTitle": "Nature of the software",
+  "disclaimerSoftwareContent": "The Software is an open-source network proxy client built on the Clash.Meta (mihomo) core. It only provides local tooling such as configuration management, rule-based routing, and traffic forwarding.",
+  "disclaimerNoServiceStatement": "The Software itself does not provide any proxy server, node, subscription, or network access service, and has no partnership, agency, or guarantee relationship with any provider of such services.",
+  "disclaimerUsageTitle": "About use",
+  "disclaimerUsageContent": "Any commercial activity anyone carries out with the Software, including paid distribution, bundled sales, or use as part of a commercial service, is unrelated to the Software's developers, who do not endorse, support, or guarantee it.\n\nYou are responsible for complying with the laws where you live, and you bear the consequences of any unlawful use of the Software.",
+  "disclaimerResponsibilityTitle": "Your responsibility",
+  "disclaimerResponsibilityContent": "You are responsible for making sure that using the Software is lawful where you live, and you alone bear the legal responsibility for everything you do with it and its consequences.\n\nThe subscriptions, nodes, and configurations you import are your own choice. Whether their source is lawful, their content is safe, and their service is reliable is a matter between you and their providers.",
+  "disclaimerThirdPartyTitle": "Third-party content",
+  "disclaimerThirdPartyContent": "Subscription links, configuration files, rule sets, scripts, external resources, and external links are all provided by third parties. The developers cannot and do not review or guarantee their legality, accuracy, security, or availability.\n\nAny data leak, financial loss, account ban, or other loss caused by third-party content is to be settled between you and the third party; the developers bear no responsibility for it.",
+  "disclaimerWarrantyTitle": "No warranty",
+  "disclaimerWarrantyContent": "The Software is provided \"as is\" and \"as available\", without warranty of any kind, express or implied, including but not limited to warranties of merchantability, fitness for a particular purpose, non-infringement, uninterrupted availability, freedom from errors, or freedom from security vulnerabilities.\n\nThe developers do not guarantee that the Software will meet your needs or that it will run without interruption or error.",
+  "disclaimerLiabilityTitle": "Limitation of liability",
+  "disclaimerLiabilityContent": "To the maximum extent permitted by applicable law, neither the developers nor any contributor shall be liable for any direct, indirect, incidental, special, punitive, or consequential damages arising from the use of or inability to use the Software, including but not limited to data loss, device damage, network failures, business interruption, lost profits, or any resulting legal dispute, even if advised of the possibility of such damages.",
+  "disclaimerPrivacyTitle": "Data collection and privacy",
+  "disclaimerPrivacyContent": "The Software does not collect or upload your subscription URLs, node details, configuration content, visited websites, connection records, traffic content, or logs. This data stays on your device and the developers have no access to it.\n\nThe Software only reaches the network when you use a feature that needs it, such as fetching the subscription URL you provided when updating a profile, or contacting GitHub when checking for updates.\n\nThe Software includes no analytics or crash reporting service on any platform.",
+  "disclaimerLicenseTitle": "Open-source license",
+  "disclaimerLicenseContent": "The Software is open source under the GPL-3.0 license. Under that license you may run, study, modify, and distribute it; when you distribute the Software or a modified version, you must provide its source code under GPL-3.0 as well and keep the original copyright notices.\n\nThird-party components in the Software, including the Clash.Meta core, follow their own licenses. The original authors are not responsible for any problem arising from versions modified or distributed by others.",
+  "disclaimerChangesTitle": "Changes to this statement",
+  "disclaimerChangesContent": "This statement may be revised in later releases; each release carries the version that applies to it.",
+  "disclaimerAcceptTitle": "Relation to the open-source license",
+  "disclaimerAcceptContent": "This statement explains the nature, risks, and responsibilities of using the Software. It is not an additional term beyond GPL-3.0 and does not limit any right that license grants you, including to run, copy, modify, and distribute the Software. Where the two differ, GPL-3.0 prevails.",
+  "disclaimerRestateTitle": "Restate the statement",
+  "disclaimerRestateTip": "To confirm you understand, enter the following statement in full in the field below:",
+  "disclaimerRestateHint": "Enter the statement above",
+  "disclaimerRestateMismatch": "Does not match the statement",
+  "disclaimerAcknowledgeTitle": "Confirm the statement",
+  "disclaimerAcknowledgeTip": "To confirm you understand, read the following statement and check the box below:",
+  "disclaimerAcknowledgeLabel": "I have read and understand this statement",
+  "agree": "Agree",
+  "hotkeyManagement": "Hotkey management",
+  "hotkeyDesc": "Global hotkeys work even while the window is hidden. Tap an action to record its key combination.",
+  "hotkeyNotSet": "Not set",
+  "pressKeyboard": "Press a key combination",
+  "hotkeyNeedsModifier": "Include at least one of {modifiers}",
+  "hotkeyConflictWith": "Already used by “{action}”. Saving moves it here.",
+  "hotkeyUnavailable": "Not registered, it may be taken by another app",
+  "remove": "Remove",
+  "noNetwork": "No network",
+  "exportLogs": "Export logs",
+  "exportDiagnostics": "Export diagnostics",
+  "exportDiagnosticsDesc": "Logs and status for a bug report, without subscription links, IPs or passwords; visited domains stay",
+  "exportSuccess": "Export successful",
+  "iconStyle": "Icon style",
+  "iconStyleFilled": "Filled",
+  "iconStylePlain": "Plain",
+  "iconStyleHidden": "Hidden",
+  "filter": "Filter",
+  "hideTimeoutProxies": "Hide timed-out proxies",
+  "stackMode": "Stack mode",
+  "network": "Network",
+  "bypassDomain": "Bypass domains",
+  "pacMode": "PAC mode",
+  "pacScript": "PAC script",
+  "bypassDomainDesc": "Bypass domains apply only while the system proxy is on.",
+  "bypassLocalWindowsOnly": "Windows only: host names without a dot",
+  "resetTip": "Are you sure you want to reset?",
+  "icon": "Icon",
+  "noData": "No data",
+  "fontFamily": "Font family",
+  "installedFonts": "Installed fonts",
+  "toggle": "Toggle",
+  "system": "System",
+  "routeAddress": "Route addresses",
+  "interfaceNameMode": "Outbound interface",
+  "interfaceNameModeClear": "Clear",
+  "interfaceNameModeFollow": "Follow config",
+  "interfaceNameModeCustom": "Custom",
+  "interfaceName": "Interface name",
+  "copyEnvVar": "Copy environment variables",
+  "memoryInfo": "Memory info",
+  "total": "Total",
+  "releaseMemory": "Release memory",
+  "memoryCoreHeapInuse": "Heap in use",
+  "memoryCoreHeapIdle": "Heap idle",
+  "memoryCoreStack": "Goroutine stacks",
+  "memoryCoreRuntime": "Runtime overhead",
+  "memoryCoreNotRunning": "Core is not running",
+  "memoryAppResident": "Resident memory",
+  "memoryAppShared": "App & shared",
+  "memoryEstimateDesc": "Estimated from process resident memory; it may differ from what the system reports.",
+  "memoryEstimateSharedDesc": "The Core runs inside the app process. Its share is estimated from runtime stats, and the rest counts as app and shared memory.",
+  "memoryReleased": "Memory released",
+  "memoryReleasedSize": "Released {size}",
+  "releaseMemoryFailed": "Failed to release memory",
+  "dialog": "Dialog",
+  "cancel": "Cancel",
+  "fileIsUpdate": "The file has been modified. Save the changes?",
+  "profileHasUpdate": "The profile has been modified. Turn off auto update?",
+  "hasCacheChange": "Cache the changes?",
+  "copySuccess": "Copied successfully",
+  "copyLink": "Copy link",
+  "exportFile": "Export file",
+  "cacheCorrupt": "The cache is corrupted. Clear it?",
+  "detectionTip": "Relies on a third-party API; for reference only",
+  "listen": "Listen",
+  "undo": "Undo",
+  "redo": "Redo",
+  "lineWrap": "Word wrap",
+  "none": "None",
+  "advancedConfig": "Advanced configuration",
+  "addRule": "Add rule",
+  "content": "Content",
+  "ruleTarget": "Rule target",
+  "exitDefault": "Default",
+  "customExit": "Custom exit",
+  "inputExitName": "Enter the exit name",
+  "scriptFailed": "The script failed",
+  "sourceIp": "Source IP",
+  "noResolve": "Don't resolve IP",
+  "saveChanges": "Save the changes?",
+  "applyNow": "Apply now",
+  "applied": "Applied",
+  "cannotSave": "Can't save",
+  "navigationBarStyle": "Bottom bar",
+  "floating": "Floating",
+  "docked": "Docked",
+  "slide": "Slide",
+  "fade": "Fade",
+  "pureBlack": "Pure black",
+  "customColor": "Custom color",
+  "colorStyle": "Color style",
+  "grid": "Grid",
+  "spectrum": "Spectrum",
+  "sliders": "Sliders",
+  "hue": "Hue",
+  "saturation": "Saturation",
+  "brightness": "Brightness",
+  "hex": "Hex",
+  "monochromeScheme": "Monochrome",
+  "vividStyle": "Vivid",
+  "tintedStyle": "Tinted",
+  "softStyle": "Soft",
+  "developerMode": "Developer mode",
+  "developerModeEnableTip": "Developer mode is enabled.",
+  "messageTest": "Message test",
+  "messageTestTip": "This is a message.",
+  "crashTest": "Crash test",
+  "crashDetected": "Crash detected",
+  "crashDetectedTip": "The app failed to finish launching twice in a row. To break the loop, the profile {name} has been deselected and automatic setup was skipped. You can select it again at any time.",
+  "launchInterrupted": "Launch did not finish",
+  "launchInterruptedTip": "The app exited unexpectedly while it was starting up last time. Automatic setup was skipped for this launch; you can start it manually to retry.",
+  "clearData": "Clear data",
+  "textScale": "Text scaling",
+  "textScalePreview": "Text in the app will look like this",
+  "followSystem": "Follow system",
+  "internet": "Internet",
+  "systemApp": "System apps",
+  "noNetworkApp": "No-network apps",
+  "restoreStrategy": "Restore strategy",
+  "restoreStrategyOverride": "Override",
+  "restoreStrategyCompatible": "Compatible",
+  "logsTest": "Logs test",
+  "emptyTip": "{label} cannot be empty",
+  "urlTip": "{label} must be a URL",
+  "invalidLinkTip": "Not a subscription link or a proxy share link",
+  "numberTip": "{label} must be a number",
+  "numberRangeTip": "{label} must be between {min} and {max}",
+  "@numberRangeTip": {
+    "placeholders": {
+      "label": {},
+      "min": {},
+      "max": {}
+    }
+  },
+  "interval": "Interval",
+  "existsTip": "{label} already exists",
+  "maxLengthTip": "{label} must be at most {max} characters",
+  "@maxLengthTip": {
+    "placeholders": {
+      "label": {},
+      "max": {}
+    }
+  },
+  "singleImport": "Single import",
+  "batchImport": "Batch import",
+  "batchUrlInputTip": "One URL per line",
+  "batchLinkInputTip": "One link per line",
+  "batchPreviewTip": "{count} to add, {skipped} skipped as existing",
+  "@batchPreviewTip": {
+    "placeholders": {
+      "count": {},
+      "skipped": {}
+    }
+  },
+  "lineIssueTip": "Line {line}: {message}",
+  "@lineIssueTip": {
+    "placeholders": {
+      "line": {},
+      "message": {}
+    }
+  },
+  "singleValueTip": "{label} must be a single item",
+  "deleteTip": "Are you sure you want to delete this {label}?",
+  "deleteMultipTip": "Are you sure you want to delete the selected {label}?",
+  "nullTip": "No {label} yet",
+  "script": "Script",
+  "color": "Color",
+  "unnamed": "Unnamed",
+  "pleaseEnterScriptName": "Please enter a script name",
+  "mixedPort": "Mixed port",
+  "socksPort": "SOCKS port",
+  "redirPort": "Redir port",
+  "tproxyPort": "TProxy port",
+  "portTip": "{label} must be between 1024 and 49151",
+  "portConflictTip": "Please enter a different port",
+  "import": "Import",
+  "importFile": "Import from file",
+  "importUrl": "Import from URL",
+  "startFromScratch": "Start from scratch",
+  "details": "{label} details",
+  "creationTime": "Creation time",
+  "process": "Process",
+  "host": "Host",
+  "destination": "Destination",
+  "destinationIPASN": "Destination IP ASN",
+  "specialProxy": "Special proxy",
+  "specialRules": "Special rules",
+  "remoteDestination": "Remote destination",
+  "networkType": "Network type",
+  "proxyChains": "Proxy chain",
+  "log": "Log",
+  "connection": "Connection",
+  "request": "Request",
+  "connected": "Connected",
+  "disconnected": "Disconnected",
+  "connecting": "Connecting…",
+  "restartCoreTip": "Are you sure you want to restart the core?",
+  "forceRestartCoreTip": "Are you sure you want to force restart the core?",
+  "dnsHijacking": "DNS hijacking",
+  "coreStatus": "Core status",
+  "appendSystemDns": "Append system DNS",
+  "editRule": "Edit rule",
+  "addedRules": "Added rules",
+  "addedRulesAfterScript": "Inserted after the script runs, ahead of the profile's rules",
+  "controlGlobalAddedRules": "Control global added rules",
+  "quickActions": "Quick actions",
+  "rulePresetBlockQuic": "Block QUIC",
+  "rulePresetBlockStun": "Block STUN",
+  "rulePresetBlockDot": "Block DNS over TLS",
+  "rulePresetBlockLoopback": "Block proxy loopback",
+  "rulePresetSystemServicesDirect": "Apple and Microsoft direct",
+  "rulePresetBittorrentDirect": "BitTorrent direct",
+  "rulePresetLanDirect": "LAN direct",
+  "extendScript": "Extend script",
+  "goToConfigureScript": "Go to script configuration",
+  "goToConfigureAddedRules": "Go to added rules configuration",
+  "editGlobalRules": "Edit global rules",
+  "confirmForceCrashCore": "Are you sure you want to force crash the core?",
+  "confirmClearAllData": "Are you sure you want to clear all data?",
+  "loading": "Loading…",
+  "yearsAgo": "{count, plural, =1{1 year ago} other{{count} years ago}}",
+  "monthsAgo": "{count, plural, =1{1 month ago} other{{count} months ago}}",
+  "daysAgo": "{count, plural, =1{1 day ago} other{{count} days ago}}",
+  "hoursAgo": "{count, plural, =1{1 hour ago} other{{count} hours ago}}",
+  "minutesAgo": "{count, plural, =1{1 minute ago} other{{count} minutes ago}}",
+  "justNow": "Just now",
+  "yearsAgoShort": "{count, plural, other{{count}y ago}}",
+  "monthsAgoShort": "{count, plural, other{{count}mo ago}}",
+  "daysAgoShort": "{count, plural, other{{count}d ago}}",
+  "hoursAgoShort": "{count, plural, other{{count}h ago}}",
+  "minutesAgoShort": "{count, plural, other{{count}m ago}}",
+  "noLongerRemind": "Don't remind me again",
+  "turnOn": "Turn on",
+  "turnOff": "Turn off",
+  "vpnConfigChangeDetected": "VPN settings changed. Tap to restart",
+  "restart": "Restart",
+  "speedStatistics": "Speed statistics",
+  "resetPageChangesTip": "This page has changes. Are you sure you want to reset?",
+  "customProfile": "Custom",
+  "customResources": "Custom",
+  "unknownNetworkError": "Unknown network error",
+  "backupFromNewerVersion": "This backup comes from a newer version of the app. Update the app before restoring it",
+  "networkTimeoutError": "The request timed out. Check your network or proxy, then try again",
+  "networkHostLookupError": "Couldn't resolve the server address. Check that the URL is correct and DNS is working",
+  "monochromeIcon": "Monochrome icon",
+  "networkConnectionError": "Couldn't connect to the server. Check your network connection or proxy settings",
+  "networkTlsError": "Secure connection failed. The server's certificate may be invalid, or the connection is being intercepted",
+  "networkCancelledError": "The request was cancelled",
+  "networkAccessDeniedError": "The server denied access (HTTP {code}). The link may have expired, or the credentials are wrong",
+  "networkNotFoundError": "Nothing was found at this address (HTTP {code}). Check that the URL is correct",
+  "networkRateLimitedError": "Too many requests (HTTP 429). Wait a moment and try again",
+  "networkServerError": "The server ran into a problem (HTTP {code}). Try again later",
+  "networkBadResponseError": "The server rejected the request (HTTP {code})",
+  "networkRequestFailed": "Network request failed: {detail}",
+  "invalidBackupFile": "Invalid backup file",
+  "pruneCache": "Prune cache",
+  "backupAndRestore": "Backup and restore",
+  "restore": "Restore",
+  "restoreSuccess": "Restore successful",
+  "restoreOnlyConfig": "Restore profiles only",
+  "restoreAllData": "Restore all data",
+  "restoreOnlyServers": "Restore servers only",
+  "restoreNoServers": "This backup has no servers",
+  "backupPanelPairings": "Include server pairings",
+  "backupPanelPairingsDesc": "The backup always lists your servers. Turn this on to also put the tokens and keys they connect with into it, sealed with a backup password, so the servers work after a restore without pairing again.",
+  "backupPassword": "Backup password",
+  "backupPasswordRepeat": "Repeat password",
+  "backupPasswordRule": "At least 8 characters",
+  "backupPasswordShort": "The backup password needs at least 8 characters",
+  "backupPasswordMismatch": "The passwords don't match",
+  "backupPasswordNote": "Myntra does not keep this password. Without it, the server pairings in this backup cannot be opened.",
+  "backupPasswordWrong": "Wrong backup password",
+  "restorePanelPairingsDesc": "This backup holds server pairings sealed with a password. Enter it to restore them, or skip to restore the server list only; those servers then need pairing again.",
+  "restorePanelPairingsSkip": "Skip",
+  "addProfile": "Add profile",
+  "delayTest": "Delay test",
+  "proxyGroupEmpty": "Proxy group is empty",
+  "confirmExitWindow": "Are you sure you want to exit the current window?",
+  "optional": "Optional",
+  "maxFailedTimes": "Max failures",
+  "testInterval": "Test interval",
+  "excludeFilter": "Exclude filter",
+  "expectedStatus": "Expected status",
+  "strategy": "Strategy",
+  "tolerance": "Tolerance",
+  "inputProxyGroupName": "Enter the proxy group name",
+  "helperCorruptTip": "Helper service unavailable; TUN mode cannot be enabled. Reinstall Myntra to restore it.",
+  "tunAuthorizationFailed": "Myntra's core has no administrator rights, so protection isn't working. Tap to authorize it again.",
+  "sudoPasswordTitle": "Enter your password for sudo",
+  "coreBlockedByPolicyTip": "Windows refused to run MyntraCore.exe (error {code}). An app control policy such as Smart App Control or AppLocker blocks unsigned programs; allow Myntra in that policy or turn it off, then try again.",
+  "coreBlockedBySmartAppControlTip": "Windows Smart App Control blocked MyntraCore.exe because it is not signed. Open Windows Security → App & browser control → Smart App Control settings, choose Off, then start Myntra again. Smart App Control cannot be turned back on without reinstalling Windows.",
+  "hideFromList": "Hide from list",
+  "testWhenUsed": "Test when used",
+  "disableUDP": "Disable UDP",
+  "confirmDeleteProxyGroup": "Are you sure you want to delete this proxy group?",
+  "ruleEmpty": "Rule is empty",
+  "inputRuleContent": "Enter the rule content",
+  "ruleSet": "Rule set",
+  "selectRuleSet": "Please select a rule set",
+  "splitStrategy": "Split strategy",
+  "selectSplitStrategy": "Please select a split strategy",
+  "noResolveHostname": "Don't resolve hostname",
+  "matchSourceIp": "Match source IP",
+  "basicInfo": "Basic info",
+  "additionalParameters": "Additional parameters",
+  "proxyType": "Proxy type",
+  "basicStrategy": "Basic strategies",
+  "editProxy": "Edit proxy",
+  "addNodes": "Add nodes",
+  "addProxyGroup": "Add proxy group",
+  "editProxyGroup": "Edit proxy group",
+  "iconUrl": "Icon URL",
+  "iconRecords": "Icon records",
+  "custom": "Custom",
+  "ruleActionDomainDesc": "Match the full domain",
+  "ruleActionDomainSuffixDesc": "Match a domain suffix",
+  "ruleActionDomainKeywordDesc": "Match a domain keyword",
+  "ruleActionDomainRegexDesc": "Match a domain regex",
+  "ruleActionDomainWildcardDesc": "Wildcard match; only * and ? are supported",
+  "ruleActionGeositeDesc": "Match domains in Geosite",
+  "ruleActionIpCidrDesc": "Match an IP address range",
+  "ruleActionIpCidr6Desc": "Match an IP address range; IP-CIDR6 is just an alias",
+  "ruleActionIpSuffixDesc": "Match an IP suffix range",
+  "ruleActionIpAsnDesc": "Match the IP's ASN",
+  "ruleActionGeoipDesc": "Match the IP's country code",
+  "ruleActionSrcGeoipDesc": "Match the source IP's country code",
+  "ruleActionSrcIpAsnDesc": "Match the source IP's ASN",
+  "ruleActionSrcIpCidrDesc": "Match a source IP address range",
+  "ruleActionSrcIpSuffixDesc": "Match a source IP suffix range",
+  "ruleActionDstPortDesc": "Match the destination port range",
+  "ruleActionSrcPortDesc": "Match the source port range",
+  "ruleActionInPortDesc": "Match the inbound port",
+  "ruleActionInTypeDesc": "Match the inbound type",
+  "ruleActionInUserDesc": "Match the inbound username; separate multiple usernames with /",
+  "ruleActionInNameDesc": "Match the inbound name",
+  "ruleActionRematchNameDesc": "Match the rematch name; separate multiple names with /",
+  "ruleActionProcessPathDesc": "Match by the full process path",
+  "ruleActionProcessPathRegexDesc": "Match by process path regex",
+  "ruleActionProcessPathWildcardDesc": "Match by process path wildcard; only * and ? are supported",
+  "ruleActionProcessNameDesc": "Match by process name; matches the package name on Android",
+  "ruleActionProcessNameRegexDesc": "Match by process name regex; matches the package name on Android",
+  "ruleActionProcessNameWildcardDesc": "Match by process name wildcard; only * and ? are supported",
+  "ruleActionUidDesc": "Match the Linux user ID",
+  "ruleActionNetworkDesc": "Match TCP or UDP",
+  "ruleActionDscpDesc": "Match the DSCP mark (tproxy UDP inbound only)",
+  "ruleActionRuleSetDesc": "Reference a rule set; requires rule-providers",
+  "ruleActionAndDesc": "Logical rule AND",
+  "ruleActionOrDesc": "Logical rule OR",
+  "ruleActionNotDesc": "Logical rule NOT",
+  "ruleActionSubRuleDesc": "Match into a sub-rule; mind the parentheses",
+  "ruleActionMatchDesc": "Match all requests, no conditions needed",
+  "contentNotEmpty": "Content cannot be empty",
+  "splitStrategyNotEmpty": "Split strategy cannot be empty",
+  "timeout": "Timeout",
+  "delayFailed": "Failed",
+  "invalidSubRule": "{subRule} is an invalid SUB_RULE",
+  "invalidPolicy": "{target} is an invalid policy",
+  "invalidProxyProvider": "{providerName} is an invalid proxy provider",
+  "invalidRuleSet": "{ruleSet} is an invalid rule set",
+  "invalidNetworkContent": "Only tcp or udp is supported",
+  "invalidRangeContent": "Enter numbers or ranges such as 80 or 8000-9000, separated by /",
+  "invalidDscpContent": "A DSCP mark cannot exceed 63",
+  "invalidCidrContent": "Enter an IP range in CIDR form such as 192.168.0.0/16",
+  "invalidPortRangeContent": "Enter a port or a range such as 443 or 8000-9000",
+  "invalidHostContent": "Enter a domain or an IP address",
+  "invalidListenContent": "Enter an address and port such as 0.0.0.0:1053",
+  "invalidProxy": "{proxyName} is an invalid proxy",
+  "locationPermissionRequired": "Location permission required",
+  "locationPermissionGuide": "1. Open System Settings > Privacy & Security\n2. Choose Location Services\n3. Find and check {appName} in the list\n\nWhen you are done, return to the app to continue. Thank you for your cooperation.",
+  "prerequisites": "Prerequisites",
+  "ignoreBatteryOptimization": "Ignore battery optimization",
+  "locationPermission": "Location permission",
+  "locationPermissionDesc": "The system requires location permission to read the Wi-Fi name. On Android choose \"Allow all the time\", otherwise the Wi-Fi name cannot be read while the app is in the background.",
+  "excludeSsids": "Exclude SSIDs",
+  "excludeSsidsDesc": "When connected to Wi-Fi with an excluded SSID, the app's running state switches automatically.",
+  "ssidsEmpty": "SSIDs are empty",
+  "onDemand": "On demand",
+  "locationPermissionDeniedMessage": "Location permission was denied, so the current Wi-Fi name cannot be read. Please enable location permission manually in system settings.",
+  "addSsid": "Add SSID",
+  "editSsid": "Edit SSID",
+  "authorized": "Authorized",
+  "tapToAuthorize": "Tap to authorize",
+  "suspended": "Suspended…",
+  "minutes": "minutes",
+  "secondsCount": "{count, plural, =1{1 second} other{{count} seconds}}",
+  "proxiesCount": "{count, plural, =1{1 proxy} other{{label} proxies}}",
+  "@proxiesCount": {
+    "placeholders": {
+      "count": {},
+      "label": {}
+    }
+  },
+  "rulesCount": "{count, plural, =1{1 rule} other{{label} rules}}",
+  "@rulesCount": {
+    "placeholders": {
+      "count": {},
+      "label": {}
+    }
+  },
+  "proxyGroupsCount": "{count, plural, =1{1 proxy group} other{{label} proxy groups}}",
+  "@proxyGroupsCount": {
+    "placeholders": {
+      "count": {},
+      "label": {}
+    }
+  },
+  "changelogBreaking": "Breaking changes",
+  "changelogFeatures": "New features",
+  "changelogFixes": "Bug fixes",
+  "changelogPerformance": "Performance",
+  "changelogReverts": "Reverts",
+  "close": "Close",
+  "back": "Back",
+  "minimize": "Minimize",
+  "maximize": "Maximize",
+  "unmaximize": "Restore down",
+  "pinWindow": "Pin window",
+  "unpinWindow": "Unpin window",
+  "exitFullScreen": "Exit full screen",
+  "torch": "Flashlight",
+  "pickFromAlbum": "Choose from album",
+  "scrollToSelected": "Scroll to selected",
+  "showMore": "Expand",
+  "showLess": "Collapse",
+  "previousMatch": "Previous match",
+  "nextMatch": "Next match",
+  "clearSearch": "Clear search",
+  "noSearchResults": "No matching results",
+  "noActiveConnections": "No active connections",
+  "noFailedConnections": "No failed connections",
+  "noFailedDnsQueries": "No failed DNS queries",
+  "noCachedDnsQueries": "No DNS queries answered from cache",
+  "noFailedHttpRequests": "No failed HTTP requests",
+  "noRewrittenHttpRequests": "No rewritten HTTP requests",
+  "showPassword": "Show password",
+  "hidePassword": "Hide password",
+  "authorize": "Authorize",
+  "installedAppsPermissionRequired": "App list permission required",
+  "installedAppsPermissionDesc": "This system hides the installed app list until the permission is granted. Authorize it to configure the per-app proxy.",
+  "installedAppsPermissionDeniedMessage": "The app list permission was denied, so installed apps cannot be listed. Please grant it manually in system settings.",
+  "outboundIp": "Outbound IP",
+  "ipAddress": "IP address",
+  "ipQualityLevel": "Level",
+  "ipQualityGood": "Good",
+  "ipQualityNormal": "Normal",
+  "ipQualityRisky": "Risky",
+  "ipType": "Type",
+  "ipTypeResidential": "Residential",
+  "ipTypeMobile": "Mobile network",
+  "ipTypeBusiness": "Business",
+  "ipTypeHosting": "Data center",
+  "ipFlags": "Flags",
+  "ipFlagProxy": "Proxy",
+  "ipFlagVpn": "VPN",
+  "ipFlagTor": "Tor",
+  "ipFlagAbuser": "Abuse history",
+  "ipOrganization": "Organization",
+  "ipAsn": "ASN",
+  "ipQualitySource": "Answered by",
+  "ipQualitySources": "Sources",
+  "ipQualityFailed": "Couldn't determine the IP type",
+  "ipQualityRetry": "Check again",
+  "ipSourceNoType": "No type",
+  "ipSourceRateLimited": "Rate limited",
+  "ipSourceIpMismatch": "Different outbound IP",
+  "hideIp": "Hide IP",
+  "unsupportedByConcordCore": "Not supported by Concord core",
+  "editorUnavailable": "Editor unavailable",
+  "replace": "Replace",
+  "replaceAll": "Replace all",
+  "cameraPermissionRequired": "Camera permission required",
+  "cameraPermissionDesc": "Allow camera access in system settings to scan QR codes, or choose a QR code image from the album.",
+  "cameraUnavailable": "Camera unavailable",
+  "retry": "Retry",
+  "invalidProfileQrcode": "This QR code doesn't contain a profile link",
+  "dnsQueries": "DNS queries",
+  "recordType": "Record type",
+  "answers": "Answers",
+  "responseCode": "Response code",
+  "error": "Error",
+  "initiator": "Initiator",
+  "cache": "Cache",
+  "yes": "Yes",
+  "no": "No",
+  "nonTextProviderFile": "This external resource is not a text file",
+  "addCustomProxy": "Add proxy",
+  "definitionNotMap": "The configuration must be a YAML mapping with a name and a type",
+  "ruleTextInvalid": "The rule must start with a supported type, such as DOMAIN,example.com,DIRECT",
+  "ruleListInvalid": "The rules must be a YAML list with one rule per item, such as - DOMAIN,example.com,DIRECT",
+  "shareLinksInvalid": "No proxy could be read from the links",
+  "shareLinkUnreadable": "No proxy could be read from {link}",
+  "proxiesProfileLabel": "{name} and others ({count} proxies)",
+  "@proxiesProfileLabel": {
+    "placeholders": {
+      "name": {},
+      "count": {}
+    }
+  },
+  "singleShareLinkOnly": "Enter one link here; edit several from the quick edit of the list",
+  "username": "Username",
+  "emptyFallback": "Empty fallback",
+  "defaultSelected": "Default selection",
+  "hashByInUser": "Hash by inbound user",
+  "appProxiesEmpty": "No local proxies",
+  "nodes": "Nodes",
+  "localProxies": "Local proxies",
+  "customIssueEmptyName": "The name is empty",
+  "customIssueReservedName": "{name} is a built-in policy name and cannot be used here",
+  "customIssueDuplicateName": "The name {name} is already used by another proxy or proxy group",
+  "customIssueCoreRejected": "The core cannot parse this proxy: {message}",
+  "customIssueMissingProxies": "These proxies or policies do not exist: {names}",
+  "customIssueMissingProviders": "These proxy providers do not exist: {names}",
+  "customIssueNoProxySource": "No proxies or proxy providers are selected, so the core rejects this group",
+  "customIssueGroupLoop": "Proxy groups reference each other in a loop: {path}",
+  "customIssueInvalidEmptyFallback": "The empty fallback must be a proxy, but {name} does not exist or is a proxy group",
+  "customIssueInvalidFilter": "{name} is not a valid regex: {message}",
+  "@customIssueInvalidFilter": {
+    "placeholders": {
+      "name": {},
+      "message": {}
+    }
+  },
+  "customIssueMissingDialer": "The dialer proxy {name} does not exist",
+  "customIssueDialerLoop": "{proxy} dials through {target}, which leads back to {proxy}, so the dial loops",
+  "@customIssueDialerLoop": {
+    "placeholders": {
+      "proxy": {},
+      "target": {}
+    }
+  },
+  "dialerProxyLoopStopped": "Dialing through {name} leads back to the proxy that uses it, so the connection was stopped",
+  "customIssuesSummary": "{count} items have problems, and applying this profile may fail",
+  "providerInUse": "{label} is still used by {profiles}, which will not work properly once it is deleted. Are you sure you want to delete it?",
+  "@providerInUse": {
+    "placeholders": {
+      "label": {},
+      "profiles": {}
+    }
+  },
+  "proxyGroupInUse": "{label} is still named by rules, proxy groups, dialer proxies, DNS or NTP in this profile, which stop working once it is deleted. Are you sure you want to delete it?",
+  "proxiesRemovedTip": "These proxies will be deleted: {removed}. A line whose name changed counts as a new proxy, and custom profiles naming the deleted ones will flag them as missing. Apply anyway?",
+  "proxiesReplacedTip": "These proxies will be deleted: {removed}. These will be added: {added}. A line whose name changed counts as a new proxy, and custom profiles naming the deleted ones will flag them as missing. Apply anyway?",
+  "@proxiesReplacedTip": {
+    "placeholders": {
+      "removed": {},
+      "added": {}
+    }
+  },
+  "fontSize": "Size",
+  "large": "Large",
+  "extraLarge": "Extra large",
+  "switchProfile": "Switch profile",
+  "lastUpdated": "Last updated",
+  "filters": "Filters",
+  "label": "Label",
+  "regex": "Regex",
+  "matchCase": "Match case",
+  "iconSets": "Icon sets",
+  "invalidIconSet": "Not a valid icon set",
+  "recommendedIcons": "Suggested",
+  "localImage": "Local image",
+  "iconSetsEmptyTip": "No icon sets yet. Add them in Custom profile resources → Icon sets",
+  "outbound": "Outbound",
+  "strictRoute": "Strict route",
+  "congestionController": "TCP congestion control",
+  "congestionControllerDesc": "TCP congestion control works only with the mips stack.",
+  "routeExcludeAddress": "Route exclude addresses",
+  "keepAliveIdle": "TCP keep-alive idle",
+  "disableKeepAlive": "Disable TCP keep-alive",
+  "routingMark": "Routing mark",
+  "strictRouteDesc": "With IPv6 off, strict route also blocks this device’s IPv6 connections.",
+  "initFailed": "Startup failed",
+  "initFailedTip": "Myntra ran into an error while starting and can't continue. Copy the details to report the problem. If it keeps happening, clearing the data usually lets the app start again.",
+  "errorDetails": "Error details",
+  "stackTrace": "Stack trace",
+  "clearDataAndExitTip": "This deletes all profiles, settings, and local data, then closes the app. Open it again to start fresh.",
+  "clearDataFailed": "Couldn't clear the data: {detail}",
+  "bypassPrivateRoute": "Bypass private addresses",
+  "disableIcmpForwarding": "Disable ICMP forwarding",
+  "disableIcmpForwardingDesc": "With ICMP forwarding disabled, ping no longer shows the real latency.",
+  "excludeInterface": "Excluded interfaces",
+  "includeInterface": "Included interfaces",
+  "includeInterfaceDesc": "Once set, excluded interfaces no longer apply.",
+  "includeUid": "Included user IDs",
+  "excludeUid": "Excluded user IDs",
+  "excludeSrcPort": "Excluded source ports",
+  "excludeDstPort": "Excluded destination ports",
+  "udpTimeout": "UDP timeout",
+  "udpTimeoutDesc": "The UDP timeout is in seconds and works only with the gvisor, system and mixed stacks.",
+  "dnsHijackDesc": "Without this entry, TUN hijacks every DNS query to port 53 (any:53).",
+  "tunOverrideDesc": "Added entries override every profile; a custom profile’s own entries win.",
+  "generalOverrideDesc": "Added entries replace every profile’s own setting.",
+  "profileTunSettingsDesc": "For this profile only; wins over the TUN overrides in network settings.",
+  "settingsCount": "{count, plural, =1{1 setting} other{{count} settings}}",
+  "sectionsInEffect": "{count} in effect",
+  "itemsCount": "{count, plural, =1{1 item} other{{count} items}}",
+  "additionalPrefix": "Name prefix",
+  "additionalSuffix": "Name suffix",
+  "skipCertVerify": "Skip certificate verification",
+  "ipVersion": "IP version",
+  "addFilters": "Add filters",
+  "failedItem": "{label}: {message}",
+  "@failedItem": {
+    "placeholders": {
+      "label": {},
+      "message": {}
+    }
+  },
+  "failedCount": "{count} items failed. Tap to view",
+  "importConfigInvalid": "This file is not a config that can be imported",
+  "importConfigReplaceTip": "Importing replaces the proxy groups, rules and settings this profile has now",
+  "hostname": "Hostname",
+  "cipher": "Cipher",
+  "protocol": "Protocol",
+  "protocolParam": "Protocol parameter",
+  "obfs": "Obfuscation",
+  "obfsParam": "Obfuscation parameter",
+  "obfsPassword": "Obfuscation password",
+  "obfsMode": "Obfuscation mode",
+  "obfsHost": "Obfuscation host",
+  "plugin": "Plugin",
+  "pluginMode": "Plugin mode",
+  "pluginHost": "Plugin host",
+  "pluginPath": "Plugin path",
+  "pluginUsername": "Plugin username",
+  "pluginPassword": "Plugin password",
+  "pluginCipher": "Plugin cipher",
+  "privateKey": "Private key",
+  "publicKey": "Public key",
+  "privateKeyPassphrase": "Private key passphrase",
+  "preSharedKey": "Pre-shared key",
+  "secretKey": "Key",
+  "transport": "Transport",
+  "uploadBandwidth": "Upload bandwidth",
+  "downloadBandwidth": "Download bandwidth",
+  "protocolVersion": "Protocol version",
+  "portHopping": "Port hopping",
+  "hopInterval": "Hop interval",
+  "congestionControl": "Congestion control",
+  "udpRelayMode": "UDP relay mode",
+  "allowedIps": "Allowed IPs",
+  "remoteDnsResolve": "Remote DNS resolution",
+  "clientFingerprint": "Client fingerprint",
+  "requestHeaders": "Request headers",
+  "transportHeaders": "{transport} Headers",
+  "required": "Required",
+  "ageSecretKey": "Age secret key",
+  "ageEncryptedProfile": "Encrypted profile",
+  "ageSecretKeyRequiredTip": "This profile is encrypted with age and needs an age secret key to decrypt",
+  "currentOutboundDesc": "Holds the start button and can't be removed",
+  "running": "Running",
+  "root": "Root",
+  "notRunning": "Not running",
+  "trafficPeak": "Peak {value}",
+  "trafficTotal": "Total {value}",
+  "ipQualityShort": "Quality",
+  "ipTypeUnknown": "Unknown type",
+  "tapIconToRetry": "Tap the icon to retry",
+  "networkTakeover": "Traffic takeover",
+  "portValue": "Port {port}",
+  "serviceAbnormalCount": "{count, plural, =1{1 issue} other{{count} issues}}",
+  "serviceAllAvailable": "All available",
+  "serviceShownOnDashboard": "Shown on the dashboard",
+  "groupTimeoutCount": "{count} timed out",
+  "groupCountUnit": "groups",
+  "groupCount": "{count, plural, =1{1 group} other{{count} groups}}",
+  "proxyGroupsAfterStart": "Groups show up here once the core starts",
+  "usedShort": "used",
+  "profileUpdatedAt": "Updated {time}",
+  "profileExpiresIn": "Expires {date}, {days, plural, =1{1 day} other{{days} days}} left",
+  "@profileExpiresIn": {
+    "placeholders": {
+      "date": {},
+      "days": {}
+    }
+  },
+  "profileDaysLeft": "{days, plural, =1{1 day left} other{{days} days left}}",
+  "target": "Target",
+  "outboundExit": "Exit",
+  "duration": "Duration",
+  "traffic": "Traffic",
+  "totalDownload": "Downloaded",
+  "totalUpload": "Uploaded",
+  "initiatorShort": "From",
+  "result": "Result",
+  "elapsed": "Took",
+  "connectionStats": "Connection stats",
+  "connectionStatsDesc": "Live connections, recent requests and DNS queries",
+  "memoryInfoDesc": "Memory the app and the core use",
+  "editDashboard": "Edit dashboard",
+  "done": "Done",
+  "dashboardAddableSection": "Available to add",
+  "customImportDroppedSubRules": "{count, plural, =1{1 SUB-RULE rule was dropped, since custom profiles do not support sub-rules} other{{label} SUB-RULE rules were dropped, since custom profiles do not support sub-rules}}",
+  "@customImportDroppedSubRules": {
+    "placeholders": {
+      "count": {},
+      "label": {}
+    }
+  },
+  "autoInclude": "Auto-include",
+  "allReferencedProxies": "All referenced proxies",
+  "allReferencedProxyProviders": "All referenced proxy providers",
+  "clearDnsCache": "Clear DNS cache",
+  "dnsCacheCleared": "DNS cache cleared",
+  "clearDnsCacheFailed": "Failed to clear DNS cache",
+  "select": "Select",
+  "preferred": "Preferred",
+  "addToLocalProxies": "Add to local proxies",
+  "addedToLocalProxies": "Added {name} to local proxies",
+  "alreadyInLocalProxies": "{name} is already in local proxies",
+  "mitm": "MITM",
+  "httpsDecryption": "HTTPS decryption",
+  "httpCapture": "HTTP capture",
+  "httpCaptureNoHosts": "Nothing is recorded until hosts are added under Hostname.",
+  "httpCaptureLimit": "Maximum records",
+  "httpCaptureMemoryOnly": "Kept in memory only",
+  "httpRequests": "HTTP requests",
+  "httpRequestCount": "{count, plural, =1{1 HTTP request} other{{count} HTTP requests}}",
+  "@httpRequestCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "latestHttpRequest": "Latest {request}",
+  "@latestHttpRequest": {
+    "placeholders": {
+      "request": {
+        "type": "String"
+      }
+    }
+  },
+  "httpRequestsMissing": "Requests made before capture was on, or since cleared, are not listed.",
+  "noHttpRequests": "No requests yet",
+  "noHttpRequestsHint": "This connection is decrypted, and the HTTP requests on it will appear here",
+  "httpRequestCleared": "This request is no longer kept",
+  "httpCaptureOff": "Capture is off",
+  "inProgress": "In progress",
+  "method": "Method",
+  "originalUrl": "Original URL",
+  "httpTiming": "Timing",
+  "httpWaiting": "Waiting",
+  "httpReceiving": "Receiving",
+  "requestBody": "Request body",
+  "response": "Response",
+  "responseBody": "Response body",
+  "responseHeaders": "Response headers",
+  "matchedRules": "Matched rules",
+  "overview": "Overview",
+  "viewAll": "View all",
+  "copyAsBase64": "Copy as Base64",
+  "copyAsCurl": "Copy as cURL",
+  "closeConnection": "Close connection",
+  "copyHost": "Copy host",
+  "copyDestination": "Copy destination",
+  "copyRequest": "Copy request",
+  "copyResponse": "Copy response",
+  "copyResponseBody": "Copy response body",
+  "httpBodyProtobufGuess": "Read as Protobuf without its schema: field numbers only, and the types are guesses.",
+  "exportHar": "Export HAR",
+  "mitmAddRejectRule": "Add a reject rule",
+  "mitmAddMapLocalRule": "Add a map local rule",
+  "httpExportPrivateTitle": "Contains private data",
+  "httpExportPrivate": "A request can carry cookies, tokens, passwords and form contents. Check what you share, and with whom.",
+  "mitmRuleCopiedForStash": "This module is a Stash override, so the rule was copied for you to add by hand.",
+  "binaryData": "Binary data",
+  "httpBodyNotKept": "Not recorded while memory was short.",
+  "httpBodyTruncated": "Only the start of this body was recorded.",
+  "httpBodyUndecoded": "Could not decode {encoding}, so this is the data as it was sent.",
+  "mitmEnableTip": "Myntra will be able to read everything sent to the decrypted hosts, cookies and passwords included. Turn this on only for hosts you mean to rewrite.",
+  "generateCertificate": "Generate certificate",
+  "regenerateCertificate": "Regenerate certificate",
+  "regenerateCertificateTip": "The new certificate replaces the current one, which Myntra takes out of this device's trusted roots where it can. Every other device that trusts the current one has to install the new one.",
+  "exportCertificate": "Export certificate",
+  "installCertificate": "Install to system",
+  "installCertificateSuccess": "Certificate installed",
+  "validUntil": "Valid until {date}",
+  "mitmCertificateExportTip": "Export it and trust it on the devices you want to decrypt.",
+  "mitmTrustReady": "Trusted",
+  "mitmTrustUntrusted": "Not fully trusted",
+  "mitmTrustNotInstalled": "Not installed",
+  "mitmTrustChecking": "Checking…",
+  "mitmCertificateAndroidReadyTip": "Only apps that trust user certificates, mostly browsers, are decrypted.",
+  "mitmAndroidRootDesc": "Without root, only apps that trust user certificates are decrypted.",
+  "mitmCertificateLinuxTip": "Flatpak browsers need the exported certificate imported by hand.",
+  "mitmCertutilMissing": "Chrome and Firefox keep their own certificate stores, which need certutil: {command}",
+  "mitmMissingStores": "Not yet in: {stores}",
+  "httpRequestsReadFailed": "Couldn't read the requests",
+  "requestBodyReadFailed": "Couldn't read the request body",
+  "responseBodyReadFailed": "Couldn't read the response body",
+  "mitmGrpcOverLimit": "Inflates past {size} MB; shown compressed",
+  "mitmUntrustedStores": "Installed but not trusted in: {stores}",
+  "mitmSystemStoreFailed": "Adding the certificate to the system's trusted roots failed",
+  "mitmRootUntilReboot": "No Magisk, KernelSU or APatch was found to keep the certificate. Install it again after the device restarts.",
+  "mitmRootPendingReboot": "The certificate takes effect after the device restarts.",
+  "mitmInstallSystemCaTip": "Root was found, so the certificate goes into the system's trusted certificates as a FlClash MITM CA module for Magisk, KernelSU or APatch. Every app on this device will then trust it, and anyone holding its private key could decrypt this device's HTTPS traffic. To undo it, regenerate the certificate or remove the module in the root manager and restart. If root is denied, it is installed as a user certificate instead.",
+  "mitmInstallUserCaTip": "No root was found, so the certificate can only be installed as a user certificate. Only apps that trust user certificates, mostly browsers, are decrypted; other apps fail on the hosts you list, so leave those hosts out. On Android 11 and later you finish the install yourself in system settings.",
+  "mitmCertificateSavedTip": "Saved {fileName} to Downloads. Install it in Settings under Security › Encryption & credentials › Install a certificate › CA certificate.",
+  "openSettings": "Open settings",
+  "mitmRemoveOldCertificateTip": "Remove the old certificate, {name}, in Settings under Security › Encryption & credentials › Trusted credentials › User, then install the new one.",
+  "mitmOldCertificateLeftTip": "The old certificate, {name}, could not be removed. Remove it from the trusted roots yourself.",
+  "mitmOldSystemCertificateLeftTip": "The old certificate, {name}, is still among the system's trusted CAs. Allow Myntra root access in your root manager and regenerate, or remove the FlClash MITM CA module there and restart.",
+  "removeCertificate": "Remove certificate",
+  "removeCertificateSuccess": "Certificate removed",
+  "mitmSystemStoreRemoveFailed": "Removing the certificate from the system's trusted roots failed",
+  "mitmRemoveInSettings": "Remove in Settings",
+  "mitmRemoveUserCertificateTip": "Android doesn't let apps remove user certificates. Remove {name} in Settings under Security › Encryption & credentials › Trusted credentials › User.",
+  "mitmCannotRemove": "Can't remove",
+  "mitmRemoveSystemCertificateTip": "The FlClash MITM CA root module added the certificate to the system. Allow Myntra root access in your root manager and try again, or remove the module there and restart.",
+  "mitmDecryptHost": "Decrypt this host",
+  "mitmDecryptHostTip": "Add {host} to the hostname list? Myntra can then read what is sent to it, cookies and passwords included.",
+  "mitmClientRefusedCertificate": "The client refused the certificate. Install the CA, or exclude this host if the app pins its certificate.",
+  "mitmExcludeHost": "Exclude from decryption",
+  "mitmExcludeHostTip": "Add -{host} to the top of the hostname list? The host is then never decrypted.",
+  "urlRewrite": "URL rewrite",
+  "headerRewrite": "Header rewrite",
+  "bodyRewrite": "Body rewrite",
+  "mapLocal": "Map local",
+  "requestBodyMock": "Request body mock",
+  "clientSourceAddress": "Client addresses",
+  "skipVerifyHostname": "Hosts without certificate checks",
+  "mitmModules": "Modules",
+  "mitmModule": "Module",
+  "mitmModuleInvalid": "This is not a Surge module, a Loon plugin, a Quantumult X snippet or a Stash override",
+  "arguments": "Arguments",
+  "mitmRoutingRules": "Routing rules",
+  "mitmIgnoredLines": "Ignored lines",
+  "mitmModuleRulesDesc": "Matched before the profile’s rules.",
+  "mitmRequestRulesDesc": "URL-REGEX and USER-AGENT rules run as URL rewrites, on HTTPS only for listed hosts.",
+  "mitmModuleSystemTip": "Written for {system}; some lines may not match apps on this device.",
+  "mitmModuleRequirementTip": "The module requires {requirement}, which this device does not meet; it may not work as intended.",
+  "mitmExitModules": "From modules: {modules}",
+  "mitmModuleRiskTitle": "Turn on this module?",
+  "mitmNetworkRisk": "While on, it overrides these network settings.",
+  "mitmSkipVerifyRisk": "Turning it on stops checking the certificates of these hosts' servers, so a server posing as one of them goes unnoticed: {hosts}",
+  "mitmClientSourceRisk": "It decrypts only for these clients: {addresses}. With TUN on, this device's apps reach Myntra from the TUN's address, so they may be left out.",
+  "mitmClientSourceTunTip": "With TUN on, include its address to decrypt this device’s apps.",
+  "mitmNetworkChanges": "Network settings",
+  "mitmChangeReplace": "Replaced with {values}",
+  "mitmChangeInsert": "Adds {values} first",
+  "mitmChangeAppend": "Adds {values}",
+  "mitmChangeOverridesYours": "Goes over your setting",
+  "mitmChangeReplacedBy": "Overridden by the module {module}",
+  "mitmSkipSection": "The [{section}] section is not supported",
+  "mitmSkipSetting": "This setting is not supported",
+  "mitmSkipScriptType": "This script type is not supported",
+  "mitmSkipRule": "This rule type is not supported",
+  "mitmSkipHttpRulePolicy": "URL-REGEX and USER-AGENT rules only take a REJECT policy",
+  "mitmSkipFinalRule": "Module rules go first, so a final rule would hide every rule after it",
+  "mitmSkipDeviceRule": "This rule needs device or network details Myntra cannot read",
+  "mitmSkipRequirement": "This line’s requirement is not met on this device",
+  "mitmSkipManagedCa": "Myntra manages the CA certificate; a module cannot change it",
+  "mitmSkipProxies": "A module cannot change proxies or proxy groups",
+  "mitmSkipAppOnly": "A feature of the app this was written for that Myntra does not have",
+  "mitmSkipReflect": "Myntra cannot send packets back to their sender",
+  "mitmSkipConditional": "Conditional rewrites are not supported",
+  "mitmSkipSkipVerifyAll": "Certificate checks are not turned off for every host",
+  "mitmSkipRelativeData": "The file this line names is not attached; use a URL or attach it",
+  "mitmSkipNotDownloaded": "Its file has not been downloaded",
+  "mitmSkipUnreadable": "This line cannot be read",
+  "mitmAddLocalFile": "Add a local file",
+  "mitmNewModule": "New module",
+  "mitmAttachments": "Attachments",
+  "mitmAttachmentsDesc": "Lines refer to attachments by file name, as in script-path=a.js.",
+  "mitmFileTooLarge": "The file is larger than {size} MB",
+  "mitmSkipDisabled": "Turned off by an argument",
+  "mitmSkipEvent": "This event is not supported",
+  "mitmRunScript": "Run now",
+  "mitmScriptCron": "Scheduled",
+  "mitmScriptEvent": "Event",
+  "mitmScriptGeneric": "Generic",
+  "mitmExcluded": "Excluded",
+  "mitmScriptNoOutput": "The script finished without output",
+  "mitmScriptRiskTitle": "Run this module's scripts?",
+  "mitmModulesTurnedOff": "Modules turned off",
+  "mitmModuleTurnedOffDesc": "An update to {name} brought scripts or network changes you have not agreed to",
+  "mitmModulesTurnedOffDesc": "{count, plural, other{{count} modules got updates with scripts or network changes you have not agreed to}}",
+  "mitmScriptRisk": "Its scripts read and change the traffic of the hosts they match, cookies and tokens included, and can send requests of their own. Turn it on only if you trust where it comes from. Once on, its updates take effect without asking again.",
+  "mitmModuleUnreadableRisk": "The module file could not be read, so what it changes is unknown. Turn it on only if you trust where it comes from.",
+  "skipServerCertVerify": "Skip server certificate verification",
+  "blockQuic": "Block QUIC",
+  "http2": "HTTP/2",
+  "decryptUntrusted": "Decrypt without local trust",
+  "invalidOfCount": "{invalid} of {total} invalid",
+  "@invalidOfCount": {
+    "placeholders": {
+      "invalid": {},
+      "total": {}
+    }
+  },
+  "batchLineInputTip": "One item per line",
+  "downloadingUpdate": "Downloading update",
+  "updateFailed": "Update failed",
+  "updateDownloadTest": "Update download test",
+  "liveStatusTest": "Live status cards test",
+  "updateDownloadStarted": "Downloading the update. Follow its progress on the dashboard.",
+  "updateReady": "Update ready",
+  "updateReadyTip": "The update has downloaded. Tap to install it.",
+  "stopUpdateDownloadTip": "Stop downloading the update?",
+  "forceRestartCoreAsk": "Force restart the core?",
+  "forceRestartCoreAskDesc": "Connections in progress will drop",
+  "stopUpdateDownloadDesc": "What has downloaded is deleted",
+  "stopDownload": "Stop",
+  "updateInstallFailed": "The update could not be installed. You can download it from the release page instead.",
+  "updateNotVerified": "The downloaded update could not be verified.",
+  "updateRestartTip": "Myntra closes to install the update and opens again when it is done.",
+  "updateDownloadFailed": "The update could not be downloaded.",
+  "updateFileMissing": "The update file is not in the release. Download it from the release page.",
+  "updateRestartCountdown": "{version} is ready. Myntra restarts in a few seconds to install it. Tap to wait until you quit.",
+  "updateOnExitTip": "The update installs when you quit Myntra.",
+  "rollback": "Roll back",
+  "rollbackTo": "Roll back to {version}",
+  "rollbackConfirm": "Myntra closes, puts {version} back and opens again. Automatic updates skip the version you leave until a newer one is out.",
+  "rollbackFailed": "Could not roll back to the earlier version.",
+  "defaultNameserverDesc": "Resolves the hostnames of the other DNS servers. Use IP addresses only.",
+  "nameserverDesc": "The default DNS servers, such as 223.5.5.5, tls://1.1.1.1 or https://dns.google/dns-query.",
+  "fallbackDesc": "Used instead of Nameserver when the fallback filter treats its answer as polluted.",
+  "proxyServerNameserverDesc": "Resolves proxy server hostnames only.",
+  "proxyServerNameserverPolicyDesc": "Matching proxy server hostnames use the DNS server given here instead of Proxy Server Nameserver.",
+  "directNameserverDesc": "Resolves domains for connections that go direct.",
+  "nameserverPolicyDesc": "Matching domains use the DNS server given here instead of Nameserver and Fallback.",
+  "fakeipFilterDesc": "These domains get real IPs instead of Fake-IPs. In whitelist mode, only they get Fake-IPs.",
+  "fallbackFilterGeositeDesc": "Domains in these GeoSite categories are resolved by Fallback directly.",
+  "fallbackFilterIpcidrDesc": "When Nameserver returns an IP in these ranges, the Fallback answer is used.",
+  "fallbackFilterDomainDesc": "These domains are resolved by Fallback directly.",
+  "liveStatus": "Live status",
+  "coreStopped": "Core stopped",
+  "coreStoppedDesc": "The app lost its connection to the core",
+  "coreStoppedWithReason": "The app lost its connection to the core: {reason}",
+  "mixedPortReset": "The mixed port cannot be {value}, so it was set back to {port}",
+  "@mixedPortReset": {
+    "placeholders": {
+      "value": {},
+      "port": {}
+    }
+  },
+  "restartCore": "Restart core",
+  "installUpdate": "Install update",
+  "liveStatusPosition": "{index} of {count}",
+  "@liveStatusPosition": {
+    "placeholders": {
+      "index": {},
+      "count": {}
+    }
+  },
+  "coreStarting": "Starting core",
+  "coreStartingDesc": "Connecting to the core",
+  "coreRunning": "Core running",
+  "coreRunningDesc": "The app is connected to the core",
+  "forceRestartCore": "Force restart",
+  "vpnPermissionNotGranted": "VPN permission was not granted, so the VPN did not start. An always-on VPN set for another app also blocks it.",
+  "vpnServiceStartFailed": "The VPN service could not start.",
+  "requestPath": "Path",
+  "statusCode": "Status code",
+  "contentKind": "Type",
+  "httpRewritten": "Rewritten",
+  "httpAnswerReject": "Rejected",
+  "httpAnswerRedirect": "Redirected",
+  "httpAnswerScript": "Script response",
+  "httpBodyText": "Text",
+  "httpBodyImage": "Image",
+  "regexReplace": "Regex replace",
+  "owningConnection": "Connection",
+  "selectHttpRequest": "Select a request",
+  "selectHttpRequestHint": "Its request, response and timing appear here",
+  "httpConditionShows": "Requests shown: {count}",
+  "@httpConditionShows": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "httpConditionValuesIn": "{field} in the list",
+  "@httpConditionValuesIn": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "httpConditionTip": "Conditions on one field match any of them, on different fields all.",
+  "guardProtected": "Protected",
+  "guardBlocked": "All traffic blocked",
+  "guardExposed": "Protection failed",
+  "guardOff": "Not connected",
+  "protection": "Protection",
+  "routing": "Routing",
+  "routingGlobal": "Global",
+  "routingChinaDirect": "China direct",
+  "serverNode": "Servers",
+  "noServers": "No servers yet.",
+  "mintyxDeploy": "Deploy with Mintyx",
+  "mintyxDeployHint": "No server yet? Mintyx deploys one on your own VPS in one click and adds it here when it's done. Keep Myntra open while it deploys, as the deployer adds the server on this computer directly.",
+  "guardProtectedDesc": "Traffic can only leave through the tunnel.",
+  "guardBlockedDesc": "The tunnel isn't ready, so everything is held back.",
+  "guardExposedDesc": "The kill switch isn't working. Traffic may bypass the tunnel. Programs can see your real IP.",
+  "localProxyUnprotectedDesc": "No kill switch here: only programs set to use this proxy go through the server. Everything else connects directly and shows your real IP.",
+  "guardOffDesc": "Once connected, all traffic can only leave through the tunnel.",
+  "guardOffUnprotectedDesc": "Myntra isn't carrying traffic, so it may go out directly, outside the tunnel. Connect to protect it again, or pause protection if you mean to go direct.",
+  "pauseProtection": "Pause protection",
+  "pauseProtectionTitle": "Pause protection?",
+  "pauseProtectionDesc": "While paused, Myntra blocks nothing, not even at startup: traffic goes out directly and your real IP shows. Turn it off or connect to resume. Otherwise, after startup only devices on the LAN allowlist are reachable until Myntra takes over.",
+  "pauseProtectionConfirm": "Myntra disconnects and lifts every block, including the one at startup. All traffic then goes out over your local network, and your real IP may be exposed.",
+  "pauseProtectionFailed": "The block could not be lifted. Try again; if it still fails, reinstall Myntra and pause again.",
+  "exitConfirmTitle": "Quit Myntra?",
+  "exitConfirmMessage": "Once Myntra quits, traffic goes out directly instead of through the proxy until the computer restarts, and your real IP may be exposed. Keep Myntra running to stay protected.",
+  "pauseProtectionAdminPrompt": "Myntra needs an administrator password to pause protection.",
+  "pauseProtectionNeedsAdmin": "Protection is still on: pausing it needs administrator approval.",
+  "strictMode": "Strict mode",
+  "strictModeDesc": "In strict mode, nothing goes online while Myntra isn't connected. Only an administrator can let traffic out or turn strict mode off.",
+  "strictModeTitle": "Turn on strict mode?",
+  "strictModeConfirm": "From now on, nothing reaches the internet while Myntra isn't connected, after a restart too. Disconnecting or quitting can keep the block without an administrator; letting traffic out without Myntra, or turning strict mode off, needs one. Pausing protection is unavailable. Only these local networks stay reachable, and strict mode never widens them: {lan}. On a Mac, turn strict mode off before you delete Myntra.",
+  "strictModeNoLan": "none",
+  "strictModeUnavailable": "Strict mode needs Myntra's core to have administrator rights. Tap to authorize it, then turn strict mode on again.",
+  "strictModeOffAdminPrompt": "Myntra needs an administrator password to turn strict mode off.",
+  "coreAuthorizePrompt": "Myntra needs an administrator password so its kill switch can protect this Mac.",
+  "reauthorizeCore": "Authorize again",
+  "coreNotAuthorized": "Myntra's core doesn't have administrator rights. Choose Authorize again and follow the system prompt.",
+  "coreNeedsAdminAccount": "Protection needs an administrator account. Make this account an administrator or log in as one, then exit Myntra and open it again.",
+  "coreNeedsApplicationsFolder": "Exit Myntra, move it to the Applications folder, then open it from there so it can protect this Mac.",
+  "allowDirectAdminPrompt": "Myntra needs an administrator password to let this computer go online without Myntra until Myntra connects or starts again, or the computer restarts.",
+  "strictNeedsAdmin": "Nothing changed: in strict mode this needs administrator approval.",
+  "guardHeld": "Blocked until you connect",
+  "guardHeldDesc": "Strict mode lets nothing out while Myntra isn't connected.",
+  "allowDirect": "Allow direct access…",
+  "guardAllowedUntilRestart": "Direct access allowed",
+  "guardAllowedDesc": "An administrator let this computer go online without Myntra until Myntra connects or starts again, or the computer restarts.",
+  "strictDisconnectTitle": "Disconnect?",
+  "strictDisconnectMessage": "Strict mode is on. Once disconnected, this computer stays offline unless an administrator allows direct access.",
+  "strictDisconnectKeepBlocked": "Disconnect, stay offline",
+  "strictDisconnectAllow": "Disconnect and allow direct access…",
+  "strictQuitTitle": "Quit Myntra?",
+  "strictQuitMessage": "Strict mode is on. Once Myntra quits, this computer stays offline unless an administrator allows direct access.",
+  "strictQuitKeepBlocked": "Quit, stay offline",
+  "strictQuitAllow": "Quit and allow direct access…",
+  "allowDirectFailed": "Direct access wasn't allowed, so this computer stays offline. Try Allow direct access again.",
+  "strictPauseBlocked": "Pausing is unavailable in strict mode. Turn strict mode off first.",
+  "strictLanRefused": "Strict mode reaches only the local networks it was turned on with. Not added: {entries}",
+  "lanAllowList": "LAN allowlist",
+  "lanAllowListDesc": "Devices on your local network are blocked too. Add the ones you use, such as a NAS at 192.168.1.10 or a whole subnet like 192.168.1.0/24. Finding screen casting targets, AirPlay devices and printers also needs 224.0.0.251 and 239.255.255.250, and AirDrop needs fe80::/10. Allowing the router, or a subnet that includes it, also lets programs ask it for your real public IP.",
+  "lanAllowListInvalid": "Enter a local network address or subnet, such as 192.168.1.10 or 192.168.1.0/24",
+  "allowAnyway": "Allow anyway",
+  "lanAllowRouterConfirm": "{entries} includes your router {router}. Any program on this computer could then ask the router for your real public IP, outside the protection. Allow it anyway?",
+  "@lanAllowRouterConfirm": {
+    "placeholders": {
+      "entries": {
+        "type": "String"
+      },
+      "router": {
+        "type": "String"
+      }
+    }
+  },
+  "lanAllowSubnetConfirm": "{entries} is a whole subnet. If it holds a router, here or on a network you join later, any program on this computer could ask that router for your real public IP. Allow it anyway?",
+  "@lanAllowSubnetConfirm": {
+    "placeholders": {
+      "entries": {
+        "type": "String"
+      }
+    }
+  },
+  "wslRestart": "Restart WSL",
+  "wslRestartMessage": "WSL may still be running with its old networking, which gets around the protection whenever the tunnel is down, such as when Myntra closes unexpectedly. After a restart, Windows carries its traffic and it is protected like any other program. Restarting ends every program running in WSL. If WSL has no network after the restart, update it with wsl --update.",
+  "wslRestartPending": "WSL is taking a while to stop and keeps its old networking until it restarts. Myntra asks again the next time it connects.",
+  "wslOutdatedTitle": "Update WSL",
+  "wslOutdatedMessage": "The WSL on this computer is too old for Myntra to cover, so programs in WSL 2 can get around the protection and expose your real IP. Run wsl --update to update it, then wsl --shutdown to restart it.",
+  "protectionPaused": "Protection paused",
+  "protectionPausedDesc": "Traffic goes out directly, even after a restart. Connect to resume protection.",
+  "connect": "Connect",
+  "disconnect": "Disconnect",
+  "concordDisconnecting": "Disconnecting…",
+  "concordConnectionFailed": "Concord could not complete the operation.",
+  "concordSessionEnded": "The Concord session ended unexpectedly.",
+  "concordFixtureMode": "Synthetic development data — no network traffic",
+  "concordManualProxyOnly": "Only apps configured to use the proxy manually are supported. Import again after quitting.",
+  "exitAddress": "Exit {address}",
+  "@exitAddress": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "exitChecking": "Checking the exit address",
+  "exitUnavailable": "Couldn't get the exit address",
+  "currentNode": "Node {name}",
+  "@currentNode": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "udpVia": "UDP via {name}",
+  "@udpVia": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "udpBlocked": "UDP blocked: this server has no hy2",
+  "udpPairHint": "The hy2 node must use the same server address as naive.",
+  "addServer": "Add server",
+  "addServerHint": "Paste share links (naive+https://, naive+quic://, hysteria2://) or subscription URLs, one per line",
+  "addServerEmpty": "Paste a link first",
+  "serverLinksCount": "{count, plural, =1{1 server link} other{{count} server links}}",
+  "@serverLinksCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "subscriptionUrlsCount": "{count, plural, =1{1 subscription} other{{count} subscriptions}}",
+  "@subscriptionUrlsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "unreadableLinesCount": "{count, plural, =1{1 line isn't a link} other{{count} lines aren't links}}",
+  "@unreadableLinesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "protocolAll": "All",
+  "nodeUsed": "Used {size}",
+  "@nodeUsed": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "resetNodeUsage": "Reset used traffic",
+  "resetAllNodeUsage": "Reset traffic of all servers",
+  "nodeWarningHint": "On this server, {service} leaves from the server's own IP, not the fixed exit.",
+  "@nodeWarningHint": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "setTrafficQuota": "Set traffic quota",
+  "quotaResetDay": "Reset day of the month (1–31)",
+  "quotaLimit": "Monthly traffic (GB)",
+  "quotaResetDayInvalid": "Enter a day from 1 to 31",
+  "quotaLimitInvalid": "Enter an amount above 0",
+  "quotaUsed": "Used {used} / {limit} GB",
+  "@quotaUsed": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "quotaResetsIn": "{days, plural, =1{1 day to reset} other{{days} days to reset}}",
+  "@quotaResetsIn": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "quotaLocalOnly": "This device only",
+  "quotaLocalOnlyDesc": "Counts only what this computer sends through Myntra. Other devices are not counted, and your provider may bill differently: some count both directions, some count double.",
+  "homeTipPurpose": "Myntra is built for computers that run AI agents: while it is connected, every connection either goes through the proxy or is blocked outright, and neither agents nor other programs can get around it.",
+  "homeTipPurposeLanBlocked": "{purpose} Devices on your local network are blocked by default as well: the router's admin page, NAS and shared folders, printers, screen casting and AirPlay. To use one, add it to the LAN allowlist in Settings › General, which says what to add.",
+  "@homeTipPurposeLanBlocked": {
+    "placeholders": {
+      "purpose": {
+        "type": "String"
+      }
+    }
+  },
+  "homeTipPurposeWithWsl": "{purpose} WSL 2 is covered too: Windows carries its traffic, so ping does not work inside WSL.",
+  "@homeTipPurposeWithWsl": {
+    "placeholders": {
+      "purpose": {
+        "type": "String"
+      }
+    }
+  },
+  "homeTipPurposeWslOutdated": "{purpose} The WSL on this computer is too old to be covered: programs in WSL 2 can get around the protection until you update it with wsl --update.",
+  "@homeTipPurposeWslOutdated": {
+    "placeholders": {
+      "purpose": {
+        "type": "String"
+      }
+    }
+  },
+  "homeTipRouting": "Global: all traffic is forced through the proxy.\nChina direct: local apps use your local network, such as WeChat, KakaoTalk, Naver, VK and Yandex in Russia, Rubika and Digikala in Iran; everything else goes through the proxy.",
+  "homeTipServers": "Paste a share link to add a server, or import a subscription in Profiles. Tap a server to switch to it.",
+  "homeTipNext": "Next",
+  "homeTipSkip": "Skip",
+  "homeTipDone": "Got it",
+  "showHomeTipsAgain": "Show the tips again",
+  "panelServers": "Servers",
+  "mintyxPanel": "Mintyx panel",
+  "addPanelServer": "Add Mintyx panel",
+  "addPanelServerHint": "Paste the connection code from the panel, or enter its address and API token.",
+  "panelNameHint": "Name (optional)",
+  "panelAddressHint": "Address, https://…",
+  "panelTokenHint": "API token, mtx_…",
+  "panelPinnedCertificate": "Pinned certificate, SHA-256: {fingerprint}",
+  "@panelPinnedCertificate": {
+    "placeholders": {
+      "fingerprint": {
+        "type": "String"
+      }
+    }
+  },
+  "panelPlainHttpWarning": "Plain HTTP: the token and everything the panel sends travel unencrypted.",
+  "panelTrustCertificate": "Trust this certificate?",
+  "panelTrustCertificateDesc": "The system does not trust the certificate of {host}. Trust it only if this SHA-256 fingerprint matches the one on your server:\n\n{fingerprint}",
+  "@panelTrustCertificateDesc": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      },
+      "fingerprint": {
+        "type": "String"
+      }
+    }
+  },
+  "trust": "Trust",
+  "panelReplaceCertificate": "Replace the certificate?",
+  "panelReplaceCertificateDesc": "The panel “{name}” was added with another certificate. Replace it only if you changed the panel's certificate yourself. Otherwise someone may be trying to intercept the connection.\n\nNow: {current}\nNew: {next}",
+  "@panelReplaceCertificateDesc": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "current": {
+        "type": "String"
+      },
+      "next": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSystemTrust": "any certificate the system trusts",
+  "panelLinkNotPanel": "Not a Mintyx panel connection code",
+  "panelLinkInvalidUrl": "Enter the panel's http:// or https:// address",
+  "panelLinkInvalidToken": "The API token starts with mtx_",
+  "panelLinkInvalidFingerprint": "The certificate fingerprint should be 64 hexadecimal characters",
+  "panelCertificateChanged": "The panel's certificate is not the one it was added with. If it was renewed, add the panel again with a new connection code.",
+  "panelCertificateUntrusted": "The panel's certificate is not trusted",
+  "panelNotMintyx": "No Mintyx panel answered at this address",
+  "panelUnauthorized": "The panel rejected the token; it may have been revoked",
+  "panelReadOnly": "This token is read-only",
+  "panelRateLimited": "Too many requests; try again shortly",
+  "panelRequestFailed": "The panel refused the request (HTTP {status})",
+  "@panelRequestFailed": {
+    "placeholders": {
+      "status": {
+        "type": "int"
+      }
+    }
+  },
+  "panelTokenMissing": "This device no longer holds the token for this panel; add it again",
+  "panelSecretStoreFailed": "The system credential store could not be used",
+  "panelUnreachable": "Unreachable",
+  "panelNeedsPairing": "Needs pairing again",
+  "panelNeedsPairingSsh": "Open the Mintyx deployer, connect to this server (address {host}, SSH port {port}), choose Myntra as the client, tick “Re-pair only” and click “Deploy”. The accounts and lines on the server stay as they are.",
+  "@panelNeedsPairingSsh": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      },
+      "port": {
+        "type": "String"
+      }
+    }
+  },
+  "mintyxGetDeployer": "Get the Mintyx deployer",
+  "panelRepairTerminal": "If you use a terminal, you can run this on this computer instead:",
+  "panelNeedsPairingDirect": "Create a new connection code in the panel, then add the server again.",
+  "panelConnectionConnected": "Connected",
+  "panelConnectionReconnecting": "Reconnecting",
+  "panelConnectionDisconnected": "Disconnected",
+  "panelConnectionReconnect": "Reconnect",
+  "panelConnectionLastError": "Last error",
+  "panelRestoreAdded": "{count, plural, =1{1 server was added back.} other{{count} servers were added back.}}",
+  "@panelRestoreAdded": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelRestoreRefilled": "{count, plural, =1{1 server already on this computer got its missing pairing back.} other{{count} servers already on this computer got their missing pairings back.}}",
+  "@panelRestoreRefilled": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelRestoreReplaced": "{count, plural, =1{1 server already on this computer had a pairing that stopped working, so the one in the backup replaced it.} other{{count} servers already on this computer had pairings that stopped working, so the ones in the backup replaced them.}}",
+  "@panelRestoreReplaced": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelRestoreWorking": "{count, plural, =1{1 of them works.} other{{count} of them work.}}",
+  "@panelRestoreWorking": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelRestoreKept": "{count, plural, =1{1 server was already on this computer and was left as it was.} other{{count} servers were already on this computer and were left as they were.}}",
+  "@panelRestoreKept": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelRestoreNewer": "The servers in this backup come from a newer version of Myntra and were not restored. Update Myntra, then restore again.",
+  "panelRestoreUnreadable": "Part of the server pairings in this backup could not be read and was left out.",
+  "xrayRunning": "Xray running",
+  "xrayStopped": "Xray stopped",
+  "panelXrayRestartingOften": "Xray keeps restarting",
+  "panelServerLinesIssue": "{verdict}: {lines}",
+  "@panelServerLinesIssue": {
+    "placeholders": {
+      "verdict": {
+        "type": "String"
+      },
+      "lines": {
+        "type": "String"
+      }
+    }
+  },
+  "panelServersOk": "{count} OK",
+  "@panelServersOk": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelServersNeedAttention": "{count, plural, =1{1 needs attention} other{{count} need attention}}",
+  "@panelServersNeedAttention": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelUngrouped": "Ungrouped",
+  "panelMoveToGroup": "Move to group",
+  "panelNewGroup": "New group…",
+  "panelGroupName": "Group name",
+  "panelRemoveFromGroup": "Remove from group",
+  "panelAllVisitors": "All visitors",
+  "panelAllVisitorsEmpty": "No visitors here",
+  "panelAllServers": "All servers",
+  "panelGroups": "Groups",
+  "panelSortLastActive": "Last active",
+  "panelSortUsage": "Data used",
+  "panelVisitorLastActive": "Last active: {time}",
+  "@panelVisitorLastActive": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "panelLastActiveNever": "never",
+  "panelHost": "Host",
+  "panelHostUptime": "Uptime",
+  "panelHostUptimeDays": "{days} d {hours} h",
+  "@panelHostUptimeDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      },
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "panelHostUptimeHours": "{hours} h {minutes} min",
+  "@panelHostUptimeHours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "panelHostUptimeMinutes": "{minutes} min",
+  "@panelHostUptimeMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "panelHostLoad": "Load",
+  "panelHostCpus": "{count, plural, =1{1 core} other{{count} cores}}",
+  "@panelHostCpus": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelHostMemory": "Memory",
+  "panelHostMemoryValue": "{available} available of {total}",
+  "@panelHostMemoryValue": {
+    "placeholders": {
+      "available": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "panelHostDisk": "Disk {mount}",
+  "@panelHostDisk": {
+    "placeholders": {
+      "mount": {
+        "type": "String"
+      }
+    }
+  },
+  "panelHostDisks": "Disk",
+  "panelHostDiskValue": "{free} free of {total}",
+  "@panelHostDiskValue": {
+    "placeholders": {
+      "free": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "panelOverviewAllGood": "All good",
+  "panelOverviewNeedsAttention": "{count, plural, =1{1 thing needs attention} other{{count} things need attention}}",
+  "@panelOverviewNeedsAttention": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelOverviewXrayDown": "Xray is not running",
+  "panelOverviewStopped": "Stopped",
+  "panelOverviewNotFound": "Not found",
+  "panelOverviewXrayStoppedDetail": "No line carries traffic until it runs again.",
+  "panelOverviewXrayMissingDetail": "Run the deployer again to install it.",
+  "panelOverviewXrayRestarts": "{count, plural, =1{1 restart} other{{count} restarts}} in the past hour",
+  "@panelOverviewXrayRestarts": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelOverviewCaddyMissing": "Caddy is not installed",
+  "panelOverviewFirewallClosed": "The firewall blocks {count, plural, =1{1 line} other{{count} lines}}",
+  "@panelOverviewFirewallClosed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelOverviewFirewallUnknown": "{count, plural, =1{1 line may need its port opened by hand} other{{count} lines may need their ports opened by hand}}",
+  "@panelOverviewFirewallUnknown": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelOverviewSshPassword": "SSH accepts password logins",
+  "panelOverviewSshPasswordDetail": "Bots guess passwords around the clock; with a key there is nothing to guess.",
+  "panelOverviewLinesOn": "On · {chained} via an exit",
+  "@panelOverviewLinesOn": {
+    "placeholders": {
+      "chained": {
+        "type": "int"
+      }
+    }
+  },
+  "panelHostUnavailable": "Unavailable",
+  "panelHostDiskFull": "Disk {mount} almost full",
+  "@panelHostDiskFull": {
+    "placeholders": {
+      "mount": {
+        "type": "String"
+      }
+    }
+  },
+  "panelHostDiskLow": "Disk {mount} running low",
+  "@panelHostDiskLow": {
+    "placeholders": {
+      "mount": {
+        "type": "String"
+      }
+    }
+  },
+  "panelHostMemoryOut": "Memory almost used up",
+  "panelHostMemoryLow": "Memory running low",
+  "panelHostLoadHigh": "High load",
+  "panelHostDiskFullHint": "A disk is almost full. Running journalctl --vacuum-size=100M on the server clears old logs.",
+  "panelHostMemoryOutHint": "Memory is almost used up. htop from “Apps” shows what is using it; adding swap also helps.",
+  "panelActivityMonitor": "Activity Monitor",
+  "panelLinesCount": "{count, plural, =1{1 line} other{{count} lines}}",
+  "@panelLinesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelVisitorsCount": "{count, plural, =1{1 visitor} other{{count} visitors}}",
+  "@panelVisitorsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelLines": "Lines",
+  "panelVisitors": "Visitors",
+  "restartXray": "Restart Xray",
+  "restartXrayTip": "Connections through this server drop while Xray restarts.",
+  "openInBrowser": "Open in browser",
+  "refresh": "Refresh",
+  "removePanelServerTip": "Remove {name}? Its token is deleted from this device; the panel itself is not changed.",
+  "@removePanelServerTip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "importAsProfile": "Import as profile",
+  "importVisitorTip": "Add {name}'s subscription to your profiles?",
+  "@importVisitorTip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "profileAlreadyAdded": "Already in your profiles",
+  "visitorQuotaReached": "Over quota",
+  "visitorExpired": "Expired",
+  "panelUsage": "{used} of {quota}",
+  "@panelUsage": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "quota": {
+        "type": "String"
+      }
+    }
+  },
+  "panelUnsupported": "Mintyx panels can be managed on Windows and macOS",
+  "panelOutdated": "Update Mintyx on this server to switch its lines from Myntra",
+  "panelListSaveFailed": "The server list could not be saved",
+  "panelLineMissing": "This line is no longer on the panel",
+  "panelLineRefused": "The panel can't change this line: {message}",
+  "@panelLineRefused": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "panelManualConnect": "Connect to a public panel manually",
+  "panelServerAdded": "Added server {name}",
+  "@panelServerAdded": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSshHostKeyChanged": "The server's SSH host key does not match the pinned key. Pair again with mintyx-deploy.",
+  "panelSshAuthFailed": "SSH key authentication was rejected; pair the server again",
+  "panelSshChannelFailed": "The SSH tunnel could not reach the panel on the server",
+  "panelSshConnectFailed": "Could not connect to the server over SSH",
+  "panelSshKeyInvalid": "The SSH key stored for this server is invalid; pair it again",
+  "refreshSubscription": "Refresh subscription",
+  "refreshSubscriptions": "Refresh subscriptions",
+  "refreshVisitorTip": "Fetch the latest subscription for {name} through the tunnel?",
+  "@refreshVisitorTip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "subscriptionRefreshed": "Subscription refreshed",
+  "panelNotApplied": "Saved, but Xray failed to apply the new configuration: {message}",
+  "@panelNotApplied": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "panelPortTaken": "This port is already in use; try another",
+  "panelNameTaken": "That name is already taken",
+  "panelSecretTaken": "Another visitor already has this UUID. If it was generated, please try again.",
+  "panelHy2SecretTaken": "Another visitor already uses this Hysteria2 password (Hysteria2 tells visitors apart by password alone)",
+  "panelSubTokenTaken": "The subscription token clashed with another visitor. Please try again.",
+  "panelNoCaddy": "This server does not have the Caddy that Naive lines need. Run the deployer again to install it.",
+  "panelCertNoAddress": "The domain has no DNS record yet. Point it at the server's IP with your domain provider and try again in a few minutes.",
+  "panelCertElsewhere": "The domain does not point at this server. Check its DNS record; if a CDN proxy such as Cloudflare's is on, turn it off for this name.",
+  "panelCertPort80Busy": "Another program on the server holds port 80, which getting a certificate needs. Stop it first, such as an Nginx or Caddy you installed.",
+  "panelCertUnreachable": "Let's Encrypt could not reach port 80 of the server from outside. The panel let it in through ufw or firewalld; open 80/tcp in your cloud provider's security group as well.",
+  "panelCertWrongAnswer": "When Let's Encrypt asked port 80 for this domain, something other than this panel answered. Check whether the domain still points at another server or sits behind a CDN.",
+  "panelCertRateLimited": "Too many requests: Let's Encrypt will not issue for this domain for now. Try again later, usually after an hour.",
+  "panelCertCaUnreachable": "The server could not reach Let's Encrypt. Try again later.",
+  "panelCertCaRefused": "Let's Encrypt did not issue a certificate for this domain ({message})",
+  "@panelCertCaRefused": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "panelInvalid": "Something in the form isn't right ({message})",
+  "@panelInvalid": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "panelNotFound": "That item no longer exists",
+  "panelInternalError": "The panel hit an internal error",
+  "panelManage": "Manage",
+  "panelExitsAndRouting": "Exits & routing",
+  "panelRules": "Routing rules",
+  "panelReach": "Reachability from mainland China",
+  "panelAttacks": "Attacks",
+  "panelApps": "Apps",
+  "panelAudit": "Activity",
+  "panelEngineLogs": "Xray logs",
+  "panelSettingsTitle": "Panel settings",
+  "panelAddLine": "Add line",
+  "panelAddVisitor": "Add visitor",
+  "panelDesktopWindow": "Window",
+  "panelDesktopZoom": "Zoom",
+  "panelDesktopNextWindow": "Next Window",
+  "panelDesktopTileWindows": "Show All Windows",
+  "panelAppCenter": "App Center",
+  "panelQuickOpen": "Quick open",
+  "panelQuickOpenHint": "Go to a page, line, visitor or server",
+  "panelQuickOpenSections": "Sections",
+  "panelQuickOpenManagement": "Management",
+  "xrayNotFound": "Xray not found",
+  "panelCaddyMissing": "Not installed",
+  "panelCaddyIdle": "Idle: no Naive line is on",
+  "panelStartedAt": "Panel started {time}",
+  "@panelStartedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSshPasswordWarning": "SSH on this server still accepts password logins. Bots guess passwords around the clock; with key login there is nothing to guess.",
+  "panelSshKeyGuide": "See how to switch",
+  "panelAccount": "Account & security",
+  "panelLoadFailed": "Couldn't load",
+  "panelFeatureOutdated": "The Mintyx on this server is too old for this. Update Mintyx and try again.",
+  "panelLinesSummary": "{total} · {enabled} on · {chained} via an exit",
+  "@panelLinesSummary": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      },
+      "enabled": {
+        "type": "int"
+      },
+      "chained": {
+        "type": "int"
+      }
+    }
+  },
+  "panelLinesEmpty": "No lines yet. Create one, then share it with your visitors.",
+  "panelVisitorsEmpty": "No visitors yet. Add one, then send them their subscription.",
+  "panelLinesFirewallUnknown": "The panel found no firewall it knows (no ufw or firewalld running; there may be nftables rules of your own), so it opened no ports. If the server has a firewall, open these yourself: {rules}.",
+  "@panelLinesFirewallUnknown": {
+    "placeholders": {
+      "rules": {
+        "type": "String"
+      }
+    }
+  },
+  "panelLinesFirewallClosed": "The server firewall does not let these ports in: {rules}. Opening one may have failed (see Activity), or the line is older than this panel. Open them yourself, or open the line and save it once for the panel to do it.",
+  "@panelLinesFirewallClosed": {
+    "placeholders": {
+      "rules": {
+        "type": "String"
+      }
+    }
+  },
+  "panelLineNew": "New line",
+  "panelLineEdit": "Edit line",
+  "panelLineType": "Line type",
+  "panelLineTypeLocked": "The line type can't be changed after creation.",
+  "panelLineForward": "Port forward",
+  "panelLineRealityDesc": "The easy choice: no domain or certificate needed; it looks like a visit to a big website.",
+  "panelLineXhttpDesc": "Plain HTTPS that can sit behind a CDN. Needs a domain.",
+  "panelLineHysteria2Desc": "UDP-based and quicker on poor networks. Needs a domain and certificate.",
+  "panelLineNaiveDesc": "HTTPS through Chrome's own network stack, so it looks like browsing. Needs a domain and certificate.",
+  "panelLineForwardDesc": "Passes whatever reaches this port on to a port on another machine, say to reach a service there through this server's public IP. No visitors or subscriptions.",
+  "panelLineRegion": "Server region",
+  "panelLineRegionHelp": "Where this server is. The panel picks the quickest large site of that region as the cover website, which can take up to a minute.",
+  "panelRegionAuto": "Not sure (pick automatically)",
+  "panelRegionJp": "Japan",
+  "panelRegionKr": "South Korea",
+  "panelRegionHk": "Hong Kong",
+  "panelRegionTw": "Taiwan",
+  "panelRegionSg": "Singapore",
+  "panelRegionUs": "United States",
+  "panelRegionEu": "Europe",
+  "panelRegionOther": "Elsewhere",
+  "panelLinePortInvalid": "Enter a port from 1 to 65535",
+  "panelLineHost": "Connect address",
+  "panelLineHostHelp": "Leave the connect address empty to use the public address from the panel settings.",
+  "panelLineAdvanced": "Advanced",
+  "panelLineListen": "Listen address",
+  "panelLineListenAll": "All addresses",
+  "panelLineListenHelp": "A listen address keeps the line to that one IP address of the server, such as its public IPv4 address to keep it off IPv6; it must be an address of a network interface (on a cloud server behind NAT, the private one).",
+  "panelLineRealityPortHelp": "REALITY uses port 443. If another program holds 443, the panel stops it when you save (a system service is also disabled so it stays off after a reboot) and notes it under Activity.",
+  "panelLineRealityPortRisk": "Not 443: a TLS server posing as a big website on an unusual port stands out, so it is easier to spot and block. Use another port only when 443 already has a line, or when only your own relays dial this one.",
+  "panelLineEnabled": "Line is on",
+  "panelLineCoverSite": "Cover website",
+  "panelLineServerNamesHelp": "Onlookers see your device visit the cover website: a large site close to the server that supports TLS 1.3 and HTTP/2, not necessarily yours. Separate several with commas; share links use the first.",
+  "panelLineTargetKind": "Unrecognised connections",
+  "panelLineTargetSite": "A website",
+  "panelLineTargetNaive": "Naive line “{name}” ({domain})",
+  "@panelLineTargetNaive": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "domain": {
+        "type": "String"
+      }
+    }
+  },
+  "panelLineTargetNaiveHelp": "With a Naive line taking unrecognised connections, the two lines share this port: the Naive line then listens on this server only, its visitors dial this line's port, and share links and subscriptions say so. The cover websites must include the Naive line's domain.",
+  "panelLineTarget": "Forward target",
+  "panelLineTargetHelp": "Connections that aren't from your devices are passed to the forward target unchanged, so the server looks like that site; usually “cover website:443”.",
+  "panelLineShortIds": "Short ID",
+  "panelLineShortIdHelp": "The short ID is generated for you; usually leave it as is. Separate several with commas; share links use the first.",
+  "panelLineShortIdInvalid": "A short ID is up to 16 hex digits, an even number of them",
+  "panelLineAllowNoShortId": "Also accept clients that send no short ID",
+  "panelLineGenerate": "Generate",
+  "panelKeepCurrent": "Unchanged",
+  "panelLinePrivateKeyHelp": "Left empty, a key pair is made. Moving a line from another panel? Enter its private key as xray x25519 prints it; the public key is worked out from it and clients need no change.",
+  "panelLinePrivateKeyHelpEdit": "Left empty, the current private key stays. A key entered here replaces it, and the public key with it.",
+  "panelLinePublicKeyPending": "Generated when you save",
+  "panelLineSecurity": "Encryption",
+  "panelLineSecurityTls": "HTTPS on this server",
+  "panelLineSecurityNone": "Let the CDN handle it",
+  "panelLineSecurityHelp": "If the domain is proxied by a CDN such as Cloudflare, let the CDN handle encryption: it does HTTPS and this server receives plain HTTP. Without a CDN, choose HTTPS on this server and fill in the certificate.",
+  "panelLineCertFile": "Certificate file path",
+  "panelLineKeyFile": "Private key file path",
+  "panelLinePath": "Path",
+  "panelLineObfsPassword": "Obfuscation password",
+  "panelLineObfsHelp": "With an obfuscation password, traffic no longer looks like Hysteria2, which helps on networks that block UDP by its fingerprint. Leave it empty for none; share links include it.",
+  "panelLineCoverHelp": "The cover website is what anyone without a valid account sees, such as someone opening this address in a browser: an https:// address with no path, such as https://www.example.com. Leave it empty for a blank page.",
+  "panelLineForwardHost": "Target address",
+  "panelLineForwardPort": "Target port",
+  "panelLineForwardNetwork": "Network",
+  "panelLineForwardSources": "Only from these addresses",
+  "panelLineForwardHostHelp": "The target address is the target machine's IP or domain, one on the server's own network included, but never this server itself (127.0.0.1, localhost): that would open services listening only there, Xray's API among them, to the internet.",
+  "panelLineForwardNetworkHelp": "A line forwards one network; to forward both TCP and UDP, make a second line, which may use the same port number.",
+  "panelLineForwardSourcesHelp": "Only these IP addresses or ranges, such as 203.0.113.0/24, may use the port, up to 64 of them, one per line or separated by commas; anyone else is cut off. Leave it empty to let anyone use the port.",
+  "panelLineCoverCdn": "The cover site is behind a CDN. Its CDN headers are taken off, so the line does not give away that it proxies the site.",
+  "panelLineCoverCdnNamed": "The cover site is behind {cdn}. The {cdn} headers are taken off, so the line does not give away that it proxies the site.",
+  "@panelLineCoverCdnNamed": {
+    "placeholders": {
+      "cdn": {
+        "type": "String"
+      }
+    }
+  },
+  "panelLineDeleteTip": "Delete the line “{name}”? Visitors lose it from their share links and subscriptions, and devices connected through it are cut off at once.",
+  "@panelLineDeleteTip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelLineDeleteForwardTip": "Delete the port forward “{name}”? Its port stops passing traffic on at once, and connections through it are cut off.",
+  "@panelLineDeleteForwardTip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelLineViaExit": "Leaves through “{name}”",
+  "@panelLineViaExit": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelLineFirewallClosed": "The server firewall does not let {rule} in. Open it yourself, or save the line once for the panel to do it.",
+  "@panelLineFirewallClosed": {
+    "placeholders": {
+      "rule": {
+        "type": "String"
+      }
+    }
+  },
+  "panelLineFirewallUnknown": "The panel found no firewall it knows, so it did not open {rule}. If the server has a firewall, open it yourself.",
+  "@panelLineFirewallUnknown": {
+    "placeholders": {
+      "rule": {
+        "type": "String"
+      }
+    }
+  },
+  "panelLineSources": "{count, plural, =1{1 source only} other{{count} sources only}}",
+  "@panelLineSources": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelLineNaiveFront": "Reached through REALITY line “{name}” on port {port}",
+  "@panelLineNaiveFront": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "port": {
+        "type": "String"
+      }
+    }
+  },
+  "panelLineNaiveFrontOff": "REALITY line “{name}” is off, so this line can't be reached",
+  "@panelLineNaiveFrontOff": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelLineNameHelp": "The name is just for you, e.g. “Tokyo direct”.",
+  "panelLinePortHelp": "A free port was picked for you. Make sure the server firewall allows it.",
+  "panelLinePortHelpNaive": "A free port was picked for you (443 is kept for REALITY). Make sure the server firewall allows this TCP port.",
+  "panelLinePortHelpForward": "The port on this server that takes the traffic; a free one was picked. The panel opens it in the firewall for the network chosen below.",
+  "panelLineXhttpDomainHelp": "The domain points at this server (or at your CDN).",
+  "panelLinePathHelp": "The path is the URL path requests use. It was generated at random; usually leave it as is.",
+  "panelLineCertHelp": "Give the full paths on the server to the certificate (fullchain) file and its matching private key file.",
+  "panelLineCertSource": "Certificate",
+  "panelLineCertAuto": "Get automatically",
+  "panelLineCertFiles": "Files on the server",
+  "panelLineCertAutoHelp": "On save the panel checks that the domain points at this server, then gets a certificate from Let's Encrypt over port 80, which takes about half a minute, and renews it before it expires. If your cloud provider has a security group, allow TCP 80 there. Choosing this means you accept the Let's Encrypt Subscriber Agreement.",
+  "panelLineHysteria2DomainHelp": "The domain is the one on the certificate; clients use it to verify the server.",
+  "panelLineNaiveDomainHelp": "The domain points at this server and matches the certificate. Clients connect to it and check the server against it, so these lines have no separate connect address.",
+  "panelLineCreated": "Line created",
+  "panelLineCreatedUseHere": "Line created. Tap to use it on this computer.",
+  "panelLineUseHere": "Use this line on this computer",
+  "panelLineUsedHere": "Added “{name}” to the servers on Home",
+  "@panelLineUsedHere": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelLineAlreadyHere": "“{name}” is already among the servers on Home",
+  "@panelLineAlreadyHere": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelLineHereNoVisitor": "This server has no visitor named “Myntra” to take the line's link from. Add a visitor named Myntra under Visitors, then try again.",
+  "panelLineHereNotAllowed": "The visitor “Myntra” can't use “{name}”, as it isn't among its lines. Add the line to its lines under Visitors, then try again.",
+  "@panelLineHereNotAllowed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelLineHereNoLink": "“{name}” has no share link Myntra can use. Port forwards and lines that are switched off have none.",
+  "@panelLineHereNoLink": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelLineSaved": "Line saved",
+  "panelLineDeleted": "Line deleted",
+  "panelLineFrontedDelete": "REALITY line “{name}” hands the connections it does not recognise to this line. Set its Unrecognised connections to something else first, then delete this line.",
+  "@panelLineFrontedDelete": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelLineFrontedDisable": "REALITY line “{name}” hands the connections it does not recognise to this line. Switch it off or set its Unrecognised connections to something else before switching this line off.",
+  "@panelLineFrontedDisable": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelLineFrontedDomain": "REALITY line “{name}” hands connections to this line but does not answer to {domain}. Add that domain to its cover websites first.",
+  "@panelLineFrontedDomain": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "domain": {
+        "type": "String"
+      }
+    }
+  },
+  "panelLineNaiveRecheck": "Tap to check again.",
+  "panelLineRegionReplaces": "Picking another region picks again and replaces the cover website and forward target below.",
+  "panelVisitorActive": "Active",
+  "panelVisitorPausedByYou": "Paused by you",
+  "panelVisitorOn": "On",
+  "panelVisitorNearQuota": "Almost out of data",
+  "panelVisitorNearExpiry": "Ending soon",
+  "panelVisitorEnableHint": "Visitors paused for running out of data or time resume on their own after you extend them or reset their data.",
+  "panelVisitorUsageUnlimited": "{used}, unlimited",
+  "@panelVisitorUsageUnlimited": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      }
+    }
+  },
+  "panelVisitorResetDay": "Monthly data reset",
+  "panelVisitorNextReset": "Data resets {date}",
+  "@panelVisitorNextReset": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "panelVisitorResetDayNever": "Never",
+  "panelVisitorResetDayOption": "Day {day} of each month",
+  "@panelVisitorResetDayOption": {
+    "placeholders": {
+      "day": {
+        "type": "int"
+      }
+    }
+  },
+  "panelVisitorExpiry": "End date",
+  "panelVisitorNever": "Never",
+  "panelVisitorEndsToday": "Ends today",
+  "panelVisitorExit": "Exit",
+  "panelVisitorExitLine": "Same as the line (default)",
+  "panelVisitorExitHelp": "This visitor's traffic leaves through this exit on every line, ahead of the line's own exit; a matching routing rule still comes first.",
+  "panelVisitorLines": "Lines",
+  "panelVisitorLinesAll": "Every line (new ones too)",
+  "panelVisitorLinesSome": "Only the lines I choose",
+  "panelVisitorLinesHelp": "With chosen lines, this visitor is let in only on those lines, and its links and subscription carry only them.",
+  "panelVisitorLinesGone": "The lines it had were all deleted, so it can use none. Choose some again, or every line.",
+  "panelVisitorNoLines": "Its lines were all deleted; it cannot connect",
+  "panelVisitorPickLine": "Pick at least one line",
+  "panelVisitorCreatedAt": "Created",
+  "panelVisitorSubscriptions": "Subscription URLs",
+  "panelVisitorSubscriptionsHint": "Subscriptions are best: add one once in the app and it stays up to date when lines change. Tap one to copy it.",
+  "panelVisitorFormatLinks": "Universal (most apps)",
+  "panelVisitorFormatMyntra": "Myntra (with Naive)",
+  "panelVisitorOmitted": "Leaves out {line}: {reason}",
+  "@panelVisitorOmitted": {
+    "placeholders": {
+      "line": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "panelVisitorLinks": "Single-line links",
+  "panelVisitorLinksHint": "For importing just one line. Tap one to copy it.",
+  "panelVisitorNoLinks": "No lines are available right now.",
+  "panelVisitorRemoteLines": "Lines on other servers",
+  "panelVisitorRemoteHint": "Create lines for this visitor in another server's panel and paste that panel's share links here. The visitor's subscription then lists this server's lines and these together, so switching servers needs no new import.",
+  "panelVisitorRemoteBalanceHint": "The Clash Meta / mihomo subscription puts every line in a “Load Balance” group and uses it by default: each website stays on one server, and servers that stop answering are skipped. The universal subscription simply lists them all.",
+  "panelVisitorRemoteEmpty": "No lines from other servers yet.",
+  "panelVisitorRemoteAdd": "Add a line",
+  "panelVisitorRemoteEdit": "Edit line",
+  "panelVisitorRemoteAdded": "Added to the subscription",
+  "panelVisitorRemoteDeleteTip": "Remove “{name}” from the subscription?",
+  "@panelVisitorRemoteDeleteTip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelVisitorRemoteDeleted": "Removed from the subscription",
+  "panelVisitorRemoteLink": "Share link",
+  "panelVisitorRemoteLinkHelp": "VLESS + REALITY, VLESS + XHTTP (TLS) or Hysteria2: the three kinds of line a Mintyx panel makes. When editing, leave it empty to keep the current link.",
+  "panelVisitorRemoteLinkRequired": "Paste the share link the other server made for this visitor",
+  "panelVisitorRemoteNameHelp": "Leave the name empty to use the note after # in the link.",
+  "panelVisitorResetTraffic": "Reset data usage",
+  "panelVisitorResetTip": "Reset the data used by “{name}” to zero?",
+  "@panelVisitorResetTip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelVisitorResetDone": "Data usage reset",
+  "panelVisitorRotate": "Replace keys",
+  "panelVisitorRotateTitle": "Replace the keys for “{name}”?",
+  "@panelVisitorRotateTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelVisitorRotateTip": "Their current share links and subscription URL stop working immediately, and they will need to import the new ones. Use this if a device is lost or a link has leaked.",
+  "panelVisitorRotateDone": "Keys replaced. Send them the new links",
+  "panelVisitorDeleteTip": "Delete the visitor “{name}”? Their devices will no longer be able to connect.",
+  "@panelVisitorDeleteTip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelVisitorDeleted": "Visitor deleted",
+  "panelVisitorNew": "New visitor",
+  "panelVisitorEdit": "Edit visitor",
+  "panelVisitorCreateDone": "Visitor created",
+  "panelVisitorSaved": "Saved",
+  "panelVisitorNameHint": "e.g. Mum's phone",
+  "panelVisitorQuotaGb": "Data limit (GB)",
+  "panelVisitorUnlimited": "Unlimited",
+  "panelVisitorQuotaHelp": "Empty or 0 means unlimited. The visitor pauses when it runs out.",
+  "panelVisitorResetDayHelp": "At midnight on this day (in the panel's time zone) usage goes back to zero, and a visitor paused for running out resumes. Months without this day use their last day.",
+  "panelVisitorExpiryHelp": "YYYY-MM-DD. The visitor pauses after this day ends; empty means never.",
+  "panelVisitorExpiryInvalid": "Enter a date as YYYY-MM-DD",
+  "panelVisitorExpiryPast": "That date has already passed",
+  "panelVisitorClearExpiry": "Never ends",
+  "panelVisitorQuickExpiry": "Quick picks",
+  "panelVisitorIn30Days": "30 days from today",
+  "panelVisitorIn1Year": "1 year from today",
+  "panelVisitorCredentials": "UUID and Hysteria2 password (for visitors moved from another panel)",
+  "panelVisitorSecretHelpNew": "Left empty, a random UUID is made. Moving from another panel? Enter the old UUID so devices keep their links and subscriptions.",
+  "panelVisitorSecretHelpEdit": "Left empty, the UUID stays. A new one stops this visitor's old links and subscriptions.",
+  "panelVisitorSecretInvalid": "Enter a UUID, such as b831381d-6324-4d53-ad4f-8cda48b30811",
+  "panelVisitorRandom": "Random",
+  "panelVisitorHy2Secret": "Hysteria2 password",
+  "panelVisitorHy2SecretHelp": "Left empty, the UUID is the Hysteria2 password. Fill this in when the old panel gave Hysteria2 a password of its own.",
+  "panelVisitorHy2SecretHelpSet": "The Hysteria2 password is set separately; left empty, it stays.",
+  "panelVisitorHy2SecretInvalid": "The Hysteria2 password takes up to 128 characters, with no spaces",
+  "panelVisitorHy2SecretRemove": "Remove it and use the UUID",
+  "panelVisitorExitNote": "→ exit {name}",
+  "@panelVisitorExitNote": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelVisitorLinesNote": "Only on: {names}",
+  "@panelVisitorLinesNote": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "panelVisitorEndedOn": "Ended {date}",
+  "@panelVisitorEndedOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "panelVisitorAppsTitle": "No client app yet?",
+  "panelVisitorAppsHint": "Pick the device's system, install any one of these apps (latest version, please), then import the matching subscription URL.",
+  "panelVisitorAppsAndroid": "Android",
+  "panelVisitorAppsUse": "Import the “{format}” subscription URL",
+  "@panelVisitorAppsUse": {
+    "placeholders": {
+      "format": {
+        "type": "String"
+      }
+    }
+  },
+  "panelVisitorAppsGuide": "Where to download and how to import: read the guide",
+  "panelVisitorDeleteProfilesTip": "Also delete “{names}” from this device's profiles? It used this visitor's keys and can no longer connect.",
+  "@panelVisitorDeleteProfilesTip": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "panelVisitorRotateDoneHere": "Keys replaced, and this device's profile now uses the new ones. Send them the new links",
+  "panelVisitorRotateDoneStale": "Keys replaced, but this device's profile still has the old ones: update it, or delete it and import it again",
+  "panelVisitorRemoteNameHelpEdit": "Left empty, the name comes from the note after # in a new link; with no new link it becomes the protocol and address, such as “VLESS 198.51.100.8”.",
+  "panelVisitorQuotaInvalid": "Enter the data limit as a number of GB, without thousands separators",
+  "panelExitList": "Exits",
+  "panelExitAdd": "Add exit",
+  "panelExitMeasure": "Measure latency",
+  "panelExitEmpty": "No exits yet. Add one by pasting another server's share link, then choose it for a line.",
+  "panelExitShareLink": "Share link",
+  "panelExitKindFreedom": "This server",
+  "panelExitAnyInterface": "Default route",
+  "panelExitLatencyUdp": "UDP, not measured",
+  "panelExitLatencyLocal": "Local",
+  "panelExitLatencyInner": "Via previous hop",
+  "panelExitLatencyFailed": "Unreachable",
+  "panelExitLatencyMeasuring": "Measuring",
+  "panelExitLatencyRtt": "TCP handshake from this server: {ms} ms",
+  "@panelExitLatencyRtt": {
+    "placeholders": {
+      "ms": {
+        "type": "int"
+      }
+    }
+  },
+  "panelExitLatencyLocalHelp": "Traffic leaves from this server itself, so there is nothing to measure.",
+  "panelExitLatencyInnerHelp": "This exit is only used behind another exit; this server never dials it directly, so it is not measured.",
+  "panelExitLatencyError": "Unreachable: {error}",
+  "@panelExitLatencyError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "panelExitDuplicate": "Duplicate",
+  "panelExitDuplicateHelp": "To use one server both as a last hop and as a middle hop, duplicate it and wire each copy.",
+  "panelExitDuplicated": "Duplicated as “{name}”",
+  "@panelExitDuplicated": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelExitCreated": "Exit added; choose it for a line to use it",
+  "panelExitDelete": "Delete exit",
+  "panelExitDeleteTip": "Delete the exit “{name}”? Its stored settings go with it; to use it again you have to add it anew.",
+  "@panelExitDeleteTip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelExitDeleted": "Exit deleted",
+  "panelExitInUse": "This exit is still in use",
+  "panelExitUnlinkTip": "Deleting it anyway sends the lines and exits that use it straight out, puts its visitors back on their lines' exits, sets the fallback back to direct, and turns off the rules that send traffic to it.",
+  "panelExitDeleteAnyway": "Delete and unlink",
+  "panelExitEditTitle": "Exit: {name}",
+  "@panelExitEditTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelExitKind": "Kind",
+  "panelExitLinkHelp": "vless, trojan, hysteria2, ss, socks and wireguard links work, and so does a whole WireGuard config file. Credentials stay on the server and are never shown again.",
+  "panelExitLinkKeep": "Leave empty to keep the current link; pasting a new one replaces it.",
+  "panelExitLinkRequired": "Paste the exit server's share link",
+  "panelExitPreview": "What the panel read",
+  "panelExitNameHelp": "Empty uses the note after # in the link, or a name made up from the exit.",
+  "panelExitRegion": "Region",
+  "panelExitRegionNone": "Not set",
+  "panelExitSecurity": "Encryption",
+  "panelExitSecurityNone": "None",
+  "panelExitPinned": "certificate pinned",
+  "panelExitPlaintext": "Traffic between this server and the exit is not encrypted; only use it inside one private network.",
+  "panelExitUdp": "Over UDP (Hysteria2, WireGuard). A hop in front of it must be able to carry UDP.",
+  "panelExitWithPsk": "with pre-shared key",
+  "panelExitWgPasteHint": "Got a WireGuard config file (starting with [Interface])? Switch to Share link and paste the whole file.",
+  "panelExitWgEndpoint": "Server (Endpoint)",
+  "panelExitWgEndpointHelp": "An IP is best. A name is resolved to an IP when you save: left for Xray to resolve while starting, WARP sometimes fails to connect.",
+  "panelExitWgEndpointRequired": "Enter host:port",
+  "panelExitWgPeerPublicKey": "Server public key (PublicKey)",
+  "panelExitWgKeyRequired": "Enter the key",
+  "panelExitWgPrivateKey": "Private key (PrivateKey)",
+  "panelExitWgPrivateKeyHelp": "Keys stay on the server and are never shown again.",
+  "panelExitWgPrivateKeyKeep": "Empty keeps the current private key.",
+  "panelExitWgAddresses": "Interface addresses (Address)",
+  "panelExitWgAddressesHelp": "Separate addresses with commas, such as 172.16.0.2/32; IPv4 alone is fine.",
+  "panelExitWgAddressesRequired": "Enter at least one address",
+  "panelExitWgReserved": "Reserved",
+  "panelExitWgReservedHelp": "Reserved is needed for Cloudflare WARP: three numbers, or WARP's client_id. Empty for other servers.",
+  "panelExitWgReservedBad": "Three numbers from 0 to 255, such as 12,34,56",
+  "panelExitWgMtuRange": "MTU is 576 to 9000; empty uses 1420",
+  "panelExitWgKeepAlive": "Keepalive (seconds)",
+  "panelExitWgKeepAliveRange": "Keepalive is 0 to 65535 seconds; empty sends none",
+  "panelExitWgPreSharedKey": "Pre-shared key (PresharedKey)",
+  "panelExitWgPskKeep": "Set; empty keeps it",
+  "panelExitWgRemovePsk": "Remove the pre-shared key",
+  "panelExitFreedomHelp": "Leaves from this server another way instead of through another server: another network interface or address, such as a WARP interface installed here.",
+  "panelExitFreedomInterface": "Interface",
+  "panelExitFreedomInterfaceHelp": "An interface name such as warp0 or wg0; empty uses the default route. The source address picks which IP of this server to send from; empty picks one.",
+  "panelExitFreedomSendThrough": "Source address",
+  "panelExitFreedomDomainStrategy": "Name resolution",
+  "panelExitFreedomDomainStrategyHelp": "UseIPv4, for example, resolves names to IPv4 on this server first. With “Connect out over IPv4 only” on, the default means ForceIPv4.",
+  "panelExitFreedomStrategyDefault": "Default (AsIs)",
+  "panelExitTcpTitle": "TCP tuning (optional)",
+  "panelExitTcpHelp": "Only applies when this server connects to the exit directly, not when the exit is a later hop in a chain. Leave it alone if unsure.",
+  "panelExitTcpFastOpen": "TCP Fast Open",
+  "panelExitTcpKeepAliveIdle": "Keepalive idle (seconds)",
+  "panelExitTcpKeepAliveInterval": "Keepalive interval (seconds)",
+  "panelExitTcpSystem": "System default",
+  "panelExitTcpKeepAliveRange": "Keepalive is 1 to 32767 seconds; empty uses the system's setting",
+  "panelExitTcpCongestion": "Congestion control",
+  "panelExitTcpCongestionHelp": "bbr needs kernel support. If the kernel lacks the one chosen, every connection to this exit fails.",
+  "panelExitRoutingLines": "Where lines leave",
+  "panelExitRoutingLinesHelp": "Each line's traffic leaves through the exit chosen here, then through that exit's next hop, until one goes straight out.",
+  "panelExitRoutingNext": "Next hops",
+  "panelExitRoutingNextHelp": "An exit with a next hop hands its traffic on to it, so one line can pass through up to four exits.",
+  "panelExitRoutingDirect": "Straight out",
+  "panelExitRoutingPending": "Not applied",
+  "panelExitRoutingApply": "Apply changes ({count})",
+  "@panelExitRoutingApply": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelExitRoutingApplyHint": "Applying restarts Xray once; open connections drop and reconnect.",
+  "panelExitRoutingApplied": "Applied; Xray restarted with the new routes",
+  "panelExitRoutingDiscard": "Discard changes",
+  "panelExitRoutingLoop": "That would go round in a loop: {path}",
+  "@panelExitRoutingLoop": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "panelExitRoutingTooLong": "A line can pass through at most {count} exits",
+  "@panelExitRoutingTooLong": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelExitRoutingLeaveTip": "These routing changes are not applied yet. Applying restarts Xray once; open connections drop and reconnect.",
+  "panelExitSaved": "Exit saved",
+  "panelExitTcpFastOpenHelp": "TCP Fast Open saves one round trip when connecting. The exit server needs it on too.",
+  "panelExitTcpKeepAliveHelp": "Keepalive: how long a connection sits idle before keepalives start, and how often they go after that. Empty uses the system's setting.",
+  "panelExitRoutingLive": "Carries line traffic",
+  "panelExitRoutingIdle": "No line passes through",
+  "panelExitRoutingBroken": "Exit unreachable: {names}",
+  "@panelExitRoutingBroken": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "panelRuleAdd": "Add rule",
+  "panelRuleNew": "New routing rule",
+  "panelRuleEdit": "Edit routing rule",
+  "panelRuleEmpty": "No rules yet; traffic follows the visitors' and lines' exits.",
+  "panelRuleOrderTip": "From the top down, the first rule whose conditions all hold decides. The traffic blocks in Panel settings (mainland China, BitTorrent, IPv6) and the private-network block always come first.",
+  "panelRuleAnyVisitor": "Every visitor",
+  "panelRuleAnyLine": "Every line",
+  "panelRuleVisitorsGone": "Its visitors were all deleted; this rule matches no one",
+  "panelRuleLinesGone": "Its lines were all deleted; this rule matches nothing",
+  "panelRuleViaLines": "via {names}",
+  "@panelRuleViaLines": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "panelRuleFrom": "from {list}",
+  "@panelRuleFrom": {
+    "placeholders": {
+      "list": {
+        "type": "String"
+      }
+    }
+  },
+  "panelRuleListSeparator": ", ",
+  "panelRuleDirect": "Direct",
+  "panelRuleBlock": "Block",
+  "panelRuleToExit": "Exit {name}",
+  "@panelRuleToExit": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelRuleDeleteTip": "Delete the rule “{name}”? The traffic it matches goes on to the rules after it.",
+  "@panelRuleDeleteTip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelRuleFallbackTitle": "Traffic no rule matches",
+  "panelRuleFallback": "Fallback exit",
+  "panelRuleFallbackDirect": "Straight out of this server",
+  "panelRuleFallbackTip": "A visitor with its own exit leaves through it, and a line wired to an exit leaves through that; everything else takes the fallback exit.",
+  "panelRuleEnabled": "On",
+  "panelRuleVisitors": "Which visitors",
+  "panelRuleLines": "Arriving on which lines",
+  "panelRuleChosen": "Chosen",
+  "panelRulePickVisitor": "Pick at least one visitor",
+  "panelRulePickLine": "Pick at least one line",
+  "panelRuleDomains": "Destination domains",
+  "panelRuleDomainsTip": "One per line. geosite:openai is a list of domains; domain:example.com includes subdomains; full:api.example.com matches only that name; regexp: takes a regular expression. A bare domain means domain:.",
+  "panelRuleIps": "Destination IPs",
+  "panelRuleIpsTip": "One per line: an IP, a range such as 203.0.113.0/24, or a list such as geoip:telegram.",
+  "panelRuleSources": "Source IPs",
+  "panelRuleSourcesTip": "The address or range a visitor connects from, one per line. On Naive lines the source is always this server, so these never match there.",
+  "panelRuleNetwork": "Transport",
+  "panelRuleNetworkAny": "Any",
+  "panelRuleNetworkBoth": "TCP and UDP",
+  "panelRuleProtocols": "Protocols",
+  "panelRuleProtocolsTip": "Matched on the protocol Xray sniffs.",
+  "panelRuleSendTo": "Send to",
+  "panelRuleChooseExit": "Choose an exit",
+  "panelRulePickExit": "Pick an exit",
+  "panelRuleNoExits": "No exits yet; add one under Exits & routing first.",
+  "panelRuleNeedCondition": "Set at least one condition. To send all other traffic through an exit, use the fallback exit on the rules page.",
+  "panelRuleChooseVisitors": "Choose visitors",
+  "panelRuleChooseLines": "Choose lines",
+  "panelRuleNameTip": "For you, e.g. “AI sites via the US”.",
+  "panelRuleChecked": "Xray checks the rule before it is saved; one it refuses is not saved.",
+  "panelReachCheckNow": "Check now",
+  "panelReachChecking": "Probing from several places; this takes about half a minute…",
+  "panelReachChecked": "Check finished",
+  "panelReachCheckTooSoon": "Reachability checks are temporarily rate limited. Try again later.",
+  "panelReachCheckBusy": "Can't check right now: a round may already be running, or there is no line to check yet",
+  "panelReachOff": "Not turned on yet. When it is on, the panel regularly tests from networks inside mainland China whether this server can still be reached, and emails you when it gets blocked.",
+  "panelReachNoHost": "There is no server address to test yet. Fill in the public address in Panel settings.",
+  "panelReachNoLines": "No line is enabled, so there is nothing to check yet.",
+  "panelReachErrorRateLimited": "Globalping's free allowance ran out, so the last round didn't run. It retries by itself when the allowance is back. This doesn't mean a line is blocked.",
+  "panelReachErrorTooManyLines": "There are more lines than one round can cover, so some weren't checked this time.",
+  "panelReachErrorProbeFailed": "The last round couldn't finish and will be retried next time. This doesn't mean a line is blocked.",
+  "panelReachAlertError": "An alert email couldn't be sent and will be retried on the next round. Check the mail server under Schedule & email alerts.",
+  "panelReachIpOnly": "IP only",
+  "panelReachVerdictOk": "Reachable",
+  "panelReachVerdictPortBlocked": "Port looks blocked",
+  "panelReachVerdictIpBlocked": "IP looks blocked",
+  "panelReachVerdictDown": "Line is down",
+  "panelReachVerdictUnknown": "Can't tell yet",
+  "panelReachNotChecked": "Not checked yet.",
+  "panelReachAdvicePortBlocked": "Mainland China can't reach this port while other regions can. Try moving the line to another port first; if the new port stops working soon after, the IP itself is probably blocked.",
+  "panelReachAdviceIpBlocked": "Mainland China can't reach this server at all while other regions can. A new port won't help; ask your provider for a new IP address.",
+  "panelReachAdviceDown": "Other regions can't reach it either, so this is probably not a block: the server or Xray isn't running. Check the engine status and the server firewall first.",
+  "panelReachAdviceUnknown": "The last round didn't return enough data. The next round should settle it.",
+  "panelReachPending": "The latest round said “{result}”. Later rounds have to agree before that counts, so there is nothing to do yet.",
+  "@panelReachPending": {
+    "placeholders": {
+      "result": {
+        "type": "String"
+      }
+    }
+  },
+  "panelReachIpOnlyHint": "This line uses UDP, and the probes can't test UDP ports. This only tells you whether the server's IP is reachable, not whether the port is blocked.",
+  "panelReachProbes": "{cn} of {cnTotal} mainland probes got through, {ctl} of {ctlTotal} elsewhere",
+  "@panelReachProbes": {
+    "placeholders": {
+      "cn": {
+        "type": "int"
+      },
+      "cnTotal": {
+        "type": "int"
+      },
+      "ctl": {
+        "type": "int"
+      },
+      "ctlTotal": {
+        "type": "int"
+      }
+    }
+  },
+  "panelReachSince": "Since {time}",
+  "@panelReachSince": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "panelReachLastCheck": "Last check",
+  "panelReachNextCheck": "Next check",
+  "panelReachNever": "Never",
+  "panelReachSettings": "Schedule & email alerts",
+  "panelReachEvery": "Every {minutes} minutes",
+  "@panelReachEvery": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "panelReachScheduleOff": "Off",
+  "panelReachEnabled": "Check on a schedule",
+  "panelReachDisclosure": "The check runs through Globalping, a public network measurement service. Once this is on, the panel sends your server's address and line ports to Globalping, which will see them. Apart from that the panel only connects to the mail server you enter below: no other third party, and nothing operated by the Mintyx project.",
+  "panelReachInterval": "Minutes between checks",
+  "panelReachIntervalHelp": "Between 10 and 1440; 30 by default. The free allowance is limited, so with many lines the real interval is stretched automatically.",
+  "panelReachConfirm": "Rounds in a row before alerting",
+  "panelReachConfirmHelp": "2 by default, so one network hiccup doesn't raise a false alarm. Recovery needs the same number of rounds, so a line that keeps flipping doesn't mail you every time.",
+  "panelReachRange": "{label} must be from {min} to {max}",
+  "@panelReachRange": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "min": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "panelReachMail": "Email alerts",
+  "panelReachMailHelp": "Mail is sent from your own mailbox. Leave the mail server empty if you don't want email; results still show on this page. The account is usually the full email address; leave it empty if the server needs no sign-in. Many mailboxes need a separately generated app password rather than your sign-in password. Separate several recipients with commas.",
+  "panelReachSmtpHost": "Mail server (SMTP)",
+  "panelReachSecurity": "Encryption",
+  "panelReachSecurityStarttls": "STARTTLS (usually port 587)",
+  "panelReachSecurityTls": "SSL/TLS (usually port 465)",
+  "panelReachSecurityNone": "None (only for servers that need no sign-in)",
+  "panelReachUsername": "Mailbox account",
+  "panelReachPassword": "Password or app password",
+  "panelReachPasswordKeep": "Saved. Leave empty to keep it.",
+  "panelReachFrom": "From address",
+  "panelReachTo": "Send alerts to",
+  "panelReachNoneSignIn": "Signing in needs encryption. Choose STARTTLS or SSL/TLS, or leave the mailbox account empty.",
+  "panelReachPasswordAgain": "Enter the password again after changing the mail server or account",
+  "panelReachTest": "Send a test email",
+  "panelReachTestSent": "Test email sent. Check your inbox, and the spam folder too.",
+  "panelReachTestFailed": "It wasn't sent. The mail server answered: {error}",
+  "@panelReachTestFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAttackSubtitle": "Who is scanning your server, guessing your password and probing your lines. Sources stay for {days} days after they were last seen.",
+  "@panelAttackSubtitle": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "panelAttackClear": "Clear records",
+  "panelAttackClearConfirm": "Clear every attack record? {count, plural, =1{1 recorded source and its history are} other{{count} recorded sources and their history are}} deleted, and recording starts over from now.",
+  "@panelAttackClearConfirm": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelAttackCleared": "Cleared",
+  "panelAttackSshUnavailable": "This server has no systemd journal, so SSH login attempts cannot be read. Only probes against your lines are shown.",
+  "panelAttackSshError": "Reading the SSH log failed last time. The panel will start reading again from now.",
+  "panelAttackEmpty": "No attacks recorded yet. A server on the public internet is usually scanned within minutes.",
+  "panelAttackEmptyStarting": "Reading the logs, one moment…",
+  "panelAttackStatHits": "Attacks",
+  "panelAttackStatSources": "Source IPs",
+  "panelAttackKinds": "Attack types",
+  "panelAttackKindSshLogin": "SSH password guessing",
+  "panelAttackKindSshInvalidUser": "SSH user name guessing",
+  "panelAttackKindSshScan": "SSH scan",
+  "panelAttackKindLineProbe": "Line probe",
+  "panelAttackKindLineBadAuth": "Invalid line credentials",
+  "panelAttackKindSshLoginDesc": "Repeated login attempts on accounts that exist, such as root",
+  "panelAttackKindSshInvalidUserDesc": "Trying names like admin or test that the server does not have",
+  "panelAttackKindSshScanDesc": "Connected to the SSH port and left without trying to log in",
+  "panelAttackKindLineProbeDesc": "Reached a line's port with the wrong handshake: scanners and active probes",
+  "panelAttackKindLineBadAuthDesc": "Right protocol, wrong key. May also be a disabled visitor's device",
+  "panelAttackIps": "{count, plural, =1{1 IP} other{{count} IPs}}",
+  "@panelAttackIps": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "panelAttackHits": "{count, plural, =1{1 attack} other{{count} attacks}}",
+  "@panelAttackHits": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "panelAttackTrend": "Last {days} days",
+  "@panelAttackTrend": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "panelAttackTrendUtc": "Counted by UTC date",
+  "panelAttackOrigins": "Where they come from",
+  "panelAttackOriginsOff": "Origin lookup is off, so there are only IP addresses here: no country, network or abuse contact. Turn it on at the bottom of this page.",
+  "panelAttackOriginsPaused": "Too many lookups; the registry asked us to wait. Continuing after {time}.",
+  "@panelAttackOriginsPaused": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAttackOriginsError": "The last lookup failed: {error}",
+  "@panelAttackOriginsError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAttackOriginsWorking": "Looking up origins. Check back in a little while.",
+  "panelAttackOriginsNone": "No origin could be found for any source.",
+  "panelAttackCountries": "By country or region",
+  "panelAttackNetworks": "Networks with the most attacks",
+  "panelAttackNoAbuse": "No abuse contact registered",
+  "panelAttackCopyEmail": "Copy abuse email",
+  "panelAttackOriginsNote": "{done, plural, =1{1 source looked up} other{{done} sources looked up}}, {pending} waiting. The country is where the address range is registered, which is not always where the machine is.",
+  "@panelAttackOriginsNote": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "pending": {
+        "type": "int"
+      }
+    }
+  },
+  "panelAttackSources": "Sources",
+  "panelAttackFilterKind": "Filter by attack type",
+  "panelAttackFilterAll": "All types",
+  "panelAttackClearFilters": "Clear filters",
+  "panelAttackEmptyFiltered": "No source matches the filter",
+  "panelAttackLookupFailed": "Not found",
+  "panelAttackLookupPending": "Waiting for lookup",
+  "panelAttackLastSeen": "Last seen {time}",
+  "@panelAttackLastSeen": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAttackLoadMore": "Load more",
+  "panelAttackShown": "{count, plural, =1{1 source} other{{count} sources}}",
+  "@panelAttackShown": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelAttackFirstSeen": "First seen",
+  "panelAttackLastSeenTitle": "Last seen",
+  "panelAttackDid": "What it did",
+  "panelAttackOrigin": "Origin",
+  "panelAttackCountry": "Country or region",
+  "panelAttackNetwork": "Network",
+  "panelAttackNetRange": "Address range",
+  "panelAttackRegistry": "Registry",
+  "panelAttackAbuseContact": "Abuse contact",
+  "panelAttackReport": "Abuse report",
+  "panelAttackReportIntro": "This is a complaint to the operator of the source's network, in English because abuse desks read English. The panel does not send it: mail it from your own mailbox.",
+  "panelAttackReportNoAddress": "This address range has no abuse contact registered, or it has not been looked up yet. Try again later, or look for an abuse contact on the network's website.",
+  "panelAttackReportLookupOff": "Origin lookup is off, so there is no one to address this to. Turn it on on the Attacks page and the network's abuse contact is filled in here.",
+  "panelAttackReportTo": "To",
+  "panelAttackReportSubject": "Subject",
+  "panelAttackReportBody": "Message",
+  "panelAttackReportHint": "With webmail such as Gmail, copy the recipient, subject and message over one by one. Sending it shows the recipient your server's IP and your email address.",
+  "panelAttackReportCopyAll": "Copy everything",
+  "panelAttackReportOpenMail": "Open in mail app",
+  "panelAttackLookupTitle": "Origin lookup",
+  "panelAttackLookup": "Look up where attack sources are from and their abuse contacts",
+  "panelAttackLookupDisclosure": "Attack records come from this server's own logs and need no network access. With this on, the panel also finds out which country and network each source belongs to, and where to report it. Lookups use the public RDAP service of the regional internet registries: the panel connects to IANA (data.iana.org) and to registries such as APNIC, ARIN, RIPE NCC, LACNIC and AFRINIC, and sends them the attackers' IP addresses; they also see this server's address. No other third party is involved, and nothing goes through the Mintyx project's servers.",
+  "panelAttackCopyIp": "Copy IP",
+  "panelAttackReportNoMailApp": "No mail app opened the report. Copy everything and paste it into your mail instead.",
+  "panelAppCategoryWeb": "Web servers",
+  "panelAppCategoryContainer": "Containers",
+  "panelAppCategoryTools": "Tools",
+  "panelAppCategoryAi": "AI agents",
+  "panelAppDescNginx": "A web server that also works as a reverse proxy. Uses port 80 once installed.",
+  "panelAppDescCaddy": "An easy-to-configure web server that gets HTTPS certificates by itself. Uses port 80 once installed.",
+  "panelAppDescDocker": "Runs ready-made services in containers.",
+  "panelAppDescVnstat": "Keeps daily and monthly traffic totals for the whole server.",
+  "panelAppDescIperf3": "Measures the bandwidth between this server and another machine.",
+  "panelAppDescHtop": "Shows CPU, memory and process usage in a terminal.",
+  "panelAppDescFail2ban": "Shuts out addresses that keep guessing SSH passwords: by default, 5 failed logins within 10 minutes keep an address off SSH for 10 minutes. It watches SSH only, not the lines. Get your own password wrong too often and you are shut out as well; wait 10 minutes.",
+  "panelAppDescClaudeCode": "Anthropic's coding agent for the terminal. Once installed, connect to the server over SSH and run claude to sign in.",
+  "panelAppDescCodex": "OpenAI's coding agent for the terminal; it accepts a ChatGPT account. Once installed, connect to the server over SSH and run codex.",
+  "panelAppDescHermesAgent": "An open-source agent from Nous Research that you can also reach from chat apps like Telegram. Once installed, connect to the server over SSH and run hermes setup to set it up; to keep it running for chat apps, also run hermes gateway install.",
+  "panelAppDescOpenclaw": "An open-source personal AI assistant you talk to in chat apps like WhatsApp and Telegram. Once installed, connect to the server over SSH and run openclaw onboard --install-daemon to set it up and keep it running.",
+  "panelAppStatusNotInstalled": "Not installed",
+  "panelAppStatusInstalled": "Installed",
+  "panelAppStatusStopped": "Stopped",
+  "panelAppStatusFailed": "Failed to start",
+  "panelAppVersion": "Version",
+  "panelAppInstall": "Install",
+  "panelAppUninstall": "Uninstall",
+  "panelAppStart": "Start",
+  "panelAppStop": "Stop",
+  "panelAppBusyInstall": "Installing…",
+  "panelAppBusyRemove": "Uninstalling…",
+  "panelAppBusyStart": "Starting…",
+  "panelAppBusyStop": "Stopping…",
+  "panelAppBusyRestart": "Restarting…",
+  "panelAppDoneInstall": "{name} is installed",
+  "@panelAppDoneInstall": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAppDoneRemove": "{name} was uninstalled",
+  "@panelAppDoneRemove": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAppDoneStart": "{name} was started",
+  "@panelAppDoneStart": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAppDoneStop": "{name} was stopped",
+  "@panelAppDoneStop": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAppDoneRestart": "{name} was restarted",
+  "@panelAppDoneRestart": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAppFailedInstall": "Installing {name} failed",
+  "@panelAppFailedInstall": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAppFailedRemove": "Uninstalling {name} failed",
+  "@panelAppFailedRemove": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAppFailedStart": "Starting {name} failed",
+  "@panelAppFailedStart": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAppFailedStop": "Stopping {name} failed",
+  "@panelAppFailedStop": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAppFailedRestart": "Restarting {name} failed",
+  "@panelAppFailedRestart": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAppStopConfirm": "Stop {name}? It will not start at boot either, until you start it again.",
+  "@panelAppStopConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAppRemoveConfirm": "Uninstall {name}? The program is removed from the server; its configuration files stay.",
+  "@panelAppRemoveConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAppUnsupported": "Apps cannot be managed on this server",
+  "panelAppUnsupportedOs": "The panel is not running on Linux.",
+  "panelAppUnsupportedRoot": "The panel is not running as root, so it cannot install software.",
+  "panelAppUnsupportedSystemd": "This server does not use systemd.",
+  "panelAppUnsupportedApt": "Only apt-based systems (Debian, Ubuntu) are supported for now.",
+  "panelAppPortTaken": "Port {port} is already in use, perhaps by a line or other software. Free it before installing.",
+  "@panelAppPortTaken": {
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "panelAppJobBusy": "The previous action is still running. Try again when it finishes.",
+  "panelAppStateChanged": "The app changed in the meantime. Check its status and try again.",
+  "panelAppSource": "Packages come from the system's own package sources (apt). The server downloads them itself; no third party is involved.",
+  "panelAppLog": "Command output",
+  "panelAppLastAction": "Last action",
+  "panelAuditEmpty": "Nothing recorded yet",
+  "panelAuditLoadMore": "Load earlier entries",
+  "panelAuditNoMore": "No earlier entries",
+  "panelAuditByToken": "Token: {name}",
+  "@panelAuditByToken": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAuditByKey": "Login key: {name}",
+  "@panelAuditByKey": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAuditRepeated": "{count} times, last at {time}",
+  "@panelAuditRepeated": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAuditByCli": "Server command line",
+  "panelAuditByServer": "On the server",
+  "panelAuditActionSetup": "Admin account created",
+  "panelAuditActionLoginOk": "Signed in",
+  "panelAuditActionLoginFail": "Failed sign-in",
+  "panelAuditActionLogout": "Signed out",
+  "panelAuditActionPasswordChange": "Password changed",
+  "panelAuditActionPasswordReset": "Password reset on the server",
+  "panelAuditActionTotpEnable": "Turned on two-step sign-in",
+  "panelAuditActionTotpDisable": "Turned off two-step sign-in",
+  "panelAuditActionTokenCreate": "Made an API token",
+  "panelAuditActionTokenRevoke": "Revoked an API token",
+  "panelAuditActionTokenRefused": "Refused a token's call",
+  "panelAuditActionApiCall": "API call with a token",
+  "panelAuditActionFirewallOpen": "Opened a line's port in the firewall",
+  "panelAuditActionFirewallOpenFail": "Could not open a port in the firewall",
+  "panelAuditActionFirewallClose": "Closed a line's port in the firewall",
+  "panelAuditActionFirewallCloseFail": "Could not close a port in the firewall",
+  "panelAuditActionLineCreate": "Line created",
+  "panelAuditActionLineUpdate": "Line changed",
+  "panelAuditActionLineDelete": "Line deleted",
+  "panelAuditActionLineEnable": "Line switched on",
+  "panelAuditActionLineDisable": "Line switched off",
+  "panelAuditActionPortFree": "Program holding a port stopped",
+  "panelAuditActionLineCoverSwitch": "Cover site replaced automatically",
+  "panelAuditActionClientCreate": "Visitor created",
+  "panelAuditActionClientUpdate": "Visitor changed",
+  "panelAuditActionClientDelete": "Visitor deleted",
+  "panelAuditActionClientDisable": "Visitor paused",
+  "panelAuditActionClientEnable": "Visitor resumed",
+  "panelAuditActionClientResetTraffic": "Visitor data reset",
+  "panelAuditActionClientRotate": "Visitor keys replaced",
+  "panelAuditActionClientCycleReset": "Visitor data reset for the month",
+  "panelAuditActionClientRemoteLineCreate": "Line from another server merged",
+  "panelAuditActionClientRemoteLineUpdate": "Merged line changed",
+  "panelAuditActionClientRemoteLineDelete": "Merged line removed",
+  "panelAuditActionExitCreate": "Exit added",
+  "panelAuditActionExitUpdate": "Exit changed",
+  "panelAuditActionExitDelete": "Exit deleted",
+  "panelAuditActionRoutingUpdate": "Routes rewired",
+  "panelAuditActionRuleCreate": "Routing rule added",
+  "panelAuditActionRuleUpdate": "Routing rule changed",
+  "panelAuditActionRuleDelete": "Routing rule deleted",
+  "panelAuditActionRuleReorder": "Routing rules reordered",
+  "panelAuditActionRuleFallback": "Fallback exit changed",
+  "panelAuditActionEngineRestart": "Engine restarted",
+  "panelAuditActionSettingsUpdate": "Settings changed",
+  "panelAuditActionSettingsTraffic": "Traffic rules changed",
+  "panelAuditActionSettingsConnection": "Connection timeouts changed",
+  "panelAuditActionReachConfigure": "Reachability check settings changed",
+  "panelAuditActionReachCheck": "Reachability checked by hand",
+  "panelAuditActionReachTestEmail": "Test email sent",
+  "panelAuditActionAttackConfigure": "Attack origin lookup changed",
+  "panelAuditActionAttackClear": "Attack records cleared",
+  "panelAuditActionAppInstall": "App installed",
+  "panelAuditActionAppInstallFail": "App install failed",
+  "panelAuditActionAppRemove": "App uninstalled",
+  "panelAuditActionAppRemoveFail": "App uninstall failed",
+  "panelAuditActionAppStart": "App started",
+  "panelAuditActionAppStartFail": "App start failed",
+  "panelAuditActionAppStop": "App stopped",
+  "panelAuditActionAppStopFail": "App stop failed",
+  "panelAuditActionAppRestart": "App restarted",
+  "panelAuditActionAppRestartFail": "App restart failed",
+  "panelAuditActionLoginKeyAdd": "Added a login key",
+  "panelAuditActionLoginKeyExchange": "Traded a token for login keys",
+  "panelAuditActionLoginKeyUpdate": "Changed a login key",
+  "panelAuditActionLoginKeyRevoke": "Removed a login key",
+  "panelAuditActionCertIssue": "Issued a certificate",
+  "panelAuditActionCertIssueFail": "Certificate issue failed",
+  "panelAuditActionCertRenew": "Renewed a certificate",
+  "panelAuditActionCertRenewFail": "Certificate renewal failed",
+  "panelAuditActionTerminalOpen": "Opened a terminal",
+  "panelSettingsGeneral": "Connection & subscriptions",
+  "panelSettingsPublicHost": "Public address",
+  "panelSettingsPublicHostTip": "The domain or IP clients use to reach this server. It goes into share links.",
+  "panelSettingsSubscriptionBaseUrl": "Subscription URL prefix",
+  "panelSettingsSubscriptionBaseUrlTip": "The start of every subscription URL, such as https://example.com:8443. Leave empty to derive it from the address the panel is reached at.",
+  "panelSettingsRegion": "Server location",
+  "panelSettingsRegionTip": "Used to pick a cover site for new REALITY lines.",
+  "panelSettingsTimeZone": "Time zone",
+  "panelSettingsTimeZoneTip": "Visitors' monthly data resets happen at midnight in this time zone. Changing it moves each visitor's next reset to midnight in the new zone without clearing usage.",
+  "panelSettingsPublicHostInvalid": "Enter a domain or IP address, without a scheme or port",
+  "panelSettingsSubscriptionBaseUrlInvalid": "Enter an http:// or https:// address with a host and no query, such as https://example.com:8443",
+  "panelSettingsTimeZoneInvalid": "Choose a time zone the server recognizes, such as Asia/Shanghai",
+  "panelSettingsNotSet": "Not set",
+  "panelSettingsTraffic": "Traffic rules",
+  "panelSettingsTrafficTip": "These apply to every line. Saving restarts Xray with the new rules, which briefly drops open connections.",
+  "panelSettingsBlockChina": "Block traffic to mainland China",
+  "panelSettingsBlockChinaTip": "Matches geosite:cn and geoip:cn, so which sites are blocked depends on the geo files Xray reads.",
+  "panelSettingsBlockBitTorrent": "Block BitTorrent",
+  "panelSettingsBlockBitTorrentTip": "BitTorrent is what most often draws copyright complaints to a server.",
+  "panelSettingsBlockIpv6": "Block IPv6 destinations",
+  "panelSettingsBlockIpv6Tip": "No IPv6 address is let through.",
+  "panelSettingsIpv4Only": "Connect out over IPv4 only",
+  "panelSettingsIpv4OnlyTip": "This server and the exits it dials connect over IPv4 only and resolve names to IPv4 addresses. Sites with only IPv6 addresses will not open.",
+  "panelSettingsDnsServers": "DNS servers",
+  "panelSettingsDnsServersTip": "Xray resolves names with these while IPv4 only is on. One per line, such as https+local://1.1.1.1/dns-query, tcp://8.8.8.8:53 or an IP address; up to 8.",
+  "panelSettingsDnsDefault": "Use the defaults",
+  "panelSettingsDnsInvalid": "Not a valid DNS server address: {server}",
+  "@panelSettingsDnsInvalid": {
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSettingsDnsDuplicate": "Listed twice: {server}",
+  "@panelSettingsDnsDuplicate": {
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSettingsDnsTooMany": "Enter at most 8 DNS servers",
+  "panelSettingsDnsRequired": "Enter at least one DNS server while IPv4 only is on",
+  "panelSettingsDnsCount": "{count, plural, =1{1 server} other{{count} servers}}",
+  "@panelSettingsDnsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelSettingsConnection": "Connection timeouts",
+  "panelSettingsConnectionTip": "These apply to every line. Saving restarts Xray, which briefly drops open connections.",
+  "panelSettingsConnIdle": "Idle timeout",
+  "panelSettingsConnIdleTip": "How many seconds a connection may carry no data before it is closed. Empty uses the default of {n} seconds. Raise it if long-lived chat or game connections keep dropping; lower it to free the server's connections sooner. 10 to 86400.",
+  "@panelSettingsConnIdleTip": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "panelSettingsHandshake": "Handshake time limit",
+  "panelSettingsHandshakeTip": "How many seconds a new connection has to finish its handshake before it is closed. Empty uses Xray's default of {n} seconds. Raise it if clients on very poor networks cannot connect. 1 to 60.",
+  "@panelSettingsHandshakeTip": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "panelSettingsConnIdleRange": "Enter a number from 10 to 86400, or leave it empty",
+  "panelSettingsHandshakeRange": "Enter a number from 1 to 60, or leave it empty",
+  "panelSettingsDefaultValue": "Default ({value})",
+  "@panelSettingsDefaultValue": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "panelLogEmpty": "No log lines yet",
+  "panelLogCopyAll": "Copy all",
+  "panelAccountSignIn": "Sign in",
+  "panelAccountSignInNote": "Sign in with the panel's admin account. Myntra never saves the password.",
+  "panelAccountCode": "Code",
+  "panelAccountCodeNote": "Enter the 6-digit code from your authenticator app.",
+  "panelAccountCodeSixDigits": "The code is 6 digits",
+  "panelAccountPasswordAgain": "Enter the password again",
+  "panelAccountWrongLogin": "Wrong username or password",
+  "panelAccountWrongCode": "Wrong code. Check that the phone's clock is right.",
+  "panelAccountSignInExpired": "The sign-in timed out. Enter the password again.",
+  "panelAccountLocked": "Too many failed attempts. Wait 15 minutes and try again.",
+  "panelAccountSessionEnded": "The panel ended the session. Sign in again.",
+  "panelAccountSignedIn": "Signed in to the panel",
+  "panelAccountSessionNote": "Myntra signs out when you leave this page.",
+  "panelAccountSignOut": "Sign out",
+  "panelAccountChangePassword": "Change password",
+  "panelAccountPasswordNote": "Changing it signs out every other browser and device.",
+  "panelAccountCurrentPassword": "Current password",
+  "panelAccountNewPassword": "New password",
+  "panelAccountRepeatPassword": "Repeat password",
+  "panelAccountPasswordRule": "At least 10 characters",
+  "panelAccountPasswordShort": "The new password needs at least 10 characters",
+  "panelAccountPasswordTooLong": "The new password is too long: at most 72 bytes",
+  "panelAccountPasswordMismatch": "The passwords don't match",
+  "panelAccountWrongPassword": "The password is wrong",
+  "panelAccountConfirmPassword": "Confirm with the panel password",
+  "panelAccountTokenPasswordNote": "A token works until it is revoked, so making one takes the panel password.",
+  "panelAccountPasswordChanged": "Password changed",
+  "panelAccountTotp": "Two-step sign-in",
+  "panelAccountTotpTurnOn": "Turn on two-step sign-in",
+  "panelAccountTotpTurnOff": "Turn off two-step sign-in",
+  "panelAccountTotpOffNote": "With two-step sign-in, signing in also asks for a code from an authenticator app on your phone.",
+  "panelAccountTotpOnNote": "If you lose the phone, run mintyx reset-password -disable-totp on the server to turn it off.",
+  "panelAccountTotpScan": "Scan the code with an authenticator app, such as Google Authenticator or 1Password.",
+  "panelAccountTotpKey": "Key",
+  "panelAccountTotpKeyNote": "Or enter the key in the app by hand.",
+  "panelAccountTotpConfirmNote": "Enter the password and the code the app shows to confirm. Other browsers and devices will be signed out.",
+  "panelAccountTotpEnabled": "Two-step sign-in is on",
+  "panelAccountTotpDisabled": "Two-step sign-in is off",
+  "panelAccountTotpSetupExpired": "The key expired. Start again.",
+  "panelAccountTotpDisableNote": "Enter the password and a current code to turn it off.",
+  "panelAccountTokens": "API tokens",
+  "panelAccountTokensNote": "Myntra and scripts reach the panel with these tokens. Hold or right-click a token to revoke it.",
+  "panelSignInMode": "Sign-in",
+  "panelSignInPassword": "Password",
+  "panelSignInPasswordNote": "Level 1 · pairing token, panel password for the account",
+  "panelSignInKey": "Key pair",
+  "panelSignInKeyNote": "Level 2 · the private key is kept in this Mac's keychain",
+  "panelSignInHardware": "Touch ID for changes",
+  "panelSignInHardwareNote": "Level 3 · changes need Touch ID or this Mac's login password",
+  "panelSignInPasswordFooter": "Level 1: Myntra manages this server with the token it got at pairing, and Account & security asks for the panel password.",
+  "panelSignInKeyFooter": "Level 2: Myntra signs in with a private key kept in this Mac's keychain; the panel holds only the public key. Viewing and changes need no typing, and the pairing token no longer works.",
+  "panelSignInHardwareFooter": "Level 3: viewing still signs in by itself with the key pair. Changes to lines, visitors or the account need Touch ID or this Mac's login password, and one confirmation lasts 5 minutes. The key for changes lives in this Mac's Secure Enclave and cannot be copied out.",
+  "panelSignInNoHardware": "This Mac has no Secure Enclave, so Touch ID for changes is not available.",
+  "panelSignInChanged": "Sign-in changed",
+  "panelSignInOldKeysLeft": "Sign-in changed, but this device's old keys are still on the panel. Remove them in Account & security.",
+  "panelSignInNotPairingToken": "This token was not made for pairing, so it cannot be traded for keys. Pair the server again with the deployer, or sign in with the password in Account & security and pair again with a connection code made there.",
+  "panelSignInTouchIdReason": "change settings on {name}",
+  "panelSignInReadOnly": "This sign-in may only view; changes need Touch ID or this Mac's login password",
+  "panelKeyRejected": "The panel no longer accepts this device's login key; it may have been removed elsewhere. Sign in with the password in Account & security to go back to password sign-in, or pair the server again.",
+  "panelKeyCannotSign": "This Mac can no longer sign with its login key, as happens after moving to a new Mac or restoring another Mac's backup. Sign in with the password in Account & security to go back to password sign-in, or pair the server again.",
+  "loginKeyCancelled": "Touch ID was cancelled",
+  "loginKeyDenied": "Touch ID or the password did not match",
+  "loginKeyFailed": "The login key failed: {message}",
+  "panelAccountKeySignIn": "Sign in with the key pair",
+  "panelAccountTouchIdSignIn": "Sign in with Touch ID",
+  "panelAccountKeySignInNote": "This server signs in with this Mac's key pair; no password needed.",
+  "panelAccountTouchIdSignInNote": "Account & security needs Touch ID or this Mac's login password; one confirmation lasts 5 minutes.",
+  "panelAccountKeySessionNote": "Signed in with this Mac's key pair.",
+  "panelAccountLoginKeys": "Login keys",
+  "panelAccountNoLoginKeys": "No login keys",
+  "panelAccountLoginKeysNote": "These devices sign in without the password. Lost one? Hold or right-click its key to remove it.",
+  "panelAccountThisDevice": "This device",
+  "panelLoginKeyHardware": "Hardware",
+  "panelLoginKeySoftware": "Software",
+  "panelAccountRemoveLoginKey": "Remove key",
+  "panelAccountRemoveLoginKeyTip": "Remove “{name}”? The device that holds it can no longer sign in with it.",
+  "panelAccountLoginKeyRemoved": "Removed “{name}”",
+  "panelAccountNoTokens": "No tokens yet",
+  "panelAccountNewToken": "New token",
+  "panelAccountTokenScope": "Access",
+  "panelAccountTokenRead": "Read only",
+  "panelAccountTokenWrite": "Read and write",
+  "panelAccountTokenScopeNote": "A read-only token can look but not change anything. No token can manage the account.",
+  "panelAccountTokenNameNote": "A name that says where the token is used, such as the device or script.",
+  "panelAccountTokenLimit": "A panel keeps at most 50 tokens. Revoke one first.",
+  "panelAccountTokenCreated": "Token created",
+  "panelAccountTokenOnce": "Copy the token now: the panel keeps only a hash of it and can't show it again.",
+  "panelAccountTokenUsed": "Created {created}, last used {used}",
+  "@panelAccountTokenUsed": {
+    "placeholders": {
+      "created": {
+        "type": "String"
+      },
+      "used": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAccountTokenUnused": "Created {created}, never used",
+  "@panelAccountTokenUnused": {
+    "placeholders": {
+      "created": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAccountRevoke": "Revoke",
+  "panelAccountRevokeTip": "Revoke “{name}”? Whatever uses it can no longer reach the panel. If this Myntra connects with it, Myntra can no longer manage this server until you pair it again.",
+  "@panelAccountRevokeTip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAccountTokenRevoked": "Revoked “{name}”",
+  "@panelAccountTokenRevoked": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAccountConnect": "Connect another device",
+  "panelAccountCreateCode": "Create a connection code",
+  "panelAccountConnectNote": "Makes a new read-and-write token. On the other device, scan the code or paste it into Add Mintyx panel.",
+  "panelAccountSshOnly": "This panel is reachable only through SSH, so a connection code can't carry it. Pair the other device with mintyx-deploy.",
+  "panelAccountConnectionCode": "Connection code",
+  "panelAccountCopyCode": "Copy code",
+  "panelAccountConnectOnce": "The code carries the new token “{name}” and is shown only this once. Revoke that token under API tokens to disconnect the device.",
+  "@panelAccountConnectOnce": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAccountConnectPinned": "The code also carries the panel's own certificate, the only one the other device will accept. If an HTTPS reverse proxy with another certificate sits in front of the panel, that device will refuse to connect: have the proxy send an X-Forwarded-Proto header, then make a new code.",
+  "panelAccountConnectLoopback": "This panel is paired at a local address ({host}), through an SSH tunnel for instance. The code carries that address too, so it works only on this computer while the tunnel is open.",
+  "@panelAccountConnectLoopback": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAccountPlainHttpWarning": "Plain HTTP: the password and the signed-in session travel unencrypted. Pair the panel over HTTPS or SSH instead.",
+  "panelVisitorSavedHere": "Saved, and this device's profile now uses the new settings",
+  "panelVisitorSavedStale": "Saved, but this device's profile still has the old settings: update it",
+  "panelVisitorDeleteProfilesTipMany": "Also delete {names} from this device's profiles? They used this visitor's keys and can no longer connect.",
+  "@panelVisitorDeleteProfilesTipMany": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "panelQuotedName": "“{name}”",
+  "@panelQuotedName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelClock": "Clock",
+  "panelClockLocalTime": "Local time",
+  "panelClockServerTime": "Server time",
+  "panelClockBothTimes": "Both times",
+  "panelClockSystemFormat": "System format",
+  "panelClock12Hour": "12-hour clock",
+  "panelClock24Hour": "24-hour clock",
+  "panelClockAm": "AM",
+  "panelClockPm": "PM",
+  "closeAllWindows": "Close All Windows",
+  "panelTerminal": "Terminal",
+  "panelTerminalClosed": "Terminal connection closed",
+  "panelTerminalExited": "Process exited with code {code}",
+  "@panelTerminalExited": {
+    "placeholders": {
+      "code": {
+        "type": "int"
+      }
+    }
+  },
+  "panelAppOpen": "Open",
+  "panelAppOpenStartConfirm": "{name} is not running. Start it first?",
+  "@panelAppOpenStartConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAppStatusOthers": "Installed by other accounts",
+  "panelAppOthers": "Other accounts' copies",
+  "panelAppOthersTip": "These accounts installed it in their own home folders. The panel lists those copies but never uninstalls them; you can still install one for root.",
+  "panelHermesAgents": "Hermes Agents on this server",
+  "panelHermesAgentsTip": "Each one runs under its own account; the panel runs Hermes' commands as that account, never as root.",
+  "panelHermesOutdated": "The Mintyx on this server is older; update it to manage Hermes Agent here.",
+  "panelHermesTitle": "Hermes ({account})",
+  "@panelHermesTitle": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
+  "panelHermesModel": "Default model",
+  "panelHermesProvider": "Provider",
+  "panelHermesModelTip": "Changes the model only; the provider stays. To switch providers, sign in to the new one first: connect over SSH and run hermes model.",
+  "panelHermesModelInvalid": "Use letters, digits and . _ : / @ + -, starting with a letter or digit, up to 128 characters.",
+  "panelHermesSoul": "Persona",
+  "panelHermesSoulHint": "Who Hermes is and how it talks",
+  "panelHermesSoulTip": "This is Hermes' SOUL.md, replaced as a whole when you save. The panel keeps the file's owner and permissions, so a persona only root may change stays that way.",
+  "panelHermesSoulTooLong": "The persona must be text of at most 48 KiB.",
+  "panelHermesSoulRefused": "The persona file is a link, not a regular file, or too large, so the panel leaves it alone. Change it over SSH.",
+  "panelHermesApplyTip": "Hermes picks up a new model or persona in a new conversation (/new) or after its gateway restarts.",
+  "panelHermesPause": "Emergency stop",
+  "panelHermesResume": "Resume",
+  "panelHermesPaused": "Stopped",
+  "panelHermesPauseTip": "While stopped, scheduled jobs, the board and the gateways start no new conversations; ones already under way are not cut off. Resume to go back to normal.",
+  "panelHermesPauseReason": "Reason",
+  "panelHermesPauseReasonHint": "Optional",
+  "panelHermesPauseReasonInvalid": "The reason is one line of at most 200 characters.",
+  "panelHermesGateways": "Gateway",
+  "panelHermesGatewayMissing": "No gateway service",
+  "panelHermesGatewayNone": "The gateway keeps Hermes answering in chat apps. Install it over SSH with hermes gateway install, and it shows up here.",
+  "panelHermesGatewaysUp": "Gateways running {running}/{total}",
+  "@panelHermesGatewaysUp": {
+    "placeholders": {
+      "running": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "panelHermesGatewayLog": "Log",
+  "panelHermesGatewayStopConfirm": "Stop {unit}? Hermes stops answering in chat apps and the gateway no longer starts at boot, until you start it again.",
+  "@panelHermesGatewayStopConfirm": {
+    "placeholders": {
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "panelHermesGatewayTip": "Starting a gateway also starts it at boot; stopping it also stops that. Its log holds what people sent Hermes, so a read-only sign-in cannot open it.",
+  "panelHermesCommandFailed": "Hermes' command failed: {message}",
+  "@panelHermesCommandFailed": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "panelReachHostAlerts": "Host resource alerts",
+  "panelReachHostAlertsHelp": "Get an email when the server's disk or memory is running out, and another when it recovers. Checked every 5 minutes; mail goes out after two checks in a row. Independent of the scheduled check, but it needs the mail server below.",
+  "panelSettingsMore": "More settings",
+  "panelSettingsMoreTip": "The rest of the web panel's settings live on these pages.",
+  "panelAuditActionHermesPause": "Hermes stopped",
+  "panelAuditActionHermesResume": "Hermes resumed",
+  "panelAuditActionHermesModel": "Hermes model changed",
+  "panelAuditActionHermesSoul": "Hermes persona changed",
+  "panelAuditActionHermesGatewayStart": "Hermes gateway started",
+  "panelAuditActionHermesGatewayStartFail": "Hermes gateway start failed",
+  "panelAuditActionHermesGatewayStop": "Hermes gateway stopped",
+  "panelAuditActionHermesGatewayStopFail": "Hermes gateway stop failed",
+  "panelAuditActionHermesGatewayRestart": "Hermes gateway restarted",
+  "panelAuditActionHermesGatewayRestartFail": "Hermes gateway restart failed",
+  "mintyxDeployGuide": "Standalone guide",
+  "mintyxDeployTitle": "Deploy Mintyx server",
+  "mintyxDeployAction": "Deploy",
+  "mintyxDeploySubtitle": "Connect over SSH once to set up Mintyx, proxy lines, and pair with this device.",
+  "mintyxServerHostHint": "Server IP or hostname",
+  "mintyxSshPortHint": "SSH port",
+  "mintyxSshUserHint": "SSH username (root or sudo)",
+  "mintyxAuthPrivateKey": "SSH key",
+  "mintyxSshPasswordHint": "SSH / sudo password",
+  "mintyxPrivateKeyHint": "Paste OpenSSH or PEM private key",
+  "mintyxImportKeyFile": "Import key file",
+  "mintyxKeyPassphraseHint": "Key passphrase (if encrypted)",
+  "mintyxServerNameHint": "Display name (optional)",
+  "mintyxDomainHint": "Domain pointing to this VPS (optional)",
+  "mintyxDomainTip": "Entering a domain pointing to this server automatically sets up NaiveProxy and Hysteria2 with a Let's Encrypt certificate.",
+  "mintyxAdvancedOptions": "Advanced options",
+  "mintyxSkipFirstLine": "Skip first line for 3x-ui migration",
+  "mintyxSkipFirstLineTip": "Stops after creating the admin account so port 443 stays free before importing from 3x-ui.",
+  "mintyxInvalidHost": "Enter a valid server IP address or hostname.",
+  "mintyxInvalidPort": "Enter an SSH port between 1 and 65535.",
+  "mintyxInvalidUser": "Enter a valid SSH username without spaces.",
+  "mintyxPasswordRequired": "Enter the SSH password.",
+  "mintyxPrivateKeyRequired": "Paste or import an SSH private key.",
+  "mintyxHostKeyChangedTitle": "SSH host key changed",
+  "mintyxHostKeyChangedDesc": "The SSH host key for {endpoint} ({keyType}) does not match the saved key, for example after reinstalling the VPS.\n\nNow: {previous}\nNew: {presented}\n\nReplace the saved key and continue?",
+  "@mintyxHostKeyChangedDesc": {
+    "placeholders": {
+      "endpoint": {
+        "type": "String"
+      },
+      "keyType": {
+        "type": "String"
+      },
+      "previous": {
+        "type": "String"
+      },
+      "presented": {
+        "type": "String"
+      }
+    }
+  },
+  "mintyxStepInspect": "Inspect server",
+  "mintyxStepPanel": "Install Mintyx panel",
+  "mintyxStepXray": "Install routing engines",
+  "mintyxStepService": "Start systemd service",
+  "mintyxStepSetup": "Set up admin account",
+  "mintyxStepLine": "Create proxy lines",
+  "mintyxStepFirewall": "Open firewall ports",
+  "mintyxStepMyntra": "Pair with Myntra",
+  "mintyxDeploySuccessTitle": "Server deployed",
+  "mintyxAlreadyDeployedTitle": "Connected to existing Mintyx server",
+  "mintyxAlreadyDeployedNote": "Mintyx was already configured on this server. Existing admin credentials and lines were kept unchanged.",
+  "mintyxAdminCredentials": "Admin credentials",
+  "mintyxAdminPasswordOnceNote": "Save this admin password now — it is shown only once.",
+  "mintyxCopyPassword": "Copy password",
+  "mintyxPairedStatus": "Paired with this device",
+  "mintyxLineSkippedNote": "Initial line creation was skipped for migration.",
+  "mintyxOpenServer": "Open server",
+  "panelRepairServer": "Re-pair server",
+  "mintyxRepairSubtitle": "Sign in over SSH once as root or a sudo user to rotate this device's restricted tunnel key and panel token. Accounts and lines stay untouched.",
+  "mintyxRepairAction": "Re-pair",
+  "mintyxRepairSuccess": "Server re-paired",
+  "panelSettingsMaintenance": "Server maintenance",
+  "panelSettingsMaintenanceTip": "Runs directly over root or sudo SSH without storing your admin SSH credentials.",
+  "mintyxUpgradeTitle": "Upgrade server components",
+  "mintyxUpgradeSubtitle": "Updates Mintyx panel, Xray, and Caddy Naive over SSH and restarts the service cleanly.",
+  "mintyxUpgradeUpdateGeo": "Refresh GeoIP and GeoSite data",
+  "mintyxUpgradeAction": "Upgrade",
+  "mintyxUpgradeDoneTitle": "Components updated",
+  "mintyxComponentCaddy": "Caddy Naive",
+  "mintyxResetPasswordTitle": "Reset admin password",
+  "mintyxResetPasswordSubtitle": "Generates a new one-time password for the panel admin account over SSH.",
+  "mintyxResetDisableTotp": "Turn off two-factor authentication (2FA)",
+  "mintyxResetDisableTotpTip": "Turn this on if you lost access to your authenticator app.",
+  "mintyxResetPasswordAction": "Reset password",
+  "mintyxResetPasswordDoneTitle": "Admin password reset",
+  "mintyxResetTotpDisabledDone": "Two-factor authentication has been turned off.",
+  "mintyxErrorInvalidInput": "Invalid deployment input: {reason}",
+  "@mintyxErrorInvalidInput": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "mintyxErrorUnreachable": "Could not reach the server over SSH. Check the IP address, port, and firewall.",
+  "mintyxErrorAuthFailed": "SSH authentication failed. Check the username and password or private key.",
+  "mintyxErrorHostKeyChanged": "The server's SSH host key changed and was not accepted.",
+  "mintyxErrorNeedsRoot": "This SSH user could not run commands with root privileges via sudo.",
+  "mintyxErrorPassphraseRequired": "This SSH private key is encrypted. Enter its passphrase.",
+  "mintyxErrorPassphraseWrong": "Incorrect passphrase for the SSH private key.",
+  "mintyxErrorBadKey": "Could not read the SSH private key. Use a valid OpenSSH or PEM key.",
+  "mintyxErrorUnsupportedServer": "Unsupported server ({reason}). Mintyx requires Linux (x86_64 or arm64) with systemd.",
+  "@mintyxErrorUnsupportedServer": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "mintyxErrorNoPayload": "Could not download or locate the Mintyx server binary for this architecture.",
+  "mintyxErrorUploadCorrupt": "Uploaded binary failed SHA-256 verification. Please try again.",
+  "mintyxErrorNoCoverSite": "The panel could not find a reachable TLS cover site for REALITY.",
+  "mintyxErrorPanelNotAnswering": "The Mintyx service started, but its API did not answer in time.",
+  "mintyxErrorPanelTaken": "Another root session initialized the panel during installation. Verify server access.",
+  "mintyxErrorPanel": "Panel error: {reason}",
+  "@mintyxErrorPanel": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "mintyxErrorNotDeployed": "Mintyx is not installed on this server yet.",
+  "mintyxErrorPanelTooOld": "The Mintyx build on this server does not support this operation yet. Upgrade server components first.",
+  "mintyxErrorTooManyTokens": "This panel has reached its API token limit. Revoke unused tokens first.",
+  "mintyxErrorPanelServesTls": "The panel listens with TLS rather than plain loopback HTTP required for SSH tunneling.",
+  "mintyxErrorSshdForwardingDisabled": "The server's SSH daemon refused local TCP forwarding. Enable AllowTcpForwarding in sshd_config.",
+  "mintyxErrorLinkVerifyFailed": "Could not verify the restricted mintyx-link SSH tunnel on the server.",
+  "mintyxErrorPairingFailed": "Server setup completed, but saving the pairing on this device failed.",
+  "mintyxErrorTimeout": "Timed out while waiting for the server.",
+  "mintyxErrorCanceled": "Operation canceled.",
+  "mintyxErrorUnknown": "Deployment failed."
+}

@@ -50,8 +50,11 @@ type usageErr struct{ error }
 
 func run() error {
 	var (
-		panelBinary = flag.String("panel-binary", "", "upload this Linux build of the panel instead of the one built into this program")
-		noBrowser   = flag.Bool("no-browser", false, "print the address but do not open a browser")
+		panelBinary   = flag.String("panel-binary", "", "upload this Linux build of the panel instead of the one built into this program")
+		releaseTag    = flag.String("release-tag", "", "download mintyx-linux-<arch> on the server from this GitHub release tag when no panel is embedded or given")
+		releaseSHA256 = flag.String("release-sha256", "", "expected SHA-256 hex digest (or amd64=<hex>,arm64=<hex>) for -release-tag; otherwise verified against SHA256SUMS.txt")
+		releaseBase   = flag.String("release-base", "", "release download root URL for -release-tag (default: "+deploy.DefaultPanelReleaseBase+")")
+		noBrowser     = flag.Bool("no-browser", false, "print the address but do not open a browser")
 	)
 	flag.Usage = func() {
 		fmt.Fprint(flag.CommandLine.Output(), helpText, "\nFlags of the page:\n")
@@ -64,14 +67,17 @@ func run() error {
 
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
 
-	pl, err := loadPayload(*panelBinary)
-	if err != nil {
-		return fmt.Errorf("-panel-binary: %w", err)
+	pl, cliErr := resolvePayload(osEnv(), *panelBinary, *releaseTag, *releaseSHA256, *releaseBase)
+	if cliErr != nil {
+		if cliErr.Field == "panel-binary" {
+			return errors.New(cliErr.Message)
+		}
+		return usageErr{errors.New(cliErr.Message)}
 	}
-	binary, archs := pl.binary, pl.archs
+	binary, rel, archs := pl.binary, pl.release, pl.archs
 	if len(archs) == 0 {
 		fmt.Fprintln(os.Stderr, "mintyx-deploy: this build has no panel program inside, so it cannot deploy.\n"+
-			"  Build a release with scripts/build-deployer.sh, or pass -panel-binary <path to a Linux mintyx build>.")
+			"  Build a release with scripts/build-deployer.sh, pass -panel-binary <path to a Linux mintyx build>, or pass -release-tag <tag>.")
 	}
 
 	knownHostsPath, err := deploy.DefaultKnownHostsPath()
@@ -93,6 +99,7 @@ func run() error {
 		KnownHosts:   deploy.OpenKnownHosts(knownHostsPath),
 		KeyDir:       filepath.Join(home, ".ssh"),
 		PanelBinary:  binary,
+		PanelRelease: rel,
 		PayloadArchs: archs,
 		Logger:       logger,
 	}, ln.Addr().String())

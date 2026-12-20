@@ -1,10 +1,11 @@
 VPS 上的苹果式体验，把运维变简单，专为普通人设计。
 Server ops made simple, designed for everyday people.
 
-在自己的电脑上运行部署器，填上服务器的 IP、端口、用户名和密码，点“开始部署”，
-几分钟后面板就装好了。
+在自己的电脑上运行部署器（或直接在 [Myntra](https://github.com/Link2theWorld/Myntra) 客户端里点“部署新服务器”），填上服务器的 IP、端口、用户名和密码，点“开始部署”，几分钟后面板就装好了。
 
 ## 下载哪个
+
+### 桌面一键部署器（在你的电脑上运行）
 
 | 你的电脑 | 下载这个文件 | 怎么打开 |
 |---|---|---|
@@ -12,7 +13,14 @@ Server ops made simple, designed for everyday people.
 | macOS（Apple 芯片和 Intel 都能用） | `mintyx-deploy-macos.zip` | 双击解压，再双击 `mintyx-deploy` |
 | Linux（x86_64） | `mintyx-deploy-linux.tar.gz` | `tar xzf mintyx-deploy-linux.tar.gz && ./mintyx-deploy` |
 
-服务器要求：使用 systemd 的 64 位 Linux（x86_64 或 arm64），用 root 或能 sudo 的用户登录。
+### 独立服务端面板二进制（在 Linux VPS 上直接运行，已内嵌 Web 面板）
+
+| 服务器架构 | 下载这个文件 |
+|---|---|
+| Linux `x86_64` (`amd64`) | `mintyx-linux-amd64` |
+| Linux `arm64` (`aarch64`) | `mintyx-linux-arm64` |
+
+所有文件均包含在 `SHA256SUMS.txt` 中。服务器要求：使用 systemd 的 64 位 Linux（x86_64 或 arm64），用 root 或能 sudo 的用户登录。
 
 ## 第一次打开被系统拦住
 

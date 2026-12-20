@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- glyph.svg's geometry with a badge, knocked out of a clip so the monochrome macOS copy keeps its holes. -->
+<svg width="240" height="240" viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">
+  <title>status_6</title>
+  <defs>
+    <clipPath id="badge-gap">
+      <path clip-rule="evenodd" d="M0,0H240V240H0Z M128,190a62,62 0 1,0 124,0a62,62 0 1,0 -124,0Z"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#badge-gap)" fill="none" stroke-width="39" stroke-linecap="round">
+    <path d="M34,190L70.5,50" stroke="#F07468"/>
+    <path d="M70.5,50L120,143.5" stroke="#B3261E"/>
+    <path d="M120,143.5L169.5,50" stroke="#F58C7E"/>
+    <path d="M169.5,50L206,190" stroke="#C7362B"/>
+  </g>
+  <path fill-rule="evenodd" fill="#D93025" d="M140,190a50,50 0 1,0 100,0a50,50 0 1,0 -100,0Z M181,167a9,9 0 0,1 18,0v22a9,9 0 0,1 -18,0Z M180.5,214.5a9.5,9.5 0 1,0 19,0a9.5,9.5 0 1,0 -19,0Z"/>
+</svg>

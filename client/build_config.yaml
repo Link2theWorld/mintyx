@@ -1,0 +1,8 @@
+tags: with_gvisor,no_easytier,no_zerotier,no_fake_tcp
+go_ldflags: "-w -s"
+core_version: v1.19.34
+core_dir: core
+core_name: MyntraCore
+output_dir: libclash
+helper_dir: services/helper
+helper_name: MyntraHelperService

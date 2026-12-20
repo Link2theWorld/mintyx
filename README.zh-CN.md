@@ -36,15 +36,28 @@ https://github.com/user-attachments/assets/86d28c96-c89a-4ff3-a594-acabcf82d8ec
 
 ## 开始用
 
-**1. 下载部署器**
+### 方式一：直接在 Myntra 客户端内一键部署（Myntra 用户推荐）
 
-| 你的电脑 | 下载 |
+新版 [Myntra](https://github.com/Link2theWorld/Myntra)（在 `Link2theWorld/Myntra` 开发，本仓库的 [`client/`](client/) 每小时从它的 `main` 同步一次）已内置原生 SSH 部署、重新配对、组件升级与面板密码重置功能，无需单独下载部署器：
+
+1. 在 [Releases 页面](https://github.com/Link2theWorld/mintyx/releases)（或 [Myntra Releases](https://github.com/Link2theWorld/Myntra/releases)）下载安装 **Myntra**（Windows 安装包或 macOS DMG）。
+2. 在 Myntra 中打开「添加服务器 → 部署新服务器」，填入服务器 IP、SSH 端口、root/sudo 登录凭据、地区及可选域名（已解析到服务器时会自动配置 Let's Encrypt 证书的 NaiveProxy + Hysteria2 线路），点击「开始部署」。
+3. Myntra 会让服务器从 GitHub Releases 直接下载对应架构的独立面板程序 `mintyx-linux-amd64` / `mintyx-linux-arm64` 并校验 SHA-256（服务器无法直连 GitHub 时自动通过本机代理下载并经 SSH 传输校验），安装 Xray 与 Caddy 后直接在内存中完成受限 SSH 配对。
+4. 存好结束时显示的一次性管理员密码。后续重新配对、升级 `mintyx` / `xray` / `caddy-naive` 或重置面板密码都可以在 Myntra 的服务器设置里一键完成。
+
+### 方式二：使用独立桌面部署器或独立服务端二进制（适用于其他客户端、脚本、AI Agent 或纯网页后台）
+
+**1. 下载部署器或独立服务端程序**
+
+| 用途 / 系统 | 下载 |
 |---|---|
-| Windows 10 / 11 | [mintyx-deploy-windows.exe](https://github.com/Link2theWorld/mintyx/releases/latest/download/mintyx-deploy-windows.exe) |
-| macOS（Apple 芯片和 Intel 都能用） | [mintyx-deploy-macos.zip](https://github.com/Link2theWorld/mintyx/releases/latest/download/mintyx-deploy-macos.zip) |
-| Linux（x86_64） | [mintyx-deploy-linux.tar.gz](https://github.com/Link2theWorld/mintyx/releases/latest/download/mintyx-deploy-linux.tar.gz) |
+| Windows 10 / 11（桌面部署器） | [mintyx-deploy-windows.exe](https://github.com/Link2theWorld/mintyx/releases/latest/download/mintyx-deploy-windows.exe) |
+| macOS（Apple 芯片和 Intel 通用桌面部署器） | [mintyx-deploy-macos.zip](https://github.com/Link2theWorld/mintyx/releases/latest/download/mintyx-deploy-macos.zip) |
+| Linux（`x86_64` 部署器） | [mintyx-deploy-linux.tar.gz](https://github.com/Link2theWorld/mintyx/releases/latest/download/mintyx-deploy-linux.tar.gz) |
+| Linux `x86_64` VPS（独立服务端二进制，已内嵌 Web 面板） | [mintyx-linux-amd64](https://github.com/Link2theWorld/mintyx/releases/latest/download/mintyx-linux-amd64) |
+| Linux `arm64` VPS（独立服务端二进制，已内嵌 Web 面板） | [mintyx-linux-arm64](https://github.com/Link2theWorld/mintyx/releases/latest/download/mintyx-linux-arm64) |
 
-所有版本和 SHA-256 校验值在 [Releases 页面](https://github.com/Link2theWorld/mintyx/releases)。
+所有版本和 `SHA256SUMS.txt` 校验值在 [Releases 页面](https://github.com/Link2theWorld/mintyx/releases)。
 
 **2. 打开部署器**
 
@@ -125,21 +138,35 @@ Myntra 里的服务器显示“需要重新配对”时，用部署器连上这�
 - [SPEC.md](SPEC.md)：功能范围
 - [API.md](API.md)：面板的 HTTP 接口
 
-## 从源码构建
+## 仓库结构、源码构建与三种发布方式
 
-需要 Go 1.27 和 Node 26：
+本仓库是 Mintyx 服务端与 Myntra 客户端的主单仓（monorepo），客户端本身仍在 `Link2theWorld/Myntra` 开发和发布：
+
+- **根目录（`cmd/`、`internal/`、`web/`、`go.mod`）**：完全从零编写（clean-room）的 Mintyx 服务端、内嵌 React Web 面板（`web/` 内嵌进 `cmd/mintyx`）与独立部署器 `mintyx-deploy`，第三方依赖 100% 与 MIT 兼容（不含任何 GPL/AGPL 依赖），便于服务端随时切换为 MIT 许可证。
+- **`client/`**：多平台客户端 **Myntra**（遵循 `client/LICENSE` 的 GPLv3 许可证），是 `Link2theWorld/Myntra` `main`（Concord 版，带 `concord` 内核子模块）的副本。`.github/workflows/sync-client.yml` 每小时用 `scripts/import-client.sh` 同步一次，并拦下在本仓库直接改 `client/` 的 PR；客户端改动请提到 Myntra。
+
+### 从源码构建
+
+构建服务端与独立部署器需要 Go 1.27 和 Node 26：
 
 ```sh
 scripts/build-deployer.sh
+scripts/package-release.sh   # macOS 上生成 dist/release/{mintyx-linux-*,mintyx-deploy-*,SHA256SUMS.txt}
 ```
 
-生成的部署器在 `dist/` 下，里面已经带着两种 CPU 的面板程序。详见[部署器说明](docs/deployer.md#构建)。
+生成的独立服务端二进制 `mintyx-linux-amd64`、`mintyx-linux-arm64`（已内嵌 `web/dist`）和各平台部署器都在 `dist/` 下。若直接运行 `go build ./cmd/mintyx-deploy` 编译不含内嵌面板的轻量部署器，也可加 `-release-tag <标签> [-release-sha256 <摘要>]` 让远程服务器从指定 Release 下载并校验安装面板。详见[部署器说明](docs/deployer.md#构建)。
 
 Naive 线路用的 Caddy 单独构建和发布，构建可复现，结果应与 `build/caddy-naive/SHA256SUMS` 一致：
 
 ```sh
 build/caddy-naive/build.sh --check
 ```
+
+### 三种 CI 与发布方案
+
+- **统一同版本号发布（`v2.0.0+` 标签，`.github/workflows/unified-release.yml`）**：先构建服务端与部署器，计算 `mintyx-linux-{amd64,arm64}` 的精确 SHA-256 并通过 `--dart-define` 注入 `client/` 客户端打包，在 `Link2theWorld/mintyx` 发布服务端 + 客户端统一 Release。Myntra 自己的发布不受影响。
+- **独立服务端与部署器发布（`mintyx-v*` / `server-v*` / `v0.*` / `v1.*` 标签或手动触发，`.github/workflows/build.yml`）**：单独测试并发布 `mintyx-linux-amd64`、`mintyx-linux-arm64`、`mintyx-deploy-*` 与 `SHA256SUMS.txt`。
+- **独立客户端发布与同步（`client-v*` 标签 / 手动触发，`.github/workflows/client.yml` + `sync-client.yml`）**：`client/**` 改动时运行客户端全套检查，也可从本仓库构建客户端发布；`sync-client.yml` 每小时把 `Link2theWorld/Myntra` 的 `main` 同步进 `client/`。客户端以 Myntra 为准，Myntra 继续自己发布 `v*` 和 `concord-v*`。
 
 ## 反馈与联系
 
@@ -148,9 +175,7 @@ build/caddy-naive/build.sh --check
 
 ## 许可证
 
-[GPLv3](LICENSE)。界面里的两款手写字体（Long Cang、Caveat）按 SIL Open Font License 1.1 随附，
-许可证在 `web/src/assets/fonts/` 下。部署器另外下载的 Xray-core（MPL 2.0）和 caddy-naive
-（Caddy 与 klzgrad/forwardproxy，均为 Apache-2.0）是独立程序，各自的许可证随其发布。
+根目录 Mintyx 服务端、Web 面板与部署器（`cmd/`、`internal/`、`web/`）当前按 [GPLv3](LICENSE) 发布，代码全部独立编写且仅使用 MIT 兼容依赖，保留日后改为 MIT 的能力；`client/` 目录下的 Myntra 客户端遵循 `client/LICENSE`（GPLv3）。界面里的两款手写字体（Long Cang、Caveat）按 SIL Open Font License 1.1 随附，许可证在 `web/src/assets/fonts/` 下。部署器另外下载的 Xray-core（MPL 2.0）和 caddy-naive（Caddy 与 klzgrad/forwardproxy，均为 Apache-2.0）是独立程序，各自的许可证随其发布。
 
 ---
 

@@ -1,0 +1,129 @@
+# China-direct verdicts for hosts and addresses, as the rules before the embedded
+# sets gave them: GEOSITE,cn / GEOIP,CN,no-resolve / GEOSITE,tencent / the AS132203
+# prefixes, over the GEOSITE.dat and GEOIP.metadb core/geodata/SOURCE names.
+# TestChinaGoldenCorpusFollowsTheGeoDatabases rederives every verdict from them.
+
+# geosite cn
+direct baidu.com
+direct www.baidu.com
+direct qq.com
+direct weixin.qq.com
+direct taobao.com
+direct item.taobao.com
+direct jd.com
+direct bilibili.com
+direct www.bilibili.com
+direct zhihu.com
+direct 163.com
+direct music.163.com
+direct sina.com.cn
+direct weibo.com
+direct alipay.com
+direct aliyun.com
+direct douyin.com
+direct xiaohongshu.com
+direct example.cn
+direct gov.cn
+direct www.gov.cn
+direct joox.com
+direct wechat.com
+direct tencent.com
+direct tencentcloud.com
+direct intl.cloud.tencent.com
+direct qcloud.com
+direct myqcloud.com
+direct wetv.vip
+direct wetv.qq.com
+
+# geosite tencent only
+direct webnovel.com
+direct www.webnovel.com
+direct iemiq.com
+direct rumt-zh.com
+direct rumt-sg.com
+direct sub.rumt-sg.com
+direct rumt-us.com
+direct ugdtimg.com
+direct gdtimg.com
+
+# geosite tencent regexes
+direct bucket-1250000000.cos.ap-beijing.myqcloud.com
+direct examplebucket.cos.ap-nanjing.myqcloud.com
+direct b.cos.ap-shanghai.myqcloud.com
+direct b.cos-website.ap-guangzhou.myqcloud.com
+direct b.cos.ap-chengdu.myqcloud.com
+direct b.cos.ap-chongqing.myqcloud.com
+direct b.cos.ap-shenzhen-fsi.myqcloud.com
+direct b.cos.accelerate-ap-beijing.myqcloud.com
+direct b.ap-beijing.tencentcos.cn
+direct b.ap-nanjing.tencentcos.com
+direct b.ap-shanghai.tencentcos.com.cn
+direct b.ap-guangzhou.tencentcos.cn
+direct b.ap-chengdu.tencentcos.com
+direct b.ap-chongqing.tencentcos.com.cn
+direct b.ap-shenzhen.tencentcos.cn
+
+# elsewhere
+proxy google.com
+proxy www.google.com
+proxy github.com
+proxy api.github.com
+proxy openai.com
+proxy chatgpt.com
+proxy claude.ai
+proxy anthropic.com
+proxy cloudflare.com
+proxy youtube.com
+proxy twitter.com
+proxy x.com
+proxy telegram.org
+proxy wikipedia.org
+proxy example.com
+proxy bbc.co.uk
+proxy pubgmobile.com
+proxy not-baidu.com
+proxy baidu.com.evil.test
+proxy qq.com.evil.test
+proxy myqcloud.com.evil.test
+proxy ap-beijing.myqcloud.com.evil.test
+
+# GEOIP CN
+direct 114.114.114.114
+direct 223.5.5.5
+direct 223.6.6.6
+direct 119.29.29.29
+direct 180.76.76.76
+direct 1.2.4.8
+direct 202.96.128.86
+direct 39.156.66.10
+direct 2400:3200::1
+direct 2400:da00::6666
+direct 240e::1
+direct 2408:8899::8
+direct 2409:8088::a
+direct ::ffff:114.114.114.114
+
+# AS132203
+direct 1.12.0.1
+direct 43.128.0.1
+direct 43.129.10.20
+direct 43.130.0.1
+direct 43.152.68.1
+direct 43.156.0.1
+direct 43.173.255.254
+direct 49.51.192.1
+direct 101.32.96.1
+direct 150.109.0.1
+direct 162.62.136.1
+direct 203.205.191.1
+
+# elsewhere
+proxy 1.1.1.1
+proxy 8.8.8.8
+proxy 9.9.9.9
+proxy 93.184.216.34
+proxy 192.0.2.1
+proxy 13.107.42.14
+proxy 17.253.144.10
+proxy 2001:4860:4860::8888
+proxy 2606:4700:4700::1111

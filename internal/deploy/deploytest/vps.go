@@ -82,6 +82,13 @@ type VPS struct {
 	CaddyUnreachable bool
 	// CaddyInstalled is the digest of the caddy-naive on the server, "" for none.
 	CaddyInstalled string
+	// ReleasePanels maps "TAG/mintyx-linux-<arch>" to the binary served for panel-release-install.
+	ReleasePanels map[string][]byte
+	// ReleaseChecksums maps "TAG" to the raw SHA256SUMS.txt served for panel-release-install;
+	// when nil, digests are derived automatically from ReleasePanels entries under TAG.
+	ReleaseChecksums map[string]string
+	// ReleaseUnreachable emulates a server unable to reach GitHub Releases for panel downloads.
+	ReleaseUnreachable bool
 	// CertProblem makes the panel fail to get a certificate for that reason (a certauto.Problem);
 	// "" gets every certificate asked for.
 	CertProblem certauto.Problem
@@ -509,7 +516,7 @@ func parseScript(text string) (name string, vars map[string]string, ok bool) {
 }
 
 var rootOnly = map[string]bool{
-	"install-file": true, "xray-install": true, "caddy-install": true, "service": true, "firewall": true,
+	"install-file": true, "panel-release-install": true, "xray-install": true, "caddy-install": true, "service": true, "firewall": true,
 	"keylogin-apply": true, "keylogin-rollback": true, "reset-password": true, "sshd-settings": true,
 	"panel-info": true, "token-create": true, "token-revoke": true, "token-revoke-hash": true, "myntra-link-user": true,
 	"myntra-link-remove-key": true, "myntra-link-sshd": true, "setup-key": true,
@@ -557,6 +564,8 @@ func (v *VPS) script(e *sshtest.Exec, in io.Reader, asRoot bool) int {
 		}
 		v.files[vars["DEST"]] = data
 		say("checksum=ok")
+	case "panel-release-install":
+		return v.panelReleaseInstall(e, vars)
 	case "xray-install":
 		if v.xrayVersion == vars["VERSION"] {
 			say("xray=present")
@@ -843,4 +852,112 @@ func parseTestKeyOptions(opts []string, allowExec bool) sshtest.KeyOptions {
 		ko.AllowForward = portForwarding
 	}
 	return ko
+}
+
+func (v *VPS) panelReleaseInstall(e *sshtest.Exec, vars map[string]string) int {
+	say := func(format string, a ...any) { fmt.Fprintf(e.Stdout, format+"\n", a...) }
+	dest, tag, asset, pinned := vars["DEST"], vars["TAG"], vars["ASSET"], vars["PINNED"]
+	haveSHA := ""
+	if cur, ok := v.files[dest]; ok {
+		sum := sha256.Sum256(cur)
+		haveSHA = hex.EncodeToString(sum[:])
+	}
+	if pinned != "" && haveSHA != "" && haveSHA == pinned {
+		say("panel=unchanged")
+		return 0
+	}
+	expected := pinned
+	if expected == "" {
+		if v.ReleaseUnreachable {
+			say("problem=checksums-download")
+			fmt.Fprintln(e.Stderr, "curl: (6) Could not resolve host: github.com")
+			return 11
+		}
+		sums, ok := v.releaseChecksumsFor(tag)
+		if !ok {
+			say("problem=checksums-download")
+			fmt.Fprintln(e.Stderr, "curl: (22) The requested URL returned error: 404")
+			return 11
+		}
+		published := lookupChecksumEntry(sums, asset)
+		if !isHex64(published) {
+			say("problem=checksums")
+			fmt.Fprintf(e.Stderr, "SHA256SUMS.txt has no valid SHA-256 entry for %s\n", asset)
+			return 15
+		}
+		expected = published
+		if haveSHA != "" && haveSHA == expected {
+			say("panel=unchanged")
+			return 0
+		}
+	}
+	if v.ReleaseUnreachable {
+		say("problem=download")
+		fmt.Fprintln(e.Stderr, "curl: (6) Could not resolve host: github.com")
+		return 11
+	}
+	data, ok := v.ReleasePanels[tag+"/"+asset]
+	if !ok {
+		say("problem=download")
+		fmt.Fprintln(e.Stderr, "curl: (22) The requested URL returned error: 404")
+		return 11
+	}
+	sum := sha256.Sum256(data)
+	actual := hex.EncodeToString(sum[:])
+	if actual != expected {
+		say("problem=digest")
+		fmt.Fprintf(e.Stderr, "panel download digest: got %s, expected %s\n", actual, expected)
+		return 12
+	}
+	was := "installed"
+	if _, had := v.files[dest]; had {
+		was = "updated"
+	}
+	v.files[dest] = append([]byte(nil), data...)
+	say("panel=%s", was)
+	return 0
+}
+
+func (v *VPS) releaseChecksumsFor(tag string) (string, bool) {
+	if v.ReleaseChecksums != nil {
+		sums, ok := v.ReleaseChecksums[tag]
+		return sums, ok
+	}
+	var b strings.Builder
+	prefix := tag + "/"
+	found := false
+	for key, data := range v.ReleasePanels {
+		if name, ok := strings.CutPrefix(key, prefix); ok {
+			sum := sha256.Sum256(data)
+			fmt.Fprintf(&b, "%s  %s\n", hex.EncodeToString(sum[:]), name)
+			found = true
+		}
+	}
+	return b.String(), found
+}
+
+func lookupChecksumEntry(sums, asset string) string {
+	for line := range strings.SplitSeq(sums, "\n") {
+		fields := strings.Fields(strings.TrimSpace(line))
+		if len(fields) < 2 {
+			continue
+		}
+		name := strings.TrimPrefix(strings.TrimPrefix(fields[1], "*"), "./")
+		if name == asset {
+			return strings.ToLower(fields[0])
+		}
+	}
+	return ""
+}
+
+func isHex64(s string) bool {
+	if len(s) != 64 {
+		return false
+	}
+	for _, r := range s {
+		if !(r >= '0' && r <= '9' || r >= 'a' && r <= 'f') {
+			return false
+		}
+	}
+	return true
 }

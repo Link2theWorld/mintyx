@@ -1,0 +1,103 @@
+name: cronet
+
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: cronet
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+env:
+  GO_VERSION: '1.27.1'
+  BRANCH: deps/cronet-go
+
+jobs:
+  update:
+    name: Follow naiveproxy through cronet-go
+    if: github.repository == 'Link2theWorld/Myntra'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          submodules: recursive
+
+      - name: Setup Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: core/go.sum
+
+      # cronet-go publishes its modules on its go branch, and the module proxy's answer for that branch can be months
+      # stale, so the head commit comes from GitHub.
+      - name: Move to the newest published cronet-go
+        id: bump
+        working-directory: core
+        run: |
+          chromium() {
+            dir="$(go mod download -json github.com/sagernet/cronet-go/lib/windows_amd64 | jq -r .Dir)"
+            grep -a -o -E '\b[0-9]{3}\.0\.[0-9]{4}\.[0-9]{1,3}\b' "$dir/libcronet.dll" | sort -uV | tail -n 1
+          }
+          before="$(chromium)"
+          head="$(git ls-remote https://github.com/SagerNet/cronet-go refs/heads/go | cut -f1)"
+          go get "github.com/sagernet/cronet-go@$head" "github.com/sagernet/cronet-go/all@$head"
+          go mod tidy
+          if git diff --quiet -- go.mod go.sum; then
+            echo "cronet-go is current, Chromium $before"
+            exit 0
+          fi
+          {
+            echo "changed=true"
+            echo "before=$before"
+            echo "after=$(chromium)"
+            echo "version=$(go list -m -f '{{.Version}}' github.com/sagernet/cronet-go)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build the Windows core and run the core tests
+        if: steps.bump.outputs.changed == 'true'
+        working-directory: core
+        env:
+          CGO_ENABLED: 0
+        run: |
+          tags="$(sed -n 's/^tags: *//p' ../build_config.yaml)"
+          GOOS=windows GOARCH=amd64 go build -trimpath "-tags=$tags,with_naive,with_purego" -o /dev/null ./cmd/core
+          go test -count=1 .
+
+      - name: Open the update pull request
+        if: steps.bump.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ steps.bump.outputs.before }}
+          AFTER: ${{ steps.bump.outputs.after }}
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          if [ "$BEFORE" = "$AFTER" ]; then
+            title="build(core): update cronet-go to $VERSION"
+          else
+            title="build(core): follow naiveproxy to Chromium $AFTER"
+          fi
+          body="$(printf '%s\n' \
+            "Chromium: $BEFORE -> $AFTER" \
+            "cronet-go: $VERSION (go branch)" \
+            "" \
+            "The Windows core built with NaiveProxy and the core tests passed. The build workflow runs on this branch for the full check, macOS included.")"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -C "$BRANCH"
+          git add core/go.mod core/go.sum
+          git commit -m "$title"
+          git push --force origin "$BRANCH"
+          if [ "$(gh pr view "$BRANCH" --json state -q .state 2>/dev/null)" = OPEN ]; then
+            gh pr edit "$BRANCH" --title "$title" --body "$body"
+          else
+            gh pr create --base main --head "$BRANCH" --title "$title" --body "$body"
+          fi
+          gh workflow run build.yaml --ref "$BRANCH"

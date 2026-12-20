@@ -1,0 +1,11 @@
+[submodule "client/core/Clash.Meta"]
+	path = client/core/Clash.Meta
+	url = https://github.com/Link2theWorld/Myntra-core.git
+	branch = myntra
+[submodule "client/plugins/prism_ui"]
+	path = client/plugins/prism_ui
+	url = https://github.com/chen08209/prism_ui.git
+	branch = main
+[submodule "client/concord"]
+	path = client/concord
+	url = https://github.com/concord-net/concord.git
