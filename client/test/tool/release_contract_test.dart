@@ -86,9 +86,8 @@ void main() {
       addTearDown(() => directory.delete(recursive: true));
       final entries = <ManifestEntry>[];
       final targets = [
-        for (final arch in [ReleaseArch.amd64, ReleaseArch.arm64])
-          for (final os in [ReleaseOs.windows, ReleaseOs.macos]) (os, arch),
-        (ReleaseOs.linux, ReleaseArch.amd64),
+        (ReleaseOs.windows, ReleaseArch.amd64),
+        (ReleaseOs.macos, ReleaseArch.arm64),
       ];
       for (final (os, arch) in targets) {
         final context = PackageContext(
@@ -128,7 +127,7 @@ void main() {
       }
       expect(
         entries.map((entry) => entry.name),
-        contains('Myntra-Concord-$_version-linux-amd64.rpm'),
+        unorderedEquals(concordReleaseAssets(_version)),
       );
       expect(
         writeManifest(directory.path, entries),
@@ -149,18 +148,23 @@ void main() {
         publicKey: key.publicKey,
       );
       expect(await check(), isEmpty);
-      final rpm = File(
-        p.join(directory.path, 'Myntra-Concord-$_version-linux-amd64.rpm'),
+      final dmg = File(
+        p.join(directory.path, 'Myntra-Concord-$_version-macos-arm64.dmg'),
       );
-      final rpmContent = rpm.readAsBytesSync();
-      rpm.deleteSync();
-      expect(
-        await check(),
-        contains(
-          'Concord release looks for Myntra-Concord-$_version-linux-amd64.rpm, which is missing',
-        ),
-      );
-      rpm.writeAsBytesSync(rpmContent);
+      final dmgContent = dmg.readAsBytesSync();
+      dmg.deleteSync();
+      expect(await check(), [
+        'Concord release looks for Myntra-Concord-$_version-macos-arm64.dmg, which is missing',
+      ]);
+      dmg.writeAsBytesSync(dmgContent);
+      final frozen = File(
+        p.join(directory.path, 'Myntra-Concord-$_version-linux-amd64.deb'),
+      )..writeAsStringSync('deb');
+      expect(await check(), [
+        'unexpected Concord release file Myntra-Concord-$_version-linux-amd64.deb',
+      ]);
+      frozen.deleteSync();
+      expect(await check(), isEmpty);
       final zip = entries.firstWhere((entry) => entry.name.endsWith('.zip'));
       File(p.join(directory.path, zip.name)).writeAsBytesSync(
         ZipEncoder().encode(
@@ -179,6 +183,14 @@ void main() {
       );
     },
   );
+
+  test('a Concord release ships only Windows x64 and Apple silicon', () {
+    expect(concordReleaseAssets(_version), [
+      'Myntra-Concord-$_version-windows-amd64-setup.exe',
+      'Myntra-Concord-$_version-windows-amd64-portable.zip',
+      'Myntra-Concord-$_version-macos-arm64.dmg',
+    ]);
+  });
 
   test('reads the names the site asks for from its script', () {
     expect(siteAssetNames(_read(siteScript), _version), [
