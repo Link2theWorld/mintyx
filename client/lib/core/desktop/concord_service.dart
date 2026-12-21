@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:async/async.dart';
 import 'package:fl_clash/common/app_localizations.dart';
-import 'package:fl_clash/common/constant.dart' show concordHelperService;
 import 'package:fl_clash/common/file.dart';
 import 'package:fl_clash/common/function.dart';
 import 'package:fl_clash/common/path.dart';
@@ -458,9 +457,16 @@ final class ConcordService extends CoreHandlerInterface {
   }
 
   Future<String> _newTunDevice() async {
-    if (!Platform.isMacOS) return concordHelperService;
-    final interfaces = await NetworkInterface.list(includeLinkLocal: true);
-    return freeUtunName(interfaces.map((interface) => interface.name));
+    final interfaces = Platform.isMacOS
+        ? (await NetworkInterface.list(
+            includeLinkLocal: true,
+          )).map((interface) => interface.name)
+        : const <String>[];
+    return concordTunDeviceName(
+      isMacOS: Platform.isMacOS,
+      isLinux: Platform.isLinux,
+      interfaces: interfaces,
+    );
   }
 
   Future<void> _prepareWorkingConfig(SetupBase base, int generation) async {
@@ -472,6 +478,11 @@ final class ConcordService extends CoreHandlerInterface {
           in (config['proxies'] as List? ?? const []).whereType<Map>())
         if (proxy['name'] case final String name) name: concordNodeFacts(proxy),
     };
+    _guard?.nodePorts = {
+      for (final proxy
+          in (config['proxies'] as List? ?? const []).whereType<Map>())
+        ?int.tryParse('${proxy['port']}'),
+    };
     _tunDevice = null;
     if (guardsTraffic && hasConcordTun(config)) {
       final device = _tunDevice = await _newTunDevice();
@@ -479,7 +490,10 @@ final class ConcordService extends CoreHandlerInterface {
         lockConcordNetwork(
           config,
           device: device,
-          strictRoute: Platform.isWindows,
+          strictRoute: concordUsesStrictRoute(
+            isWindows: Platform.isWindows,
+            isLinux: Platform.isLinux,
+          ),
         ),
       );
     }
@@ -553,6 +567,10 @@ final class ConcordService extends CoreHandlerInterface {
   /// Ends a run that lost its profile. A guarded one keeps its block, as only
   /// the user's own stop opens it.
   Future<void> failRun() => _engineCommand(_stopAfterFailure);
+
+  Future<void> setSshPorts(List<int> ports) async {
+    if (guardsTraffic) await _guard!.setSshPorts(ports);
+  }
 
   /// The Helper outlives the Core, so a stop opens the block with or without it.
   @override

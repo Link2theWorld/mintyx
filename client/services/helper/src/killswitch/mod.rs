@@ -4,6 +4,8 @@ use std::io;
 use std::net::IpAddr;
 use std::path::Path;
 
+#[cfg(any(target_os = "linux", test))]
+pub(crate) mod linux;
 #[cfg(any(target_os = "macos", test))]
 mod macos;
 #[cfg(target_os = "windows")]
@@ -11,6 +13,13 @@ mod windows;
 #[cfg(any(target_os = "windows", test))]
 mod wsl;
 
+#[cfg(target_os = "linux")]
+use linux as platform;
+#[cfg(target_os = "linux")]
+#[cfg_attr(not(concord_edition), allow(dead_code))]
+pub(crate) use linux::start_watchdog;
+#[cfg(all(target_os = "linux", concord_edition))]
+pub(crate) use linux::{core_bypass_gid, revert_dns_all, stop_watchdog, write_root};
 #[cfg(target_os = "macos")]
 use macos as platform;
 #[cfg(target_os = "macos")]
@@ -18,7 +27,7 @@ pub(crate) use macos::{read_root, remove_root, write_root};
 #[cfg(target_os = "windows")]
 use windows as platform;
 
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+#[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
 mod platform {
     use super::*;
 
@@ -29,7 +38,13 @@ mod platform {
         ))
     }
 
-    pub(super) fn engage(_: &str, _: Vec<IpNet>, _: bool, _: &Path) -> io::Result<GuardStatus> {
+    pub(super) fn engage(
+        _: &str,
+        _: Vec<IpNet>,
+        _: bool,
+        _: &Path,
+        _: &[u16],
+    ) -> io::Result<GuardStatus> {
         unsupported()
     }
     pub(super) fn hold(_: Option<Vec<IpNet>>, _: &Path) -> io::Result<GuardStatus> {
@@ -71,6 +86,8 @@ mod platform {
 }
 
 const ALLOWANCE_LIFETIME: u64 = 60;
+const DEFAULT_SSH_PORTS: [u16; 1] = [22];
+const MAX_SSH_PORTS: usize = 32;
 const ALLOWANCE_SKEW: u64 = 5;
 
 static GUARD: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -87,11 +104,13 @@ pub fn engage(
     lan: &[String],
     strict: bool,
     core: &Path,
+    ssh_ports: Option<&[u32]>,
 ) -> io::Result<GuardStatus> {
     let lan = requested_lan(lan)?;
+    let ssh = ssh_ports.map_or_else(|| DEFAULT_SSH_PORTS.to_vec(), guarded_ssh_ports);
     dispatch(|| {
         let (lan, refused) = within_strict(lan, platform::strict_lan()?.as_deref());
-        let status = platform::engage(interface, lan, strict, core)?;
+        let status = platform::engage(interface, lan, strict, core, &ssh)?;
         Ok(GuardStatus { refused, ..status })
     })
 }
@@ -149,6 +168,7 @@ pub fn hold_left_behind(core: &Path) -> io::Result<()> {
 }
 
 /// Takes strict mode along, so only an administrator may run it.
+#[cfg_attr(all(target_os = "linux", not(concord_edition)), allow(dead_code))]
 pub fn release() -> io::Result<()> {
     dispatch(|| {
         platform::disable_strict()?;
@@ -157,11 +177,13 @@ pub fn release() -> io::Result<()> {
     .map(drop)
 }
 
+#[cfg_attr(all(target_os = "linux", not(concord_edition)), allow(dead_code))]
 pub fn disable_strict() -> io::Result<()> {
     dispatch(|| platform::disable_strict().map(|_| GuardStatus::default())).map(drop)
 }
 
 /// Lets the app open a strict block once within the next minute.
+#[cfg_attr(all(target_os = "linux", not(concord_edition)), allow(dead_code))]
 pub fn allow_direct() -> io::Result<()> {
     dispatch(|| {
         if platform::strict_lan()?.is_none() {
@@ -188,6 +210,7 @@ pub fn open_allowed() -> io::Result<GuardStatus> {
 }
 
 /// What the app runs this program for once an administrator has approved it.
+#[cfg_attr(all(target_os = "linux", not(concord_edition)), allow(dead_code))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AdminAction {
     Release,
@@ -195,6 +218,7 @@ pub enum AdminAction {
     StrictOff,
 }
 
+#[cfg_attr(all(target_os = "linux", not(concord_edition)), allow(dead_code))]
 impl AdminAction {
     pub fn parse(flag: &std::ffi::OsStr) -> Option<Self> {
         match flag.to_str()? {
@@ -264,6 +288,19 @@ const LOCAL_PREFIXES: [&str; 9] = [
     "fc00::/7",
     "ff00::/8",
 ];
+
+/// The Core reaches its nodes and names as root through these, so they stay open.
+pub(crate) fn guarded_ssh_ports(ports: &[u32]) -> Vec<u16> {
+    let mut ports: Vec<u16> = ports
+        .iter()
+        .filter_map(|&port| u16::try_from(port).ok())
+        .filter(|port| !matches!(port, 0 | 53 | 80 | 443))
+        .collect();
+    ports.sort_unstable();
+    ports.dedup();
+    ports.truncate(MAX_SSH_PORTS);
+    ports
+}
 
 pub fn parse_lan_prefixes(entries: &[String]) -> Result<Vec<IpNet>, String> {
     let local: Vec<IpNet> = LOCAL_PREFIXES
@@ -447,6 +484,17 @@ mod tests {
             serde_json::to_value(settings).unwrap(),
             serde_json::json!({"lan": ["192.168.1.0/24"]})
         );
+    }
+
+    #[test]
+    fn ssh_ports_from_the_app_keep_the_cores_own_ports_open() {
+        assert_eq!(
+            guarded_ssh_ports(&[7608, 22, 443, 0, 53, 80, 22, 70_000]),
+            [22, 7608]
+        );
+        assert!(guarded_ssh_ports(&[]).is_empty());
+        let many: Vec<u32> = (1000..1100).collect();
+        assert_eq!(guarded_ssh_ports(&many).len(), MAX_SSH_PORTS);
     }
 
     #[test]
