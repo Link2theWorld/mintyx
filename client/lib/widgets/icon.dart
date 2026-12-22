@@ -150,7 +150,7 @@ class GroupMonogram extends StatelessWidget {
     if (letter != null) {
       return letter.toUpperCase();
     }
-    return name.characters.firstOrNull ?? '';
+    return name.nodeFlags.characters.firstOrNull ?? '';
   }
 
   @override

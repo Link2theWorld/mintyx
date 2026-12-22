@@ -471,7 +471,7 @@ class _OutboundIpLine extends StatelessWidget {
       children: [
         if (flag != null)
           Text(
-            flag.countryFlagEmoji,
+            flag.countryFlagEmoji.nodeFlags,
             style: style?.copyWith(fontFamily: FontFamily.twEmoji.value),
           ),
         if (address != null)

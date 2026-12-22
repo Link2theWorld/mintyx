@@ -63,8 +63,9 @@ pub fn state() -> Option<NetworkState> {
 }
 
 /// The path monitor answers whether the default path runs over Wi-Fi, as
-/// connectivity_plus read it; the dynamic store adds the address and primary
-/// service changes a path update does not carry. Both live for the process.
+/// connectivity_plus read it; the dynamic store tells every change of address,
+/// primary service or resolver. A path is reported again as the signal of one
+/// Wi-Fi wavers, so only a new answer counts. Both live for the process.
 pub fn watch(notifier: Notifier) {
     // SAFETY: the queue, monitor, handler and store are never released, so
     // every callback finds them alive.
@@ -75,10 +76,12 @@ pub fn watch(notifier: Notifier) {
         let handler = RcBlock::new(move |path: *mut c_void| {
             let wifi = nw_path_get_status(path) == NW_PATH_STATUS_SATISFIED
                 && nw_path_uses_interface_type(path, NW_INTERFACE_TYPE_WIFI);
-            if let Ok(mut current) = WIFI.lock() {
-                *current = Some(wifi);
+            let Ok(mut current) = WIFI.lock() else {
+                return;
+            };
+            if current.replace(wifi) != Some(wifi) {
+                paths.changed();
             }
-            paths.changed();
         });
         nw_path_monitor_set_queue(monitor, queue);
         nw_path_monitor_set_update_handler(monitor, &handler);
@@ -102,7 +105,11 @@ unsafe fn watch_store(queue: *mut c_void, notifier: Notifier) {
         copy_description: null(),
     };
     let name = CFString::from_static_str("FlClash network watch");
-    let keys = strings(&["State:/Network/Global/IPv4", "State:/Network/Global/IPv6"]);
+    let keys = strings(&[
+        "State:/Network/Global/IPv4",
+        "State:/Network/Global/IPv6",
+        "State:/Network/Global/DNS",
+    ]);
     let patterns = strings(&[
         "State:/Network/Interface/[^/]+/IPv4",
         "State:/Network/Interface/[^/]+/IPv6",

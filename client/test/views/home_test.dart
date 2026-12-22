@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/mintyx.dart';
 import 'package:fl_clash/common/service_probe.dart' show routedOutbound;
@@ -386,6 +388,97 @@ void main() {
       await tester.tap(find.text('Cabo B').last);
       await tester.pumpAndSettle();
       expect(proxies.picks, [(myntraGroup, 'Cabo B')]);
+    });
+
+    testWidgets('a hop offers the protocols of its own server, the exit the '
+        'one its panel wired it with', (tester) async {
+      _useTallView(tester);
+      guard(const GuardStatus(state: GuardState.protected));
+      final panels = FakePanels()
+        ..lines = const [
+          PanelLine(id: 1, protocol: PanelProtocols.naive, port: 443),
+          PanelLine(id: 2, protocol: 'hysteria2', port: 443, exitId: 9),
+        ]
+        ..rules = const PanelRules(fallbackExitId: 7)
+        ..exits = const [
+          PanelExit(id: 7, summary: PanelExitSummary(protocol: 'shadowsocks')),
+          PanelExit(id: 9, summary: PanelExitSummary(protocol: 'vless')),
+        ];
+      const node = Proxy(
+        name: 'NBWH ATT66',
+        type: 'Naive',
+        server: '192.0.2.1',
+        port: 443,
+      );
+      final relayed = Group(
+        name: myntraGroup,
+        type: GroupType.Selector,
+        now: node.name,
+        hidden: false,
+        all: [
+          node,
+          node.copyWith(name: 'HBWH ATT66', type: 'Hysteria2'),
+          const Proxy(name: 'BWH Direct', type: 'Naive', server: '192.0.2.1'),
+        ],
+      );
+      Future<void> show(List<PanelServer> servers) => tester.pumpWidget(
+        _app(
+          core: core,
+          groups: [relayed],
+          extra: [
+            nodeExitsProvider.overrideWith(
+              () => _Exits(const {
+                'NBWH ATT66': NodeExit(country: 'JP', relayed: true),
+                'BWH Direct': NodeExit(country: 'US'),
+              }),
+            ),
+            panelServersProvider.overrideWithBuild((_, _) => servers),
+            ...panels.overrides(
+              FakeSecretStore()..secrets['bwh'] = fakePanelToken,
+            ),
+          ],
+        ),
+      );
+      List<String> offered() => [
+        for (final item
+            in tester.widget<PopupMenu>(find.byType(PopupMenu)).items)
+          item.label,
+      ];
+      final host = onMap(find.bySemanticsLabel('BWH\nUS'));
+      final exit = onMap(find.bySemanticsLabel('ATT66\nJP'));
+
+      await show(const [
+        PanelServer(
+          id: 'bwh',
+          name: 'BWH',
+          url: 'https://192.0.2.1',
+          fingerprint: fakePanelCertificate,
+        ),
+      ]);
+      await tester.pump();
+      await tester.tap(host);
+      await tester.pumpAndSettle();
+      expect(offered(), ['Naive', 'Hysteria2']);
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
+
+      panels.callFailures['exits'] = const SocketException('unreachable');
+      await tester.tap(exit);
+      await tester.pumpAndSettle();
+      expect(offered(), ["Couldn't load"]);
+      await tester.tap(find.text("Couldn't load"));
+      await tester.pumpAndSettle();
+      expect(offered(), ['Shadowsocks']);
+      await tester.tap(find.text('Shadowsocks'));
+      await tester.pumpAndSettle();
+      expect(find.byType(PopupMenu), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await show(const []);
+      await tester.pump();
+      await tester.tap(exit);
+      await tester.pumpAndSettle();
+      expect(find.byType(PopupMenu), findsNothing);
     });
 
     testWidgets('flows while connected and holds still otherwise', (
@@ -1137,11 +1230,11 @@ void main() {
       expect(items.map((item) => (item.label, item.checked)), [
         ('Naive', false),
         ('REALITY', true),
-        ('Hysteria', false),
+        ('Hysteria2', false),
       ]);
       expect(proxies.picks, isEmpty);
 
-      await tester.tap(find.text('Hysteria'));
+      await tester.tap(find.text('Hysteria2'));
       await tester.pumpAndSettle();
       expect(proxies.picks, [(myntraGroup, 'HBWH ATT66')]);
       expect(find.byType(PopupMenu), findsNothing);

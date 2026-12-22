@@ -1,3 +1,4 @@
+import 'package:fl_clash/common/string.dart';
 import 'package:fl_clash/common/world_map.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/node_exits.dart';
@@ -10,7 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// One server the traffic passes on its way out.
 @immutable
 class RouteStop {
-  const RouteStop({this.label = '', this.country, this.spot});
+  const RouteStop({this.label = '', this.country, this.spot, this.node});
 
   final String label;
 
@@ -18,18 +19,23 @@ class RouteStop {
   final String? country;
   final GeoSpot? spot;
 
+  /// The node that reaches it, null for where a server hands the traffic on:
+  /// how is up to that server.
+  final Proxy? node;
+
   @override
   bool operator ==(Object other) =>
       other is RouteStop &&
       other.label == label &&
       other.country == country &&
-      other.spot == spot;
+      other.spot == spot &&
+      other.node == node;
 
   @override
-  int get hashCode => Object.hash(label, country, spot);
+  int get hashCode => Object.hash(label, country, spot, node);
 
   @override
-  String toString() => 'RouteStop($label, $country, $spot)';
+  String toString() => 'RouteStop($label, $country, $spot, ${node?.name})';
 }
 
 extension NodeExitSpot on NodeExit {
@@ -132,7 +138,7 @@ List<RouteStop> _stopsOf(
   final relayed = exit?.relayed ?? false;
   final names = relayed && place != null
       ? splitPlaceLabel(place, places)
-      : (host: place?.label ?? node.name, exit: '');
+      : (host: place?.label ?? node.name.nodeFlags, exit: '');
   // A relay is named for where it leaves, unless its host has a name apart.
   final country =
       host?.country ??
@@ -146,6 +152,7 @@ List<RouteStop> _stopsOf(
       label: names.host,
       country: country,
       spot: host?.spot ?? (relayed ? null : exit?.spot) ?? countrySpot(country),
+      node: node,
     ),
     if (relayed && leaves)
       RouteStop(label: names.exit, country: exit!.country, spot: exit.spot),

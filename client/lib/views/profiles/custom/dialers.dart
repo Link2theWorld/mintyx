@@ -161,11 +161,19 @@ class _ProxyDialerItem extends ConsumerWidget {
                   MinIconButtonTheme.edgeInsetOf(context),
       ),
       title: TooltipText(
-        text: Text(proxy.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        text: Text(
+          proxy.name.nodeFlags,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
       ),
       subtitle: target == null
           ? null
-          : Text(target, maxLines: 1, overflow: TextOverflow.ellipsis),
+          : Text(
+              target.nodeFlags,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
       trailing: issues.isEmpty ? null : CustomIssueButton(issues: issues),
     );
   }

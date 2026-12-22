@@ -53,6 +53,20 @@ extension StringExtension on String {
     ]);
   }
 
+  static final _flagPair = RegExp(r'\p{RI}\p{RI}', unicode: true);
+
+  static const warningSign = '⚠️';
+
+  /// The flags of a node's name as the app shows them: a warning sign stands
+  /// for mainland China's.
+  String get nodeFlags {
+    final mainland = 'CN'.countryFlagEmoji;
+    return replaceAllMapped(
+      _flagPair,
+      (flag) => flag[0] == mainland ? warningSign : flag[0]!,
+    );
+  }
+
   String safeSubstring(int start, [int? end]) {
     if (isEmpty) return '';
     final safeStart = start.clamp(0, length);

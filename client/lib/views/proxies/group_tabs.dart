@@ -150,7 +150,7 @@ class _GroupTabsState extends State<GroupTabs> {
             items: [
               for (final (index, group) in widget.groups.indexed)
                 PopupMenuItem(
-                  label: group.name,
+                  label: group.name.nodeFlags,
                   checked: index == widget.controller.index,
                   onPressed: () => _select(index),
                 ),
@@ -268,7 +268,7 @@ class _TabExtents {
       context,
       const EdgeInsets.symmetric(horizontal: _tabPadding),
     ).horizontal;
-    final names = [for (final group in groups) group.name];
+    final names = [for (final group in groups) group.name.nodeFlags];
     final key = (
       _NamesKey(names),
       style,
@@ -401,7 +401,7 @@ class _GroupTabState extends State<_GroupTab> {
                   : colorScheme.onSurfaceVariant,
             ),
         child: EmojiText(
-          widget.name,
+          widget.name.nodeFlags,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),

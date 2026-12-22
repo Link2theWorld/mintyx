@@ -1,3 +1,4 @@
+import 'package:fl_clash/common/string.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter/foundation.dart';
@@ -28,6 +29,14 @@ ServerProtocol? serverProtocolOf(Proxy proxy) {
     _ => null,
   };
 }
+
+String protocolLabelOf(Proxy node) => switch (serverProtocolOf(node)) {
+  ServerProtocol.naive => 'Naive',
+  ServerProtocol.reality => 'REALITY',
+  ServerProtocol.hysteria =>
+    node.type.toLowerCase() == 'hysteria' ? 'Hysteria' : 'Hysteria2',
+  null => node.type,
+};
 
 /// One server line a user picks, reached over any of its [nodes], which differ
 /// only in protocol.
@@ -67,18 +76,13 @@ class ServerPlace {
   }
 
   String protocolLabel(Proxy node) {
-    final label = _protocolLabel(node);
-    return nodes.any((other) => other != node && _protocolLabel(other) == label)
-        ? node.name
+    final label = protocolLabelOf(node);
+    return nodes.any(
+          (other) => other != node && protocolLabelOf(other) == label,
+        )
+        ? node.name.nodeFlags
         : label;
   }
-
-  static String _protocolLabel(Proxy node) => switch (serverProtocolOf(node)) {
-    ServerProtocol.naive => 'Naive',
-    ServerProtocol.reality => 'REALITY',
-    ServerProtocol.hysteria => 'Hysteria',
-    null => node.type,
-  };
 
   @override
   bool operator ==(Object other) =>
@@ -123,7 +127,7 @@ String _withoutProtocol(String name) {
       .replaceAllMapped(_doubledMarks, (marks) => marks[1]!)
       .replaceAll(_spaces, ' ')
       .replaceAll(_edges, '');
-  return label.isEmpty ? name : label;
+  return label.isEmpty ? name.nodeFlags : label;
 }
 
 String? _withoutInitial(Proxy node, String name) {

@@ -145,7 +145,7 @@ class TrackerInfoItem extends StatelessWidget {
                   labels: [
                     if (trackerInfo.chains.lastOrNull case final node?
                         when node.isNotEmpty)
-                      RecordLabel(label: node),
+                      RecordLabel(label: node.nodeFlags),
                     RecordLabel(label: lifetime),
                     ...trackerLabels(context, trackerInfo, failure: false),
                   ],

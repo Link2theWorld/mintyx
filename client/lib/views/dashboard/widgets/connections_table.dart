@@ -701,7 +701,7 @@ class _Exit extends StatelessWidget {
   Widget build(BuildContext context) {
     final exit = info.chains.firstOrNull ?? '';
     return EmojiText(
-      exit.isEmpty ? '—' : exit,
+      exit.isEmpty ? '—' : exit.nodeFlags,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: isBuiltinOutbound(exit) ? _muted(context) : null,

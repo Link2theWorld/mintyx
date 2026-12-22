@@ -1142,7 +1142,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get disclaimerSoftwareContent =>
-      '本软件是基于 Clash.Meta（mihomo）内核的开源网络代理客户端，仅提供配置管理、规则分流与流量转发等本地工具功能。';
+      '本软件是开源的网络代理客户端，电脑版使用 Concord 内核，iOS 版使用 mihomo 内核，仅提供配置管理、规则分流、流量转发、断网保护和管理你自己的服务器等工具功能。\n\n电脑版会按你的操作修改系统的网络、防火墙、时区、语言和地区设置。断网保护或严格模式生效时，电脑可能无法上网。';
 
   @override
   String get disclaimerNoServiceStatement =>
@@ -1154,6 +1154,13 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get disclaimerUsageContent =>
       '任何人基于本软件开展的商业活动，包括付费分发、捆绑销售或作为商业服务的组成部分，均与本软件的开发者无关，开发者不为其提供背书、支持或担保。\n\n你须自行遵守所在国家或地区的法律法规，因违法使用本软件产生的后果由你自行承担。';
+
+  @override
+  String get disclaimerProhibitedTitle => '禁止用途';
+
+  @override
+  String get disclaimerProhibitedContent =>
+      '本软件只为个人在自己的设备上保护隐私而做。禁止在中国大陆使用；禁止用于诈骗、赌博、洗钱、传播违法信息，批量注册或运营号池，买卖、出租或共享账号，转售或中转 API，规避服务商的封禁或风控，以及刷量、撞库、恶意爬取等滥用行为。\n\n开发者不为这些用途提供任何帮助。将本软件用于上述用途的人自行承担全部法律责任，与开发者无关。';
 
   @override
   String get disclaimerResponsibilityTitle => '用户责任';
@@ -1188,14 +1195,14 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get disclaimerPrivacyContent =>
-      '本软件不会收集或上传你的订阅地址、节点信息、配置内容、访问的网站、连接记录、流量内容和日志，这些数据仅保存在你的设备本地，开发者无法获取。\n\n本软件只会在你使用相应功能时访问外部网络，例如更新订阅时访问你提供的订阅地址、检查更新时访问 GitHub。\n\n本软件在所有平台上均未集成任何数据统计或崩溃上报服务。';
+      '开发者不会收集你的订阅地址、节点信息、配置内容、访问的网站、连接记录、流量内容和日志，也无法获取。这些数据保存在你的设备本地，只有在你自己设置了 WebDAV 备份等功能时，才会发送到你指定的位置。\n\n本软件会为它的功能访问外部网络，例如更新订阅时访问你提供的订阅地址，检查更新时访问 GitHub，查询出口 IP、测试网络和检测指纹时访问第三方网站，管理服务器时访问你自己的服务器。这些网站和服务器会看到你当时使用的 IP 地址。\n\n本软件在所有平台上均未集成任何数据统计或崩溃上报服务。';
 
   @override
   String get disclaimerLicenseTitle => '开源协议';
 
   @override
   String get disclaimerLicenseContent =>
-      '本软件以 GPL-3.0 协议开源，你可以依该协议运行、研究、修改和分发本软件；分发本软件或其修改版本时，须同样以 GPL-3.0 协议提供源代码并保留原有的版权声明。\n\n本软件包含的第三方组件（包括 Clash.Meta 内核）分别遵循其各自的开源协议。基于本软件修改或分发的版本所产生的任何问题，与原作者无关。';
+      '本软件以 GPL-3.0 协议开源，你可以依该协议运行、研究、修改和分发本软件；分发本软件或其修改版本时，须同样以 GPL-3.0 协议提供源代码并保留原有的版权声明。\n\n本软件包含的第三方组件（包括 Concord 和 mihomo 内核）分别遵循其各自的开源协议。基于本软件修改或分发的版本所产生的任何问题，与原作者无关。';
 
   @override
   String get disclaimerChangesTitle => '声明变更';

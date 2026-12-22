@@ -66,11 +66,25 @@ final class ConcordOutboundCandidate {
   });
 }
 
-bool isPairedUdpNode(Map<String, dynamic> proxy, Set<String> naiveServers) {
-  final type = ((proxy['type'] as String?) ?? '').toLowerCase();
-  final server = (proxy['server'] as String?) ?? '';
-  return _udpOnlyTypes.contains(type) &&
-      naiveServers.contains(normalizeServerHost(server));
+/// The first of a group connects before anything is picked: never a companion.
+List<Map<String, dynamic>> udpCompanionsLast(
+  List<Map<String, dynamic>> proxies,
+) {
+  String typeOf(Map<String, dynamic> proxy) =>
+      '${proxy['type'] ?? ''}'.toLowerCase();
+  String hostOf(Map<String, dynamic> proxy) =>
+      normalizeServerHost('${proxy['server'] ?? ''}');
+  final naiveServers = {
+    for (final proxy in proxies)
+      if (typeOf(proxy) == 'naive') hostOf(proxy),
+  };
+  bool isCompanion(Map<String, dynamic> proxy) =>
+      _udpOnlyTypes.contains(typeOf(proxy)) &&
+      naiveServers.contains(hostOf(proxy));
+  return [
+    ...proxies.where((proxy) => !isCompanion(proxy)),
+    ...proxies.where(isCompanion),
+  ];
 }
 
 String normalizeServerHost(String addr) {

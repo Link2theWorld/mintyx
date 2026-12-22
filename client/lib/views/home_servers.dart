@@ -4,14 +4,17 @@ import 'dart:math' as math;
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/providers/exit_hops.dart';
 import 'package:fl_clash/providers/node_exits.dart';
 import 'package:fl_clash/providers/panel.dart';
+import 'package:fl_clash/providers/panel_admin.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/providers/server_places.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/add_server.dart';
 import 'package:fl_clash/views/home_route.dart';
 import 'package:fl_clash/views/home_tips.dart';
+import 'package:fl_clash/views/profiles/panel/common.dart';
 import 'package:fl_clash/views/server_quota.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
@@ -352,6 +355,74 @@ void openPlaces(BuildContext context, List<ServerPlace> places) {
         ),
     ];
   });
+}
+
+/// What a press on [stop] opens: the protocols to pick from at the server in
+/// use, at any other the one it is reached by, or null where nothing tells.
+void Function(BuildContext context)? watchStopPress(
+  WidgetRef ref,
+  RouteStop stop,
+) {
+  final selected = ref.watch(selectedPlaceProvider);
+  if (selected == null) return null;
+  final node = stop.node;
+  if (node == null) {
+    final server = ref.watch(panelServerAtProvider(selected.place.host));
+    return server == null
+        ? null
+        : (context) => _openMenu(
+            context,
+            (ref) => _exitMenu(ref, server, selected.node),
+          );
+  }
+  if (node.name == selected.node.name) {
+    return (context) => pressPlace(context, ref, selected.place);
+  }
+  return (context) =>
+      _openMenu(context, (_) => [_hopItem(node.type, protocolLabelOf(node))]);
+}
+
+PopupMenuItem _hopItem(String protocol, String label, {String? name}) =>
+    PopupMenuItem(
+      glyph: ProtocolGlyphs.of(protocol),
+      label: label,
+      detail: name,
+      onPressed: () {},
+    );
+
+List<PopupMenuItem> _exitMenu(WidgetRef ref, String server, Proxy node) {
+  final l = currentAppLocalizations;
+  final hops = ref.watch(exitHopsProvider(server, node));
+  if (hops.value case final exits?) {
+    return [
+      if (exits.isEmpty) PopupMenuItem(label: l.unknown),
+      for (final exit in exits)
+        _hopItem(
+          exit.summary.protocol,
+          panelExitProtocolLabel(exit.summary.protocol, l),
+          name: exits.length > 1 ? exit.name.nodeFlags : null,
+        ),
+    ];
+  }
+  final error = hops.error;
+  if (error == null || hops.isLoading) return [PopupMenuItem(label: l.loading)];
+  return [
+    PopupMenuItem(
+      glyph: AppGlyphs.refresh,
+      label: l.panelLoadFailed,
+      subtitle: panelErrorMessage(error),
+      keepsOpen: true,
+      onPressed: () {
+        if (ref.read(panelApiProvider(server)).hasError) {
+          ref.invalidate(panelApiProvider(server));
+        }
+        ref
+          ..invalidate(panelLineListProvider(server))
+          ..invalidate(panelExitsProvider(server))
+          ..invalidate(panelRulesProvider(server));
+      },
+    ),
+  ];
 }
 
 void _openMenu(

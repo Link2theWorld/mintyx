@@ -89,24 +89,13 @@ void main() {
       expect(pairUdpCarrier(naive, [otherHostUdp, sameHostNoUdp]), isNull);
     });
 
-    test('hides same-server HY2 companion from Myntra selector list', () {
-      final naiveServers = {'edge.example.com'};
-      expect(
-        isPairedUdpNode({
-          'name': 'Edge HY2',
-          'type': 'hysteria2',
-          'server': 'Edge.Example.Com.',
-        }, naiveServers),
-        isTrue,
-      );
-      expect(
-        isPairedUdpNode({
-          'name': 'Other HY2',
-          'type': 'hysteria2',
-          'server': 'other.example.com',
-        }, naiveServers),
-        isFalse,
-      );
+    test('lists the HY2 companions of a naive server after the rest', () {
+      final listed = udpCompanionsLast([
+        {'name': 'HY2', 'type': 'hysteria2', 'server': 'Edge.Example.Com.'},
+        {'name': 'Naive', 'type': 'naive', 'server': 'edge.example.com'},
+        {'name': 'Other', 'type': 'hysteria2', 'server': 'other.example.com'},
+      ]);
+      expect(listed.map((proxy) => proxy['name']), ['Naive', 'Other', 'HY2']);
     });
   });
 }

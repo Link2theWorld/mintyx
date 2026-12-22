@@ -221,6 +221,7 @@ abstract class Proxy with _$Proxy {
     @JsonKey(name: 'provider-name') String? providerName,
     @Default(false) bool reality,
     @Default('') String server,
+    @Default(0) int port,
     @Default('') String warning,
 
     /// The node or group its connections are dialled through.

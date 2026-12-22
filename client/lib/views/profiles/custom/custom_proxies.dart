@@ -580,7 +580,7 @@ class _NodeItem extends ConsumerWidget {
       ),
       onPressed: isEditing ? onSelected : onPressed,
       title: EmojiText(
-        proxy.name.isEmpty ? '-' : proxy.name,
+        proxy.name.isEmpty ? '-' : proxy.name.nodeFlags,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),

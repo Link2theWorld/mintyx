@@ -62,6 +62,7 @@ final class ConcordService extends CoreHandlerInterface {
   );
   StreamSubscription<Object?>? _carrierWatch;
   StreamSubscription<Object?>? _routeWatch;
+  Completer<ConcordJson>? _routeAnswer;
   ConcordJson _route = const {};
   final _carrierSync = SerialTaskScheduler();
   bool _carrierDue = false;
@@ -208,7 +209,7 @@ final class ConcordService extends CoreHandlerInterface {
       await _carrierWatch?.cancel();
       await _guardWatch?.cancel();
       _guard?.forget();
-      await _routeWatch?.cancel();
+      _dropRouteWatch();
       await _rpc.close();
       await _crashes.cancel();
     }
@@ -248,7 +249,7 @@ final class ConcordService extends CoreHandlerInterface {
     _carrierWatch = null;
     await _guardWatch?.cancel();
     _guardWatch = null;
-    await _watchRoute(false);
+    _dropRouteWatch();
     _geodata = await stageChinaGeodata(
       homeDir: Directory(home),
       sourceDir: Directory(_geodataPath ?? appPath.concordGeodataPath),
@@ -412,10 +413,9 @@ final class ConcordService extends CoreHandlerInterface {
 
   /// The first stamp is the answer; each later one is an event.
   Future<ConcordJson> _watchRoute(bool watch) async {
-    await _routeWatch?.cancel();
-    _routeWatch = null;
+    _dropRouteWatch();
     if (!watch) return _route;
-    final first = Completer<ConcordJson>();
+    final first = _routeAnswer = Completer<ConcordJson>();
     _routeWatch = _rpc
         .watch('route.watch')
         .listen(
@@ -435,6 +435,21 @@ final class ConcordService extends CoreHandlerInterface {
           },
         );
     return first.future;
+  }
+
+  /// A cancelled stream says nothing more to whoever awaits its first stamp.
+  void _dropRouteWatch() {
+    unawaited(_routeWatch?.cancel());
+    _routeWatch = null;
+    if (_routeAnswer case final answer? when !answer.isCompleted) {
+      answer.completeError(
+        const CoreMethodException(
+          code: 'transport_disconnected',
+          message: 'The route watch was given up',
+        ),
+      );
+    }
+    _routeAnswer = null;
   }
 
   /// A stopped run has no route to ask by, and asking without one would show a

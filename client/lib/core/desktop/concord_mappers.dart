@@ -53,6 +53,7 @@ Map<String, Object?> concordNodeFacts(Map<Object?, Object?> definition) {
         reality is Map &&
         _asString(reality['public-key']).isNotEmpty,
     'server': normalizeServerHost(_asString(definition['server'])),
+    'port': int.tryParse('${definition['port']}') ?? 0,
     'warning': _asString(definition['myntra-warning']).trim(),
     'dialer': _asString(definition['dialer-proxy']),
   };

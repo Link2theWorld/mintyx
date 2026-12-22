@@ -178,14 +178,14 @@ List<TimelineEvent> trackerTimelineEvents(
       notes: notes([
         if (ruleIndex != null)
           appLocalizations.connectionRuleIndex(ruleIndex + 1),
-        if (chains.lastOrNull case final target?) '→ $target',
+        if (chains.lastOrNull case final target?) '→ ${target.nodeFlags}',
       ]),
       at: at(timing?.routed),
     ),
     if (chains.length > 1)
       TimelineEvent(
         kind: appLocalizations.proxyNode,
-        title: chains.first,
+        title: chains.first.nodeFlags,
         notes: notes([
           pickedBy?.type.name,
           if (delay != null) '${appLocalizations.delay} $delay ms',

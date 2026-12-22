@@ -1195,7 +1195,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get disclaimerSoftwareContent =>
-      'Le Logiciel est un client proxy réseau open source construit sur le cœur Clash.Meta (mihomo). Il se limite à fournir des outils locaux tels que la gestion de la configuration, le routage par règles et le transfert du trafic.';
+      'Le Logiciel est un client proxy réseau open source. Les versions de bureau utilisent le cœur Concord et la version iOS utilise le cœur mihomo. Il se limite à fournir des outils tels que la gestion de la configuration, le routage par règles, le transfert du trafic, la coupure réseau de sécurité et la gestion de vos propres serveurs.\n\nLes versions de bureau modifient, selon vos actions, les réglages système du réseau, du pare-feu, du fuseau horaire, de la langue et de la région. Tant que la coupure réseau ou le mode strict est actif, l\'ordinateur peut ne pas avoir accès à Internet.';
 
   @override
   String get disclaimerNoServiceStatement =>
@@ -1207,6 +1207,13 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get disclaimerUsageContent =>
       'Toute activité commerciale menée par quiconque avec le Logiciel, y compris la distribution payante, la vente groupée ou l\'utilisation au sein d\'un service commercial, est sans lien avec les développeurs du Logiciel, qui ne l\'approuvent, ne la soutiennent ni ne la garantissent.\n\nIl vous appartient de respecter les lois du pays ou de la région où vous vous trouvez, et vous assumez les conséquences de toute utilisation illégale du Logiciel.';
+
+  @override
+  String get disclaimerProhibitedTitle => 'Usages interdits';
+
+  @override
+  String get disclaimerProhibitedContent =>
+      'Le Logiciel est conçu pour les particuliers qui protègent leur vie privée sur leurs propres appareils. Son utilisation en Chine continentale est interdite. Il est également interdit de l\'utiliser pour la fraude, les jeux d\'argent, le blanchiment d\'argent ou la diffusion de contenus illégaux ; pour l\'inscription massive de comptes ou l\'exploitation de réserves de comptes ; pour l\'achat, la vente, la location ou le partage de comptes ; pour la revente ou le relais d\'accès à des API ; pour contourner les blocages ou les mesures anti-abus d\'un service ; et pour le faux trafic, le bourrage d\'identifiants, l\'extraction abusive de données ou tout abus similaire.\n\nLes développeurs n\'apportent aucune aide à ces usages. Quiconque utilise le Logiciel de cette manière en assume l\'entière responsabilité juridique ; les développeurs n\'y sont pour rien.';
 
   @override
   String get disclaimerResponsibilityTitle => 'Votre responsabilité';
@@ -1241,14 +1248,14 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get disclaimerPrivacyContent =>
-      'Le Logiciel ne collecte ni ne transmet vos URL d’abonnement, détails de nœuds, contenus de configuration, sites visités, historiques de connexion, contenus de trafic ou journaux. Ces données restent sur votre appareil et les développeurs n’y ont pas accès.\n\nLe Logiciel n’accède au réseau que lorsque vous utilisez une fonction qui en a besoin, par exemple pour récupérer l’URL d’abonnement que vous avez fournie lors de la mise à jour d’un profil, ou pour contacter GitHub lors de la recherche de mises à jour.\n\nLe Logiciel n’inclut aucun service d’analyse ni de rapport de plantage, sur aucune plateforme.';
+      'Les développeurs ne collectent pas vos URL d’abonnement, détails de nœuds, contenus de configuration, sites visités, historiques de connexion, contenus de trafic ou journaux, et n’y ont pas accès. Ces données restent sur votre appareil et ne sont envoyées ailleurs, à l’endroit que vous choisissez, que si vous configurez une fonction qui le fait, comme la sauvegarde WebDAV.\n\nLe Logiciel accède au réseau pour ses fonctions : par exemple, il récupère l’URL d’abonnement que vous avez fournie lors de la mise à jour d’un profil, contacte GitHub lors de la recherche de mises à jour, des sites tiers pour connaître l’IP de sortie, tester le réseau ou vérifier votre empreinte, et vos propres serveurs lorsque vous les gérez. Ces sites et serveurs voient l’adresse IP que vous utilisez à ce moment-là.\n\nLe Logiciel n’inclut aucun service d’analyse ni de rapport de plantage, sur aucune plateforme.';
 
   @override
   String get disclaimerLicenseTitle => 'Licence open source';
 
   @override
   String get disclaimerLicenseContent =>
-      'Le Logiciel est open source sous licence GPL-3.0. Selon cette licence, vous pouvez l\'exécuter, l\'étudier, le modifier et le distribuer ; lorsque vous distribuez le Logiciel ou une version modifiée, vous devez également en fournir le code source sous GPL-3.0 et conserver les mentions de droits d\'auteur d\'origine.\n\nLes composants tiers du Logiciel, y compris le noyau Clash.Meta, suivent leurs propres licences. Les auteurs d\'origine ne sont pas responsables des problèmes liés aux versions modifiées ou distribuées par d\'autres.';
+      'Le Logiciel est open source sous licence GPL-3.0. Selon cette licence, vous pouvez l\'exécuter, l\'étudier, le modifier et le distribuer ; lorsque vous distribuez le Logiciel ou une version modifiée, vous devez également en fournir le code source sous GPL-3.0 et conserver les mentions de droits d\'auteur d\'origine.\n\nLes composants tiers du Logiciel, y compris les cœurs Concord et mihomo, suivent leurs propres licences. Les auteurs d\'origine ne sont pas responsables des problèmes liés aux versions modifiées ou distribuées par d\'autres.';
 
   @override
   String get disclaimerChangesTitle => 'Modifications de cette déclaration';

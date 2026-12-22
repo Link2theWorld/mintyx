@@ -182,14 +182,10 @@ ConcordBuiltPolicy buildConcordPolicy(
     ruleProviders: ruleProviders,
   );
 
-  final naiveServers = <String>{};
-  for (final proxy in validProxies) {
-    if (((proxy['type'] as String?) ?? '').toLowerCase() == 'naive') {
-      naiveServers.add(normalizeServerHost(proxy['server'] as String));
-    }
-  }
-
-  final selectableNodes = <String>[];
+  final selectableNodes = [
+    for (final proxy in udpCompanionsLast(validProxies))
+      proxy['name'] as String,
+  ];
   final allNodes = <String>[];
   final candidates = <ConcordOutboundCandidate>[];
   for (final proxy in validProxies) {
@@ -205,9 +201,6 @@ ConcordBuiltPolicy buildConcordPolicy(
         supportUdp: proxySupportsUdpByConfig(proxy),
       ),
     );
-    if (!isPairedUdpNode(proxy, naiveServers)) {
-      selectableNodes.add(name);
-    }
   }
 
   final myntraGroup = _buildLockdownGroup(
@@ -412,18 +405,12 @@ List<Map<String, dynamic>> _appGroups(
     for (final proxy in proxies)
       if (!isConcordServerlessType('${proxy['type'] ?? ''}')) proxy,
   ];
-  final naiveServers = {
-    for (final proxy in servers)
-      if ('${proxy['type']}'.toLowerCase() == 'naive')
-        normalizeServerHost('${proxy['server'] ?? ''}'),
-  };
   return [
     if (!hasLockdownGroup)
       _buildLockdownGroup(
         name: concordLockdownGroup,
         members: [
-          for (final proxy in servers)
-            if (!isPairedUdpNode(proxy, naiveServers)) '${proxy['name']}',
+          for (final proxy in udpCompanionsLast(servers)) '${proxy['name']}',
         ],
         hasProviders: hasProviders,
       ),

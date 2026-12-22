@@ -796,7 +796,8 @@ force or is being asked again. The mechanism has three parts.
   meant to describe. Only safe mode, which never starts the listeners, follows the run the app shows. Nothing is
   fresh while unsynced, so a cache never judges
   answers against counters it made up. The tracker subscribes when the first target is watched and releases the Core
-  when the last one goes; an answer newer than the state means an event was evicted, and the cache asks for a resync.
+  when the last one goes, which also ends a subscribe the Core has not answered yet, since a pending one holds back
+  every later one; an answer newer than the state means an event was evicted, and the cache asks for a resync.
   It also releases the Core while the app is hidden and reads it again on return, keeping `synced`: the Core and its
   counters are the same ones, so the fresh snapshot invalidates only what moved. On Android the Core drops the watch
   itself when the event listener is cleared, because an engine that goes away never sends `watchRoute(false)`.
@@ -913,6 +914,10 @@ exposes: `PrismScaffold` takes a bar, header, foot and foot actions and knows no
 Where the package needs something only the app knows, it takes it from above instead of naming it: `EmojiFont`
 gives `EmojiText` the emoji font, which the app passes `PrismApp` as the bundled Twemoji, and `NullStatus` draws any
 `Illustration`, which `NullStatusIllustration` implements.
+
+A node's name and the flag of its exit are shown through `nodeFlags` (`lib/common/string.dart`), which puts a warning
+sign in place of mainland China's flag. It is for display alone: matching, storing, searching and copying keep the name
+as it came.
 
 `test/lint/ui_layering_test.dart` walks the imports of every file under `lib/ui`. Nothing they reach may leave
 `lib/ui` and `prism_ui`, except `lib/common` files whose own imports stay out of the app, never the `common.dart`
@@ -2623,13 +2628,14 @@ UTF-8 bytes rather than a `String` so that decoding them stays off the UI isolat
 - `network/` streams `NetworkState` (on Wi-Fi, behind a VPN) to `ConnectivityManager` on the desktop. Windows registers
   `NotifyIpInterfaceChange`, `NotifyUnicastIpAddressChange` and `NotifyRouteChange2`, Linux reads rtnetlink and counts
   only a change in link state, in the address set or in the default routes (wireless events and address lifetime
-  refreshes are not one), and macOS combines `nw_path_monitor` with the `SCDynamicStore` global and per-interface
-  address keys. A burst is coalesced on a `network-watch` thread, read once 300 ms pass quietly or 1 s after it began,
-  and sent even when the state reads the same, because a new address alone still moves the route tracker's host epoch
-  and the Core's network change. A VPN is a PPP or tunnel adapter holding a default route on Windows, the main table's
-  default PPP, TUN or WireGuard interface on Linux, and never on macOS; the Core's own wintun or TUN is not one. Android
-  takes the same events from `DefaultNetworkWatcher` in `AppPlugin`, the app's default network, which is the app's
-  own VPN while it runs.
+  refreshes are not one), and macOS combines `nw_path_monitor` with the `SCDynamicStore` global address and DNS keys and
+  the per-interface address keys; a path update counts only when it moves on or off Wi-Fi, since one Wi-Fi is reported
+  again every minute or so with nothing changed, and each report would drop every exit lookup. A burst is coalesced on a
+  `network-watch` thread, read once 300 ms pass quietly or 1 s after it began, and sent even when the state reads the
+  same, because a new address alone still moves the route tracker's host epoch and the Core's network change. A VPN is a
+  PPP or tunnel adapter holding a default route on Windows, the main table's default PPP, TUN or WireGuard interface on
+  Linux, and never on macOS; the Core's own wintun or TUN is not one. Android takes the same events from
+  `DefaultNetworkWatcher` in `AppPlugin`, the app's default network, which is the app's own VPN while it runs.
 - `wifi/` reads the Wi-Fi SSID for on-demand's excluded networks and asks for the location permission it needs.
   The three calls are async bridge calls, so they run on the flutter_rust_bridge tokio runtime, and each blocking read
   goes to `spawn_blocking`. macOS keeps a `CLLocationManager` and its delegate on the main thread, reached through

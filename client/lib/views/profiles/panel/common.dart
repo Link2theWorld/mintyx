@@ -91,6 +91,17 @@ String panelProtocolLabel(String protocol, AppLocalizations appLocalizations) =>
       _ => protocol,
     };
 
+String panelExitProtocolLabel(String protocol, AppLocalizations l) =>
+    switch (protocol) {
+      'freedom' => l.panelExitKindFreedom,
+      'wireguard' => 'WireGuard',
+      'shadowsocks' => 'Shadowsocks',
+      'vmess' => 'VMess',
+      'trojan' => 'Trojan',
+      'hysteria' || 'hysteria2' => 'Hysteria2',
+      _ => protocol.toUpperCase(),
+    };
+
 /// The request field a refused save names, such as `port`; "" for none.
 String panelErrorField(Object? error) =>
     error is PanelException ? error.field : '';

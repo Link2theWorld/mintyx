@@ -1194,7 +1194,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get disclaimerSoftwareContent =>
-      'El Software es un cliente proxy de red de código abierto basado en el núcleo Clash.Meta (mihomo). Solo ofrece herramientas locales como la gestión de configuración, el enrutamiento basado en reglas y el reenvío de tráfico.';
+      'El Software es un cliente proxy de red de código abierto. Las versiones de escritorio usan el núcleo Concord y la versión de iOS usa el núcleo mihomo. Solo ofrece herramientas como la gestión de configuración, el enrutamiento basado en reglas, el reenvío de tráfico, el corte de red de emergencia y la gestión de tus propios servidores.\n\nLas versiones de escritorio cambian los ajustes de red, cortafuegos, zona horaria, idioma y región del sistema según lo que indiques. Mientras el corte de red o el modo estricto estén activos, es posible que el equipo no tenga acceso a internet.';
 
   @override
   String get disclaimerNoServiceStatement =>
@@ -1206,6 +1206,13 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get disclaimerUsageContent =>
       'Cualquier actividad comercial que alguien realice con el Software, incluida la distribución de pago, la venta en paquete o su uso como parte de un servicio comercial, no tiene relación con los desarrolladores del Software, que no la respaldan, apoyan ni garantizan.\n\nEres responsable de cumplir las leyes del país o región donde te encuentres y asumes las consecuencias de cualquier uso ilegal del Software.';
+
+  @override
+  String get disclaimerProhibitedTitle => 'Usos prohibidos';
+
+  @override
+  String get disclaimerProhibitedContent =>
+      'El Software está hecho para que cada persona proteja su privacidad en sus propios dispositivos. Se prohíbe su uso en China continental. También se prohíbe usarlo para fraudes, apuestas, blanqueo de dinero o difusión de contenido ilegal; para el registro masivo de cuentas o la gestión de grupos de cuentas; para comprar, vender, alquilar o compartir cuentas; para revender o retransmitir el acceso a API; para eludir los bloqueos o las medidas antiabuso de un servicio; y para tráfico falso, relleno de credenciales, extracción abusiva de datos y abusos similares.\n\nLos desarrolladores no prestan ninguna ayuda para estos usos. Quien use el Software de este modo asume toda la responsabilidad legal, y los desarrolladores no tienen relación alguna con ello.';
 
   @override
   String get disclaimerResponsibilityTitle => 'Tu responsabilidad';
@@ -1240,14 +1247,14 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get disclaimerPrivacyContent =>
-      'El Software no recopila ni sube tus URL de suscripción, los detalles de los nodos, el contenido de las configuraciones, los sitios web visitados, los registros de conexión, el contenido del tráfico ni los registros. Estos datos permanecen en tu dispositivo y los desarrolladores no tienen acceso a ellos.\n\nEl Software solo accede a la red cuando usas una función que lo necesita, como obtener la URL de suscripción que indicaste al actualizar un perfil o conectarse a GitHub al buscar actualizaciones.\n\nEl Software no incluye ningún servicio de analítica ni de informes de fallos en ninguna plataforma.';
+      'Los desarrolladores no recopilan tus URL de suscripción, los detalles de los nodos, el contenido de las configuraciones, los sitios web visitados, los registros de conexión, el contenido del tráfico ni los registros, y no tienen acceso a ellos. Estos datos permanecen en tu dispositivo y solo se envían a otro lugar, el que tú elijas, si configuras una función que lo haga, como la copia de seguridad WebDAV.\n\nEl Software accede a la red para sus funciones: por ejemplo, obtiene la URL de suscripción que indicaste al actualizar un perfil, se conecta a GitHub al buscar actualizaciones, a sitios de terceros al consultar la IP de salida, probar la red o comprobar tu huella, y a tus propios servidores cuando los gestionas. Esos sitios y servidores ven la dirección IP que usas en ese momento.\n\nEl Software no incluye ningún servicio de analítica ni de informes de fallos en ninguna plataforma.';
 
   @override
   String get disclaimerLicenseTitle => 'Licencia de código abierto';
 
   @override
   String get disclaimerLicenseContent =>
-      'El Software es de código abierto bajo la licencia GPL-3.0. Según esa licencia puedes ejecutarlo, estudiarlo, modificarlo y distribuirlo; al distribuir el Software o una versión modificada, debes proporcionar también su código fuente bajo GPL-3.0 y conservar los avisos de derechos de autor originales.\n\nLos componentes de terceros del Software, incluido el núcleo Clash.Meta, siguen sus propias licencias. Los autores originales no son responsables de los problemas de las versiones modificadas o distribuidas por otros.';
+      'El Software es de código abierto bajo la licencia GPL-3.0. Según esa licencia puedes ejecutarlo, estudiarlo, modificarlo y distribuirlo; al distribuir el Software o una versión modificada, debes proporcionar también su código fuente bajo GPL-3.0 y conservar los avisos de derechos de autor originales.\n\nLos componentes de terceros del Software, incluidos los núcleos Concord y mihomo, siguen sus propias licencias. Los autores originales no son responsables de los problemas de las versiones modificadas o distribuidas por otros.';
 
   @override
   String get disclaimerChangesTitle => 'Cambios en esta declaración';

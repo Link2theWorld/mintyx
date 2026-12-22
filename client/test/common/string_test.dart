@@ -119,6 +119,24 @@ void main() {
     });
   });
 
+  group('StringExtension.nodeFlags', () {
+    test('shows a warning sign for the flag of mainland China', () {
+      expect('🇨🇳 上海 01'.nodeFlags, '⚠️ 上海 01');
+      expect('🇨🇳🇯🇵 沪日'.nodeFlags, '⚠️🇯🇵 沪日');
+      expect('CN'.countryFlagEmoji.nodeFlags, '⚠️');
+    });
+
+    test('leaves every other flag and plain text as they are', () {
+      for (final name in const ['🇹🇼 台北', '🇭🇰 香港', '🇺🇸', 'CN 上海', '']) {
+        expect(name.nodeFlags, name);
+      }
+    });
+
+    test('reads no flag across two that stand together', () {
+      expect('🇲🇨🇳🇱'.nodeFlags, '🇲🇨🇳🇱');
+    });
+  });
+
   group('StringExtension.safeSubstring', () {
     test('returns empty for empty string', () {
       expect(''.safeSubstring(0), '');

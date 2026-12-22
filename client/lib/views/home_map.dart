@@ -535,11 +535,12 @@ class _StopPin extends ConsumerWidget {
       if (stop.label.isNotEmpty) stop.label,
       ?stop.country,
     ].join('\n');
+    final press = watchStopPress(ref, stop);
     return Tooltip(
       message: spoken,
       excludeFromSemantics: true,
       child: Semantics(
-        button: true,
+        button: press != null,
         label: spoken,
         excludeSemantics: true,
         child: Builder(
@@ -547,11 +548,7 @@ class _StopPin extends ConsumerWidget {
             fill: ring,
             shape: AppShape.circle,
             look: PressLook.tint,
-            onPressed: () {
-              if (ref.read(selectedPlaceProvider)?.place case final place?) {
-                pressPlace(context, ref, place);
-              }
-            },
+            onPressed: press == null ? null : () => press(context),
             child: Center(
               child: FlagDisc(country: stop.country, size: size - _ring * 2),
             ),

@@ -2325,7 +2325,7 @@ abstract class AppLocalizations {
   /// No description provided for @disclaimerSoftwareContent.
   ///
   /// In en, this message translates to:
-  /// **'The Software is an open-source network proxy client built on the Clash.Meta (mihomo) core. It only provides local tooling such as configuration management, rule-based routing, and traffic forwarding.'**
+  /// **'The Software is an open-source network proxy client. The desktop versions use the Concord core and the iOS version uses the mihomo core. It only provides tools such as configuration management, rule-based routing, traffic forwarding, a kill switch, and management of your own servers.\n\nThe desktop versions change the system\'s network, firewall, time zone, language, and region settings as you direct. While the kill switch or strict mode is in effect, the computer may have no internet access.'**
   String get disclaimerSoftwareContent;
 
   /// No description provided for @disclaimerNoServiceStatement.
@@ -2345,6 +2345,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Any commercial activity anyone carries out with the Software, including paid distribution, bundled sales, or use as part of a commercial service, is unrelated to the Software\'s developers, who do not endorse, support, or guarantee it.\n\nYou are responsible for complying with the laws where you live, and you bear the consequences of any unlawful use of the Software.'**
   String get disclaimerUsageContent;
+
+  /// No description provided for @disclaimerProhibitedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Prohibited use'**
+  String get disclaimerProhibitedTitle;
+
+  /// No description provided for @disclaimerProhibitedContent.
+  ///
+  /// In en, this message translates to:
+  /// **'The Software is made for individuals protecting their privacy on their own devices. Use in mainland China is prohibited. So is use for fraud, gambling, money laundering, or spreading illegal content; for mass account registration or running account pools; for buying, selling, renting, or sharing accounts; for reselling or relaying API access; for evading a service\'s bans or anti-abuse measures; and for fake traffic, credential stuffing, abusive scraping, or similar abuse.\n\nThe developers give these uses no help of any kind. Anyone who uses the Software this way bears the full legal responsibility, and the developers have no part in it.'**
+  String get disclaimerProhibitedContent;
 
   /// No description provided for @disclaimerResponsibilityTitle.
   ///
@@ -2403,7 +2415,7 @@ abstract class AppLocalizations {
   /// No description provided for @disclaimerPrivacyContent.
   ///
   /// In en, this message translates to:
-  /// **'The Software does not collect or upload your subscription URLs, node details, configuration content, visited websites, connection records, traffic content, or logs. This data stays on your device and the developers have no access to it.\n\nThe Software only reaches the network when you use a feature that needs it, such as fetching the subscription URL you provided when updating a profile, or contacting GitHub when checking for updates.\n\nThe Software includes no analytics or crash reporting service on any platform.'**
+  /// **'The developers do not collect your subscription URLs, node details, configuration content, visited websites, connection records, traffic content, or logs, and have no access to them. This data stays on your device and is sent elsewhere only when you set up a feature that does so, such as WebDAV backup, and only to the place you choose.\n\nThe Software reaches the network for its features, such as fetching the subscription URL you provided when updating a profile, contacting GitHub when checking for updates, contacting third-party sites when looking up the exit IP, testing the network, or checking your fingerprint, and contacting your own servers when you manage them. Those sites and servers see the IP address you are using at the time.\n\nThe Software includes no analytics or crash reporting service on any platform.'**
   String get disclaimerPrivacyContent;
 
   /// No description provided for @disclaimerLicenseTitle.
@@ -2415,7 +2427,7 @@ abstract class AppLocalizations {
   /// No description provided for @disclaimerLicenseContent.
   ///
   /// In en, this message translates to:
-  /// **'The Software is open source under the GPL-3.0 license. Under that license you may run, study, modify, and distribute it; when you distribute the Software or a modified version, you must provide its source code under GPL-3.0 as well and keep the original copyright notices.\n\nThird-party components in the Software, including the Clash.Meta core, follow their own licenses. The original authors are not responsible for any problem arising from versions modified or distributed by others.'**
+  /// **'The Software is open source under the GPL-3.0 license. Under that license you may run, study, modify, and distribute it; when you distribute the Software or a modified version, you must provide its source code under GPL-3.0 as well and keep the original copyright notices.\n\nThird-party components in the Software, including the Concord and mihomo cores, follow their own licenses. The original authors are not responsible for any problem arising from versions modified or distributed by others.'**
   String get disclaimerLicenseContent;
 
   /// No description provided for @disclaimerChangesTitle.

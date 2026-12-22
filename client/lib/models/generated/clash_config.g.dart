@@ -96,6 +96,7 @@ _Proxy _$ProxyFromJson(Map<String, dynamic> json) => _Proxy(
   providerName: json['provider-name'] as String?,
   reality: json['reality'] as bool? ?? false,
   server: json['server'] as String? ?? '',
+  port: (json['port'] as num?)?.toInt() ?? 0,
   warning: json['warning'] as String? ?? '',
   dialer: json['dialer'] as String? ?? '',
 );
@@ -107,6 +108,7 @@ Map<String, dynamic> _$ProxyToJson(_Proxy instance) => <String, dynamic>{
   'provider-name': instance.providerName,
   'reality': instance.reality,
   'server': instance.server,
+  'port': instance.port,
   'warning': instance.warning,
   'dialer': instance.dialer,
 };

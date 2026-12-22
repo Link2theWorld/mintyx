@@ -30,6 +30,10 @@ class DisclaimerView extends StatelessWidget {
     ),
     (title: l.disclaimerUsageTitle, content: l.disclaimerUsageContent),
     (
+      title: l.disclaimerProhibitedTitle,
+      content: l.disclaimerProhibitedContent,
+    ),
+    (
       title: l.disclaimerResponsibilityTitle,
       content: l.disclaimerResponsibilityContent,
     ),

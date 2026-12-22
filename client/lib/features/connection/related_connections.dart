@@ -145,7 +145,7 @@ class RelatedConnectionRow extends StatelessWidget {
                 labels: [
                   if (trackerInfo.chains.firstOrNull case final node?
                       when node.isNotEmpty)
-                    RecordLabel(label: node),
+                    RecordLabel(label: node.nodeFlags),
                   RecordLabel(
                     label: trackerInfo.isActive
                         ? '${appLocalizations.connectionsActive} $lifetime'

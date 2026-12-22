@@ -67,7 +67,7 @@ class TrackerPathSection extends ConsumerWidget {
             TrackerRailRow(
               last: step == hops.length - 1,
               mark: step == hops.length - 1 ? RailMark.end : RailMark.step,
-              title: name,
+              title: name.nodeFlags,
               subtitle: appLocalizations.proxyGroup,
               labels: [RecordLabel(label: group.type.name)],
             )
@@ -80,7 +80,7 @@ class TrackerPathSection extends ConsumerWidget {
               builder: (delay) => TrackerRailRow(
                 last: step == hops.length - 1,
                 mark: step == hops.length - 1 ? RailMark.end : RailMark.step,
-                title: name,
+                title: name.nodeFlags,
                 subtitle: appLocalizations.proxyNode,
                 labels: [
                   if (types[name] case final type?) RecordLabel(label: type),

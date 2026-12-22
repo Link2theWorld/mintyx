@@ -50,7 +50,11 @@ void main() {
         'MATCH,REJECT',
       ]);
       expect(routed, isNot(contains('sub-rules')));
-      expect(_groupOf(routed, 'Myntra')['proxies'], ['Edge', 'Other']);
+      expect(_groupOf(routed, 'Myntra')['proxies'], [
+        'Edge',
+        'Other',
+        'Edge UDP',
+      ]);
       expect(_groupOf(routed, 'Proxy')['proxies'], ['Other']);
       expect(_groupOf(routed, 'Myntra UDP')['proxies'], [
         'REJECT',
@@ -140,7 +144,8 @@ proxies:
           const ConcordPolicyOptions(mixedPort: 7890),
         );
 
-        expect(built.selectableNodes, ['Edge Naive', 'Lonely HTTP']);
+        const listed = ['Edge Naive', 'Lonely HTTP', 'Edge HY2'];
+        expect(built.selectableNodes, listed);
         expect(built.allNodes, ['Edge Naive', 'Edge HY2', 'Lonely HTTP']);
         expect(built.initialSelection[concordLockdownGroup], 'Edge Naive');
         expect(built.initialSelection[concordUdpCarrierGroup], 'Edge HY2');
@@ -158,9 +163,9 @@ proxies:
           (g) => g['name'] == concordUdpCarrierGroup,
         );
 
-        expect(myntra['proxies'], ['Edge Naive', 'Lonely HTTP']);
+        expect(myntra['proxies'], listed);
         expect(myntra['empty-fallback'], 'REJECT');
-        expect(safeguard['proxies'], ['Myntra', 'Edge Naive', 'Lonely HTTP']);
+        expect(safeguard['proxies'], ['Myntra', ...listed]);
         expect(safeguard['empty-fallback'], 'REJECT');
         expect(udp['hidden'], isTrue);
         expect(udp['proxies'], [

@@ -121,7 +121,8 @@ automatically**. Tap the banner that appears once a line is made to use it on th
 - **A home page you read at a glance.** A world map draws the route from this computer to the exit. A chained proxy
   (`dialer-proxy`) shows every hop, and the route flows while connected. Below it, one big button connects and
   disconnects, beside the exit IP, the speed, and the switches for routing and strict mode. Each server is a flag: press
-  one to move there or to change its protocol. Add a server by pasting a share link.
+  one to move there or to change its protocol. Press the exit on the map to see which protocol its server uses to reach
+  it, once that server is paired. Add a server by pasting a share link.
 - **My Fingerprint (Windows and macOS).** See what sites and programs can read from this computer and whether it fits
   the exit. One button sets the system time zone, language and region to those of the exit, or of a persona you pick.
   The browser check opens a page served by this computer; it reads what the browser reports and never changes it.
@@ -251,6 +252,21 @@ The project gives these uses no help of any kind. Issues, pull requests and ques
 reply. Myntra will not take features built for scale or many accounts: multiple instances, a separate exit per
 process, IP rotation or a command-line version are all declined. Anyone who uses Myntra this way bears the full legal
 responsibility; the project and its developers have nothing to do with it.
+
+## Disclaimer
+
+- Myntra is an open-source network proxy client. It provides no proxy server, node, subscription or network access
+  service, and has no partnership, agency or guarantee relationship with anyone who does.
+- Make sure that using it is lawful where you are. What you do with it, and what follows, is your own responsibility.
+- It is provided "as is", without warranty of any kind. To the maximum extent permitted by law, the developers and
+  contributors are not liable for losses arising from using it or being unable to use it.
+- The developers do not collect your subscriptions, nodes, browsing records or logs. Looking up the exit IP, testing the
+  network and checking your fingerprint contact third-party sites, which see the IP address you are using at the time.
+- While the kill switch or strict mode is in effect, the computer may have no internet access. If you removed Myntra and
+  the computer stays offline, see the [FAQ](#my-computer-is-offline-after-removing-myntra).
+
+The full statement is in the app under Settings › Disclaimer; each release carries the version that applies to it. It
+does not limit any right GPL-3.0 grants you.
 
 ## Download
 

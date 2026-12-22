@@ -215,7 +215,7 @@ class _HomeViewState extends ConsumerState<HomeView>
         if (node != null) ...[
           _detail(
             ProtocolGlyphs.of(node.type),
-            appLocalizations.currentNode(node.name),
+            appLocalizations.currentNode(node.name.nodeFlags),
           ),
           if (used != null)
             _detail(

@@ -205,7 +205,7 @@ class TrackerInfoHeader extends ConsumerWidget {
               lifetime,
             ))
               RecordLabel(
-                label: part.text,
+                label: part.text.nodeFlags,
                 tone: part.failed ? RecordTone.error : RecordTone.neutral,
               ),
           ],
