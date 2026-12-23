@@ -154,7 +154,8 @@ type Manager struct {
 	job  *Job
 	idle chan struct{}
 
-	versions versions
+	versions   versions
+	dockerDisk dockerDisk
 }
 
 func New(opts Options) *Manager {

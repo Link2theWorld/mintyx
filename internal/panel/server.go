@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"os"
 	"path"
 	"path/filepath"
 	"strings"
@@ -27,9 +28,12 @@ import (
 	"github.com/Link2theWorld/mintyx/internal/certauto"
 	"github.com/Link2theWorld/mintyx/internal/hostapps"
 	"github.com/Link2theWorld/mintyx/internal/hostcheck"
+	"github.com/Link2theWorld/mintyx/internal/hostfiles"
 	"github.com/Link2theWorld/mintyx/internal/hostfw"
 	"github.com/Link2theWorld/mintyx/internal/hosthealth"
 	"github.com/Link2theWorld/mintyx/internal/hostport"
+	"github.com/Link2theWorld/mintyx/internal/hostproc"
+	"github.com/Link2theWorld/mintyx/internal/hosttune"
 	"github.com/Link2theWorld/mintyx/internal/model"
 	"github.com/Link2theWorld/mintyx/internal/naive"
 	"github.com/Link2theWorld/mintyx/internal/probe"
@@ -137,12 +141,21 @@ type Config struct {
 	HostHealth *hosthealth.Reader
 	// Apps installs extra software on this server; nil manages the real host.
 	Apps *hostapps.Manager
+	// Files is the desktop's file window; nil manages the real host's files.
+	Files *hostfiles.Files
 	// AppDial connects to a port of this host for the app tunnel; nil dials 127.0.0.1.
 	AppDial func(ctx context.Context, port int) (net.Conn, error)
 	// Ports makes room on 443/tcp for a REALITY line; nil stops programs on the real host.
 	Ports PortFreer
 	// Firewall lets lines' ports in through the host's ufw or firewalld; nil drives the real host.
 	Firewall HostFirewall
+	// Processes lists and ends this host's processes; nil reads the real /proc.
+	Processes *hostproc.Reader
+	// Tuner turns TCP BBR on and off; nil tunes the real host.
+	Tuner *hosttune.Tuner
+	// SSHPorts are the ports SSH is reached on, which the firewall window never closes; nil asks
+	// the real host.
+	SSHPorts func(ctx context.Context) []int
 	// Reach runs the from-China reachability measurements; nil uses the public Globalping API.
 	Reach reach.Pinger
 	// ExitRTT measures the TCP handshake time to an exit; nil uses probe.ConnectTime.
@@ -204,9 +217,13 @@ type Server struct {
 	coverSite  func(context.Context, string) string
 	hostCheck  *hostcheck.Checker
 	apps       *hostapps.Manager
+	files      *hostfiles.Files
 	appDial    func(context.Context, int) (net.Conn, error)
 	ports      PortFreer
 	fw         HostFirewall
+	procs      *hostproc.Reader
+	tuner      *hosttune.Tuner
+	sshPorts   func(context.Context) []int
 	// fwSeen is the firewall as the line list last saw it, at fwSeenAt; fwMu guards both.
 	fwMu       sync.Mutex
 	fwSeen     *hostfw.Snapshot
@@ -302,6 +319,7 @@ type Server struct {
 
 	hostHealth *hosthealth.Reader
 	health     healthState
+	iperf3     iperf3State
 
 	certs     Certs
 	certState certState
@@ -320,9 +338,13 @@ func New(cfg Config) (*Server, error) {
 		coverSite:  cfg.CoverSite,
 		hostCheck:  cfg.HostCheck,
 		apps:       cfg.Apps,
+		files:      cfg.Files,
 		appDial:    cfg.AppDial,
 		ports:      cfg.Ports,
 		fw:         cfg.Firewall,
+		procs:      cfg.Processes,
+		tuner:      cfg.Tuner,
+		sshPorts:   cfg.SSHPorts,
 		cert:       cfg.TLS,
 		log:        cfg.Logger,
 		now:        func() time.Time { return time.Now().UTC() },
@@ -377,11 +399,24 @@ func New(cfg Config) (*Server, error) {
 	if s.apps == nil {
 		s.apps = hostapps.New(hostapps.Options{})
 	}
+	if s.files == nil {
+		exe, _ := os.Executable()
+		s.files = hostfiles.New(hostfiles.Options{Keep: []string{exe, cfg.DataDir}})
+	}
 	if s.ports == nil {
 		s.ports = hostport.New(hostport.Options{})
 	}
 	if s.fw == nil {
 		s.fw = hostfw.New(hostfw.Options{})
+	}
+	if s.procs == nil {
+		s.procs = hostproc.New(hostproc.Options{})
+	}
+	if s.tuner == nil {
+		s.tuner = hosttune.New(hosttune.Options{})
+	}
+	if s.sshPorts == nil {
+		s.sshPorts = func(ctx context.Context) []int { return hostcheck.SSHPorts(ctx, hostcheck.SSHPortOptions{}) }
 	}
 	if s.certs = cfg.Certs; s.certs == nil && cfg.DataDir != "" {
 		s.certs = certauto.New(certauto.Options{Dir: filepath.Join(cfg.DataDir, "certs")})
@@ -422,6 +457,7 @@ func New(cfg Config) (*Server, error) {
 	s.startedAt = s.now()
 	s.life, s.stopLife = context.WithCancel(context.Background())
 	s.routes()
+	s.settleIperf3()
 	return s, nil
 }
 
@@ -445,7 +481,12 @@ func trustedProxies(named []netip.Prefix) []netip.Prefix {
 
 // Close stops work that requests started but do not wait for, such as a manual reachability
 // round whose browser tab was closed. Call it before shutting the HTTP server down.
-func (s *Server) Close() { s.stopLife() }
+func (s *Server) Close() {
+	s.stopLife()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	s.stopIperf3(ctx)
+}
 
 func (s *Server) routes() {
 	m := http.NewServeMux()
@@ -579,7 +620,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case strings.HasPrefix(p, "/api/"):
 		h.Set("Cache-Control", "no-store")
-		r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+		r.Body = http.MaxBytesReader(w, r.Body, bodyLimit(r))
 		if !safeMethod(r.Method) {
 			// The header proves a page of the panel's own sent the request. A Bearer token
 			// proves more, and like the header no other site's page can attach one.
@@ -604,6 +645,20 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		s.serveStatic(w, r)
 	}
+}
+
+// bodyLimit is how large a request may be. Only saving a text and uploading a file bring more
+// than a form does.
+func bodyLimit(r *http.Request) int64 {
+	if r.Method == http.MethodPut {
+		switch r.URL.Path {
+		case "/api/files/text":
+			return maxTextBody
+		case "/api/files/content":
+			return hostfiles.MaxUpload
+		}
+	}
+	return maxBodyBytes
 }
 
 func safeMethod(m string) bool {

@@ -263,6 +263,10 @@ func (noFirewall) Open(context.Context, hostfw.Backend, hostfw.Rule) error {
 func (noFirewall) Close(context.Context, hostfw.Backend, hostfw.Rule) error {
 	return errors.New("deploytest: no firewall")
 }
+func (noFirewall) List(context.Context) (hostfw.Backend, []hostfw.Opening) { return hostfw.None, nil }
+func (noFirewall) Withdraw(context.Context, hostfw.Backend, hostfw.Opening) error {
+	return errors.New("deploytest: no firewall")
+}
 
 // Set changes knobs under the lock, for tests that flip behaviour while connected.
 func (v *VPS) Set(change func(*VPS)) {

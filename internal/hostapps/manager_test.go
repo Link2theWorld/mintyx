@@ -81,10 +81,6 @@ var makers = map[string]func(h *fakeHost){
 		h.remove("/root/.local/bin/hermes", false)
 		h.remove("/root/.hermes/hermes-agent", true)
 	},
-	"https://openclaw.ai/install-cli.sh": func(h *fakeHost) {
-		h.programs["/opt/openclaw/bin/openclaw"] = "OpenClaw 2026.11.30 (3f2c1a9)\n"
-		h.files["/opt/openclaw/tools/node-v24.22.1/bin/node"] = ""
-	},
 }
 
 // commandDirs is root's default PATH, as the manager's commandPath.
@@ -812,24 +808,6 @@ var aiAgents = []struct {
 		},
 		setting: "/root/.hermes/config.yaml",
 	},
-	{
-		id: "openclaw", command: "openclaw", version: "2026.11.30",
-		install: []string{
-			"dpkg --configure -a",
-			"apt-get -o DPkg::Lock::Timeout=120 update",
-			"apt-get -o DPkg::Lock::Timeout=120 install --no-remove -y git curl ca-certificates",
-			"curl -fsSL --proto =https --tlsv1.2 https://openclaw.ai/install-cli.sh --create-dirs -o /var/cache/mintyx/openclaw.sh",
-			"bash /var/cache/mintyx/openclaw.sh --prefix /opt/openclaw --no-onboard",
-			"rm -f /var/cache/mintyx/openclaw.sh",
-			"ln -sfn /opt/openclaw/bin/openclaw /usr/local/bin/openclaw",
-			"openclaw --version",
-		},
-		remove: []string{
-			"rm -rf /opt/openclaw",
-			"find /usr/local/bin -maxdepth 1 -name openclaw -lname /opt/openclaw/bin/openclaw -delete",
-		},
-		setting: "/root/.openclaw/openclaw.json",
-	},
 }
 
 func TestAIAgentInstallThenRemove(t *testing.T) {
@@ -1112,17 +1090,17 @@ func TestAIAgentFailedInstall(t *testing.T) {
 	})
 	t.Run("installer leaves nothing that runs", func(t *testing.T) {
 		h := newFakeHost()
-		h.makers["https://openclaw.ai/install-cli.sh"] = func(*fakeHost) {}
+		h.makers["https://hermes-agent.nousresearch.com/install.sh"] = func(*fakeHost) {}
 		m := newManager(h)
 		var finished Job
-		if err := m.Begin(context.Background(), "openclaw", ActionInstall, nil, func(j Job) { finished = j }); err != nil {
+		if err := m.Begin(context.Background(), "hermes-agent", ActionInstall, nil, func(j Job) { finished = j }); err != nil {
 			t.Fatal(err)
 		}
 		m.Wait()
-		if finished.State != JobFailed || !strings.HasPrefix(finished.Error, "openclaw --version: ") {
+		if finished.State != JobFailed || !strings.HasPrefix(finished.Error, "hermes --version: ") {
 			t.Fatalf("finished job = %+v", finished)
 		}
-		if s := stateOf(t, m, "openclaw"); s.Installed {
+		if s := stateOf(t, m, "hermes-agent"); s.Installed {
 			t.Fatalf("reported installed: %+v", s)
 		}
 	})
@@ -1153,7 +1131,7 @@ func TestAIAgentsOnlyInstallAndRemove(t *testing.T) {
 			t.Errorf("%s: err = %v, want ErrState", action, err)
 		}
 	}
-	if err := m.Begin(context.Background(), "openclaw", ActionRemove, nil, nil); !errors.Is(err, ErrState) {
+	if err := m.Begin(context.Background(), "codex", ActionRemove, nil, nil); !errors.Is(err, ErrState) {
 		t.Errorf("removing what is absent: err = %v, want ErrState", err)
 	}
 	if ran := h.commands(); len(ran) != 0 {
@@ -1167,7 +1145,7 @@ func TestParseVersion(t *testing.T) {
 		"codex-cli 0.175.0\n":                              "0.175.0",
 		"codex-cli 0.176.0-alpha.3\n":                      "0.176.0-alpha.3",
 		"Hermes Agent v0.21.5 (2026.9.24)\nPython: 3.14\n": "0.21.5",
-		"\x1b[1mOpenClaw\x1b[0m 2026.11.30 (3f2c1a9)\n":    "2026.11.30",
+		"\x1b[1mSome Agent\x1b[0m 2026.11.30 (3f2c1a9)\n":  "2026.11.30",
 		"\n  nightly build\n":                              "nightly build",
 		"":                                                 "",
 	} {

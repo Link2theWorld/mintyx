@@ -338,3 +338,46 @@ func TestProcListeners(t *testing.T) {
 		t.Errorf("without /proc = %+v, %v", got, err)
 	}
 }
+
+func TestProcHoldersReadsBothNetworks(t *testing.T) {
+	root := t.TempDir()
+	// Port 443: 700 listens on TCP, 701 has the UDP port, and 702 is one of 700's connections.
+	for name, text := range map[string]string{
+		"net/tcp":  "  sl\n 0: 00000000:01BB 00000000:0000 0A 0:0 0:0 0 0 0 7000 1\n 1: 0100007F:01BB 0100007F:9C40 01 0:0 0:0 0 0 0 7020 1\n",
+		"net/udp6": "  sl\n 0: 00000000000000000000000000000000:01BB 00000000000000000000000000000000:0000 07 0:0 0:0 0 0 0 7010 2\n",
+	} {
+		if err := os.MkdirAll(filepath.Join(root, "net"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for pid, unit := range map[string]string{"700": "caddy.service", "701": "mintyx.service", "702": "caddy.service"} {
+		dir := filepath.Join(root, pid)
+		if err := os.MkdirAll(filepath.Join(dir, "fd"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("socket:["+pid+"0]", filepath.Join(dir, "fd", "3")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "comm"), []byte("p"+pid+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "cgroup"), []byte("0::/system.slice/"+unit+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for network, want := range map[string]Process{
+		"tcp": {PID: 700, Name: "p700", Unit: "caddy.service"},
+		"udp": {PID: 701, Name: "p701", Unit: "mintyx.service"},
+	} {
+		got, err := ProcHolders(root, network)(context.Background(), 443)
+		if err != nil || !slices.Equal(got, []Process{want}) {
+			t.Errorf("%s: %v, %v; want %v", network, got, err, want)
+		}
+		if got, err := ProcHolders(root, network)(context.Background(), 444); err != nil || got != nil {
+			t.Errorf("%s: port 444 is held by %v, %v", network, got, err)
+		}
+	}
+}

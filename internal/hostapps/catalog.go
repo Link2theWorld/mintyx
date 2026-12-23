@@ -125,9 +125,9 @@ var Catalog = []App{
 		Files: []File{{
 			// jail.d/*.local is read last, after Debian's jail.d/defaults-debian.conf.
 			Path: "/etc/fail2ban/jail.d/mintyx.local",
-			Text: "# Written by Mintyx when it installed fail2ban. Mintyx leaves this file alone from then on,\n" +
-				"# also when fail2ban is removed and installed again: change it as you need, e.g. add\n" +
-				"# port = 2222 when sshd listens there.\n" +
+			Text: jailMark + " Change it as you need: Mintyx keeps\n" +
+				"# this file when fail2ban is removed and installed again, and from now on only changes the\n" +
+				"# settings you change in the panel, such as port when sshd does not listen on 22.\n" +
 				"[sshd]\n" +
 				"enabled = true\n" +
 				"# Not every release keeps /var/log/auth.log.\n" +

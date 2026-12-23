@@ -966,7 +966,7 @@ Xray 不接受新规则时（例如缺 geo 文件）不保存，400 `invalid`，
 
 `supported` 为 false 时 `apps` 仍列出清单，但不检查主机，各项都是未安装。
 
-`ai` 类是 AI 智能体（`claude-code` `codex` `hermes-agent` `openclaw`），只能安装和卸载：
+`ai` 类是 AI 智能体（`claude-code` `codex` `hermes-agent`），只能安装和卸载：
 `service` 为 false，`ports` 为空，`status` 为 `""`。它的命令在约定位置能运行 `--version`
 就算已安装，`version` 取自这条命令的输出。命令文件没变时这个输出最多沿用 10 分钟，
 不必每次请求都启动一遍；`--version` 10 秒内没结束（比如 Hermes Agent 在慢网络上检查更新）
@@ -975,7 +975,7 @@ Xray 不接受新规则时（例如缺 geo 文件）不保存，400 `invalid`，
 
 `installed` 只指 root 的那一份，也就是面板能装能卸的那一份。别的普通账户（`/etc/passwd` 里 uid 1000
 到 65533、家目录是绝对路径的账户）按厂商安装脚本的默认位置在自己家目录里装的，列在 `others`：
-Claude Code、Codex、Hermes Agent 看 `~/.local/bin/<命令>`，OpenClaw 看 `~/.openclaw/bin/openclaw`。
+都看 `~/.local/bin/<命令>`。
 面板检查这一份时以那个账户的身份（`runuser`，环境只带它自己的 `HOME`、`USER`、`PATH`）运行
 `--version`，从不以 root 运行别的账户的程序：那个账户能改自己的文件，root 运行它就等于把 root 交给它。
 `version` 的规则同上。面板不卸载 `others` 里的副本，`installed` 为 false 时仍可以给 root 装一份。
@@ -1096,25 +1096,34 @@ AI 智能体、htop 和 fail2ban（`fail2ban-client status sshd`，列出被挡�
   "supported": true, "reason": "", "installed": true, "running": true, "version": "26.1.5",
   "containers": [{
     "id": "<64 位十六进制>", "name": "blog", "image": "nginx:alpine",
-    "state": "running",            // created | running | paused | restarting | exited | dead
-    "status": "Up 3 hours", "health": "", // healthy | unhealthy | starting | ""
-    "ports": [{"address": "0.0.0.0", "host": 8080, "container": 80, "proto": "tcp"}],
+    "state": "running",            // created | running | paused | restarting | removing | exited | dead
+    "status": "Up 3 hours",        // Docker 的英文原话，已停止的带退出码，如 "Exited (3) 5 seconds ago"
+    "health": "",                  // healthy | unhealthy | starting | ""
+    "ports": [{"address": "0.0.0.0", "host": 8080, "container": 80, "proto": "tcp"}], // 只列对外开的
     "project": "blog",             // compose 项目名，没有时为 ""
     "createdAt": "…"
   }],
-  "images": [{"id": "sha256:…", "name": "nginx:alpine", "size": 52428800, "createdAt": "…", "containers": 1}],
+  "images": [{"id": "sha256:…", "name": "nginx:alpine", "size": 52428800, "createdAt": "…", "containers": 1}], // createdAt 可能为 null
   "usage": [{"kind": "images", "size": 0, "reclaimable": 0}] // images | containers | volumes | cache
 }
 ```
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/docker/stats` | `{"containers":[{"id","cpuPercent","memUsed","memLimit","netRx","netTx"}]}`，只有在运行的；要等 Docker 采样约 2 秒 |
-| GET | `/api/docker/containers/{id}/log` | 可写。`{"lines":["…"]}`，最近 200 行 |
-| POST | `/api/docker/containers/{id}/{action}` | 204。`start` `stop` `restart` |
-| DELETE | `/api/docker/containers/{id}` | 204。还在运行时 409 `state`；不删它的数据卷 |
-| DELETE | `/api/docker/images/{id}` | 204。有容器在用时 409 `state` |
-| POST | `/api/docker/prune` | `{"freed": 字节}`。清理没有容器在用的镜像和构建缓存，不碰容器和数据卷 |
+| GET | `/api/docker/stats` | `{"containers":[{"id","cpuPercent","memUsed","memLimit","netRx","netTx"}]}`，只有在运行的；要等 Docker 采样 1 到 2 秒。`cpuPercent` 一个核满载为 100；`netRx`、`netTx` 是启动以来的字节数；没设内存上限时 `memLimit` 是整台服务器的内存 |
+| GET | `/api/docker/containers/{id}/log` | 可写。`{"lines":["…"]}`，最近 200 行，去掉了终端颜色，过长的行截断 |
+| POST | `/api/docker/containers/{id}/{action}` | 204。`start` `stop` `restart`。对暂停的容器 `start` 是让它继续。停止和重启要等容器自己退出，一般 10 秒内 |
+| DELETE | `/api/docker/containers/{id}` | 204。还在运行或暂停时 409 `state`；不删它的数据卷 |
+| DELETE | `/api/docker/images/{id}` | 204，它的所有名字一起删。有容器（停着的也算）在用、或别的镜像是在它上面做出来的，409 `state` |
+| POST | `/api/docker/prune` | `{"freed": 字节}`。清理没有容器在用的镜像（停着的容器也算在用）和构建缓存，不碰容器和数据卷；镜像多时要等一会儿 |
+
+- 别的来源装的 Docker（比如它的官方安装包）也算 `installed`，虽然 `GET /api/apps` 只认 Debian 的 `docker.io`。
+  只停了服务、systemd 还守着套接字时算没在运行，查看不会把它叫起来。
+- 同一个端口在所有 IPv4 和所有 IPv6 地址上都开时只列 `0.0.0.0` 那一条。
+- 镜像有几个标签时 `name` 用 `, ` 连起来；标签被新版本拿走后只剩仓库名（`nginx`），什么名字都没有时为 `""`。
+- `usage` 最多一分钟算一次，删除和清理后重新算；数据卷很大、3 秒内算不完时先给上次的结果，第一次或刚删除过则为空数组，
+  算完后再读就有。
+  `images` 的 `reclaimable` 只算肯定能腾出来的，实际可能更多；只有 `images` 和 `cache` 能用 `prune` 清理。
 
 审计：`docker.start` `docker.stop` `docker.restart` `docker.remove` `docker.image.remove` `docker.prune`。
 
@@ -1130,27 +1139,47 @@ AI 智能体、htop 和 fail2ban（`fail2ban-client status sshd`，列出被挡�
   "configOk": true, "configError": "",    // 配置检查的结果，不通过时附输出
   "sites": [{
     "id": "blog.example.com-80",          // 面板建的才有，别的为 ""
-    "domains": ["blog.example.com"], "ports": [80], "https": false,
+    "domains": ["blog.example.com"],      // 空数组表示什么域名都接
+    "ports": [80], "https": false,
     "kind": "proxy",                      // proxy | static | other
     "target": "http://127.0.0.1:3000",    // proxy 是上游地址，static 是目录，other 为 ""
     "managed": true,                      // 面板建的，可以改和删；别的只显示
-    "file": "/etc/nginx/conf.d/mintyx-blog.example.com-80.conf"
+    "file": "/etc/nginx/conf.d/mintyx-blog.example.com-80.conf" // Caddy 说不出在哪个文件时为 ""
   }]
 }
 ```
 
+软件停着时也照样检查配置、列出站点：线路占用端口会把 nginx 停掉（见「线路」），这时要能看到是哪个站点挡路。
+检查不通过时软件不一定还列得出站点，至少会有面板建的那些。
+
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| POST | `/api/sites/{server}` | `{"domain","port","kind","target","https"}`，201 返回这个站点。`https` 只有 caddy 支持，由 Caddy 自己申请证书，要占 80 和 443 |
-| PUT | `/api/sites/{server}/{id}` | 请求同上，200。只能改 `managed` 的 |
-| DELETE | `/api/sites/{server}/{id}` | 204。只能删 `managed` 的，不删网站目录 |
+| POST | `/api/sites/{server}` | `{"domain","port","kind","target","https"}`，201 返回这个站点。`https` 只有 caddy 支持，由 Caddy 自己申请证书 |
+| PUT | `/api/sites/{server}/{id}` | 请求同上，200 返回改好的站点，域名或端口变了 `id` 也跟着变。只能改 `managed` 的 |
+| DELETE | `/api/sites/{server}/{id}` | 204。只能删 `managed` 的，不删网站目录。软件停着时也能删 |
 | POST | `/api/sites/{server}/reload` | 204。检查通过才平滑重载 |
-| GET | `/api/sites/{server}/log` | 可写。`{"lines":["…"]}`，最近 200 行 |
+| GET | `/api/sites/{server}/log` | 可写。`{"lines":["…"]}`，最近 200 行：nginx 是访问和出错两份日志按时间合在一起，caddy 是它的服务日志 |
 
-写入前先检查：端口被线路或别的程序占着时 409 `conflict`，`field` 为 `port`。写好后运行软件自己的配置检查，
-不通过就撤回改动，返回 400 `invalid`，`field` 为 `config`，`message` 是检查的输出。
+请求里的值：
 
-审计：`site.create` `site.update` `site.delete` `site.reload`，对象是 `软件/站点 id`。
+- `domain`：一个域名或 IPv4 地址，不接受通配符；中文域名写成 `xn--` 形式。`https` 为 true 时要是公网能解析的域名。
+- `port`：不填或 0 时，`https` 为 443，否则为 80。`https` 也可以用别的端口（例如 443 给了 REALITY 线路时用 8443），
+  但不能是 80；不开 `https` 时不能是 443。
+- `target`：`proxy` 是 `http://` 或 `https://` 加主机加端口，不带路径，不能指向这个站点自己；`static` 是已经存在、
+  软件的账户读得了的目录，`/`、`/etc`、`/root`、整个家目录、隐藏目录这类不行。
+  目录里以 `.` 开头的文件（`/.well-known/` 除外）访客打不开。
+
+写入前先检查：同一个软件里这个域名和端口已经有站点时 409 `conflict`，`field` 为 `domain`；端口被线路（停用的也算）
+或别的程序占着时 409 `conflict`，`field` 为 `port`，`message` 写明端口和占用者，例如
+`port 443/tcp belongs to the line "东京"`。`https` 站点要占自己的端口（TCP 和 UDP）以及 80/tcp，有一个被占就拒绝。
+写好后运行软件自己的配置检查，不通过就撤回改动，返回 400 `invalid`，`field` 为 `config`，`message` 是检查的输出；
+原来的配置本来就有错时也是这样。检查通过但重载失败时同样撤回，返回 502 `tool`。
+
+nginx 站点各是 `/etc/nginx/conf.d/` 里的一个 `mintyx-<id>.conf`，caddy 站点各是 `/etc/caddy/mintyx/` 里的一个
+`<id>.caddy`，第一次建时在 `/etc/caddy/Caddyfile` 末尾加一行 `import`，原有内容不动。
+Caddy 的配置里用了环境变量（`{$…}`）时只能看，`configError` 会说明原因：变量只有服务自己有，面板代为重载会丢掉它们。
+
+审计：`site.create` `site.update` `site.delete` `site.reload`，对象是 `软件/站点 id`，重载是 `软件`。
 
 ### 文件
 
@@ -1158,20 +1187,28 @@ AI 智能体、htop 和 fail2ban（`fail2ban-client status sshd`，列出被挡�
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/files?path=` | `{"path","entries":[{"name","kind","size","mode","owner","modifiedAt","target"}],"truncated"}`。`kind`：`dir` `file` `link` `other`；`mode` 如 `0644`；`target` 是链接指向；最多 5000 项 |
+| GET | `/api/files?path=` | `{"path","entries":[{"name","kind","size","mode","owner","modifiedAt","target","targetKind"}],"truncated"}`，文件夹在前、按名字排。`kind`：`dir` `file` `link` `other`；`size` 只有文件才有；`mode` 如 `0644`；`target` 是链接指向，`targetKind` 是那里的种类（取值同 `kind`，断了的链接为空）；最多 5000 项。不是文件夹时 409 `state` |
 | GET | `/api/files/text?path=` | `{"text","revision"}`。不是普通文件、不是 UTF-8 文本或超过 1 MiB 时 409 `state` |
-| PUT | `/api/files/text` | `{"path","text","revision"}` → `{"revision"}`。`revision` 和现在的不一致（别处改过）时 409，`field` 为 `revision` |
-| GET | `/api/files/content?path=` | 下载，正文是文件本身，带 `Content-Length` |
-| PUT | `/api/files/content?path=&overwrite=` | 上传，正文是文件本身，201。已有同名文件又没带 `overwrite=1` 时 409，`field` 为 `exists`；传到一半断开不留下半个文件 |
+| PUT | `/api/files/text` | `{"path","text","revision"}` → `{"revision"}`。`revision` 和现在的不一致（别处改过）时 409，`field` 为 `revision`。`revision` 为空表示新建，已有同名文件时也是 409 `revision`。`text` 超过 1 MiB 或含空字符时 400 `text` |
+| GET | `/api/files/content?path=` | 下载，正文是文件本身，带 `Content-Length`，支持 `Range` |
+| PUT | `/api/files/content?path=&overwrite=` | 上传，正文是文件本身，201。已有同名文件又没带 `overwrite=1` 时 409，`field` 为 `exists`；最多 2 GiB，超过时 400 `size`；传到一半断开不留下半个文件。不等正文传完就可能回绝并断开连接，客户端传之前先用列表看有没有同名文件 |
 | POST | `/api/files/folder` | `{"path"}`，201 |
-| POST | `/api/files/move` | `{"from","to"}`，204。`to` 已存在时 409 `exists` |
+| POST | `/api/files/move` | `{"from","to"}`，204。`to` 已存在时 409 `exists`，文件夹移进自己里面时 400 `to`。跨磁盘时先复制再删原来的，很大的文件夹要等很久，客户端断开也会做完 |
 | DELETE | `/api/files?path=&recursive=` | 204。目录不空又没带 `recursive=1` 时 409，`field` 为 `notEmpty` |
 
-保存和上传都先写同目录的临时文件再换名，沿用原文件的属主和权限。`/proc`、`/sys`、`/dev`、`/run` 只能看不能改；
-系统目录（`/`、`/etc`、`/usr`、`/bin`、`/lib*`、`/sbin`、`/boot`、`/var`、`/home`、`/root` 等顶层目录本身）和
-面板自己的程序、数据目录不能删、不能改名：403 `forbidden`，`field` 为 `path`。磁盘满时 409，`field` 为 `space`。
+保存和上传都先写同目录的临时文件再换名，沿用原文件的属主和权限；新建的文件和文件夹归所在文件夹的属主，权限 `0644`、`0755`。
+保存或上传到链接时改它指向的文件，删除和改名动的是链接本身。`/proc`、`/sys`、`/dev`、`/run` 只能看不能改；
+系统目录（`/`、`/etc`、`/usr`、`/bin`、`/lib*`、`/sbin`、`/boot`、`/var`、`/home`、`/root` 等顶层目录本身，`/usr` 下一层的
+目录，以及 `/var/lib`、`/var/log`、`/var/cache`、`/var/spool`）不能删、不能改名；面板自己的程序和数据目录（连同里面的文件）
+不能改、不能删、不能改名，装着它们的上级目录不能删、不能改名：403 `forbidden`，`field` 为 `path`。都按去掉链接后的真实路径判断。
+系统自己拒绝（只读的磁盘、锁定的文件）时 403，`field` 为 `denied`；磁盘满时 409，`field` 为 `space`；里面挂着别的磁盘的
+文件夹不能整个删，409 `state`。
 
-审计：`file.save` `file.upload` `file.download` `file.folder` `file.move` `file.delete`，对象是路径。
+Linux 的文件名可以是任意字节。名字不是 UTF-8 时，每个坏字节写成 U+EF80–U+EFFF 里的一个字（依次对应字节 `0x80`–`0xFF`）；
+客户端把收到的名字原样拼回 `path` 就能找到原文件，显示时可以换成 `�`。
+
+审计：`file.save` `file.upload` `file.download` `file.folder` `file.move` `file.delete`，对象是路径，`file.move` 的 `detail` 是新路径。
+删到一半失败时记 `file.delete.fail`、`file.move.fail`。
 
 ### Fail2Ban
 
@@ -1181,8 +1218,8 @@ AI 智能体、htop 和 fail2ban（`fail2ban-client status sshd`，列出被挡�
 {
   "supported": true, "reason": "", "installed": true, "running": true,
   "bannedNow": 2, "bannedTotal": 31, "failedNow": 4, "failedTotal": 512,
-  "addresses": [{"ip": "203.0.113.7", "since": "…", "until": "…"}], // 读不到时间时为 null
-  "days": [{"date": "2026-12-23", "bans": 5}],                      // 最近 14 天，按服务器时区
+  "addresses": [{"ip": "203.0.113.7", "since": "…", "until": "…"}], // 读不到时间时都为 null；永久封禁时只有 until 为 null
+  "days": [{"date": "2026-12-23", "bans": 5}],                      // 最近 14 天，按服务器时区，从旧到新，没有封禁的日子为 0
   "settings": {
     "maxRetry": 5, "findTimeSec": 600, "banTimeSec": 600, "ignore": ["198.51.100.4"], "port": "22",
     "editable": true                                                 // mintyx.local 不是面板写的那种样子时为 false
@@ -1190,17 +1227,25 @@ AI 智能体、htop 和 fail2ban（`fail2ban-client status sshd`，列出被挡�
 }
 ```
 
+`running` 为真表示服务在跑，而且 sshd 规则开着；为假时下面各项都是空的或 0，`editable` 为假。
+次数从 sshd 规则上次启动算起，`days` 数的是 Fail2Ban 日志里的封禁。
+
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| POST | `/api/fail2ban/unban` | `{"ip"}`，204 |
-| PUT | `/api/fail2ban/settings` | 除 `editable` 外的 `settings`，200 返回整个 `GET` 的内容。只改 `mintyx.local` 里 `[sshd]` 的这几项，其余原样保留，再重新加载；加载失败就撤回 |
+| POST | `/api/fail2ban/unban` | `{"ip"}`，204。已经不在封禁中也算成功 |
+| PUT | `/api/fail2ban/settings` | 除 `editable` 外的 `settings`，200 返回整个 `GET` 的内容。只改 `mintyx.local` 里 `[sshd]` 有变化的那几项，其余原样保留，再重启 sshd 规则（只重新加载时，新端口不会换到防火墙规则上），封禁中的 IP 会接着封，已经到期的不会因为时间改长又被封上；启动失败就撤回，为 502 `tool`。`editable` 为假时 409 `state` |
+
+`maxRetry` 为 1–1000；`findTimeSec`、`banTimeSec` 为 1 秒到 10 年，`banTimeSec` 为 -1 表示永久；`ignore` 是 IP 或 CIDR，最多 100 个；
+`port` 是逗号分开的端口或范围，如 `22,2222`、`2000:2100`，最多 15 个，一个范围算两个。没有变化的项不检查。
 
 审计：`fail2ban.unban` `fail2ban.settings`。
 
 ### vnStat
 
 `GET /api/vnstat` → `{"supported","reason","installed","running","interfaces":[{"name","rx","tx","hours":[Slot],"days":[Slot],"months":[Slot]}]}`，
-`Slot` 是 `{"at": "2026-12-23T08:00:00-08:00", "rx": 字节, "tx": 字节}`，从旧到新，最多 24 小时、30 天、12 个月。
+`Slot` 是 `{"at": "2026-12-23T08:00:00-08:00", "rx": 字节, "tx": 字节}`，从旧到新，最近 24 小时、30 天、12 个月，没有流量的可能缺；
+`at` 是这一小时、这一天或这个月的开头，带服务器自己的时区。网卡按总流量从大到小；刚装好还没有数据时为空。
+服务停着时仍给出已经记下的数据。
 
 ### iPerf3
 
@@ -1209,20 +1254,28 @@ AI 智能体、htop 和 fail2ban（`fail2ban-client status sshd`，列出被挡�
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/iperf3` | `{"supported","reason","installed","listening": null 或 {"host","port","until"}}` |
-| POST | `/api/iperf3/listen` | 200，返回 `listening`。临时等一次测速，最多 60 秒，测完或超时就停；防火墙开着时临时放行这个端口，停下时撤掉 |
-| DELETE | `/api/iperf3/listen` | 204 |
-| POST | `/api/iperf3/run` | `{"host","port","reverse"}` → `{"bitsPerSecond","retransmits","samples":[{"second","bitsPerSecond"}]}`，测 10 秒。`reverse` 为真时由对方发给本机。连不上时 502 `tool`；同一时间只跑一个，否则 409 `job` |
+| POST | `/api/iperf3/listen` | 200，返回 `listening`。在 20000–32767 里一个空闲的 TCP 端口上临时等一次测速，最多 60 秒（含测速本身），测完或超时就停；防火墙开着时临时放行这个端口，停下时撤掉。已经在等时返回正在等的那个 |
+| DELETE | `/api/iperf3/listen` | 204。没有在等也算成功 |
+| POST | `/api/iperf3/run` | `{"host","port","reverse"}` → `{"bitsPerSecond","retransmits","samples":[{"second","bitsPerSecond"}]}`，测 10 秒。`reverse` 为真时由对方发给本机。`bitsPerSecond` 是接收方收到的速度。连不上、25 秒内没有结果或域名解析不了时 502 `tool`；同一时间只跑一个，否则 409 `job`。`host` 是本机的地址时为 400 |
 
-审计：`iperf3.listen` `iperf3.run`。
+`listening.host` 是设置里的 `publicHost`，没填时为 `""`，由客户端换成自己连服务器用的地址。
+iPerf3 以 `nobody` 运行，面板停下或被杀时内核随之结束它；放行的端口先记在数据库里再放行，面板来不及撤掉的，下次启动时撤。
+
+审计：`iperf3.listen`，对象是端口；`iperf3.run`，对象是对方地址。
 
 ### 进程
 
 `GET /api/host/processes`，可写 → `{"processes":[{"pid","started","name","command","user","cpuPercent","memory","role"}]}`。
 只读 `/proc`；`cpuPercent` 是两次读取之间的占用，一个核满载为 100；`started` 是开机以来的时钟滴答，用来认准是同一个进程；
-`role` 是 `system`（1 号进程、内核线程、systemd 自己的服务）、`panel`、`xray`、`caddy`、`ssh` 或 `""`。
+`role` 是 `system`（1 号进程、内核线程、systemd 自己的服务、D-Bus、`dhclient` 这类给服务器领网络地址的程序）、`panel`、`xray`、`caddy`（跑 Naive 线路的那个）、`ssh` 或 `""`，
+看的是程序文件在哪，不看它自称的名字。按 `cpuPercent` 从高到低排，一样时内存大的在前。`memory` 是占用的内存，字节；
+`command` 最多 1000 字，内核线程为 `""`；`user` 没有对应账户时是数字。已经结束、还没被收走的进程不列。
+第一次请求要等约 0.4 秒读两次，15 秒内再请求就和上一次比，不用等。读不了 `/proc` 时 409，`field` 为 `host`。
 
 `POST /api/host/processes/{pid}/end`，`{"started","force"}` → 204。`force` 为假发 SIGTERM，为真发 SIGKILL。
-`role` 不是 `""` 的为 403 `forbidden`，`field` 为 `pid`；`started` 对不上为 409 `state`。审计：`process.end`，对象是进程名。
+`started` 从列表里原样带回，缺了为 400；进程已经不在为 404，`started` 对不上（编号换了别的进程）为 409 `state`。
+`role` 不是 `""` 的为 403 `forbidden`，`field` 为 `pid`。204 只表示信号已发出：不理会 SIGTERM 的进程要再读列表才看得出来。
+审计：`process.end`，对象是进程名，`detail` 是编号和是否强制。
 
 ### 端口放行和网络加速
 
@@ -1232,8 +1285,9 @@ AI 智能体、htop 和 fail2ban（`fail2ban-client status sshd`，列出被挡�
 {
   "firewall": {
     "backend": "ufw",                 // ufw | firewalld | ""（没有认得的防火墙，或没打开）
-    "ports": [{"from": 443, "to": 443, "proto": "tcp", "line": "首尔", "locked": false}]
-    // proto 为 "" 表示 TCP 和 UDP；line 是用这个端口的线路名；locked：SSH、面板自己或启用的线路在用，不能关
+    "ports": [{"from": 443, "to": 443, "proto": "tcp", "line": "首尔", "locked": true, "lockedBy": "line"}]
+    // proto 为 "" 表示 TCP 和 UDP；from 和 to 不同是一段端口；line 是用这个端口的线路名，停用的也写，几条时用 ", " 隔开；
+    // locked 为 true 时不能关，lockedBy 是原因，不锁时为 ""
   },
   "boost": {"supported": true, "on": true, "congestion": "bbr", "qdisc": "fq"}
 }
@@ -1241,21 +1295,40 @@ AI 智能体、htop 和 fail2ban（`fail2ban-client status sshd`，列出被挡�
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| POST | `/api/host/firewall` | `{"port","proto"}`，204。没有认得的防火墙时 409 `state` |
-| DELETE | `/api/host/firewall/{proto}/{port}` | 204。`locked` 的为 409，`field` 为 `port` |
-| PUT | `/api/host/boost` | `{"on"}`，200 返回 `boost`。写 `/etc/sysctl.d/90-mintyx-bbr.conf` 并立即生效，读回来不对就撤回；关掉时删掉这个文件，换回系统原来的值 |
+| POST | `/api/host/firewall` | `{"port","proto"}`，204。`proto` 为 `tcp`、`udp` 或 `""`（两种各放一条）；已经放行的不再加。没有认得的防火墙时 409 `state`，防火墙拒绝时 502 `tool` |
+| DELETE | `/api/host/firewall/{proto}/{port}` | 204。`proto` 为 `tcp`、`udp` 或 `any`（列表里 `proto` 为 `""` 的），`port` 是 `443` 或 `8000-8100`，要和列表里的一条完全一致，否则 404。`locked` 的为 409，`field` 为 `port`；关完再读一遍，还在就是 502 `tool` |
+| PUT | `/api/host/boost` | `{"on"}`，200 返回 `boost`。写 `/etc/sysctl.d/90-mintyx-bbr.conf` 并立即生效，读回来不对就撤回；关掉时删掉这个文件，换回系统原来的值。内核没有 BBR（`supported` 为 false），或别的文件也设了它、改了也会被盖掉时 409 `state`，`message` 写明是哪个文件；面板改不了内核参数（比如在容器里）时 409 `host` |
 
-审计：`firewall.open` `firewall.close` `boost.on` `boost.off`。
+`lockedBy` 有几个原因时取最前面的：
+
+| 值 | 不能关的原因 |
+|---|---|
+| `ssh` | SSH 在用。sshd 配置里的端口和它真正监听的端口都算，查不出来时按 22 |
+| `panel` | 面板在用；经反向代理打开面板时，是代理对外的那个端口 |
+| `line` | 启用的线路在用。线路停用后可以关，再启用时面板会重新放行 |
+| `certificate` | 80/tcp，有线路用自动证书，续签时要用 |
+| `rule` | 这条防火墙规则管的不只是端口（指定了来源或网卡、按程序名放行、一条多个端口），只能在终端里改 |
+
+用户在这里放行的端口归用户，删除线路时面板不会撤掉它。
+
+审计：`firewall.open` `firewall.close`（对象如 `8080/tcp`，失败另记 `.fail`），`boost.on` `boost.off`。
 
 ### Claude Code 和 Codex
 
 这两个在终端里用，这里只有登录状态和常用设置，只管 root 的那一份。
 
 `GET /api/agents` → `{"supported","reason","agents":[{"id","installed","version","signedIn","account","plan","model","models","commands"}]}`，
-`id` 为 `claude-code` 或 `codex`；`signedIn` 问不出来时为 `null`；`model` 为 `""` 表示用它自己的默认；`models` 是可选的模型；
+`id` 为 `claude-code` 或 `codex`，没装的也列；`signedIn` 问不出来时为 `null`；`account` 是登录的邮箱，问不出来为 `""`（Codex 从不给出）；
+`plan` 为 `api`（用密钥，按量付费）、`chatgpt`（Codex 用 ChatGPT 账户登录）、Claude 的套餐名（如 `pro` `max`）或 `""`；
+`model` 为 `""` 表示用它自己的默认；`models` 是建议的模型：Claude Code 是始终指向最新版的别名，Codex 没有别名，是写进这一版面板时的型号。
 `commands` 是 `{"open","signIn","signOut","update"}`，客户端在终端窗口里运行，面板不代为执行，也不读写登录凭据。
 
+`signIn` 适合没有浏览器的服务器：命令给出一个网址，在自己的电脑或手机上打开并登录。Claude Code 登录后网页给一段代码，粘贴回终端；
+Codex 是在网页上输入终端里显示的代码，要先在 ChatGPT 的安全设置里打开「设备代码登录」，客户端要把这一点告诉用户。
+
 `PUT /api/agents/{id}/model`，`{"model"}` → 204。只改它自己配置文件里的模型一项，其余原样保留；`""` 去掉这一项。
+不在 `models` 里的名字也收（字母、数字和 `._:/@+-`，末尾可以带 `[1m]` 这样的后缀），写错了要到它运行时才报错。没装，或配置文件读不懂、是符号链接时
+409 `state`，文件不动。运行中的会话不受影响，下次打开才用新模型。
 审计：`agent.model`，对象是 `id`，`detail` 是新模型。
 
 ## 终端
