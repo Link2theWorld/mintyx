@@ -1187,11 +1187,11 @@ Caddy 的配置里用了环境变量（`{$…}`）时只能看，`configError` �
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/files?path=` | `{"path","entries":[{"name","kind","size","mode","owner","modifiedAt","target","targetKind"}],"truncated"}`，文件夹在前、按名字排。`kind`：`dir` `file` `link` `other`；`size` 只有文件才有；`mode` 如 `0644`；`target` 是链接指向，`targetKind` 是那里的种类（取值同 `kind`，断了的链接为空）；最多 5000 项。不是文件夹时 409 `state` |
+| GET | `/api/files?path=` | `{"path","entries":[{"name","kind","size","mode","owner","modifiedAt","target","targetKind"}],"truncated","free"}`，文件夹在前、按名字排。`kind`：`dir` `file` `link` `other`；`size` 只有文件才有；`mode` 如 `0644`；`target` 是链接指向，`targetKind` 是那里的种类（取值同 `kind`，断了的链接为空）；最多 5000 项。`free` 是这个文件夹所在磁盘还能放多少字节，读不到时为 `null`。不是文件夹时 409 `state` |
 | GET | `/api/files/text?path=` | `{"text","revision"}`。不是普通文件、不是 UTF-8 文本或超过 1 MiB 时 409 `state` |
 | PUT | `/api/files/text` | `{"path","text","revision"}` → `{"revision"}`。`revision` 和现在的不一致（别处改过）时 409，`field` 为 `revision`。`revision` 为空表示新建，已有同名文件时也是 409 `revision`。`text` 超过 1 MiB 或含空字符时 400 `text` |
 | GET | `/api/files/content?path=` | 下载，正文是文件本身，带 `Content-Length`，支持 `Range` |
-| PUT | `/api/files/content?path=&overwrite=` | 上传，正文是文件本身，201。已有同名文件又没带 `overwrite=1` 时 409，`field` 为 `exists`；最多 2 GiB，超过时 400 `size`；传到一半断开不留下半个文件。不等正文传完就可能回绝并断开连接，客户端传之前先用列表看有没有同名文件 |
+| PUT | `/api/files/content?path=&overwrite=` | 上传，正文是文件本身，201。已有同名文件又没带 `overwrite=1` 时 409，`field` 为 `exists`；最多 2 GiB，超过时 400 `size`；传到一半断开不留下半个文件。不等正文传完就可能回绝并断开连接，客户端传之前先用列表看有没有同名文件、`free` 够不够放 |
 | POST | `/api/files/folder` | `{"path"}`，201 |
 | POST | `/api/files/move` | `{"from","to"}`，204。`to` 已存在时 409 `exists`，文件夹移进自己里面时 400 `to`。跨磁盘时先复制再删原来的，很大的文件夹要等很久，客户端断开也会做完 |
 | DELETE | `/api/files?path=&recursive=` | 204。目录不空又没带 `recursive=1` 时 409，`field` 为 `notEmpty` |

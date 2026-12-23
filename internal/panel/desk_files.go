@@ -81,7 +81,11 @@ func (s *Server) listFiles(w http.ResponseWriter, r *http.Request) {
 	for _, e := range found {
 		entries = append(entries, fileEntryDTO(e))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"path": hostfiles.Escape(p), "entries": entries, "truncated": more})
+	var free *uint64
+	if n, ok := s.files.Free(p); ok {
+		free = &n
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"path": hostfiles.Escape(p), "entries": entries, "truncated": more, "free": free})
 }
 
 func (s *Server) getFileText(w http.ResponseWriter, r *http.Request) {

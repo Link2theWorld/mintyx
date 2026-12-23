@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -90,12 +91,18 @@ func TestFilesListAndText(t *testing.T) {
 		Path      string         `json:"path"`
 		Entries   []fileEntryDTO `json:"entries"`
 		Truncated bool           `json:"truncated"`
+		Free      *uint64        `json:"free"`
 	}](t, f.do("GET", "/api/files?path=/home/you/../me/", nil, withCookie(c)))
 	if list.Path != "/home/me" || list.Truncated || len(list.Entries) != 1 {
 		t.Fatalf("list = %+v", list)
 	}
 	if e := list.Entries[0]; e.Name != "说明 1.txt" || e.Kind != "file" || e.Size != 9 || e.Mode != "0640" || e.ModifiedAt.IsZero() {
 		t.Errorf("entry = %+v", e)
+	}
+
+	// Only Linux tells how much room there is.
+	if (list.Free != nil) != (runtime.GOOS == "linux") || (list.Free != nil && *list.Free == 0) {
+		t.Errorf("free = %v", list.Free)
 	}
 
 	type textBody struct{ Text, Revision string }

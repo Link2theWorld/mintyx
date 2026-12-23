@@ -177,6 +177,17 @@ func (f *Files) List(p string) (entries []Entry, more bool, err error) {
 	return entries, more, nil
 }
 
+// Free is how many more bytes fit on the disk the directory p is on; ok is false when the system
+// does not say.
+func (f *Files) Free(p string) (bytes uint64, ok bool) {
+	dir, _, err := f.open(p, fs.FileMode.IsDir)
+	if err != nil {
+		return 0, false
+	}
+	defer dir.Close()
+	return freeSpace(dir)
+}
+
 func (e Entry) folder() bool { return e.Kind == KindDir || e.TargetKind == KindDir }
 
 func kindOf(m fs.FileMode) string {
