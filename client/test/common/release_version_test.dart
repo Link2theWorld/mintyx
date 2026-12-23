@@ -67,9 +67,25 @@ void main() {
     });
 
     test('prints back the tag it was read from', () {
-      for (final tag in ['v1.2.3', 'v1.2.3-pre.4', 'v1.2.3-rs.1+2']) {
+      for (final tag in [
+        'v1.2.3',
+        'v1.2.3-pre.4',
+        'v1.2.3-rs.1+2',
+        'concord-v1.2.3',
+        'android-v1.2.3-pre.4+1',
+      ]) {
         expect(_v(tag).toString(), tag);
       }
+    });
+
+    test('an edition tag names its line and is compared by its version', () {
+      expect(_v('concord-v4.1.0').line, ReleaseLine.concord);
+      expect(_v('concord-v4.1.0').concord, isTrue);
+      expect(_v('android-v1.0.0').line, ReleaseLine.android);
+      expect(_v('android-v1.0.0').concord, isFalse);
+      expect(_v('android-v1.0.1'), greaterThan(_v('android-v1.0.0')));
+      expect(ReleaseVersion.tryParse('ios-v1.0.0'), isNull);
+      expect(ReleaseVersion.tryParse('android-v1.0'), isNull);
     });
   });
 

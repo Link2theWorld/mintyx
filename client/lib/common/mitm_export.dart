@@ -128,13 +128,7 @@ String mitmHar(
       'httpVersion': exchange.proto,
       'cookies': const [],
       'headers': _harHeaders(exchange.requestHeader),
-      'queryString': [
-        for (final MapEntry(key: name, value: values)
-            in (Uri.tryParse(exchange.url)?.queryParametersAll ??
-                    const <String, List<String>>{})
-                .entries)
-          for (final value in values) {'name': name, 'value': value},
-      ],
+      'queryString': _harQuery(exchange.url),
       'headersSize': -1,
       'bodySize': exchange.requestSize,
       if (requestText != null)
@@ -177,4 +171,31 @@ String mitmHar(
       'entries': [entry],
     },
   });
+}
+
+List<Map<String, String>> _harQuery(String url) {
+  final uri = Uri.tryParse(url);
+  if (uri == null) {
+    return const [];
+  }
+  try {
+    return [
+      for (final MapEntry(key: name, value: values)
+          in uri.queryParametersAll.entries)
+        for (final value in values) {'name': name, 'value': value},
+    ];
+  } on FormatException {
+    // An escape that is not UTF-8, as a GBK query is, cannot be decoded.
+    return [
+      for (final pair in uri.query.split('&'))
+        if (pair.isNotEmpty)
+          switch (pair.indexOf('=')) {
+            -1 => {'name': pair, 'value': ''},
+            final at => {
+              'name': pair.substring(0, at),
+              'value': pair.substring(at + 1),
+            },
+          },
+    ];
+  }
 }

@@ -62,8 +62,8 @@ ArgParser createPackageArgParser() {
     ..addOption(
       'tag',
       help:
-          'Release tag the build is named after; defaults to the v* tag on '
-          'HEAD, else a nightly name.',
+          'Release tag the build is named after; defaults to the tag of its '
+          'line on HEAD, else a nightly name.',
     )
     ..addOption('out', defaultsTo: 'dist', help: 'Output directory.')
     ..addOption(
@@ -355,7 +355,11 @@ Future<int> _package(ArgResults results) async {
   if (concord && os == ReleaseOs.linux) {
     _validateConcordLinux(arch, targets);
   }
-  final line = concord ? ReleaseLine.concord : detectReleaseLine(root);
+  final line = concord
+      ? ReleaseLine.concord
+      : os == ReleaseOs.android
+      ? ReleaseLine.android
+      : detectReleaseLine(root);
   final resolved = await resolveVersion(
     root,
     tag: results['tag'] as String?,
@@ -370,7 +374,7 @@ Future<int> _package(ArgResults results) async {
     version: resolved.version,
     channel: env,
     commit: resolved.commit,
-    pubspecVersion: concord && resolved.tag != null
+    pubspecVersion: editionOfTag(resolved.tag ?? '') != null
         ? '${resolved.version.split('-').first}+${pubspecVersion.split('+').last}'
         : pubspecVersion,
     description: pubspecDescriptionOf(root),

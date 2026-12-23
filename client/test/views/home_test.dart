@@ -8,6 +8,7 @@ import 'package:fl_clash/core/desktop/concord_service.dart';
 import 'package:fl_clash/core/desktop/lifecycle.dart';
 import 'package:fl_clash/core/desktop/model.dart';
 import 'package:fl_clash/core/interface.dart';
+import 'package:fl_clash/core/lib.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/node_exits.dart';
@@ -63,6 +64,8 @@ const _global = Group(
 );
 
 class _MockCore extends Mock implements CoreHandlerInterface {}
+
+class _MockPhoneCore extends Mock implements CoreLib {}
 
 class _Ips extends OutboundIpProbe {
   @override
@@ -264,6 +267,86 @@ void main() {
     expect(find.text(l10n.currentNode('Tokyo')), findsOneWidget);
     expect(find.text(l10n.udpVia('Tokyo hy2')), findsOneWidget);
     expect(find.text(l10n.udpPairHint), findsNothing);
+  });
+
+  group('on a phone, whose VPN service holds the tunnel', () {
+    Future<void> pumpPhone(
+      WidgetTester tester, {
+      required GuardState state,
+      bool running = true,
+      bool lockdownReadable = false,
+    }) async {
+      _useTallView(tester);
+      final phone = _MockPhoneCore();
+      when(
+        phone.getGuardStatus,
+      ).thenAnswer((_) async => GuardStatus(state: state));
+      await tester.pumpWidget(
+        _app(
+          core: phone,
+          running: running,
+          extra: [
+            systemLockdownReadableProvider.overrideWithValue(lockdownReadable),
+          ],
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+    }
+
+    testWidgets('a run without a kill switch still reads as connected', (
+      tester,
+    ) async {
+      await pumpPhone(tester, state: GuardState.off);
+
+      final l10n = currentAppLocalizations;
+      expect(_state(l10n.connected), findsOneWidget);
+      expect(find.text(l10n.systemLockdownOff), findsNothing);
+      expect(_button(l10n.openVpnSettings), findsNothing);
+
+      await _openDetails(tester);
+      expect(find.text(l10n.guardTunnelDesc), findsOneWidget);
+    });
+
+    testWidgets('a missing kill switch the app can read about is spelled out '
+        'beside the way to turn it on', (tester) async {
+      await pumpPhone(tester, state: GuardState.off, lockdownReadable: true);
+
+      final l10n = currentAppLocalizations;
+      expect(_state(l10n.connected), findsOneWidget);
+      expect(find.text(l10n.systemLockdownOff), findsOneWidget);
+      expect(_button(l10n.openVpnSettings), findsOneWidget);
+    });
+
+    testWidgets('a run the system locks down reads as protected', (
+      tester,
+    ) async {
+      await pumpPhone(
+        tester,
+        state: GuardState.protected,
+        lockdownReadable: true,
+      );
+
+      final l10n = currentAppLocalizations;
+      expect(_state(l10n.guardProtected), findsOneWidget);
+      expect(find.text(l10n.systemLockdownOff), findsNothing);
+      expect(_button(l10n.openVpnSettings), findsNothing);
+    });
+
+    testWidgets('stopped, it promises no kill switch', (tester) async {
+      await pumpPhone(
+        tester,
+        state: GuardState.off,
+        running: false,
+        lockdownReadable: true,
+      );
+
+      final l10n = currentAppLocalizations;
+      expect(_state(l10n.guardOff), findsOneWidget);
+      expect(find.text(l10n.systemLockdownOff), findsNothing);
+      await _openDetails(tester);
+      expect(find.text(l10n.guardTunnelDesc), findsOneWidget);
+    });
   });
 
   testWidgets('connected, the card shows the exit address, copied by a press, '
@@ -1286,6 +1369,27 @@ void main() {
     expect(setup.runs, [false]);
   });
 
+  testWidgets('a run still waiting for consent reads as connecting', (
+    tester,
+  ) async {
+    _useTallView(tester);
+    final setup = _RecordingSetupAction();
+    await tester.pumpWidget(
+      _app(
+        core: core,
+        extra: [
+          setupActionProvider.overrideWith(() => setup),
+          serviceStartingProvider.overrideWithBuild((_, _) => true),
+        ],
+      ),
+    );
+    await tester.pump();
+
+    expect(_state(currentAppLocalizations.connecting), findsOneWidget);
+    await tester.tap(find.widgetWithGlyph(PowerButton, AppGlyphs.stop));
+    expect(setup.runs, [false]);
+  });
+
   group('the strict mode switch', () {
     Future<_RecordingCommonAction> pumpSwitch(
       WidgetTester tester, {
@@ -1761,7 +1865,7 @@ void main() {
       final l10n = currentAppLocalizations;
       expect(desktop, contains(l10n.lanAllowList));
       expect(android, isNot(contains(l10n.lanAllowList)));
-      expect(android, l10n.homeTipPurpose);
+      expect(android, l10n.guardTunnelDesc);
     });
   });
 }

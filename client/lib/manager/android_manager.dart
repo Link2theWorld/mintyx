@@ -84,6 +84,12 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
   }
 
   @override
+  void onServiceStarted() {
+    ref.read(serviceStartingProvider.notifier).value = false;
+    super.onServiceStarted();
+  }
+
+  @override
   void onServiceStopped([ServiceStartFailure? failure]) {
     unawaited(ref.read(setupActionProvider.notifier).setRunning(false));
     if (failure != null) {

@@ -125,10 +125,9 @@ asks for nothing. The tap runs `SetupAction.restartVpn`: a stop, then a start, a
 
 | `VpnOptions` field     | Taken from                                                    | The service reads it                   |
 |------------------------|---------------------------------------------------------------|----------------------------------------|
-| `enable`               | `VpnProps.enable`, off in safe mode                           | always                                 |
+| `enable`               | off in safe mode only                                         | always                                 |
 | `stack`                | `Tun.stack`                                                   | with the VPN                           |
 | `ipv6`, `dnsHijacking` | `VpnProps`                                                    | with the VPN                           |
-| `allowBypass`          | `VpnProps`                                                    | with the VPN                           |
 | `accessControlProps`   | `VpnProps.accessControlProps`                                 | `enable`, `mode` and that mode's list  |
 | `systemProxy`          | `VpnProps.systemProxy`, off under local auth or safe mode     | with the VPN                           |
 | `port`                 | `PatchClashConfig.mixedPort`                                  | with `systemProxy`                     |

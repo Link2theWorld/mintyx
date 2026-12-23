@@ -294,10 +294,14 @@ fn adopt_core_owner(command: &mut Command) -> Result<(), Error> {
     let Some((uid, gid)) = super::macos::core_owner() else {
         return Ok(());
     };
+    #[cfg(concord_edition)]
+    let effective_gid = killswitch::core_bypass_gid();
+    #[cfg(not(concord_edition))]
+    let effective_gid = 0;
     // SAFETY: async-signal-safe calls touching only this child, before exec.
     unsafe {
         command.pre_exec(move || {
-            if libc::setregid(gid, 0) != 0 || libc::setreuid(uid, 0) != 0 {
+            if libc::setregid(gid, effective_gid) != 0 || libc::setreuid(uid, 0) != 0 {
                 return Err(Error::last_os_error());
             }
             Ok(())

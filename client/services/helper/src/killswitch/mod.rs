@@ -22,6 +22,8 @@ pub(crate) use linux::start_watchdog;
 pub(crate) use linux::{core_bypass_gid, revert_dns_all, stop_watchdog, write_root};
 #[cfg(target_os = "macos")]
 use macos as platform;
+#[cfg(all(target_os = "macos", concord_edition))]
+pub(crate) use macos::core_bypass_gid;
 #[cfg(target_os = "macos")]
 pub(crate) use macos::{read_root, remove_root, write_root};
 #[cfg(target_os = "windows")]
@@ -288,6 +290,30 @@ const LOCAL_PREFIXES: [&str; 9] = [
     "fc00::/7",
     "ff00::/8",
 ];
+
+/// Where the group that marks the Core's own traffic is picked from, clear of the
+/// numbers accounts use.
+#[cfg(any(target_os = "linux", target_os = "macos", test))]
+const CORE_GID_BASE: u32 = 1_950_000_000;
+#[cfg(any(target_os = "linux", target_os = "macos", test))]
+const CORE_GID_SPAN: u32 = 100_000_000;
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn random_u32() -> u32 {
+    use std::io::Read;
+
+    let mut bytes = [0u8; 4];
+    if std::fs::File::open("/dev/urandom")
+        .and_then(|mut file| file.read_exact(&mut bytes))
+        .is_ok()
+    {
+        return u32::from_ne_bytes(bytes);
+    }
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.subsec_nanos());
+    std::process::id().wrapping_mul(2_654_435_761) ^ nanos
+}
 
 /// The Core reaches its nodes and names as root through these, so they stay open.
 pub(crate) fn guarded_ssh_ports(ports: &[u32]) -> Vec<u16> {

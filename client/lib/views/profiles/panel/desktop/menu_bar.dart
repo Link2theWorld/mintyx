@@ -286,8 +286,8 @@ class _PanelMenuBarClockState extends ConsumerState<PanelMenuBarClock> {
     }
     final l = context.appLocalizations;
     final hour = time.hour % 12 == 0 ? 12 : time.hour % 12;
-    final meridiem = time.hour < 12 ? l.panelClockAm : l.panelClockPm;
-    return '$hour:$minute $meridiem';
+    final half = time.hour < 12 ? l.panelClockAm : l.panelClockPm;
+    return l.panelClockTime('$hour:$minute', half);
   }
 
   List<PopupMenuItem> _items(BuildContext context) {

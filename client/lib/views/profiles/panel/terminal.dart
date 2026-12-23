@@ -6,9 +6,12 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/panel_client.dart';
 import 'package:fl_clash/providers/panel.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
+import 'package:fl_clash/views/profiles/panel/terminal_link.dart';
 import 'package:fl_clash/widgets/widgets.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:xterm2/xterm.dart';
 
 /// A terminal window can start a fresh shell after losing its WebSocket.
@@ -202,6 +205,19 @@ class _PanelTerminalViewState extends ConsumerState<PanelTerminalView> {
   Future<PanelApi> _openApi() =>
       ref.read(panelApiProvider(widget.serverId).future);
 
+  void _openLink(CellOffset cell) {
+    if (terminalLinkAt(_session.terminal, cell) case final link?) {
+      unawaited(launchUrl(link));
+    }
+  }
+
+  Future<void> _paste() async {
+    final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+    if (text != null) {
+      _session.terminal.paste(text);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -228,20 +244,26 @@ class _PanelTerminalViewState extends ConsumerState<PanelTerminalView> {
             theme: TerminalThemes.defaultTheme,
             padding: const EdgeInsets.all(8),
             autofocus: true,
+            onTapUp: (_, cell) => _openLink(cell),
           ),
           ValueListenableBuilder(
             valueListenable: _session._canReconnect,
             builder: (context, canReconnect, _) {
-              if (!canReconnect) return const SizedBox.shrink();
+              final l = context.appLocalizations;
+              // A touch keyboard has no paste key.
+              final pastes = system.isMobile && !canReconnect;
+              if (!canReconnect && !pastes) return const SizedBox.shrink();
               return Align(
                 alignment: Alignment.topRight,
                 child: Padding(
                   padding: const EdgeInsets.all(8),
                   child: TonalButton(
                     size: TonalButtonSize.bar,
-                    glyph: AppGlyphs.refresh,
-                    label: context.appLocalizations.panelConnectionReconnect,
-                    onPressed: () => _session._reconnect(_openApi),
+                    glyph: pastes ? AppGlyphs.paste : AppGlyphs.refresh,
+                    label: pastes ? l.paste : l.panelConnectionReconnect,
+                    onPressed: () => pastes
+                        ? unawaited(_paste())
+                        : _session._reconnect(_openApi),
                   ),
                 ),
               );

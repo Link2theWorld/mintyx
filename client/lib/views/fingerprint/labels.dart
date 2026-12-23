@@ -1,6 +1,7 @@
 import 'package:fl_clash/common/fingerprint_marks.dart';
 import 'package:fl_clash/common/fingerprint_report.dart';
 import 'package:fl_clash/common/icu.dart';
+import 'package:fl_clash/common/root_certificates.dart';
 import 'package:fl_clash/common/string.dart';
 import 'package:fl_clash/common/system_identity.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -82,6 +83,7 @@ extension FingerprintCheckLabel on FingerprintCheck {
     FingerprintCheck.computerName => l.fingerprintComputerName,
     FingerprintCheck.inputMethod => l.fingerprintInputMethod,
     FingerprintCheck.adTracking => l.fingerprintAdTracking,
+    FingerprintCheck.rootCertificates => l.fingerprintRoots,
     FingerprintCheck.browserInterface => l.fingerprintInterfaceLanguage,
     FingerprintCheck.webRtc => l.fingerprintWebRtc,
     FingerprintCheck.userAgent => l.fingerprintUserAgent,
@@ -116,6 +118,7 @@ extension FingerprintCheckLabel on FingerprintCheck {
     FingerprintCheck.computerName => AppGlyphs.account,
     FingerprintCheck.inputMethod => AppGlyphs.keyboard,
     FingerprintCheck.adTracking => AppGlyphs.eye,
+    FingerprintCheck.rootCertificates => AppGlyphs.certificate,
     FingerprintCheck.browserInterface => AppGlyphs.appsList,
     FingerprintCheck.browserAddress => AppGlyphs.eye,
     FingerprintCheck.webRtc => AppGlyphs.camera,
@@ -136,6 +139,7 @@ extension FingerprintCheckLabel on FingerprintCheck {
     FingerprintCheck.browserAddress ||
     FingerprintCheck.webRtc ||
     FingerprintCheck.computerName ||
+    FingerprintCheck.rootCertificates ||
     FingerprintCheck.browserResolver => true,
     _ => false,
   };
@@ -229,6 +233,12 @@ class FingerprintWording {
         country: null,
         text: value.split('\n').first,
       ),
+      FingerprintCheck.rootCertificates => (
+        country: fit == CheckVerdict.risk ? null : item.country,
+        text: fit == CheckVerdict.risk
+            ? l.fingerprintRootChannel
+            : l.fingerprintRootsAdded(value.split('\n').length),
+      ),
       FingerprintCheck.userAgent => (
         country: null,
         text: value.split(' · ').first,
@@ -303,7 +313,8 @@ class FingerprintWording {
               : l.fingerprintNotFound,
         FingerprintCheck.location || FingerprintCheck.adTracking =>
           verdict == CheckVerdict.good ? l.disabled : l.enabled,
-        FingerprintCheck.inputMethod => l.fingerprintNotFound,
+        FingerprintCheck.inputMethod ||
+        FingerprintCheck.rootCertificates => l.fingerprintNotFound,
         _ => l.fingerprintUnknown,
       };
 
@@ -332,6 +343,10 @@ class FingerprintWording {
           FingerprintMark.altered => l.fingerprintAlteredTip,
           FingerprintMark.named => l.fingerprintComputerNameTip,
           FingerprintMark.online => l.fingerprintOnlineInputTip,
+          FingerprintMark.intercepting => l.fingerprintRootChannelTip,
+          FingerprintMark.intercepted => l.fingerprintRootBrowserTip,
+          FingerprintMark.vouching => l.fingerprintRootWebTip,
+          FingerprintMark.visited => l.fingerprintRootOtherTip,
         },
       if (item.check == FingerprintCheck.browserLanguage &&
           item.verdict == CheckVerdict.notice)
@@ -342,6 +357,42 @@ class FingerprintWording {
     ];
     return tips.isEmpty ? null : tips.join('\n');
   }
+
+  /// Whose a certificate is, from where, and until when.
+  String rootFactsOf(RootCertificate root) => [
+    ?switch (root.maker) {
+      RootMaker.adBlocker => l.fingerprintRootAdBlocker,
+      RootMaker.developer => l.fingerprintRootDeveloper,
+      RootMaker.antivirus => l.fingerprintRootAntivirus,
+      RootMaker.workplace => l.fingerprintRootWorkplace,
+      null => root.organization,
+    },
+    if (root.home case final home?) countryNameOf(l, home),
+    if (root.until case final until?)
+      l.fingerprintRootUntil(until.toIso8601String().split('T').first),
+  ].join(' · ');
+
+  String rootTipOf(RootCertificate root) {
+    if (isAcademicChannelRoot(root)) return l.fingerprintRootChannelTip;
+    final expected = expectation;
+    return [
+      if (expected != null)
+        switch ((root.home, expected.rootVerdict(root))) {
+          (final home?, CheckVerdict.good) => l.fingerprintRootLocalTip(
+            countryNameOf(l, home),
+          ),
+          (final home?, _) => _foreignRootTip(home, expected),
+          _ => l.fingerprintRootUnplacedTip,
+        },
+      root.isForWeb ? l.fingerprintRootWebTip : l.fingerprintRootOtherTip,
+    ].join('\n\n');
+  }
+
+  String _foreignRootTip(String home, FingerprintExpectation expected) =>
+      l.fingerprintRootForeignTip(
+        countryNameOf(l, home),
+        countryNameOf(l, expected.countryCode),
+      );
 
   String? _misfitTip(FingerprintItem item) {
     if (item.fit != CheckVerdict.notice && item.fit != CheckVerdict.risk) {
@@ -362,6 +413,14 @@ class FingerprintWording {
       FingerprintCheck.region => l.fingerprintRegionTip,
       FingerprintCheck.location => l.fingerprintLocationTip,
       FingerprintCheck.adTracking => l.fingerprintAdTrackingTip,
+      FingerprintCheck.rootCertificates => switch ((
+        item.country,
+        expectation,
+      )) {
+        (final home?, final expected?) when item.fit == CheckVerdict.notice =>
+          _foreignRootTip(home, expected),
+        _ => null,
+      },
       FingerprintCheck.exitCountry => l.fingerprintExitTip,
       FingerprintCheck.exitType => l.fingerprintHostingTip,
       FingerprintCheck.exitReputation => l.fingerprintReputationTip,

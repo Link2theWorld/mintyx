@@ -1,3 +1,4 @@
+use super::{CORE_GID_BASE, CORE_GID_SPAN};
 use ipnet::IpNet;
 use std::fmt::Write;
 use std::net::Ipv4Addr;
@@ -38,8 +39,6 @@ const DEFAULT_TUN_DNS: Ipv4Addr = Ipv4Addr::new(198, 18, 0, 2);
 const ALT_TUN_DNS: Ipv4Addr = Ipv4Addr::new(198, 18, 0, 1);
 
 /// Above systemd/podman subgid ranges (`0x70000000`) and below `i32::MAX`.
-const CORE_GID_BASE: u32 = 1_950_000_000;
-const CORE_GID_SPAN: u32 = 100_000_000;
 
 const DHCP_V4: [&str; 4] = [
     "255.255.255.255/32",
@@ -441,7 +440,8 @@ pub(super) use platform::{
 mod platform {
     use super::*;
     use crate::killswitch::{
-        guarded_ssh_ports, parse_lan_prefixes, GuardState, GuardStatus, DEFAULT_SSH_PORTS, GUARD,
+        guarded_ssh_ports, parse_lan_prefixes, random_u32, GuardState, GuardStatus,
+        DEFAULT_SSH_PORTS, GUARD,
     };
     use crate::service::hub::log_message;
     use once_cell::sync::OnceCell;
@@ -493,20 +493,6 @@ mod platform {
             let subgids = fs::read_to_string("/etc/subgid").unwrap_or_default();
             pick_unused_gid(seed, &groups, &subgids)
         })
-    }
-
-    fn random_u32() -> u32 {
-        let mut bytes = [0u8; 4];
-        if File::open("/dev/urandom")
-            .and_then(|mut file| file.read_exact(&mut bytes))
-            .is_ok()
-        {
-            return u32::from_ne_bytes(bytes);
-        }
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |elapsed| elapsed.subsec_nanos());
-        std::process::id().wrapping_mul(2_654_435_761) ^ nanos
     }
 
     fn nft_binary() -> &'static str {

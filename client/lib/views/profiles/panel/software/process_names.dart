@@ -1,0 +1,402 @@
+import 'package:fl_clash/l10n/l10n.dart';
+import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/ui/icons/icons.dart';
+
+/// What a program is for, in words for someone who knows none of their names.
+enum PanelProcessKind {
+  kernel(AppGlyphs.cpu),
+  init(AppGlyphs.settings),
+  panel(AppGlyphs.dashboard),
+  proxy(AppGlyphs.nodeGroup),
+  ssh(AppGlyphs.terminal),
+  log(AppGlyphs.logs),
+  login(AppGlyphs.account),
+  hardware(AppGlyphs.devices),
+  resolver(AppGlyphs.dns),
+  network(AppGlyphs.homeNetwork),
+  clock(AppGlyphs.clock),
+  bus(AppGlyphs.swap),
+  timer(AppGlyphs.autoCheckUpdate),
+  console(AppGlyphs.keyboard),
+  rights(AppGlyphs.key),
+  update(AppGlyphs.cloudDownload),
+  firewall(AppGlyphs.vpn),
+  guard(AppGlyphs.verified),
+  website(AppGlyphs.proxies),
+  container(AppGlyphs.layers),
+  database(AppGlyphs.resources),
+  traffic(AppGlyphs.dataUsage),
+  speed(AppGlyphs.speed),
+  coding(AppGlyphs.sparkle),
+  chat(AppGlyphs.sparkle),
+  tasks(AppGlyphs.sort),
+  script(AppGlyphs.code),
+  shell(AppGlyphs.terminal),
+  transfer(AppGlyphs.upload),
+  share(AppGlyphs.folder),
+  download(AppGlyphs.cloudDownload),
+  backup(AppGlyphs.export),
+  video(AppGlyphs.motion),
+  photos(AppGlyphs.photos),
+  media(AppGlyphs.motion),
+  code(AppGlyphs.split),
+  mail(AppGlyphs.send),
+  vpn(AppGlyphs.link),
+  tunnel(AppGlyphs.routeGraph),
+  monitor(AppGlyphs.status),
+  hoster(AppGlyphs.wrench),
+  disk(AppGlyphs.resources),
+  miner(AppGlyphs.warning);
+
+  const PanelProcessKind(this.glyph);
+
+  final Glyph glyph;
+
+  String label(AppLocalizations l) => switch (this) {
+    kernel => l.panelProcessKernel,
+    init => l.panelProcessInit,
+    panel => l.panelProcessRolePanel,
+    proxy => l.panelProcessRoleProxy,
+    ssh => l.panelProcessRoleSsh,
+    log => l.panelProcessLog,
+    login => l.panelProcessLogin,
+    hardware => l.panelProcessHardware,
+    resolver => l.panelProcessResolver,
+    network => l.panelProcessNetwork,
+    clock => l.panelProcessClock,
+    bus => l.panelProcessBus,
+    timer => l.panelProcessTimer,
+    console => l.panelProcessConsole,
+    rights => l.panelProcessRights,
+    update => l.panelProcessUpdate,
+    firewall => l.panelProcessFirewall,
+    guard => l.panelAppPurposeFail2ban,
+    website => l.panelAppPurposeWebsite,
+    container => l.panelAppPurposeDocker,
+    database => l.panelProcessDatabase,
+    traffic => l.panelAppPurposeVnstat,
+    speed => l.panelAppPurposeIperf3,
+    coding => l.panelAppPurposeCoding,
+    chat => l.panelAppPurposeChat,
+    tasks => l.panelAppPurposeHtop,
+    script => l.panelProcessScript,
+    shell => l.panelProcessShell,
+    transfer => l.panelProcessTransfer,
+    share => l.panelProcessShare,
+    download => l.panelProcessDownload,
+    backup => l.panelProcessBackup,
+    video => l.panelProcessVideo,
+    photos => l.panelProcessPhotos,
+    media => l.panelProcessMedia,
+    code => l.panelProcessCode,
+    mail => l.panelProcessMail,
+    vpn => l.panelProcessVpn,
+    tunnel => l.panelProcessTunnel,
+    monitor => l.panelProcessMonitor,
+    hoster => l.panelProcessHoster,
+    disk => l.panelProcessDisk,
+    miner => l.panelProcessMiner,
+  };
+}
+
+/// By name in lower case, without a version at its end.
+const _kinds = <String, PanelProcessKind>{
+  'systemd': PanelProcessKind.init,
+  'init': PanelProcessKind.init,
+  'sd-pam': PanelProcessKind.login,
+  'systemd-journald': PanelProcessKind.log,
+  'systemd-journal': PanelProcessKind.log,
+  'rsyslogd': PanelProcessKind.log,
+  'journalctl': PanelProcessKind.log,
+  'logrotate': PanelProcessKind.log,
+  'systemd-logind': PanelProcessKind.login,
+  'login': PanelProcessKind.login,
+  'systemd-udevd': PanelProcessKind.hardware,
+  'udevd': PanelProcessKind.hardware,
+  'acpid': PanelProcessKind.hardware,
+  'irqbalance': PanelProcessKind.hardware,
+  'fwupd': PanelProcessKind.hardware,
+  'modemmanager': PanelProcessKind.hardware,
+  'systemd-resolved': PanelProcessKind.resolver,
+  'systemd-resolve': PanelProcessKind.resolver,
+  'dnsmasq': PanelProcessKind.resolver,
+  'named': PanelProcessKind.resolver,
+  'unbound': PanelProcessKind.resolver,
+  'smartdns': PanelProcessKind.resolver,
+  'adguardhome': PanelProcessKind.resolver,
+  'coredns': PanelProcessKind.resolver,
+  'systemd-networkd': PanelProcessKind.network,
+  'systemd-network': PanelProcessKind.network,
+  'networkmanager': PanelProcessKind.network,
+  'networkd-dispatcher': PanelProcessKind.network,
+  'networkd-dispat': PanelProcessKind.network,
+  'dhclient': PanelProcessKind.network,
+  'dhcpcd': PanelProcessKind.network,
+  'wpa_supplicant': PanelProcessKind.network,
+  'systemd-timesyncd': PanelProcessKind.clock,
+  'systemd-timesyn': PanelProcessKind.clock,
+  'chronyd': PanelProcessKind.clock,
+  'ntpd': PanelProcessKind.clock,
+  'dbus-daemon': PanelProcessKind.bus,
+  'dbus-broker': PanelProcessKind.bus,
+  'dbus-broker-launch': PanelProcessKind.bus,
+  'dbus-broker-lau': PanelProcessKind.bus,
+  'cron': PanelProcessKind.timer,
+  'crond': PanelProcessKind.timer,
+  'atd': PanelProcessKind.timer,
+  'anacron': PanelProcessKind.timer,
+  'agetty': PanelProcessKind.console,
+  'getty': PanelProcessKind.console,
+  'polkitd': PanelProcessKind.rights,
+  'sudo': PanelProcessKind.rights,
+  'su': PanelProcessKind.rights,
+  'apt': PanelProcessKind.update,
+  'apt-get': PanelProcessKind.update,
+  'dpkg': PanelProcessKind.update,
+  'dnf': PanelProcessKind.update,
+  'yum': PanelProcessKind.update,
+  'packagekitd': PanelProcessKind.update,
+  'snapd': PanelProcessKind.update,
+  'unattended-upgrades': PanelProcessKind.update,
+  'unattended-upgr': PanelProcessKind.update,
+  'ufw': PanelProcessKind.firewall,
+  'firewalld': PanelProcessKind.firewall,
+  'nft': PanelProcessKind.firewall,
+  'fail2ban-server': PanelProcessKind.guard,
+  'fail2ban-client': PanelProcessKind.guard,
+  'crowdsec': PanelProcessKind.guard,
+  'sshd': PanelProcessKind.ssh,
+  'sshd-session': PanelProcessKind.ssh,
+  'sshd-auth': PanelProcessKind.ssh,
+  'dropbear': PanelProcessKind.ssh,
+  'mintyx': PanelProcessKind.panel,
+  'xray': PanelProcessKind.proxy,
+  'v2ray': PanelProcessKind.proxy,
+  'sing-box': PanelProcessKind.proxy,
+  'mihomo': PanelProcessKind.proxy,
+  'clash': PanelProcessKind.proxy,
+  'hysteria': PanelProcessKind.proxy,
+  'ssserver': PanelProcessKind.proxy,
+  'ss-server': PanelProcessKind.proxy,
+  'trojan': PanelProcessKind.proxy,
+  'trojan-go': PanelProcessKind.proxy,
+  'tuic-server': PanelProcessKind.proxy,
+  'naive': PanelProcessKind.proxy,
+  'snell-server': PanelProcessKind.proxy,
+  'nginx': PanelProcessKind.website,
+  'caddy': PanelProcessKind.website,
+  'apache': PanelProcessKind.website,
+  'httpd': PanelProcessKind.website,
+  'openresty': PanelProcessKind.website,
+  'lighttpd': PanelProcessKind.website,
+  'traefik': PanelProcessKind.website,
+  'haproxy': PanelProcessKind.website,
+  'php-fpm': PanelProcessKind.website,
+  'php-cgi': PanelProcessKind.website,
+  'gunicorn': PanelProcessKind.website,
+  'uwsgi': PanelProcessKind.website,
+  'dockerd': PanelProcessKind.container,
+  'docker': PanelProcessKind.container,
+  'docker-proxy': PanelProcessKind.container,
+  'containerd': PanelProcessKind.container,
+  'containerd-shim': PanelProcessKind.container,
+  'containerd-shim-runc-v2': PanelProcessKind.container,
+  'podman': PanelProcessKind.container,
+  'conmon': PanelProcessKind.container,
+  'runc': PanelProcessKind.container,
+  'mysqld': PanelProcessKind.database,
+  'mariadbd': PanelProcessKind.database,
+  'mariadb': PanelProcessKind.database,
+  'postgres': PanelProcessKind.database,
+  'mongod': PanelProcessKind.database,
+  'redis-server': PanelProcessKind.database,
+  'valkey-server': PanelProcessKind.database,
+  'memcached': PanelProcessKind.database,
+  'influxd': PanelProcessKind.database,
+  'clickhouse-server': PanelProcessKind.database,
+  'vnstatd': PanelProcessKind.traffic,
+  'vnstat': PanelProcessKind.traffic,
+  'iperf': PanelProcessKind.speed,
+  'speedtest': PanelProcessKind.speed,
+  'claude': PanelProcessKind.coding,
+  'codex': PanelProcessKind.coding,
+  'gemini': PanelProcessKind.coding,
+  'opencode': PanelProcessKind.coding,
+  'hermes': PanelProcessKind.chat,
+  'ollama': PanelProcessKind.chat,
+  'htop': PanelProcessKind.tasks,
+  'top': PanelProcessKind.tasks,
+  'btop': PanelProcessKind.tasks,
+  'bash': PanelProcessKind.shell,
+  'sh': PanelProcessKind.shell,
+  'dash': PanelProcessKind.shell,
+  'zsh': PanelProcessKind.shell,
+  'fish': PanelProcessKind.shell,
+  'tmux': PanelProcessKind.shell,
+  'screen': PanelProcessKind.shell,
+  'python': PanelProcessKind.script,
+  'node': PanelProcessKind.script,
+  'bun': PanelProcessKind.script,
+  'deno': PanelProcessKind.script,
+  'java': PanelProcessKind.script,
+  'php': PanelProcessKind.script,
+  'ruby': PanelProcessKind.script,
+  'perl': PanelProcessKind.script,
+  'sftp-server': PanelProcessKind.transfer,
+  'rsync': PanelProcessKind.transfer,
+  'scp': PanelProcessKind.transfer,
+  'vsftpd': PanelProcessKind.transfer,
+  'rclone': PanelProcessKind.transfer,
+  'syncthing': PanelProcessKind.transfer,
+  'smbd': PanelProcessKind.share,
+  'nmbd': PanelProcessKind.share,
+  'nfsd': PanelProcessKind.share,
+  'rpcbind': PanelProcessKind.share,
+  'alist': PanelProcessKind.share,
+  'openlist': PanelProcessKind.share,
+  'wget': PanelProcessKind.download,
+  'curl': PanelProcessKind.download,
+  'aria': PanelProcessKind.download,
+  'qbittorrent-nox': PanelProcessKind.download,
+  'transmission-daemon': PanelProcessKind.download,
+  'yt-dlp': PanelProcessKind.download,
+  'tar': PanelProcessKind.backup,
+  'gzip': PanelProcessKind.backup,
+  'xz': PanelProcessKind.backup,
+  'zstd': PanelProcessKind.backup,
+  'restic': PanelProcessKind.backup,
+  'borg': PanelProcessKind.backup,
+  'ffmpeg': PanelProcessKind.video,
+  'photoprism': PanelProcessKind.photos,
+  'immich': PanelProcessKind.photos,
+  'jellyfin': PanelProcessKind.media,
+  'embyserver': PanelProcessKind.media,
+  'plex media server': PanelProcessKind.media,
+  'navidrome': PanelProcessKind.media,
+  'git': PanelProcessKind.code,
+  'gitea': PanelProcessKind.code,
+  'forgejo': PanelProcessKind.code,
+  'master': PanelProcessKind.mail,
+  'exim': PanelProcessKind.mail,
+  'dovecot': PanelProcessKind.mail,
+  'postfix': PanelProcessKind.mail,
+  'tailscaled': PanelProcessKind.vpn,
+  'wireguard-go': PanelProcessKind.vpn,
+  'zerotier-one': PanelProcessKind.vpn,
+  'openvpn': PanelProcessKind.vpn,
+  'netbird': PanelProcessKind.vpn,
+  'easytier-core': PanelProcessKind.vpn,
+  'cloudflared': PanelProcessKind.tunnel,
+  'frps': PanelProcessKind.tunnel,
+  'frpc': PanelProcessKind.tunnel,
+  'ngrok': PanelProcessKind.tunnel,
+  'nezha-agent': PanelProcessKind.monitor,
+  'node_exporter': PanelProcessKind.monitor,
+  'prometheus': PanelProcessKind.monitor,
+  'grafana': PanelProcessKind.monitor,
+  'netdata': PanelProcessKind.monitor,
+  'uptime-kuma': PanelProcessKind.monitor,
+  'beszel-agent': PanelProcessKind.monitor,
+  'telegraf': PanelProcessKind.monitor,
+  'zabbix_agentd': PanelProcessKind.monitor,
+  'qemu-ga': PanelProcessKind.hoster,
+  'cloud-init': PanelProcessKind.hoster,
+  'aliyundun': PanelProcessKind.hoster,
+  'aliyundunupdate': PanelProcessKind.hoster,
+  'aliyun-service': PanelProcessKind.hoster,
+  'yddaemon': PanelProcessKind.hoster,
+  'ydlive': PanelProcessKind.hoster,
+  'ydservice': PanelProcessKind.hoster,
+  'barad_agent': PanelProcessKind.hoster,
+  'tat_agent': PanelProcessKind.hoster,
+  'google_guest_agent': PanelProcessKind.hoster,
+  'google_osconfig_agent': PanelProcessKind.hoster,
+  'amazon-ssm-agent': PanelProcessKind.hoster,
+  'waagent': PanelProcessKind.hoster,
+  'oracle-cloud-agent': PanelProcessKind.hoster,
+  'vmtoolsd': PanelProcessKind.hoster,
+  'multipathd': PanelProcessKind.disk,
+  'udisksd': PanelProcessKind.disk,
+  'smartd': PanelProcessKind.disk,
+  'lvmetad': PanelProcessKind.disk,
+  'mdadm': PanelProcessKind.disk,
+  'xmrig': PanelProcessKind.miner,
+  'kdevtmpfsi': PanelProcessKind.miner,
+  'kinsing': PanelProcessKind.miner,
+  'minerd': PanelProcessKind.miner,
+  'cpuminer': PanelProcessKind.miner,
+  'cryptonight': PanelProcessKind.miner,
+};
+
+final _version = RegExp(r'[-_]?\d[\d.]*$');
+final _title = RegExp(r'^\(?([^():]+)');
+
+/// Null for a program the table does not know.
+PanelProcessKind? panelProcessKind(PanelHostProcess process) {
+  if (process.role == 'xray') {
+    return PanelProcessKind.proxy;
+  }
+  if (process.role == 'panel') {
+    return PanelProcessKind.panel;
+  }
+  // "sshd: root@pts/0", "postgres: writer" and "(sd-pam)" name the program
+  // first.
+  final name = (_title.firstMatch(process.name)?.group(1) ?? process.name)
+      .trim()
+      .toLowerCase();
+  return _kinds[name] ?? _kinds[name.replaceFirst(_version, '')];
+}
+
+/// The file an interpreter or a shell was started with, or the module behind
+/// `-m`; null where it runs none.
+String? panelProcessScript(PanelHostProcess process) {
+  final arguments = process.command.split(' ').skip(1).toList();
+  for (final (index, argument) in arguments.indexed) {
+    if (argument == '-m' && index + 1 < arguments.length) {
+      return arguments[index + 1];
+    }
+    // What follows is code, not a file.
+    if (argument == '-c' || argument == '-e') {
+      return null;
+    }
+    if (argument.isNotEmpty && !argument.startsWith('-')) {
+      final file = argument.split('/').last;
+      return file.isEmpty ? null : file;
+    }
+  }
+  return null;
+}
+
+String? _scriptOf(PanelHostProcess process) =>
+    switch (panelProcessKind(process)) {
+      PanelProcessKind.script ||
+      PanelProcessKind.shell => panelProcessScript(process),
+      _ => null,
+    };
+
+String panelProcessTitle(AppLocalizations l, PanelHostProcess process) =>
+    _scriptOf(process) ?? panelProcessKind(process)?.label(l) ?? process.name;
+
+/// What to call it in a question about it alone.
+String panelProcessCalled(AppLocalizations l, PanelHostProcess process) =>
+    _scriptOf(process) ??
+    [?panelProcessKind(process)?.label(l), process.name].join(' ');
+
+/// Null for what nobody relies on, which the panel ends on request.
+String? panelProcessRole(AppLocalizations l, String role) => switch (role) {
+  '' => null,
+  'panel' => l.panelProcessRolePanel,
+  'xray' => l.panelProcessRoleProxy,
+  'caddy' => l.panelAppPurposeWebsite,
+  'ssh' => l.panelProcessRoleSsh,
+  _ => l.system,
+};
+
+String panelProcessKeepReason(AppLocalizations l, String role) =>
+    switch (role) {
+      'panel' => l.panelProcessKeepPanel,
+      'xray' => l.panelProcessKeepProxy,
+      'ssh' => l.panelProcessKeepSsh,
+      'system' => l.panelProcessKeepSystem,
+      _ => l.panelProtectedProcess,
+    };

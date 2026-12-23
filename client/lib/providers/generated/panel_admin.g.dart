@@ -1428,7 +1428,7 @@ final class PanelAppsProvider
   }
 }
 
-String _$panelAppsHash() => r'ca1567339778ca12a36596266847d84207168d98';
+String _$panelAppsHash() => r'884e68858aeda2d979137d8279122f5d4be380d1';
 
 final class PanelAppsFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<PanelApps>, String> {

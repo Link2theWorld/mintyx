@@ -37,7 +37,6 @@ String _hostPort(String host, int port) =>
 /// What an exit is and where it leads, such as `VLESS · REALITY ·
 /// 198.51.100.8:443`.
 String panelExitDescription(AppLocalizations l, PanelExitSummary summary) {
-  final freedom = summary.freedom;
   final kind = switch (summary.protocol) {
     'freedom' => l.panelExitKindFreedom,
     'wireguard' => 'WireGuard',
@@ -49,19 +48,23 @@ String panelExitDescription(AppLocalizations l, PanelExitSummary summary) {
         summary.network,
     ].join(' · '),
   };
-  final where = summary.protocol == 'freedom'
+  return '$kind · ${panelExitAddress(l, summary)}';
+}
+
+String panelExitAddress(AppLocalizations l, PanelExitSummary summary) {
+  final PanelExitSummary(:freedom, :wireguard) = summary;
+  return summary.protocol == 'freedom'
       ? [
               freedom?.interface ?? '',
               freedom?.sendThrough ?? '',
             ].firstWhereOrNull((value) => value.isNotEmpty) ??
             l.panelExitAnyInterface
       : _hostPort(
-          summary.wireguard?.endpointName.isNotEmpty == true
-              ? summary.wireguard!.endpointName
+          wireguard?.endpointName.isNotEmpty == true
+              ? wireguard!.endpointName
               : summary.host,
           summary.port,
         );
-  return '$kind · $where';
 }
 
 /// The three bytes WARP takes: `1,2,3`, `[1, 2, 3]` or its base64
@@ -283,7 +286,7 @@ Future<void> openPanelExitEditor(
 }) {
   return showFormSheet<void>(
     context: context,
-    props: SheetProps(backgroundColor: SkyColors.of(context).paper),
+    props: panelSheetProps(context),
     builder: (_) => PanelExitForm(serverId: serverId, exit: exit),
   );
 }

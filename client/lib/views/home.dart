@@ -11,6 +11,7 @@ import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/providers/routed_probe.dart';
 import 'package:fl_clash/providers/server_places.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
+import 'package:fl_clash/views/ai_notice.dart';
 import 'package:fl_clash/views/home_dock.dart';
 import 'package:fl_clash/views/home_map.dart';
 import 'package:fl_clash/views/home_protection.dart';
@@ -42,6 +43,8 @@ class _HomeViewState extends ConsumerState<HomeView>
   /// How far the card reaches up over the map.
   static const _overlap = 22.0;
 
+  static const _aiNoticeHeight = 84.0;
+
   final _tips = HomeTipController();
   final _status = ValueNotifier<GuardStatus?>(null);
   late final OutboundIpProbe _probe;
@@ -50,13 +53,13 @@ class _HomeViewState extends ConsumerState<HomeView>
   Duration get pollInterval => const Duration(seconds: 2);
 
   @override
-  bool get canPoll => super.canPoll && ref.read(isStartProvider);
+  bool get canPoll => super.canPoll && ref.read(isRunUpProvider);
 
   @override
   void initState() {
     super.initState();
     _probe = ref.read(outboundIpProbeProvider.notifier)..watch(routedOutbound);
-    ref.listenManual(isStartProvider, (_, running) {
+    ref.listenManual(isRunUpProvider, (_, running) {
       if (!running) _status.value = null;
       restartPolling();
     });
@@ -72,7 +75,7 @@ class _HomeViewState extends ConsumerState<HomeView>
 
   @override
   Future<void> poll(PollGuard isCurrent) async {
-    if (!ref.read(isStartProvider)) return;
+    if (!ref.read(isRunUpProvider)) return;
     final status = await ref.read(coreHandlerProvider).getGuardStatus();
     if (isCurrent()) _status.value = status;
   }
@@ -84,7 +87,7 @@ class _HomeViewState extends ConsumerState<HomeView>
     return HomeTipScope(
       controller: _tips,
       child: TweenAnimationBuilder<double>(
-        tween: Tween(end: ref.watch(isStartProvider) ? 1 : colors.overcast),
+        tween: Tween(end: ref.watch(isRunUpProvider) ? 1 : colors.overcast),
         duration: context.motionDuration(HomeView._skyDuration),
         builder: (context, saturation, body) => Stack(
           children: [
@@ -119,12 +122,13 @@ class _HomeViewState extends ConsumerState<HomeView>
         final side = math.max(20.0, (width - HomeView.maxWidth) / 2);
         final column = width - side * 2;
         final compact = column < HomeView._wide;
+        final notice = system.isAndroid ? _aiNoticeHeight : 0.0;
         // Leaves the card whole and the first flags in sight.
         final map = Size(
           width,
           compact
-              ? (constraints.maxHeight - 330).clamp(220.0, 460.0)
-              : (constraints.maxHeight - 246).clamp(230.0, 640.0),
+              ? (constraints.maxHeight - 330 - notice).clamp(220, 460 - notice)
+              : (constraints.maxHeight - 246 - notice).clamp(230, 640 - notice),
         );
         return NotificationListener<ScrollUpdateNotification>(
           onNotification: (_) {
@@ -180,6 +184,11 @@ class _HomeViewState extends ConsumerState<HomeView>
                   ],
                 ),
               ),
+              if (system.isAndroid)
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(side, 0, side, HomeView._gap),
+                  sliver: const SliverToBoxAdapter(child: AiNotice()),
+                ),
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(
                   side,

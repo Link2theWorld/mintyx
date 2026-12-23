@@ -184,6 +184,52 @@ void main() {
     },
   );
 
+  test('an Android release ships one signed APK and nothing else', () async {
+    final directory = await Directory.systemTemp.createTemp('android-contract');
+    addTearDown(() => directory.delete(recursive: true));
+    final context = PackageContext(
+      root: Directory.current.path,
+      os: ReleaseOs.android,
+      arch: ReleaseArch.universal,
+      line: ReleaseLine.android,
+      version: _version,
+      channel: 'stable',
+      commit: 'c' * 40,
+      pubspecVersion: '$_version+1',
+      description: '',
+      outputDirectory: directory.path,
+    );
+    final artifact = package
+        .planTarget(context, 'apk', androidArches: const [ReleaseArch.arm64])
+        .artifacts
+        .single;
+    expect(artifact.name, 'Myntra-$_version-android-arm64.apk');
+    final apk = File(context.outputPath(artifact.name))
+      ..writeAsStringSync('apk');
+    writeManifest(directory.path, [await describeArtifact(context, artifact)]);
+    final key = await newReleaseSigningKey();
+    await signRelease(
+      directory.path,
+      key.privateKeySeed,
+      publicKey: key.publicKey,
+    );
+    Future<List<String>> check() => releaseContractFailures(
+      Directory.current.path,
+      directory.path,
+      publicKey: key.publicKey,
+    );
+    expect(await check(), isEmpty);
+
+    apk.writeAsStringSync('another');
+    expect(await check(), [
+      '${artifact.name} differs from its signed manifest',
+    ]);
+    apk.writeAsStringSync('apk');
+    const other = 'Myntra-$_version-android-armv7.apk';
+    File(p.join(directory.path, other)).writeAsStringSync('apk');
+    expect(await check(), ['unexpected Android release file $other']);
+  });
+
   test('a Concord release ships only Windows x64 and Apple silicon', () {
     expect(concordReleaseAssets(_version), [
       'Myntra-Concord-$_version-windows-amd64-setup.exe',

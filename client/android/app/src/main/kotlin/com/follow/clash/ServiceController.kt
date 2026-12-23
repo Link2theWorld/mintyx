@@ -114,6 +114,10 @@ object ServiceController {
         true
     }
 
+    suspend fun isLockdown(): Boolean = lock.withLock {
+        binding?.useService { service -> service.isLockdown }?.getOrDefault(false) ?: false
+    }
+
     suspend fun stop() = lock.withLock {
         tearDownServices()
         release()

@@ -4,6 +4,7 @@ import 'package:fl_clash/common/browser_fingerprint.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/exposure_probe.dart';
 import 'package:fl_clash/common/fingerprint_report.dart';
+import 'package:fl_clash/common/root_certificates.dart';
 import 'package:fl_clash/common/service_probe.dart';
 import 'package:fl_clash/common/system_identity.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -597,6 +598,119 @@ void main() {
         find.textContaining(l().fingerprintChineseInputTip),
         findsOneWidget,
       );
+    });
+
+    testWidgets('an added root certificate is explained, then removed', (
+      tester,
+    ) async {
+      const RootCertificate wifi = RootCertificate(
+        id: '1',
+        name: 'campus-wifi',
+        isForWeb: false,
+        isShared: false,
+      );
+      const RootCertificate channel = RootCertificate(
+        id: '2',
+        name: 'Scholar Root CA v1',
+        isForWeb: true,
+        isShared: true,
+      );
+      host.identity = const SystemIdentity(rootCertificates: [wifi, channel]);
+      await open(tester);
+
+      await tap(tester, find.text(l().fingerprintRootChannel));
+      expect(find.text(l().fingerprintRootsForOther), findsOneWidget);
+      await tap(tester, find.text(channel.name));
+      expect(
+        find.textContaining(l().fingerprintRootChannelTip),
+        findsOneWidget,
+      );
+      await tap(tester, find.text(l().delete));
+      expect(host.changes, ['root ${channel.name}']);
+
+      await tap(tester, find.text(l().fingerprintRootsAdded(1)));
+      expect(find.textContaining(l().fingerprintRootOtherTip), findsOneWidget);
+      await tap(tester, find.text(l().cancel));
+      expect(host.changes, hasLength(1));
+
+      await tap(tester, find.text(l().fingerprintRootsAdded(1)));
+      await tap(tester, find.text(l().delete));
+      expect(find.text(l().fingerprintNotFound), findsOneWidget);
+      await tap(tester, find.text(l().fingerprintRoots));
+      expect(find.text(l().delete), findsNothing);
+    });
+
+    testWidgets('a certificate says whose it is and whether it fits', (
+      tester,
+    ) async {
+      host.identity = SystemIdentity(
+        rootCertificates: [
+          RootCertificate(
+            id: '1',
+            name: 'Office Wi-Fi',
+            isForWeb: false,
+            isShared: false,
+            organization: 'Example Inc.',
+            countryCode: 'US',
+            until: DateTime(2036, 10, 23),
+          ),
+          const RootCertificate(
+            id: '2',
+            name: 'campus-wifi',
+            isForWeb: false,
+            isShared: false,
+            countryCode: 'KR',
+          ),
+        ],
+      );
+      await open(tester);
+      expect(flag('US'), findsOneWidget);
+
+      await tap(tester, find.text(l().fingerprintRootsAdded(2)));
+      final facts = [
+        'Example Inc.',
+        'United States',
+        l().fingerprintRootUntil('2036-10-23'),
+      ].join(' · ');
+      expect(find.text(facts), findsOneWidget);
+      await tap(tester, find.text('Office Wi-Fi'));
+      expect(
+        find.textContaining(
+          l().fingerprintRootForeignTip('United States', 'South Korea'),
+        ),
+        findsOneWidget,
+      );
+      await tap(tester, find.text(l().cancel));
+
+      await tap(tester, find.text(l().fingerprintRootsAdded(2)));
+      await tap(tester, find.text('campus-wifi'));
+      expect(
+        find.textContaining(l().fingerprintRootLocalTip('South Korea')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the browser of the academic channel is told of first', (
+      tester,
+    ) async {
+      host.identity = const SystemIdentity(
+        browsers: [(id: 'open', name: 'Open浏览器')],
+        rootCertificates: [
+          RootCertificate(
+            id: '1',
+            name: 'campus-wifi',
+            isForWeb: false,
+            isShared: false,
+          ),
+        ],
+      );
+      await open(tester);
+
+      await tap(tester, find.text(l().fingerprintRootChannel));
+      expect(find.text(l().fingerprintRootBrowserTip), findsOneWidget);
+      expect(find.text('campus-wifi'), findsNothing);
+      await tap(tester, find.widgetWithText(TextButton, l().fingerprintRoots));
+      expect(find.text('campus-wifi'), findsOneWidget);
     });
 
     testWidgets('the computer name goes with the hidden addresses', (

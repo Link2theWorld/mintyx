@@ -365,6 +365,19 @@ class PanelSshSession {
                connectSshSocket(h, p, findProxy: findProxy, timeout: timeout)),
        _clientConnector = clientConnector;
 
+  /// Another connection to where [other] goes, open until it is closed itself.
+  PanelSshSession.like(PanelSshSession other)
+    : host = other.host,
+      port = other.port,
+      user = other.user,
+      connectTimeout = other.connectTimeout,
+      idleTimeout = other.idleTimeout,
+      browserIdleTimeout = other.browserIdleTimeout,
+      _pinned = other._pinned,
+      _keyPair = other._keyPair,
+      _socketOpener = other._socketOpener,
+      _clientConnector = other._clientConnector;
+
   final String host;
   final int port;
   final String user;
@@ -708,11 +721,7 @@ class _BrowserForward {
     _sockets.add(client);
     _idleTimer?.cancel();
     SSHSocket? channel;
-    StreamSubscription<Uint8List>? fromClient;
-    StreamSubscription<Uint8List>? fromChannel;
     void finish() {
-      unawaited(fromClient?.cancel());
-      unawaited(fromChannel?.cancel());
       client.destroy();
       channel?.destroy();
       if (_sockets.remove(client) && _sockets.isEmpty && !_closed) {
@@ -721,20 +730,18 @@ class _BrowserForward {
     }
 
     try {
-      channel = await _openChannel();
-      fromClient = client.listen(
-        (data) => channel!.sink.add(data),
-        onError: (Object _) => finish(),
-        onDone: () =>
-            unawaited(channel!.sink.close().catchError((Object _) {})),
-        cancelOnError: true,
+      final opened = channel = await _openChannel();
+      // addStream reads one side no faster than the other takes it; a file
+      // sent through here would otherwise pile up in memory.
+      unawaited(
+        opened.sink
+            .addStream(client.handleError((Object _) => finish()))
+            .then((_) => opened.sink.close())
+            .catchError((Object _) => finish()),
       );
-      fromChannel = channel.stream.listen(
-        client.add,
-        onError: (Object _) => finish(),
-        onDone: finish,
-        cancelOnError: true,
-      );
+      await client.addStream(opened.stream);
+      await client.flush();
+      finish();
     } catch (_) {
       finish();
     }

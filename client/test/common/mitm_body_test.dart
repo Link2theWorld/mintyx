@@ -148,6 +148,11 @@ void main() {
       expect(content.truncated, isTrue);
     });
 
+    test('a length past the end of the body is not read as a field', () {
+      final huge = Uint8List.fromList([0x0a, ...List.filled(8, 0xff), 0x7f]);
+      expect(mitmProtobufText(huge), isNull);
+    });
+
     test('gRPC stops inflating a frame past the limit', () {
       List<int> frame(List<int> gzipped) => [
         1,

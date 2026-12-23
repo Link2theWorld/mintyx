@@ -102,8 +102,15 @@ Future<List<PanelAuditEntry>> panelAudit(
 )).audit(limit: limit, before: before);
 
 @Riverpod(retry: _noRetry)
-Future<PanelApps> panelApps(Ref ref, String id) async =>
-    (await ref.watch(panelApiProvider(id).future)).apps();
+Future<PanelApps> panelApps(Ref ref, String id) async {
+  final apps = await (await ref.watch(panelApiProvider(id).future)).apps();
+  return apps.copyWith(
+    apps: [
+      for (final app in apps.apps)
+        if (!panelRetiredApps.contains(app.id)) app,
+    ],
+  );
+}
 
 @Riverpod(retry: _noRetry)
 Future<PanelHermes> panelHermes(Ref ref, String id) async =>

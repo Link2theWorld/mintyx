@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/plugins/service.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
@@ -190,6 +192,16 @@ class CoreLib extends CoreHandlerInterface {
         message: 'The VPN service did not stop',
       );
     }
+  }
+
+  @override
+  Future<GuardStatus> getGuardStatus() async {
+    final status = await super.getGuardStatus();
+    return system.isAndroid &&
+            status.state == GuardState.off &&
+            await _service!.isLockdown()
+        ? status.copyWith(state: GuardState.protected)
+        : status;
   }
 
   Future<void> _ignoreUnanswered(Future<void> Function() command) async {

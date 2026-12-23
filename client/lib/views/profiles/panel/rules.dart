@@ -20,7 +20,7 @@ Future<void> _openRuleEditor(
   PanelRule? rule,
 }) => showFormSheet<void>(
   context: context,
-  props: SheetProps(backgroundColor: SkyColors.of(context).paper),
+  props: panelSheetProps(context),
   builder: (_) => _RuleForm(serverId: serverId, rule: rule),
 );
 
@@ -189,7 +189,7 @@ class _RulesBody extends ConsumerWidget {
       slivers: [
         SliverPadding(
           padding: context.listInsets.page().copyWith(
-            top: context.sectionsTopPadding,
+            top: context.contentTopPadding,
             bottom: 16 + context.bottomInset,
           ),
           sliver: SliverMainAxisGroup(
@@ -1146,7 +1146,7 @@ class _ChoiceSheetState extends ConsumerState<_ChoiceSheet> {
               slivers: [
                 SliverPadding(
                   padding: context.listInsets.page().copyWith(
-                    top: context.sectionsTopPadding,
+                    top: context.contentTopPadding,
                     bottom: 20 + context.bottomInset,
                   ),
                   sliver: generateSliverSection(

@@ -7,6 +7,7 @@ import 'package:fl_clash/common/concord_home.dart';
 import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/common/icu.dart';
 import 'package:fl_clash/common/privacy_settings.dart';
+import 'package:fl_clash/common/root_certificates.dart';
 import 'package:fl_clash/common/system.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -45,6 +46,7 @@ class SystemIdentity {
     this.ownerNames = const [],
     this.inputMethods,
     this.hasPersonalizedAds,
+    this.rootCertificates,
   });
 
   final String? timeZone;
@@ -70,6 +72,7 @@ class SystemIdentity {
   final List<String> ownerNames;
   final List<InputMethod>? inputMethods;
   final bool? hasPersonalizedAds;
+  final List<RootCertificate>? rootCertificates;
 
   Browser? get browser =>
       browsers.where((browser) => browser.id == browserId).firstOrNull;
@@ -93,6 +96,15 @@ abstract interface class SystemIdentityHost {
   Future<SystemChange> setComputerName(String name, {required String prompt});
 
   Future<SystemChange> turnOffPersonalizedAds();
+
+  /// Those the system did not come with; null where it does not say.
+  Future<List<RootCertificate>?> rootCertificates();
+
+  /// The system asks for a password or a yes of its own first.
+  Future<SystemChange> removeRootCertificate(
+    RootCertificate root, {
+    required String prompt,
+  });
 
   /// Whether [locationApps] costs the person a password.
   bool get locksLocationApps;
@@ -150,6 +162,9 @@ class MacOSIdentityHost implements SystemIdentityHost {
   static const channel = MethodChannel('$packageName/default_browser');
   @visibleForTesting
   static const privacyChannel = MethodChannel('$packageName/privacy');
+  @visibleForTesting
+  static const rootsChannel = MethodChannel('$packageName/root_certificates');
+  static const _systemKeychain = '/Library/Keychains/System.keychain';
 
   static const _localTime = '/etc/localtime';
   static const _zoneFiles = '/var/db/timezone/zoneinfo';
@@ -165,7 +180,7 @@ class MacOSIdentityHost implements SystemIdentityHost {
   Future<SystemIdentity> read() async {
     final (
       (zone, automatic, languages, region, browsers, sold),
-      (privacy, computerName, fullName, ads),
+      (privacy, computerName, fullName, ads, roots),
     ) = await (
       (
         _timeZone(),
@@ -180,6 +195,7 @@ class MacOSIdentityHost implements SystemIdentityHost {
         _computerName(),
         _output('/usr/bin/id', ['-F']),
         _defaults(_personalizedAds),
+        rootCertificates(),
       ).wait,
     ).wait;
     return SystemIdentity(
@@ -199,6 +215,7 @@ class MacOSIdentityHost implements SystemIdentityHost {
         '0' => false,
         _ => null,
       },
+      rootCertificates: roots,
     );
   }
 
@@ -438,6 +455,70 @@ class MacOSIdentityHost implements SystemIdentityHost {
   }
 
   @override
+  Future<List<RootCertificate>?> rootCertificates() async {
+    try {
+      return rootCertificatesOf(
+        await rootsChannel.invokeMethod<Object>('read'),
+      );
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  @override
+  Future<SystemChange> removeRootCertificate(
+    RootCertificate root, {
+    required String prompt,
+  }) async {
+    final id = {'id': root.id};
+    if (!root.isShared) {
+      final removed = await rootsChannel.invokeMethod<bool>('remove', id);
+      return removed == true ? SystemChange.done : SystemChange.declined;
+    }
+    final shared = await rootsChannel.invokeMapMethod<String, Object>(
+      'shared',
+      id,
+    );
+    if (shared == null) return SystemChange.done;
+    final folder = await Directory.systemTemp.createTemp('root-certificate');
+    try {
+      final file = File('${folder.path}/root.cer');
+      await file.writeAsBytes(base64Decode(shared['data']! as String));
+      final read = readAsAdministrator ?? system.readShellAsMacOSAdministrator;
+      final output = await read(
+        sharedRootRemoval(
+          root.id,
+          file.path,
+          isIdentity: shared['identity']! as bool,
+        ),
+        prompt,
+      );
+      return output == null ? SystemChange.declined : SystemChange.done;
+    } finally {
+      await folder.delete(recursive: true);
+    }
+  }
+
+  /// Withdraws the trust in the certificate of [path] and takes it out of the
+  /// system's keychain, behind one password.
+  @visibleForTesting
+  static String sharedRootRemoval(
+    String id,
+    String path, {
+    required bool isIdentity,
+  }) {
+    if (!RegExp(r'^[0-9A-F]{64}$').hasMatch(id)) {
+      throw ArgumentError.value(id, 'id');
+    }
+    return [
+      "/usr/bin/security remove-trusted-cert -d '$path' || exit 1",
+      if (!isIdentity)
+        '/usr/bin/security delete-certificate -Z $id $_systemKeychain',
+      'exit 0',
+    ].join('; ');
+  }
+
+  @override
   bool get locksLocationApps => true;
 
   @override
@@ -485,13 +566,65 @@ class WindowsIdentityHost implements SystemIdentityHost {
   final Future<int?> Function(String program, String arguments)?
   runAsAdministrator;
 
+  /// `ERROR_CANCELLED` as an HRESULT.
+  static const _cancelled = -2147023673;
+
   /// Windows 11 opens on the browser this names; Windows 10 ignores it and
   /// opens its list of defaults.
   final _settingsQueries = <String, (String, String)>{};
 
-  static const _readScript = r'''
+  /// Microsoft's own list, by which Windows fetches the roots of its program as
+  /// they are met, tells those from the ones somebody added. Expired ones, the
+  /// early roots of Windows among them, vouch for nothing. The list leaves out
+  /// four that Microsoft develops and tests Windows with.
+  static const _listRoots = r'''
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$listed = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\SystemCertificates\AuthRoot\AutoUpdate' -ErrorAction SilentlyContinue).EncodedCtl
+$hasList = !!$listed
+$listed = if ($listed) { [BitConverter]::ToString($listed).Replace('-', '') } else { '' }
+$listed += ' F8DB7E1C16F1FFD4AAAD4AAD8DFF0F2445184AEB 6CA22E5501CC80885FF281DD8B3338E89398EE18'
+$listed += ' A4B37F4F6DE956922273D5CB8E7E0AAFB7033B90 8A334AA8052DD244A647306A76B8178FA215F344'
+$met = @{}
+$roots = $null
+try { $roots = @(foreach ($place in @('AuthRoot', 'LocalMachine'), @('Root', 'LocalMachine'), @('Root', 'CurrentUser')) {
+  $store = [System.Security.Cryptography.X509Certificates.X509Store]::new([string]$place[0], $place[1])
+  $store.Open('ReadOnly')
+  foreach ($root in $store.Certificates) {
+    $id = $root.Thumbprint
+    if ($met[$id]) { continue }
+    $met[$id] = $true
+    if ($place[0] -eq 'AuthRoot' -or $root.NotAfter -lt (Get-Date) -or $listed.Contains($id)) { continue }
+    $name = $root.GetNameInfo('SimpleName', $false)
+    if (!$name) { $name = $root.Subject }
+    $subject = @{}
+    foreach ($part in $root.SubjectName.Format($true) -split '\r?\n') {
+      $key, $value = $part -split '=', 2
+      if ($value -and !$subject[$key]) { $subject[$key] = $value.Trim('"') }
+    }
+    [pscustomobject]@{
+      id = $id
+      name = $name
+      web = $true
+      shared = $place[1] -eq 'LocalMachine'
+      organization = $subject['O']
+      country = $subject['C']
+      until = $root.NotAfter.ToUniversalTime().ToString('yyyy-MM-dd')
+    }
+  }
+  $store.Close()
+}) } catch {}
+''';
+
+  static const _rootsScript =
+      _listRoots +
+      r'''
+[pscustomobject]@{ roots = $roots; hasRootList = $hasList } | ConvertTo-Json -Depth 4 -Compress
+''';
+
+  static const _readScript =
+      _listRoots +
+      r'''
 $browsers = @(foreach ($root in 'HKCU', 'HKLM') {
   foreach ($key in Get-ChildItem "${root}:\Software\Clients\StartMenuInternet" -ErrorAction SilentlyContinue) {
     $capabilities = $key.OpenSubKey('Capabilities')
@@ -536,6 +669,8 @@ $auto = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\tzautoupdate' 
   owners = @($fullName, $env:USERNAME | Where-Object { $_ })
   inputMethods = $inputMethods
   ads = if ($null -ne $ads) { $ads -ne 0 } else { $null }
+  roots = $roots
+  hasRootList = $hasList
 } | ConvertTo-Json -Depth 4 -Compress
 ''';
 
@@ -694,6 +829,7 @@ $apps = @(
       ],
       inputMethods: inputMethodsOf(json['inputMethods']),
       hasPersonalizedAds: json['ads'] as bool?,
+      rootCertificates: _addedRoots(json),
     );
   }
 
@@ -791,6 +927,51 @@ $apps = @(
       '0',
       '/f',
     ]);
+    return SystemChange.done;
+  }
+
+  @override
+  Future<List<RootCertificate>?> rootCertificates() async =>
+      _addedRoots(await _ask(_rootsScript));
+
+  /// Without Microsoft's list, which a computer kept from updating it lacks,
+  /// those Windows came with look added. The academic channel's stands out
+  /// even so.
+  static List<RootCertificate>? _addedRoots(Map<String, dynamic> json) {
+    final roots = rootCertificatesOf(json['roots']);
+    if (json['hasRootList'] != false) return roots;
+    final channel = roots?.where(isAcademicChannelRoot).toList();
+    return channel == null || channel.isEmpty ? null : channel;
+  }
+
+  /// Windows asks for a yes of its own before it takes one from the account.
+  @override
+  Future<SystemChange> removeRootCertificate(
+    RootCertificate root, {
+    required String prompt,
+  }) async {
+    if (!RegExp(r'^[0-9A-F]{40}$').hasMatch(root.id)) {
+      throw ArgumentError.value(root.id, 'root');
+    }
+    final int? code;
+    if (root.isShared) {
+      final elevate = runAsAdministrator ?? windows?.runasAndWait;
+      code = await elevate?.call('certutil.exe', '-delstore Root ${root.id}');
+    } else {
+      final result = await runTool('certutil', [
+        '-user',
+        '-delstore',
+        'Root',
+        root.id,
+      ]);
+      code = result.exitCode == _cancelled ? null : result.exitCode;
+    }
+    if (code == null) return SystemChange.declined;
+    // certutil answers 0 for one it did not find in the store it looked in.
+    final left = rootCertificatesOf((await _ask(_rootsScript))['roots']);
+    if (code != 0 || left == null || left.any((other) => other.id == root.id)) {
+      throw ProcessException('certutil', [root.id], 'still trusted', code);
+    }
     return SystemChange.done;
   }
 

@@ -668,6 +668,9 @@ abstract class PanelApps with _$PanelApps {
       _$PanelAppsFromJson(json);
 }
 
+/// Software the app no longer offers, which an older panel still lists.
+const panelRetiredApps = {'openclaw'};
+
 const panelHermesId = 'hermes-agent';
 const panelGatewayActions = ['start', 'stop', 'restart'];
 

@@ -21,8 +21,12 @@ class _RecordingListener with ServiceListener {
 }
 
 class _RecordingStopListener with ServiceListener {
+  var starts = 0;
   var stops = 0;
   final failures = <ServiceStartFailure?>[];
+
+  @override
+  void onServiceStarted() => starts++;
 
   @override
   void onServiceStopped([ServiceStartFailure? failure]) {
@@ -217,6 +221,15 @@ void main() {
           );
     }
 
+    Future<void> reportStarted(Object? revision) async {
+      await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .handlePlatformMessage(
+            channelName,
+            codec.encodeMethodCall(MethodCall('started', revision)),
+            null,
+          );
+    }
+
     int lastRevision() => calls.last.arguments as int;
 
     setUp(() {
@@ -246,6 +259,29 @@ void main() {
         expect(listener.stops, 1);
       },
     );
+
+    test('only the start in force is told it is up', () async {
+      await Service().start();
+      final stale = lastRevision();
+      await Service().stop();
+      await reportStarted(lastRevision());
+      await Service().start();
+
+      await reportStarted(stale);
+      expect(listener.starts, 0);
+
+      await reportStarted(lastRevision());
+      expect(listener.starts, 1);
+    });
+
+    test('a start that came up can still report a stop', () async {
+      await Service().start();
+      await reportStarted(lastRevision());
+
+      await reportStopped(lastRevision());
+
+      expect(listener.stops, 1);
+    });
 
     test('a start the service gave up names why', () async {
       await Service().start();

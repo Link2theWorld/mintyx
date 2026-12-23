@@ -155,7 +155,6 @@
   "unknown": "Desconocido",
   "country": "Región",
   "search": "Buscar",
-  "allowBypass": "Permitir que las apps eludan la VPN",
   "externalController": "Controlador externo",
   "externalControllerDesc": "El controlador externo escucha en el puerto 9090.",
   "externalControllerSecret": "Clave del controlador externo",
@@ -366,37 +365,38 @@
   "actionDelayTest": "Probar la latencia de todos",
   "actionUpdateProfiles": "Actualizar perfiles",
   "disclaimer": "Aviso legal",
-  "disclaimerDesc": "Antes de usar Myntra («el Software»), lee atentamente esta declaración y asegúrate de entenderla. Tocar «Aceptar» significa que has leído y entendido lo que sigue. Si no quieres continuar, toca «Salir».",
-  "disclaimerSoftwareTitle": "Naturaleza del software",
-  "disclaimerSoftwareContent": "El Software es un cliente proxy de red de código abierto. Las versiones de escritorio usan el núcleo Concord y la versión de iOS usa el núcleo mihomo. Solo ofrece herramientas como la gestión de configuración, el enrutamiento basado en reglas, el reenvío de tráfico, el corte de red de emergencia y la gestión de tus propios servidores.\n\nLas versiones de escritorio cambian los ajustes de red, cortafuegos, zona horaria, idioma y región del sistema según lo que indiques. Mientras el corte de red o el modo estricto estén activos, es posible que el equipo no tenga acceso a internet.",
-  "disclaimerNoServiceStatement": "El Software en sí no proporciona ningún servidor proxy, nodo, suscripción ni servicio de acceso a la red, y no mantiene ninguna relación de asociación, representación ni garantía con ningún proveedor de dichos servicios.",
-  "disclaimerUsageTitle": "Sobre el uso",
-  "disclaimerUsageContent": "Cualquier actividad comercial que alguien realice con el Software, incluida la distribución de pago, la venta en paquete o su uso como parte de un servicio comercial, no tiene relación con los desarrolladores del Software, que no la respaldan, apoyan ni garantizan.\n\nEres responsable de cumplir las leyes del país o región donde te encuentres y asumes las consecuencias de cualquier uso ilegal del Software.",
+  "disclaimerDesc": "Myntra («el Software») es una herramienta gratuita y de código abierto. Antes de usarla, ten claro qué hace, qué no puede hacer y de qué eres responsable tú.",
+  "disclaimerPointNoService": "No ofrece servidores, nodos, suscripciones ni acceso a internet. Los pones tú.",
+  "disclaimerPointProhibited": "Se prohíben el uso en China continental y cualquier fraude o abuso.",
+  "disclaimerPointLawful": "Asegúrate de que usarlo sea legal donde estás. Cómo lo usas y lo que ocurra después es responsabilidad tuya.",
+  "disclaimerPointNoGuarantee": "Reduce la posibilidad de exponer tu IP real, pero no garantiza el anonimato ni evita que bloqueen tus cuentas.",
+  "disclaimerPointSystem": "Las versiones de escritorio cambian los ajustes de red y cortafuegos del sistema. Mientras la protección esté activa, es posible que el equipo no tenga acceso a internet.",
+  "disclaimerPointPrivacy": "Los desarrolladores no recopilan tus suscripciones, tu historial de navegación ni tus registros.",
+  "disclaimerSoftwareTitle": "Qué es el Software",
+  "disclaimerSoftwareContent": "El Software es un cliente proxy de red de código abierto. Las versiones de escritorio usan el núcleo Concord y las versiones de iOS y Android usan el núcleo mihomo. Es solo una herramienta para gestionar configuraciones, enrutar y reenviar tráfico, cortar la red en caso de emergencia, comprobar tu huella y gestionar tus propios servidores.\n\nNo ofrece servidores proxy, nodos, suscripciones ni servicios de acceso a la red, y sus desarrolladores no mantienen ninguna relación de asociación, representación ni garantía con quienes los ofrecen.\n\nLas versiones oficiales se publican gratis en GitHub. Quien cobre por el Software, lo venda en un paquete o monte un servicio comercial con él no tiene relación alguna con los desarrolladores, que no lo respaldan, apoyan ni garantizan.",
   "disclaimerProhibitedTitle": "Usos prohibidos",
-  "disclaimerProhibitedContent": "El Software está hecho para que cada persona proteja su privacidad en sus propios dispositivos. Se prohíbe su uso en China continental. También se prohíbe usarlo para fraudes, apuestas, blanqueo de dinero o difusión de contenido ilegal; para el registro masivo de cuentas o la gestión de grupos de cuentas; para comprar, vender, alquilar o compartir cuentas; para revender o retransmitir el acceso a API; para eludir los bloqueos o las medidas antiabuso de un servicio; y para tráfico falso, relleno de credenciales, extracción abusiva de datos y abusos similares.\n\nLos desarrolladores no prestan ninguna ayuda para estos usos. Quien use el Software de este modo asume toda la responsabilidad legal, y los desarrolladores no tienen relación alguna con ello.",
+  "disclaimerProhibitedContent": "El Software está hecho para que cada persona proteja su privacidad en sus propios dispositivos. Se prohíben los siguientes usos:\n• Cualquier uso en China continental.\n• Fraudes, apuestas, blanqueo de dinero, difusión de contenido ilegal y cualquier otra actividad contraria a la ley del lugar donde estés.\n• Registro masivo, cultivo o acumulación de cuentas, o gestión de grupos de cuentas.\n• Compra, venta, alquiler o uso compartido de cuentas, o reventa o retransmisión del acceso a API.\n• Eludir los bloqueos o las medidas antiabuso de un servicio, incluido volver con otra cuenta o IP tras un bloqueo.\n• Tráfico falso, pedidos falsos, abuso de promociones, relleno de credenciales, extracción abusiva de datos y otros abusos automatizados.\n\nLos desarrolladores no prestan ninguna ayuda para estos usos. Quien use el Software de este modo asume toda la responsabilidad legal, y los desarrolladores no tienen relación alguna con ello.",
   "disclaimerResponsibilityTitle": "Tu responsabilidad",
-  "disclaimerResponsibilityContent": "Eres responsable de asegurarte de que el uso del Software sea legal donde vives, y asumes tú solo la responsabilidad legal de todo lo que hagas con él y de sus consecuencias.\n\nLas suscripciones, los nodos y las configuraciones que importas son decisión tuya. Que su origen sea legal, su contenido seguro y su servicio fiable es un asunto entre tú y sus proveedores.",
-  "disclaimerThirdPartyTitle": "Contenido de terceros",
-  "disclaimerThirdPartyContent": "Los enlaces de suscripción, los archivos de configuración, los conjuntos de reglas, los scripts, los recursos externos y los enlaces externos los proporcionan terceros. Los desarrolladores no pueden revisar ni garantizar, ni lo hacen, su legalidad, exactitud, seguridad o disponibilidad.\n\nCualquier fuga de datos, pérdida económica, bloqueo de cuenta u otra pérdida causada por contenido de terceros debe resolverse entre tú y el tercero; los desarrolladores no asumen ninguna responsabilidad por ello.",
-  "disclaimerWarrantyTitle": "Sin garantía",
-  "disclaimerWarrantyContent": "El Software se proporciona “tal cual” y “según disponibilidad”, sin garantía de ningún tipo, expresa o implícita, incluidas, entre otras, las garantías de comerciabilidad, idoneidad para un fin concreto, no infracción, disponibilidad ininterrumpida, ausencia de errores o ausencia de vulnerabilidades de seguridad.\n\nLos desarrolladores no garantizan que el Software satisfaga tus necesidades ni que funcione sin interrupciones ni errores.",
-  "disclaimerLiabilityTitle": "Limitación de responsabilidad",
-  "disclaimerLiabilityContent": "En la máxima medida permitida por la ley aplicable, ni los desarrolladores ni ningún colaborador serán responsables de ningún daño directo, indirecto, incidental, especial, punitivo o emergente derivado del uso o de la imposibilidad de usar el Software, incluidos, entre otros, la pérdida de datos, los daños al dispositivo, los fallos de red, la interrupción de la actividad, el lucro cesante o cualquier disputa legal resultante, incluso si se les hubiera advertido de la posibilidad de tales daños.",
-  "disclaimerPrivacyTitle": "Recopilación de datos y privacidad",
-  "disclaimerPrivacyContent": "Los desarrolladores no recopilan tus URL de suscripción, los detalles de los nodos, el contenido de las configuraciones, los sitios web visitados, los registros de conexión, el contenido del tráfico ni los registros, y no tienen acceso a ellos. Estos datos permanecen en tu dispositivo y solo se envían a otro lugar, el que tú elijas, si configuras una función que lo haga, como la copia de seguridad WebDAV.\n\nEl Software accede a la red para sus funciones: por ejemplo, obtiene la URL de suscripción que indicaste al actualizar un perfil, se conecta a GitHub al buscar actualizaciones, a sitios de terceros al consultar la IP de salida, probar la red o comprobar tu huella, y a tus propios servidores cuando los gestionas. Esos sitios y servidores ven la dirección IP que usas en ese momento.\n\nEl Software no incluye ningún servicio de analítica ni de informes de fallos en ninguna plataforma.",
-  "disclaimerLicenseTitle": "Licencia de código abierto",
-  "disclaimerLicenseContent": "El Software es de código abierto bajo la licencia GPL-3.0. Según esa licencia puedes ejecutarlo, estudiarlo, modificarlo y distribuirlo; al distribuir el Software o una versión modificada, debes proporcionar también su código fuente bajo GPL-3.0 y conservar los avisos de derechos de autor originales.\n\nLos componentes de terceros del Software, incluidos los núcleos Concord y mihomo, siguen sus propias licencias. Los autores originales no son responsables de los problemas de las versiones modificadas o distribuidas por otros.",
-  "disclaimerChangesTitle": "Cambios en esta declaración",
-  "disclaimerChangesContent": "Esta declaración puede revisarse en versiones posteriores; cada versión incluye la que le corresponde.",
-  "disclaimerAcceptTitle": "Relación con la licencia de código abierto",
-  "disclaimerAcceptContent": "Esta declaración explica la naturaleza, los riesgos y las responsabilidades del uso del Software. No es un término adicional a la GPL-3.0 ni limita ninguno de los derechos que esa licencia te otorga, incluidos los de ejecutar, copiar, modificar y distribuir el Software. Si ambas difieren, prevalece la GPL-3.0.",
-  "disclaimerRestateTitle": "Repite la declaración",
-  "disclaimerRestateTip": "Para confirmar que lo entiendes, escribe la siguiente declaración completa en el campo de abajo:",
-  "disclaimerRestateHint": "Escribe la declaración anterior",
-  "disclaimerRestateMismatch": "No coincide con la declaración",
-  "disclaimerAcknowledgeTitle": "Confirma la declaración",
-  "disclaimerAcknowledgeTip": "Para confirmar que lo entiendes, lee la siguiente declaración y marca la casilla de abajo:",
-  "disclaimerAcknowledgeLabel": "He leído y entiendo esta declaración",
+  "disclaimerResponsibilityContent": "Antes de usar el Software, asegúrate de que sea legal en tu país o región y cumple la ley del lugar. La responsabilidad legal de lo que hagas con él y de sus consecuencias es tuya.\n\nTú eliges y añades los servidores, las suscripciones, los nodos, las configuraciones, las reglas y los scripts. La mayoría proviene de terceros. Los desarrolladores no los revisan ni garantizan que sean legales, exactos, seguros o fiables. Tu tráfico pasa por el servidor que elijas y quien lo administra puede ver qué sitios visitas, así que usa solo servidores de confianza.\n\nCualquier fuga de datos, pérdida económica, bloqueo de cuenta u otra pérdida causada por contenido o servicios de terceros debe resolverse entre tú y el tercero; los desarrolladores no asumen ninguna responsabilidad por ello.",
+  "disclaimerLimitsTitle": "De qué no puede protegerte",
+  "disclaimerLimitsContent": "El corte de red y la comprobación de la huella reducen la posibilidad de exponer tu IP real. No garantizan que seas anónimo, que los sitios, los servicios u otras personas no puedan reconocerte ni que no bloqueen tus cuentas.\n\nHay casos que quedan fuera de su alcance, por ejemplo:\n• Un programa con permisos de administrador puede retirar el corte de red.\n• En el modo China directo, los sitios y las aplicaciones a los que te conectas directamente ven tu IP real.\n• Si el modo estricto está desactivado, el tráfico sale directamente después de desconectar o salir.\n• La versión de iOS no tiene corte de red ni modo estricto. La versión de Android no tiene modo estricto, y su corte de red lo activas tú en los ajustes del sistema.\n• En un teléfono Android, las aplicaciones pueden leer el idioma, la zona horaria y los datos de la SIM, y saber que hay una VPN activa. No se recomienda usar allí aplicaciones de IA: podrían bloquear tu cuenta.\n\nSi que te identifiquen pone en peligro tu seguridad, no dependas solo del Software.",
+  "disclaimerSystemTitle": "Cambios en tu equipo",
+  "disclaimerSystemContent": "Las versiones de escritorio necesitan permisos de administrador y cambian los ajustes de red y cortafuegos del sistema. Cuando actúas en «Mi huella», también cambian la zona horaria, el idioma, la región, el nombre del equipo y los ajustes de anuncios. Estos cambios afectan a todo el equipo.\n\nMientras el corte de red o el modo estricto estén activos, es posible que el equipo no tenga acceso a internet. Antes de desinstalar, desactiva el modo estricto y luego desinstala de la forma habitual en tu sistema; de lo contrario, el equipo puede quedarse sin conexión. La página del proyecto en GitHub explica cómo repararlo.\n\nCuando gestionas un servidor en el Software, lo que haces se aplica de inmediato en ese servidor. Haz tú las copias de seguridad de lo importante.",
+  "disclaimerWarrantyTitle": "Sin garantía y con responsabilidad limitada",
+  "disclaimerWarrantyContent": "El Software se proporciona “tal cual” y “según disponibilidad”, sin garantía de ningún tipo, expresa o implícita, incluidas, entre otras, las garantías de comerciabilidad, idoneidad para un fin concreto, no infracción, disponibilidad ininterrumpida, ausencia de errores o ausencia de vulnerabilidades de seguridad.\n\nEn la máxima medida permitida por la ley aplicable, ni los desarrolladores ni ningún colaborador serán responsables de ningún daño directo, indirecto, incidental, especial, punitivo o emergente derivado del uso o de la imposibilidad de usar el Software, incluidos, entre otros, la pérdida de datos, los daños al dispositivo, la falta de acceso a internet, la exposición de tu IP real, el bloqueo de cuentas, la interrupción de la actividad, el lucro cesante o cualquier disputa legal resultante, incluso si se les hubiera advertido de la posibilidad de tales daños.",
+  "disclaimerPrivacyTitle": "Datos y privacidad",
+  "disclaimerPrivacyContent": "Los desarrolladores no recopilan tus suscripciones, nodos, configuraciones, sitios web visitados, registros de conexión, contenido del tráfico ni registros, y no tienen acceso a ellos. Estos datos permanecen en tu dispositivo y solo se envían a otro lugar, el que tú elijas, si configuras una función que lo haga, como la copia de seguridad WebDAV. El Software no incluye ningún servicio de analítica ni de informes de fallos.\n\nAlgunas funciones acceden a redes externas: actualizar una suscripción se conecta a la dirección que indicaste; buscar actualizaciones, a GitHub; consultar la IP de salida, probar la red y comprobar tu huella, a sitios de terceros; y gestionar un servidor, a tu propio servidor. Todos ellos ven la dirección IP que usas en ese momento; si no estás conectado, es tu IP real.",
+  "disclaimerLicenseTitle": "Licencia de código abierto y esta declaración",
+  "disclaimerLicenseContent": "El Software es de código abierto bajo la licencia GPL-3.0. Según esa licencia puedes ejecutarlo, estudiarlo, modificarlo y distribuirlo. Al distribuir el Software o una versión modificada, debes proporcionar también su código fuente bajo GPL-3.0 y conservar los avisos de derechos de autor originales. Los componentes de terceros, incluidos los núcleos Concord y mihomo, siguen sus propias licencias. Los autores originales no son responsables de los problemas de las versiones modificadas o distribuidas por otros.\n\nEsta declaración explica la naturaleza, los riesgos y las responsabilidades del uso del Software. No es un término adicional a la GPL-3.0 ni limita ninguno de los derechos que esa licencia te otorga. Si ambas difieren, prevalece la GPL-3.0. La declaración puede cambiar entre versiones; se aplica la que acompaña a la versión que usas.",
+  "disclaimerConsentTip": "Tocar «Aceptar» significa que has leído y entendido esta declaración.",
+  "disclaimerRestateTitle": "Escribe una frase",
+  "disclaimerRestateTip": "Para confirmar que lo entiendes, escribe la frase siguiente tal como aparece:",
+  "disclaimerRestateStatement": "Este software no ofrece nodos ni acceso a internet. Lo usaré de forma legal y asumo las consecuencias.",
+  "disclaimerRestateHint": "Escribe la frase anterior",
+  "disclaimerRestateMismatch": "No coincide con la frase anterior",
+  "disclaimerAcknowledgeTitle": "Última comprobación",
+  "disclaimerAcknowledgeTip": "Lee la frase siguiente y marca la casilla:",
+  "disclaimerAcknowledgeLabel": "Entiendo y confirmo esta frase",
   "agree": "Aceptar",
   "hotkeyManagement": "Gestión de atajos",
   "hotkeyDesc": "Los atajos globales funcionan incluso con la ventana oculta. Toca una acción para grabar su combinación de teclas.",
@@ -2011,21 +2011,20 @@
   "panelAttackLookupDisclosure": "Los registros de ataques salen de los propios registros de este servidor y no necesitan acceso a la red. Con esto activado, el panel también averigua a qué país y red pertenece cada fuente y dónde denunciarla. Las búsquedas usan el servicio público RDAP de los registros regionales de Internet: el panel se conecta a IANA (data.iana.org) y a registros como APNIC, ARIN, RIPE NCC, LACNIC y AFRINIC, y les envía las direcciones IP de los atacantes; también ven la dirección de este servidor. No interviene ningún otro tercero y nada pasa por los servidores del proyecto Mintyx.",
   "panelAttackCopyIp": "Copiar IP",
   "panelAttackReportNoMailApp": "Ninguna app de correo abrió el informe. Usa «Copiar todo» y pégalo en tu correo.",
-  "panelAppCategoryWeb": "Servidores web",
-  "panelAppCategoryContainer": "Contenedores",
+  "panelAppCategoryWeb": "Sitios web",
+  "panelAppCategoryContainer": "Ejecutar apps",
   "panelAppCategoryTools": "Herramientas",
-  "panelAppCategoryAi": "Agentes de IA",
-  "panelAppDescNginx": "Servidor web que también funciona como proxy inverso. Usa el puerto 80 una vez instalado.",
-  "panelAppDescCaddy": "Servidor web fácil de configurar que obtiene por sí mismo los certificados HTTPS. Usa el puerto 80 una vez instalado.",
-  "panelAppDescDocker": "Ejecuta servicios ya preparados en contenedores.",
-  "panelAppDescVnstat": "Lleva la cuenta diaria y mensual del tráfico de todo el servidor.",
-  "panelAppDescIperf3": "Mide el ancho de banda entre este servidor y otra máquina.",
-  "panelAppDescHtop": "Muestra el uso de CPU, memoria y procesos en una terminal.",
-  "panelAppDescFail2ban": "Bloquea las direcciones que intentan adivinar la contraseña de SSH una y otra vez: de forma predeterminada, 5 inicios de sesión fallidos en 10 minutos impiden a una dirección usar SSH durante 10 minutos. Solo vigila SSH, no las líneas. Si tú mismo te equivocas demasiadas veces, también quedas bloqueado; espera 10 minutos.",
-  "panelAppDescClaudeCode": "El agente de programación de Anthropic para la terminal. Una vez instalado, conéctate al servidor por SSH y ejecuta claude para iniciar sesión.",
-  "panelAppDescCodex": "El agente de programación de OpenAI para la terminal; admite una cuenta de ChatGPT. Una vez instalado, conéctate al servidor por SSH y ejecuta codex.",
-  "panelAppDescHermesAgent": "Agente de código abierto de Nous Research, también accesible desde apps de mensajería como Telegram. Una vez instalado, conéctate al servidor por SSH y ejecuta hermes setup para configurarlo, y luego hermes gateway install para tenerlo siempre disponible en las apps de mensajería.",
-  "panelAppDescOpenclaw": "Asistente personal de IA de código abierto con el que hablas en apps de mensajería como WhatsApp y Telegram. Una vez instalado, conéctate al servidor por SSH y ejecuta openclaw onboard --install-daemon para configurarlo y dejarlo funcionando.",
+  "panelAppCategoryAi": "Asistentes de IA",
+  "panelAppDescNginx": "Publica tu sitio web y puede dirigir un dominio a otro servicio de este servidor.",
+  "panelAppDescCaddy": "Publica tu sitio web. Obtiene y renueva el certificado HTTPS por sí solo.",
+  "panelAppDescDocker": "Ejecuta cada app en su propia caja: no se molestan entre sí y se quitan fácilmente.",
+  "panelAppDescVnstat": "Lleva la cuenta del tráfico que usa este servidor cada hora, día y mes.",
+  "panelAppDescIperf3": "Mide la velocidad de la conexión entre este servidor y otra máquina.",
+  "panelAppDescHtop": "Muestra qué programas usan el procesador y la memoria, y cierra los que se cuelgan.",
+  "panelAppDescFail2ban": "Bloquea por un tiempo a quien intenta adivinar la contraseña. Tus propios errores también cuentan.",
+  "panelAppDescClaudeCode": "El asistente de código con IA de Anthropic. Dile qué quieres y escribe código, edita archivos y ejecuta comandos.",
+  "panelAppDescCodex": "El asistente de código con IA de OpenAI. Entra con una cuenta de ChatGPT y escribe código y edita archivos por ti.",
+  "panelAppDescHermesAgent": "Un asistente de IA de código abierto con el que hablas en apps como Telegram para que trabaje en este servidor.",
   "panelAppStatusNotInstalled": "No instalado",
   "panelAppStatusInstalled": "Instalado",
   "panelAppStatusStopped": "Detenido",
@@ -2083,9 +2082,9 @@
   "panelAuditActionTokenRevoke": "Token de API revocado",
   "panelAuditActionTokenRefused": "Llamada con token rechazada",
   "panelAuditActionApiCall": "Llamada a la API con token",
-  "panelAuditActionFirewallOpen": "Puerto de una línea abierto en el cortafuegos",
+  "panelAuditActionFirewallOpen": "Puerto abierto en el cortafuegos",
   "panelAuditActionFirewallOpenFail": "No se pudo abrir un puerto en el cortafuegos",
-  "panelAuditActionFirewallClose": "Puerto de una línea cerrado en el cortafuegos",
+  "panelAuditActionFirewallClose": "Puerto cerrado en el cortafuegos",
   "panelAuditActionFirewallCloseFail": "No se pudo cerrar un puerto en el cortafuegos",
   "panelAuditActionLineCreate": "Línea creada",
   "panelAuditActionLineUpdate": "Línea modificada",
@@ -2304,45 +2303,30 @@
   "panelTerminalClosed": "La conexión del terminal se cerró",
   "panelTerminalExited": "El proceso terminó con el código {code}",
   "panelAppOpen": "Abrir",
-  "panelAppOpenStartConfirm": "{name} no está en ejecución. ¿Iniciarlo primero?",
-  "@panelAppOpenStartConfirm": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "panelAppStatusOthers": "Instalado por otras cuentas",
   "panelAppOthers": "Copias de otras cuentas",
   "panelAppOthersTip": "Estas cuentas lo instalaron en su propia carpeta personal. El panel muestra esas copias pero nunca las desinstala; aún puedes instalar una para root.",
-  "panelHermesAgents": "Hermes en este servidor",
-  "panelHermesAgentsTip": "Cada uno se ejecuta con su propia cuenta; el panel ejecuta los comandos de Hermes como esa cuenta, nunca como root.",
-  "panelHermesOutdated": "El Mintyx de este servidor es antiguo; actualízalo para gestionar Hermes Agent aquí.",
-  "panelHermesTitle": "Hermes ({account})",
   "panelHermesModel": "Modelo predeterminado",
   "panelHermesProvider": "Proveedor",
-  "panelHermesModelTip": "Solo cambia el modelo; el proveedor se mantiene. Para cambiar de proveedor, primero inicia sesión en el nuevo: conéctate por SSH y ejecuta hermes model.",
+  "panelHermesModelTip": "Solo cambia el modelo, no el proveedor.",
   "panelHermesModelInvalid": "Usa letras, números y . _ : / @ + -, empezando por una letra o un número, hasta 128 caracteres.",
   "panelHermesSoul": "Personalidad",
   "panelHermesSoulHint": "Quién es Hermes y cómo habla",
-  "panelHermesSoulTip": "Es el SOUL.md de Hermes y se reemplaza entero al guardar. El panel conserva el propietario y los permisos del archivo, así que una personalidad que solo root puede cambiar sigue así.",
+  "panelHermesSoulTip": "Al guardar se reemplaza toda la personalidad.",
   "panelHermesSoulTooLong": "La personalidad debe ser un texto de 48 KiB como máximo.",
   "panelHermesSoulRefused": "El archivo de personalidad es un enlace, no es un archivo normal o es demasiado grande, así que el panel no lo toca. Cámbialo por SSH.",
-  "panelHermesApplyTip": "Hermes usa el nuevo modelo o la nueva personalidad en una conversación nueva (/new) o después de reiniciar su pasarela.",
+  "panelHermesApplyTip": "Los cambios se usan desde la próxima conversación nueva.",
   "panelHermesPause": "Parada de emergencia",
   "panelHermesResume": "Reanudar",
   "panelHermesPaused": "Detenido",
-  "panelHermesPauseTip": "Mientras está detenido, las tareas programadas, el tablero y las pasarelas no inician conversaciones nuevas; las que están en curso no se cortan. Reanuda para volver a la normalidad.",
+  "panelHermesPauseTip": "Se detienen las tareas programadas y las respuestas. Lo que ya está en curso no se corta.",
   "panelHermesPauseReason": "Motivo",
   "panelHermesPauseReasonHint": "Opcional",
   "panelHermesPauseReasonInvalid": "El motivo es una sola línea de 200 caracteres como máximo.",
-  "panelHermesGateways": "Pasarela",
-  "panelHermesGatewayMissing": "Sin servicio de pasarela",
-  "panelHermesGatewayNone": "La pasarela mantiene a Hermes respondiendo en las aplicaciones de chat. Instálala por SSH con hermes gateway install y aparecerá aquí.",
-  "panelHermesGatewaysUp": "Pasarelas activas {running}/{total}",
+  "panelHermesGateways": "Respuestas en apps de chat",
+  "panelHermesGatewayMissing": "No se encontró el servicio de respuestas",
+  "panelHermesGatewayNone": "Elige tu app de chat en el terminal. Cuando pregunte cómo ejecutarse en segundo plano, elige «System service» y escribe root como usuario.",
   "panelHermesGatewayLog": "Registro",
-  "panelHermesGatewayStopConfirm": "¿Detener {unit}? Hermes deja de responder en las aplicaciones de chat y la pasarela ya no se inicia al arrancar, hasta que la vuelvas a iniciar.",
-  "panelHermesGatewayTip": "Iniciar una pasarela también la activa al arrancar; detenerla lo desactiva. Su registro contiene lo que se le envió a Hermes, así que un inicio de sesión de solo lectura no puede abrirlo.",
   "panelHermesCommandFailed": "El comando de Hermes falló: {message}",
   "panelReachHostAlerts": "Alertas de recursos",
   "panelReachHostAlertsHelp": "Recibe un correo cuando el disco o la memoria del servidor se estén agotando, y otro cuando se recupere. Se comprueba cada 5 minutos; el correo sale tras dos comprobaciones seguidas. Es independiente de la comprobación programada, pero necesita el servidor de correo de abajo.",
@@ -2558,5 +2542,1127 @@
   "fingerprintAdTrackingTip": "El sistema permite elegir anuncios según lo que sabe de ti. Si lo desactivas verás los mismos, pero no elegidos para ti.",
   "fingerprintInterfaceLanguage": "Idioma de los menús",
   "fingerprintInterfaceLanguageTip": "Los sitios deducen el idioma de los menús del navegador por cómo escribe las fechas. Cámbialo en sus propios ajustes.",
-  "youAreHere": "Estás aquí"
+  "youAreHere": "Estás aquí",
+  "panelAppLabel": "{name} – {purpose}",
+  "@panelAppLabel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "purpose": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAppPurposeWebsite": "Sitios web",
+  "panelAppPurposeDocker": "Apps aisladas",
+  "panelAppPurposeVnstat": "Tráfico",
+  "panelAppPurposeIperf3": "Velocidad",
+  "panelAppPurposeHtop": "Tareas",
+  "panelAppPurposeFail2ban": "Antiintrusos",
+  "panelAppPurposeCoding": "IA y código",
+  "panelAppPurposeChat": "Chat con IA",
+  "panelRouteGraph": "Mapa de rutas",
+  "panelFiles": "Archivos",
+  "panelOpenInTerminal": "Abrir en el terminal",
+  "panelAppNotRunning": "{name} no está en marcha",
+  "@panelAppNotRunning": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAppNotRunningTip": "Inícialo para ver y cambiar cosas aquí.",
+  "panelAppUsesPorts": "Una vez instalado usa el puerto {ports}",
+  "@panelAppUsesPorts": {
+    "placeholders": {
+      "ports": {
+        "type": "String"
+      }
+    }
+  },
+  "panelInstallPrepare": "Preparar",
+  "panelInstallFetch": "Descargar e instalar",
+  "panelInstallFinish": "Terminar",
+  "panelInstallBackground": "El servidor lo hace solo. Puedes cerrar esta ventana y seguirá.",
+  "panelLogRecent": "Líneas mostradas: {count}, las más nuevas abajo",
+  "@panelLogRecent": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelHermesSetup": "Aún sin configurar",
+  "panelHermesSetupTip": "Sigue los pasos en el terminal para elegir un proveedor e iniciar sesión.",
+  "panelHermesSetupStart": "Configurar",
+  "panelToolFailed": "El programa del servidor no pudo hacerlo. Su mensaje: {message}",
+  "panelToolFailedSilently": "El programa del servidor no pudo hacerlo y no dio ningún motivo. Inténtalo de nuevo en un momento.",
+  "panelStateRefused": "Ahora mismo no se puede hacer. Actualiza para ver el estado actual y vuelve a intentarlo.",
+  "panelFileChangedElsewhere": "Este archivo se cambió en otro sitio después de que lo abrieras. Ábrelo de nuevo para ver la última versión y repite el cambio.",
+  "panelFileExists": "Ya hay un archivo o una carpeta con este nombre",
+  "panelFolderNotEmpty": "Esta carpeta todavía tiene contenido",
+  "panelServerDiskFull": "El disco del servidor está lleno. Libera espacio y vuelve a intentarlo.",
+  "panelProtectedPath": "El sistema o el panel lo necesita, así que no se puede cambiar ni eliminar aquí",
+  "panelProtectedProcess": "El sistema o el panel necesita este programa, así que no se puede cerrar aquí",
+  "panelPortLocked": "Este puerto todavía hace falta para SSH, el panel, una línea o un certificado, así que no se puede cerrar aquí",
+  "panelSiteConfigRejected": "La configuración del sitio no pasó la comprobación y no se cambió nada. El mensaje: {message}",
+  "panelDomainInvalid": "Esto no parece un dominio. Usa uno como blog.example.com.",
+  "panelLocalFileUnreadable": "No se pudo leer el archivo de este dispositivo",
+  "panelLocalFileUnwritable": "No se pudo guardar el archivo ahí. Elige otra carpeta.",
+  "panelLocalDiskFull": "Este dispositivo no tiene espacio, así que el archivo no se guardó",
+  "panelAuditActionDockerStart": "App de Docker iniciada",
+  "panelAuditActionDockerStop": "App de Docker detenida",
+  "panelAuditActionDockerRestart": "App de Docker reiniciada",
+  "panelAuditActionDockerRemove": "App de Docker eliminada",
+  "panelAuditActionDockerImageRemove": "Imagen de Docker eliminada",
+  "panelAuditActionDockerPrune": "Espacio de Docker liberado",
+  "panelAuditActionSiteCreate": "Sitio web añadido",
+  "panelAuditActionSiteUpdate": "Sitio web modificado",
+  "panelAuditActionSiteDelete": "Sitio web eliminado",
+  "panelAuditActionSiteReload": "Configuración de sitios recargada",
+  "panelAuditActionFileSave": "Archivo guardado",
+  "panelAuditActionFileUpload": "Archivo subido",
+  "panelAuditActionFileDownload": "Archivo descargado",
+  "panelAuditActionFileFolder": "Carpeta creada",
+  "panelAuditActionFileMove": "Archivo movido o renombrado",
+  "panelAuditActionFileDelete": "Archivo eliminado",
+  "panelAuditActionFail2banUnban": "Dirección desbloqueada",
+  "panelAuditActionFail2banSettings": "Protección contra intentos de contraseña modificada",
+  "panelAuditActionIperf3Listen": "A la espera de una prueba de velocidad",
+  "panelAuditActionIperf3Run": "Prueba de velocidad realizada",
+  "panelAuditActionProcessEnd": "Programa cerrado",
+  "panelAuditActionBoostOn": "Aceleración de red activada",
+  "panelAuditActionBoostOff": "Aceleración de red desactivada",
+  "panelAuditActionAgentModel": "Modelo del asistente de IA cambiado",
+  "panelFileDenied": "El sistema del servidor lo impide: el disco es de solo lectura o el archivo está bloqueado",
+  "panelFileTooLarge": "Cada archivo puede ocupar como máximo 2 GB",
+  "panelAuditActionFileMoveFail": "El archivo no se movió por completo",
+  "panelAuditActionFileDeleteFail": "El archivo no se eliminó por completo",
+  "panelNeedsUpdate": "Hay que actualizar Mintyx",
+  "panelBoostElsewhere": "Esta aceleración también está configurada fuera del panel. Cámbiala allí.",
+  "panelSiteExists": "Ya hay un sitio web con este dominio y puerto",
+  "panelSiteHttpsNeedsDomain": "HTTPS necesita Caddy y un dominio público que apunte a este servidor",
+  "panelSiteTargetInvalid": "Esta dirección o carpeta no se puede usar. Escribe una dirección como http://127.0.0.1:3000 o la ruta completa de una carpeta que ya exista y solo contenga el sitio.",
+  "panelSpanUnderMinute": "menos de un minuto",
+  "panelSpanMinutes": "{count, plural, =1{1 minuto} other{{count} minutos}}",
+  "@panelSpanMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelSpanHours": "{count, plural, =1{1 hora} other{{count} horas}}",
+  "@panelSpanHours": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelSpanDays": "{count, plural, =1{1 día} other{{count} días}}",
+  "@panelSpanDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelSpanWeeks": "{count, plural, =1{1 semana} other{{count} semanas}}",
+  "@panelSpanWeeks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelSpanMonths": "{count, plural, =1{1 mes} other{{count} meses}}",
+  "@panelSpanMonths": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelSpanYears": "{count, plural, =1{1 año} other{{count} años}}",
+  "@panelSpanYears": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelDockerAppsHeading": "Apps (contenedores)",
+  "panelDockerImages": "Paquetes",
+  "panelDockerImagesHeading": "Paquetes (imágenes)",
+  "panelDockerAppData": "Datos de las aplicaciones",
+  "panelDockerCache": "Caché de instalación",
+  "panelDockerSpace": "Espacio usado",
+  "panelDockerSpaceCounting": "Calculando el espacio usado…",
+  "panelDockerTotal": "{count} en total",
+  "@panelDockerTotal": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelDockerCanFree": "Se pueden liberar {size}",
+  "@panelDockerCanFree": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "panelDockerNothingToFree": "No hay nada que limpiar",
+  "panelDockerClean": "Limpiar",
+  "panelDockerCleaning": "Limpiando…",
+  "panelDockerCleanConfirm": "Libera al menos {size}. Solo se borran los paquetes que ninguna aplicación usa y la caché de instalación; las aplicaciones y sus datos no se tocan.",
+  "@panelDockerCleanConfirm": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "panelDockerCleaned": "Se liberaron {size}",
+  "@panelDockerCleaned": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "panelCpu": "Procesador",
+  "panelDockerEmpty": "Aún no hay aplicaciones",
+  "panelDockerEmptyTip": "Aquí aparecen las aplicaciones instaladas desde la terminal.",
+  "panelDockerImagesEmpty": "Aún no hay paquetes",
+  "panelDockerUnhealthy": "No funciona bien",
+  "panelDockerWarming": "Preparándose",
+  "panelDockerCrashed": "Detenida por un error",
+  "panelDockerPaused": "En pausa",
+  "panelDockerRestarting": "Se reinicia sin parar",
+  "panelDockerNeverRan": "Nunca iniciada",
+  "panelDockerRemoving": "Eliminando…",
+  "panelDockerBroken": "Dañada",
+  "panelDockerUpFor": "En marcha desde hace {span}",
+  "@panelDockerUpFor": {
+    "placeholders": {
+      "span": {
+        "type": "String"
+      }
+    }
+  },
+  "panelDockerDownFor": "Detenida desde hace {span}",
+  "@panelDockerDownFor": {
+    "placeholders": {
+      "span": {
+        "type": "String"
+      }
+    }
+  },
+  "panelDockerKilledFor": "Detenida a la fuerza desde hace {span}",
+  "@panelDockerKilledFor": {
+    "placeholders": {
+      "span": {
+        "type": "String"
+      }
+    }
+  },
+  "panelDockerFailedFor": "Detenida desde hace {span}, código de error {code}",
+  "@panelDockerFailedFor": {
+    "placeholders": {
+      "span": {
+        "type": "String"
+      },
+      "code": {
+        "type": "int"
+      }
+    }
+  },
+  "panelDockerErrorCode": "Código de error {code}",
+  "@panelDockerErrorCode": {
+    "placeholders": {
+      "code": {
+        "type": "int"
+      }
+    }
+  },
+  "panelDockerSeeLog": "Ver el registro",
+  "panelDockerOpenPort": "Abrir el puerto {port} en el navegador",
+  "@panelDockerOpenPort": {
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "panelDockerInnerPort": "El puerto {port} solo funciona dentro del servidor",
+  "@panelDockerInnerPort": {
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "panelDockerStopConfirm": "¿Detener «{name}»? No se podrá usar hasta que vuelvas a iniciarla.",
+  "@panelDockerStopConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelDockerDeleteConfirm": "¿Eliminar «{name}»? También desaparece lo guardado dentro, y para volver a usarla hay que instalarla de nuevo. Los datos guardados aparte (volúmenes) se quedan en el servidor.",
+  "@panelDockerDeleteConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelDockerImageUnnamed": "Paquete antiguo sin nombre",
+  "panelDockerImageUsedBy": "{count, plural, =1{Lo usa 1 aplicación} other{Lo usan {count} aplicaciones}}",
+  "@panelDockerImageUsedBy": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelDockerImageUnused": "Ninguna aplicación lo usa",
+  "panelDockerImageInUse": "Una aplicación lo usa; no se puede eliminar",
+  "panelDockerImageNeeded": "Una aplicación u otro paquete todavía lo necesita. Elimina eso primero.",
+  "panelDockerImageDeleteConfirm": "¿Eliminar el paquete «{name}»? Habrá que descargarlo de nuevo cuando haga falta; uno creado por ti no se puede recuperar.",
+  "@panelDockerImageDeleteConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelPortsOpen": "Puertos abiertos",
+  "panelPortsAllOpen": "Todos los puertos están abiertos",
+  "panelPortsAllOpenTip": "No se encontró ningún cortafuegos activo.",
+  "panelPortsNone": "No hay ningún puerto abierto",
+  "panelPortsTip": "Si el sitio web de tu proveedor también tiene un cortafuegos (grupo de seguridad), abre el puerto allí también.",
+  "panelPortOpen": "Abrir un puerto",
+  "panelPortClose": "Cerrar",
+  "panelPortCloseConfirm": "¿Cerrar el puerto {port}? No se podrá llegar desde fuera al software que lo usa.",
+  "@panelPortCloseConfirm": {
+    "placeholders": {
+      "port": {
+        "type": "String"
+      }
+    }
+  },
+  "panelPortForSsh": "Hace falta para entrar en el servidor (SSH)",
+  "panelPortForPanel": "Lo necesita el panel",
+  "panelPortForLine": "Lo usa la línea «{name}»",
+  "@panelPortForLine": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelPortForStoppedLine": "De la línea «{name}», ahora desactivada",
+  "@panelPortForStoppedLine": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelPortForCertificate": "Hace falta para renovar los certificados",
+  "panelPortForRule": "Tiene condiciones; cámbialo en la terminal",
+  "panelPortKindTip": "Si no lo tienes claro, elige «TCP y UDP».",
+  "panelBoost": "Aceleración de red",
+  "panelBoostTip": "Acelera las transferencias a larga distancia; lo mejor es dejarla activada.",
+  "panelBoostUnsupported": "El sistema de este servidor no lo admite.",
+  "panelMonthName": "{month, select, 1{ene} 2{feb} 3{mar} 4{abr} 5{may} 6{jun} 7{jul} 8{ago} 9{sept} 10{oct} 11{nov} 12{dic} other{{month}}}",
+  "@panelMonthName": {
+    "placeholders": {
+      "month": {
+        "type": "String"
+      }
+    }
+  },
+  "panelMonthOfYear": "{month, select, 1{ene} 2{feb} 3{mar} 4{abr} 5{may} 6{jun} 7{jul} 8{ago} 9{sept} 10{oct} 11{nov} 12{dic} other{{month}}} {year}",
+  "@panelMonthOfYear": {
+    "placeholders": {
+      "month": {
+        "type": "String"
+      },
+      "year": {
+        "type": "int"
+      }
+    }
+  },
+  "panelDayOfMonth": "{day} {month, select, 1{ene} 2{feb} 3{mar} 4{abr} 5{may} 6{jun} 7{jul} 8{ago} 9{sept} 10{oct} 11{nov} 12{dic} other{{month}}}",
+  "@panelDayOfMonth": {
+    "placeholders": {
+      "month": {
+        "type": "String"
+      },
+      "day": {
+        "type": "int"
+      }
+    }
+  },
+  "panelTrafficToday": "Hoy",
+  "panelTrafficMonth": "Este mes",
+  "panelTrafficTotal": "En total",
+  "panelTrafficForecast": "Unos {size} a fin de mes",
+  "@panelTrafficForecast": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "panelTrafficUsed": "Cuánto se usó",
+  "panelTraffic24Hours": "24 horas",
+  "panelTraffic30Days": "30 días",
+  "panelTraffic12Months": "12 meses",
+  "panelTrafficSum": "{size} en total",
+  "@panelTrafficSum": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "panelTrafficEmpty": "Empezando a contar",
+  "panelTrafficEmptyTip": "Se acaba de instalar. Los primeros datos llegan en unos minutos.",
+  "panelTrafficPaused": "Está parado: el tráfico nuevo no se cuenta",
+  "panelTrafficNicInternet": "Conexión a internet",
+  "panelTrafficNicDocker": "Dentro de Docker",
+  "panelTrafficNicTunnel": "Túnel",
+  "panelTrafficNicVirtual": "Para máquinas virtuales",
+  "panelTrafficNicOther": "Otra",
+  "panelTrafficPlan": "Plan mensual",
+  "panelTrafficPlanTip": "Escribe lo que incluye tu plan y verás cuánto queda.",
+  "panelTrafficPlanSet": "Escribir plan",
+  "panelTrafficPlanLeft": "queda",
+  "panelTrafficPlanOver": "de más",
+  "panelTrafficPlanEnough": "A este ritmo alcanza hasta el reinicio",
+  "panelTrafficPlanRunsOut": "A este ritmo se acaba hacia el {date}",
+  "@panelTrafficPlanRunsOut": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "panelTrafficPlanGone": "El plan se agotó",
+  "panelTrafficPlanSince": "Solo cuenta desde el {date}; lo anterior no está incluido",
+  "@panelTrafficPlanSince": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "panelTrafficPlanSize": "Tráfico al mes",
+  "panelTrafficPlanUnit": "Unidad",
+  "panelTrafficPlanCounts": "Qué cuenta",
+  "panelTrafficPlanBoth": "Ambas",
+  "panelTrafficPlanUpload": "Solo subida",
+  "panelTrafficPlanFormTip": "Todo está en la página del plan de tu proveedor. Solo se guarda en este dispositivo.",
+  "panelSpeedServers": "Mis servidores",
+  "panelSpeedElsewhere": "Otra dirección",
+  "panelSpeedHere": "Este servidor",
+  "panelSpeedThere": "El otro lado",
+  "panelSpeedStart": "Empezar",
+  "panelSpeedAgain": "Repetir",
+  "panelSpeedPreparing": "Preparando…",
+  "panelSpeedDown": "Midiendo la descarga",
+  "panelSpeedUp": "Midiendo la subida",
+  "panelSpeedSecondsLeft": "Quedan unos {count} s",
+  "@panelSpeedSecondsLeft": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelSpeedAlmost": "Casi listo",
+  "panelSpeedVideos": "Da para unos {count} vídeos HD a la vez",
+  "@panelSpeedVideos": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelSpeedVideosNone": "Un vídeo HD se cortaría",
+  "panelSpeedEverySecond": "Segundo a segundo",
+  "panelSpeedRecent": "Pruebas recientes",
+  "panelSpeedAlone": "Solo está este servidor",
+  "panelSpeedAloneTip": "Añade otro servidor para medir la velocidad entre los dos.",
+  "panelSpeedUseAddress": "Usar una dirección",
+  "panelSpeedPeerMissing": "«{name}» aún no tiene la prueba de velocidad",
+  "@panelSpeedPeerMissing": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSpeedPeerMissingTip": "Hace falta en los dos servidores.",
+  "panelSpeedPeerInstall": "Instalar allí",
+  "panelSpeedPeerInstalling": "Instalando en «{name}»…",
+  "@panelSpeedPeerInstalling": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSpeedPeerOutdated": "El Mintyx de «{name}» es demasiado antiguo",
+  "@panelSpeedPeerOutdated": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSpeedPeerOffline": "No se puede conectar con «{name}»",
+  "@panelSpeedPeerOffline": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSpeedFailed": "La prueba no terminó",
+  "panelSpeedRefused": "Allí nadie está esperando",
+  "panelSpeedRefusedTip": "Abre primero iPerf3 en esa máquina y vuelve a probar.",
+  "panelSpeedBlocked": "No hay conexión",
+  "panelSpeedBlockedServerTip": "Seguramente lo bloquea un cortafuegos del proveedor de «{name}». En su web, permite los puertos TCP 20000–32767 y vuelve a probar.",
+  "@panelSpeedBlockedServerTip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSpeedBlockedAddressTip": "Revisa la dirección y el puerto. El cortafuegos del otro lado debe permitir ese puerto.",
+  "panelSpeedBusy": "El otro lado está con otra prueba",
+  "panelSpeedJobBusy": "La prueba anterior aún no termina",
+  "panelSpeedBusyTip": "Espera medio minuto y vuelve a probar.",
+  "panelSpeedUnknownHost": "Esa dirección no existe",
+  "panelSpeedUnknownHostTip": "Revisa si hay un error al escribir.",
+  "panelSpeedSelf": "Es este mismo servidor",
+  "panelSpeedSelfTip": "Elige otra máquina para la prueba.",
+  "panelSiteAdd": "Añadir sitio web",
+  "panelSiteEdit": "Modificar sitio web",
+  "panelSiteDelete": "Eliminar sitio web",
+  "panelSiteDeleteTip": "¿Eliminar {name}? Los visitantes dejarán de poder abrirlo. Las páginas y el servicio que hay detrás se conservan.",
+  "@panelSiteDeleteTip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSiteEmpty": "Aún no hay sitios web",
+  "panelSiteKindProxy": "Abrir un servicio de este servidor",
+  "panelSiteKindProxyTip": "Como un blog en Docker",
+  "panelSiteKindStatic": "Mostrar las páginas de una carpeta",
+  "panelSiteKindStaticTip": "Como una página personal ya hecha",
+  "panelSiteToPort": "Abre el puerto {port} de este servidor",
+  "@panelSiteToPort": {
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "panelSiteToAddress": "Abre {address}",
+  "@panelSiteToAddress": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSiteFromFolder": "Muestra las páginas de {path}",
+  "@panelSiteFromFolder": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSiteHandmade": "Escrito a mano",
+  "panelSiteAnyDomain": "Cualquier dominio",
+  "panelSiteDomainTip": "Primero apunta el dominio a este servidor ({address}) donde lo compraste. Si no tienes dominio, escribe la IP del servidor.",
+  "@panelSiteDomainTip": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSiteTarget": "Puerto del servicio",
+  "panelSiteTargetTip": "El puerto que usa el servicio, como 3000. Si está en otra máquina, su dirección completa, como http://192.168.1.8:3000.",
+  "panelSiteTargetSelf": "Es el puerto del propio sitio y los visitantes darían vueltas sin fin. Escribe el puerto del servicio.",
+  "panelSiteFolder": "Carpeta de páginas",
+  "panelSiteFolderTip": "Escribe la ruta completa, como /var/www/blog.",
+  "panelSiteFolderMissing": "No existe esa carpeta en el servidor.",
+  "panelSiteFolderDenied": "{name} no tiene permiso para abrir esta carpeta. Elige otra, por ejemplo dentro de /var/www.",
+  "@panelSiteFolderDenied": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSiteFolderPrivate": "Esta carpeta puede tener cosas que los visitantes no deben ver. Elige otra, como /srv/blog.",
+  "panelSiteFolderUse": "Usar esta carpeta",
+  "panelSiteFolderUp": "Subir un nivel",
+  "panelSiteFolderNone": "No hay carpetas aquí",
+  "panelSiteHttps": "Cifrar automáticamente (https)",
+  "panelSiteHttpsTip": "El dominio ya debe apuntar a este servidor. El certificado se obtiene y se renueva solo.",
+  "panelSiteVisitorPort": "Puerto para visitantes",
+  "panelSitePort443": "El 443 es solo para sitios cifrados. Usa otro puerto, como el 80.",
+  "panelSitePort80": "El 80 es para sitios sin cifrar. Los cifrados suelen usar el 443.",
+  "panelSitePortLine": "El puerto {port} es de la línea «{name}».",
+  "@panelSitePortLine": {
+    "placeholders": {
+      "port": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSitePortProgram": "{name} está usando el puerto {port}.",
+  "@panelSitePortProgram": {
+    "placeholders": {
+      "port": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSitePortMixed": "En el puerto {port} ya hay otro sitio. Uno cifrado y otro sin cifrar no pueden compartir puerto.",
+  "@panelSitePortMixed": {
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "panelSitePortChange": "Prueba otro puerto.",
+  "panelSitePort8443": "Usa el 8443: la dirección terminará en :8443 y el cortafuegos del servidor debe permitirlo.",
+  "panelSiteHttpsNeeds80": "El cifrado automático también necesita el puerto 80, que usa {name}. Libéralo primero.",
+  "@panelSiteHttpsNeeds80": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSiteEncrypted": "Cifrados",
+  "panelSiteCheck": "Revisión de ajustes",
+  "panelSiteCheckOk": "Bien",
+  "panelSiteCheckBad": "Con errores",
+  "panelSiteConfigBroken": "Hay un error en los ajustes de los sitios",
+  "panelSiteConfigBrokenTip": "Corrige o elimina el sitio con el error para poder añadir otro.",
+  "panelSiteConfigEnv": "Los ajustes de Caddy usan variables de entorno, así que aquí los sitios solo se pueden ver.",
+  "panelSiteReload": "Recargar",
+  "panelSiteReloadTip": "Púlsalo tras cambiar los ajustes a mano para aplicarlos. Los visitantes no se desconectan.",
+  "panelSiteReloaded": "Recargado",
+  "panelSiteStoppedTip": "Ahora ningún sitio se abre. Inícialo para añadir o modificar sitios.",
+  "panelSiteVisits": "Visitas recientes",
+  "panelSiteVisitsUnit": "visitas",
+  "panelSiteVisitOk": "Abiertas",
+  "panelSiteVisitMoved": "Redirigidas",
+  "panelSiteVisitMissing": "No encontradas o rechazadas",
+  "panelSiteVisitFailed": "Con fallo del sitio",
+  "panelAgentStart": "Empezar",
+  "panelAgentFolder": "Abrir en esta carpeta",
+  "panelAgentPickFolder": "Elegir carpeta",
+  "panelAgentFolderGone": "Esta carpeta ya no existe. Elige otra.",
+  "panelAgentSignInTitle": "Primero inicia sesión",
+  "panelAgentStepStart": "Pulsa «{signIn}» abajo",
+  "@panelAgentStepStart": {
+    "placeholders": {
+      "signIn": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAgentStepOpen": "Abre el enlace del terminal e inicia sesión en la página",
+  "panelAgentStepPaste": "Pega en el terminal el código de la página y pulsa Intro",
+  "panelAgentStepEnter": "Escribe en la página el código del terminal",
+  "panelAgentDeviceCode": "Antes del primer inicio de sesión, activa esto en ChatGPT",
+  "panelAgentSecurity": "Seguridad",
+  "panelAgentDeviceCodeSwitch": "Inicio con código de dispositivo",
+  "panelAgentDeviceCodeOpen": "Abrir",
+  "panelAgentWaiting": "Se actualizará solo cuando inicies sesión",
+  "panelAgentSignedIn": "Sesión iniciada",
+  "panelAgentSignedInDone": "Sesión iniciada en {name}",
+  "@panelAgentSignedInDone": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAgentSignedOutDone": "Sesión cerrada en {name}",
+  "@panelAgentSignedOutDone": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAgentUnknown": "No se sabe si hay sesión",
+  "panelAgentPlan": "Plan {plan}",
+  "@panelAgentPlan": {
+    "placeholders": {
+      "plan": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAgentPlanApi": "Clave API, pago por uso",
+  "panelAgentPlanChatgpt": "Cuenta de ChatGPT",
+  "panelAgentSignOutConfirm": "¿Cerrar la sesión de {name}? Tendrás que volver a iniciarla para usarlo.",
+  "@panelAgentSignOutConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAgentModel": "Modelo",
+  "panelAgentModelTip": "El predeterminado vale",
+  "panelAgentModelSaved": "{model} se usará la próxima vez que lo abras",
+  "@panelAgentModelSaved": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAgentModelRefused": "No se puede cambiar su archivo de ajustes desde aquí. Ábrelo en el terminal y escribe /model.",
+  "panelAgentModelHardest": "Para lo más difícil",
+  "panelAgentModelCoding": "Para programar y tareas complejas",
+  "panelAgentModelDaily": "Para el día a día",
+  "panelAgentModelQuick": "Rápido y económico",
+  "panelAgentModelSimple": "El más rápido, para lo sencillo",
+  "panelAgentModelRepeat": "Para tareas pequeñas y repetidas",
+  "panelAgentModelPlan": "Opus planifica y Sonnet lo hace",
+  "panelBanOn": "Protegido",
+  "panelBanOff": "Sin protección",
+  "panelBanOffTip": "Está en marcha, pero no vigila el acceso SSH. Prueba a reiniciarlo arriba.",
+  "panelBanRule": "{tries} contraseñas erróneas en {window}: bloqueo de {time}",
+  "@panelBanRule": {
+    "placeholders": {
+      "tries": {
+        "type": "int"
+      },
+      "window": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "panelBanRuleForever": "{tries} contraseñas erróneas en {window}: bloqueo permanente",
+  "@panelBanRuleForever": {
+    "placeholders": {
+      "tries": {
+        "type": "int"
+      },
+      "window": {
+        "type": "String"
+      }
+    }
+  },
+  "panelBanNow": "Bloqueadas ahora",
+  "panelBanTotal": "Bloqueos en total",
+  "panelBanSinceStart": "Desde el último inicio",
+  "panelBanWatching": "Vigilando {count}",
+  "@panelBanWatching": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelBanDaily": "Bloqueos por día",
+  "panelBanList": "Direcciones bloqueadas",
+  "panelBanListEmpty": "Ahora no hay nadie bloqueado",
+  "panelBanUntil": "Se libera en {time}",
+  "@panelBanUntil": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "panelBanUntilSoon": "A punto de liberarse",
+  "panelBanUntilForever": "Bloqueo permanente",
+  "panelBanRelease": "Liberar",
+  "panelBanReleased": "{ip} ya no está bloqueada",
+  "@panelBanReleased": {
+    "placeholders": {
+      "ip": {
+        "type": "String"
+      }
+    }
+  },
+  "panelBanTries": "Errores antes de bloquear",
+  "panelBanTimes": "{count, plural, =1{1 vez} other{{count} veces}}",
+  "@panelBanTimes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelBanWindow": "Se cuentan juntos durante",
+  "panelBanLength": "Cuánto dura el bloqueo",
+  "panelBanForever": "Siempre",
+  "panelBanForeverTip": "Tus propios errores también te bloquearían para siempre. Añade antes tu dirección abajo.",
+  "panelBanAllowed": "Nunca se bloquean",
+  "panelBanAddMine": "Añadir mi dirección",
+  "panelBanAddAddress": "Añadir dirección",
+  "panelBanAddressInvalid": "Escribe una dirección IP, como 203.0.113.5",
+  "panelBanAddressListed": "Esta dirección ya está incluida",
+  "panelBanAllowedFull": "{count} direcciones como máximo",
+  "@panelBanAllowedFull": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelBanLocked": "Solo lectura",
+  "panelBanLockedTip": "Estos ajustes no se crearon al instalar desde aquí o alguien los editó a mano. Solo se pueden cambiar en la terminal.",
+  "panelBanPort": "El acceso SSH no está vigilado",
+  "panelBanPortTip": "Usa el puerto {actual}, pero se vigila el {guarded}.",
+  "@panelBanPortTip": {
+    "placeholders": {
+      "actual": {
+        "type": "String"
+      },
+      "guarded": {
+        "type": "String"
+      }
+    }
+  },
+  "panelBanPortFix": "Corregir",
+  "panelBanSaved": "Ajustes cambiados",
+  "panelBanSaving": "Cambiando…",
+  "panelProcessName": "Programa",
+  "panelProcessRolePanel": "Panel",
+  "panelProcessRoleProxy": "Núcleo proxy",
+  "panelProcessRoleSsh": "Acceso SSH",
+  "panelProcessKeepSystem": "El servidor lo necesita para funcionar; no se puede terminar.",
+  "panelProcessKeepPanel": "Esta ventana funciona gracias a él; no se puede terminar.",
+  "panelProcessKeepProxy": "Tus líneas funcionan con él. Para pararlas, apágalas en Líneas.",
+  "panelProcessKeepSsh": "Sin él nadie podría entrar en el servidor; no se puede terminar.",
+  "panelProcessKernel": "Núcleo del sistema",
+  "panelProcessKernelTasks": "{count} tareas en segundo plano",
+  "@panelProcessKernelTasks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelProcessEnd": "Terminar",
+  "panelProcessKill": "Forzar cierre",
+  "panelProcessEndAsk": "¿Terminar «{name}»?",
+  "@panelProcessEndAsk": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelProcessEndTip": "Lo que esté haciendo se detiene, y lo que dependa de él dejará de funcionar.",
+  "panelProcessKillAsk": "¿Forzar el cierre de «{name}»?",
+  "@panelProcessKillAsk": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelProcessKillTip": "No tendrá tiempo de guardar: se perderá lo que no esté guardado.",
+  "panelProcessEnding": "Terminando…",
+  "panelProcessStuck": "Aún no ha terminado",
+  "panelProcessEnded": "«{name}» ha terminado",
+  "@panelProcessEnded": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelProcessPid": "Número",
+  "panelProcessInit": "Arranca todo lo demás",
+  "panelProcessLog": "Registro del sistema",
+  "panelProcessLogin": "Sesiones",
+  "panelProcessHardware": "Hardware",
+  "panelProcessResolver": "Resolución de dominios",
+  "panelProcessNetwork": "Conexión de red",
+  "panelProcessClock": "Hora automática",
+  "panelProcessBus": "Comunicación entre programas",
+  "panelProcessTimer": "Tareas programadas",
+  "panelProcessConsole": "Pantalla de acceso local",
+  "panelProcessRights": "Permisos",
+  "panelProcessUpdate": "Instala y actualiza software",
+  "panelProcessFirewall": "Cortafuegos",
+  "panelProcessMail": "Correo",
+  "panelProcessDatabase": "Base de datos",
+  "panelProcessScript": "Script",
+  "panelProcessShell": "Línea de comandos",
+  "panelProcessTransfer": "Transferencia de archivos",
+  "panelProcessShare": "Archivos compartidos",
+  "panelProcessDownload": "Descarga",
+  "panelProcessBackup": "Copias y compresión",
+  "panelProcessVideo": "Conversión de vídeo",
+  "panelProcessPhotos": "Álbum de fotos",
+  "panelProcessMedia": "Películas y música",
+  "panelProcessCode": "Almacén de código",
+  "panelProcessVpn": "Red privada virtual",
+  "panelProcessTunnel": "Túnel al exterior",
+  "panelProcessMonitor": "Supervisión del servidor",
+  "panelProcessHoster": "Herramienta del proveedor",
+  "panelProcessDisk": "Discos",
+  "panelProcessMiner": "Puede ser un virus minero",
+  "panelDockerAppFiles": "Las aplicaciones",
+  "panelAgentFolderNameInvalid": "El nombre no puede contener «/» ni empezar por un punto.",
+  "panelRouteTidy": "Ordenar",
+  "panelRouteShowAll": "Ver todo",
+  "panelRouteZoomIn": "Acercar",
+  "panelRouteZoomOut": "Alejar",
+  "panelRouteDragHint": "Arrastra un punto hasta una salida para usarla",
+  "panelRouteTapHint": "Toca una línea y luego una salida",
+  "panelRouteTapTargetHint": "Ahora toca a dónde debe ir",
+  "panelRouteLineOffTip": "Se desconectarán los dispositivos que usan «{name}».",
+  "@panelRouteLineOffTip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelFilesHome": "Inicio",
+  "panelFilesConfig": "Sistema",
+  "panelFilesDisk": "Todo el disco",
+  "panelFilesKindFolder": "Carpeta",
+  "panelFilesKindConfig": "Archivo de configuración",
+  "panelFilesKindCode": "Código",
+  "panelFilesKindVideo": "Vídeo",
+  "panelFilesKindAudio": "Música",
+  "panelFilesKindArchive": "Archivo comprimido",
+  "panelFilesKindDocument": "Documento",
+  "panelFilesKindSheet": "Hoja de cálculo",
+  "panelFilesKindKey": "Clave o certificado",
+  "panelFilesKindData": "Datos",
+  "panelFilesKindProgram": "Programa",
+  "panelFilesKindLink": "Acceso directo",
+  "panelFilesKindSpecial": "Elemento del sistema",
+  "panelFilesNobody": "Nadie",
+  "panelFilesOwnerOnly": "Solo el propietario",
+  "panelFilesOwnerGroup": "El propietario y su grupo",
+  "panelFilesEveryone": "Todos",
+  "panelFilesNameInvalid": "Ese nombre no se puede usar",
+  "panelFilesNameSlash": "El nombre no puede llevar «/»",
+  "panelFilesNameLong": "El nombre es demasiado largo",
+  "panelFilesChanged": "Modificado",
+  "panelFilesSize": "Tamaño",
+  "panelFilesUpload": "Subir",
+  "panelFilesDownload": "Descargar",
+  "panelFilesNewFolder": "Nueva carpeta",
+  "panelFilesForward": "Adelante",
+  "panelFilesBackward": "Atrás",
+  "panelFilesShowHidden": "Mostrar archivos ocultos",
+  "panelFilesMoveTo": "Mover a…",
+  "panelFilesCopyPath": "Copiar ruta",
+  "panelFilesDetails": "Información",
+  "panelFilesEmpty": "Aquí no hay nada todavía",
+  "panelFilesOnlyHidden": "Aquí solo hay archivos ocultos",
+  "panelFilesGone": "Esta carpeta no existe",
+  "panelFilesTooMany": "Hay más: solo se muestran los primeros {count}",
+  "@panelFilesTooMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelFilesReadOnly": "Lo usa el propio sistema: solo se puede mirar",
+  "panelFilesSystemItem": "El servidor lo necesita: no se puede renombrar, mover ni eliminar",
+  "panelFilesDeleteTitle": "¿Eliminar «{name}»?",
+  "@panelFilesDeleteTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelFilesDeleteFile": "No se podrá recuperar.",
+  "panelFilesDeleteLink": "Solo se elimina el acceso directo; el original se queda.",
+  "panelFilesDeleteFolder": "{count, plural, =1{El elemento que hay dentro también se elimina y no se podrá recuperar.} other{Los {count} elementos que hay dentro también se eliminan y no se podrán recuperar.}}",
+  "@panelFilesDeleteFolder": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelFilesDeleteFolderMany": "Más de {count} elementos de dentro también se eliminan y no se podrán recuperar.",
+  "@panelFilesDeleteFolderMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelFilesDeleteEmpty": "Está vacía.",
+  "panelFilesMoveInside": "No se puede meter dentro de sí misma",
+  "panelFilesMoveSlow": "Hay mucho que mover y el servidor sigue en ello. Actualiza dentro de un rato",
+  "panelFilesCannotOpen": "Este tipo de archivo no se abre aquí. ¿Descargarlo para verlo?",
+  "panelFilesTooLargeToOpen": "El archivo es demasiado grande para abrirlo aquí. ¿Descargarlo para verlo?",
+  "panelFilesSpecialItem": "Lo usa el sistema y no hay nada que abrir",
+  "panelFilesUploadTaken": "«{name}» ya está aquí.",
+  "@panelFilesUploadTaken": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelFilesUploadTakenMany": "{count} de estos nombres ya están aquí.",
+  "@panelFilesUploadTakenMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelFilesKeepBoth": "Subir con otro nombre",
+  "panelFilesWaiting": "En espera",
+  "panelFilesUploaded": "Subido",
+  "panelFilesDownloaded": "Descargado",
+  "panelFilesShowInFolder": "Abrir su carpeta",
+  "panelFilesPhoneTooLarge": "El archivo es demasiado grande para el teléfono. Descárgalo en un ordenador.",
+  "panelFilesLocation": "Ubicación",
+  "panelFilesOwner": "Propietario",
+  "panelFilesWhoReads": "Quién puede ver",
+  "panelFilesWhoWrites": "Quién puede cambiarlo",
+  "panelFilesPointsTo": "Apunta a",
+  "panelFilesInside": "Contenido",
+  "panelFilesEdited": "Sin guardar",
+  "panelFilesEditConflict": "Mientras editabas, el archivo se cambió en otro sitio.",
+  "panelFilesEditGone": "Mientras editabas, el archivo se eliminó en otro sitio.",
+  "panelFilesReload": "Cargar el nuevo",
+  "panelFilesOverwrite": "Guardar el mío",
+  "panelFilesTextTooLarge": "Hay demasiado texto: aquí se puede guardar 1 MB como máximo.",
+  "panelReachShort": "Acceso desde China",
+  "panelAccountShort": "Cuenta",
+  "panelHermesGatewayStopConfirm": "¿Dejar de responder en las apps de chat? Seguirá así, incluso tras reiniciar el servidor, hasta que lo inicies de nuevo.",
+  "panelHermesGatewayConnect": "Conectar una app de chat",
+  "panelHermesGatewayElsewhere": "Para conectar una app de chat, entra en el servidor como {account} y ejecuta hermes gateway setup. Los servicios propios de esa cuenta no se muestran aquí.",
+  "@panelHermesGatewayElsewhere": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
+  "panelFilesDiscard": "No guardar",
+  "panelHermesProviderChange": "Cambiar",
+  "panelHermesModelElsewhere": "Solo cambia el modelo. Para cambiar de proveedor, entra en el servidor como {account} y ejecuta hermes model.",
+  "@panelHermesModelElsewhere": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
+  "panelClockTime": "{time} {half}",
+  "@panelClockTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "half": {
+        "type": "String"
+      }
+    }
+  },
+  "panelServerPortBusy": "Otro programa está usando el puerto {port}. Deténlo y vuelve a intentarlo.",
+  "@panelServerPortBusy": {
+    "placeholders": {
+      "port": {
+        "type": "String"
+      }
+    }
+  },
+  "panelTrafficPlanResetDay": "Día de reinicio",
+  "panelUsageAbout": "Unos {used} de {quota}",
+  "@panelUsageAbout": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "quota": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSpeedCosts": "Gasta algo de datos",
+  "panelSpeedCost": "Esta prueba gastó unos {size}",
+  "@panelSpeedCost": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "guardTunnelDesc": "Mientras hay conexión, el tráfico va por el túnel. Sin interruptor de corte, sale directamente tras una desconexión o un fallo.",
+  "systemLockdown": "Interruptor de corte",
+  "systemLockdownOff": "El interruptor de corte está desactivado",
+  "systemLockdownDesc": "En los ajustes de VPN de Android, activa «VPN siempre activada» y «Bloquear conexiones sin VPN» para Myntra. Así el tráfico no saldrá directamente cuando se caiga el túnel.",
+  "openVpnSettings": "Abrir ajustes de VPN",
+  "aiOnAndroid": "No se recomienda usar apps de IA en un teléfono Android: podrían bloquear tu cuenta",
+  "aiOnAndroidDesc": "No se recomienda usar apps de IA como Claude o ChatGPT en un teléfono Android. Podrían bloquear tu cuenta o causarte otros problemas.\n\nLas apps de Android pueden leer el idioma y la zona horaria del teléfono, el operador y el país de la SIM, y saber que hay una VPN activa. Myntra no puede cambiar ni ocultar nada de esto. Si no coincide con la IP de salida, tu cuenta puede quedar restringida o bloqueada.\n\nUsa las apps de IA en un ordenador.",
+  "fingerprintRoots": "Certificados raíz",
+  "fingerprintRootsAdded": "{count} añadidos",
+  "fingerprintRootChannel": "Canal académico",
+  "fingerprintRootsForWeb": "Válidos para sitios web",
+  "fingerprintRootsForOther": "Solo para acceso a Wi-Fi y otros usos",
+  "fingerprintRootChannelTip": "Riesgo alto: este ordenador confía en el certificado raíz del canal de acceso académico de China (scholar.edu.cn). Todo lo que pasa por ese canal se puede descifrar allí, incluidas las páginas y las contraseñas. Elimínalo y no inicies sesión en tus cuentas con el navegador de ese canal.",
+  "fingerprintRootBrowserTip": "Riesgo alto: hay instalado un navegador del canal de acceso académico de China (scholar.edu.cn), que confía por sí mismo en el certificado del canal. Lo que abras en él se puede descifrar, incluidas las contraseñas. No inicies sesión en tus cuentas ahí.",
+  "fingerprintRootWebTip": "No venía con el sistema. Quien tenga su clave puede hacerse pasar por cualquier sitio y leer lo que haces en él. Los bloqueadores de anuncios, las herramientas de depuración y las empresas añaden certificados así; elimina los que no reconozcas.",
+  "fingerprintRootOtherTip": "Suele quedar al conectarse al Wi-Fi de una empresa o un centro de estudios. Todos los programas instalados aquí pueden leer su nombre y adivinar dónde has estado.",
+  "fingerprintRootRemoval": "¿Eliminarlo de este ordenador? La red o el programa que lo necesite volverá a pedirte que confíes en él, o dejará de funcionar.",
+  "fingerprintRootAlert": "Podrían leer tus páginas",
+  "fingerprintRootAdBlocker": "Bloqueador de anuncios",
+  "fingerprintRootDeveloper": "Herramienta de depuración o desarrollo",
+  "fingerprintRootAntivirus": "Antivirus",
+  "fingerprintRootWorkplace": "Control de la red del trabajo",
+  "fingerprintRootUntil": "hasta {date}",
+  "fingerprintRootForeignTip": "País: {country}. No encaja con alguien de {expected}.",
+  "fingerprintRootLocalTip": "País: {country}, como alguien de allí.",
+  "fingerprintRootUnplacedTip": "No indica de qué país es."
 }

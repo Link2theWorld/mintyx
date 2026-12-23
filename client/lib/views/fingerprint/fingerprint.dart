@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/common/fingerprint_marks.dart';
 import 'package:fl_clash/common/fingerprint_report.dart';
+import 'package:fl_clash/common/root_certificates.dart';
 import 'package:fl_clash/common/service_probe.dart';
 import 'package:fl_clash/common/system_identity.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -869,10 +871,61 @@ class _PrivacySection extends ConsumerWidget {
     _announce(l, await _attempt(l, state.turnOffPersonalizedAds));
   }
 
+  Future<void> _removeRoot(
+    BuildContext context,
+    WidgetRef ref,
+    AppLocalizations l,
+    FingerprintWording wording,
+    FingerprintItem item,
+    List<RootCertificate> roots,
+  ) async {
+    if (item.marks.contains(FingerprintMark.intercepted)) {
+      final goesOn = await dialogs.showMessage(
+        title: l.fingerprintRootChannel,
+        message: TextSpan(text: l.fingerprintRootBrowserTip),
+        confirmText: l.fingerprintRoots,
+      );
+      if (goesOn != true || !context.mounted) return;
+    }
+    final root = roots.length == 1
+        ? roots.single
+        : await pickRootCertificate(context, roots, wording);
+    if (root == null) return;
+    final agreed = await dialogs.showMessage(
+      title: root.name,
+      message: TextSpan(
+        text: [
+          wording.rootFactsOf(root),
+          wording.rootTipOf(root),
+          l.fingerprintRootRemoval,
+        ].where((part) => part.isNotEmpty).join('\n\n'),
+      ),
+      confirmText: l.delete,
+      destructive: true,
+    );
+    if (agreed != true || !ref.context.mounted) return;
+    final state = ref.read(systemIdentityStateProvider.notifier);
+    final prompt = '${l.delete}: ${root.name}';
+    _announce(
+      l,
+      await _attempt(
+        l,
+        () => state.removeRootCertificate(root, prompt: prompt),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.appLocalizations;
     final wording = _wordingOf(context, ref);
+    final roots =
+        ref.watch(
+          systemIdentityStateProvider.select(
+            (state) => state.value?.rootCertificates,
+          ),
+        ) ??
+        const [];
     return _Section(
       group: FingerprintGroup.privacy,
       loading: !ref.watch(
@@ -891,6 +944,8 @@ class _PrivacySection extends ConsumerWidget {
           FingerprintCheck.adTracking when !isOff => () => unawaited(
             _turnOffAds(ref, l, message),
           ),
+          FingerprintCheck.rootCertificates when roots.isNotEmpty =>
+            () => unawaited(_removeRoot(context, ref, l, wording, item, roots)),
           _ => null,
         };
       },

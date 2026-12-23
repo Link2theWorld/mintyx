@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/metacubex/mihomo/common/convert"
@@ -43,8 +44,18 @@ func (f proxyFields) str(key string) string {
 	case string:
 		return value
 	default:
-		return fmt.Sprint(value)
+		return fieldText(value)
 	}
+}
+
+// IPC arguments are decoded without UseNumber, so an unquoted YAML value such
+// as a numeric password arrives as a float64, which fmt prints in e notation
+// from seven digits on.
+func fieldText(value any) string {
+	if number, ok := value.(float64); ok {
+		return strconv.FormatFloat(number, 'f', -1, 64)
+	}
+	return fmt.Sprint(value)
 }
 
 func (f proxyFields) flag(key string) bool {
@@ -69,7 +80,7 @@ func (f proxyFields) list(key string) []string {
 	case []any:
 		items := make([]string, 0, len(value))
 		for _, item := range value {
-			items = append(items, fmt.Sprint(item))
+			items = append(items, fieldText(item))
 		}
 		return items
 	case string:

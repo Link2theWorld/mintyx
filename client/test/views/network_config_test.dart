@@ -29,21 +29,9 @@ class _ToggleCase {
 
 final _toggleCases = <_ToggleCase>[
   _ToggleCase(
-    'VPN',
-    const VPNItem(),
-    (c) => c.read(vpnSettingProvider).enable,
-    initial: true,
-  ),
-  _ToggleCase(
     'TUN',
     const TUNItem(),
     (c) => c.read(patchClashConfigProvider).tun.enable,
-    initial: true,
-  ),
-  _ToggleCase(
-    'allow bypass',
-    const AllowBypassItem(),
-    (c) => c.read(vpnSettingProvider).allowBypass,
     initial: true,
   ),
   _ToggleCase(

@@ -561,6 +561,53 @@ final class StrictModeSupportedProvider
 String _$strictModeSupportedHash() =>
     r'85ce41b2e36454b0a626af47583674681e2a3adf';
 
+/// Whether the app can read Android's own block on traffic outside the VPN.
+
+@ProviderFor(systemLockdownReadable)
+final systemLockdownReadableProvider = SystemLockdownReadableProvider._();
+
+/// Whether the app can read Android's own block on traffic outside the VPN.
+
+final class SystemLockdownReadableProvider
+    extends $FunctionalProvider<bool, bool, bool>
+    with $Provider<bool> {
+  /// Whether the app can read Android's own block on traffic outside the VPN.
+  SystemLockdownReadableProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'systemLockdownReadableProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$systemLockdownReadableHash();
+
+  @$internal
+  @override
+  $ProviderElement<bool> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  bool create(Ref ref) {
+    return systemLockdownReadable(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(bool value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<bool>(value),
+    );
+  }
+}
+
+String _$systemLockdownReadableHash() =>
+    r'aa04076f19b7ee0d4a86784e28b92870d4cd27e6';
+
 @ProviderFor(strictHolds)
 final strictHoldsProvider = StrictHoldsProvider._();
 
@@ -1213,6 +1260,68 @@ String _$runStartingHash() => r'e74d667abd81da3dcf7f1c0aa75eeaed8261d15d';
 /// once its Core listens.
 
 abstract class _$RunStarting extends $Notifier<bool> {
+  bool build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref = this.ref as $Ref<bool, bool>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<bool, bool>,
+              bool,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
+}
+
+/// A run Android has taken but not brought up, such as one waiting for the
+/// user to allow the VPN.
+
+@ProviderFor(ServiceStarting)
+final serviceStartingProvider = ServiceStartingProvider._();
+
+/// A run Android has taken but not brought up, such as one waiting for the
+/// user to allow the VPN.
+final class ServiceStartingProvider
+    extends $NotifierProvider<ServiceStarting, bool> {
+  /// A run Android has taken but not brought up, such as one waiting for the
+  /// user to allow the VPN.
+  ServiceStartingProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'serviceStartingProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$serviceStartingHash();
+
+  @$internal
+  @override
+  ServiceStarting create() => ServiceStarting();
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(bool value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<bool>(value),
+    );
+  }
+}
+
+String _$serviceStartingHash() => r'60857953d0475a7785bee074621e3f9df65c20b3';
+
+/// A run Android has taken but not brought up, such as one waiting for the
+/// user to allow the VPN.
+
+abstract class _$ServiceStarting extends $Notifier<bool> {
   bool build();
   @$mustCallSuper
   @override

@@ -53,11 +53,11 @@ FilledButton _disclaimerAgreeButton(WidgetTester tester) {
   );
 }
 
-String _noServiceStatement(WidgetTester tester) {
+String _restateStatement(WidgetTester tester) {
   return tester
       .element(find.byType(DisclaimerView))
       .appLocalizations
-      .disclaimerNoServiceStatement;
+      .disclaimerRestateStatement;
 }
 
 TextButton _restateConfirmButton(WidgetTester tester) {
@@ -67,7 +67,7 @@ TextButton _restateConfirmButton(WidgetTester tester) {
 Future<void> _agreeAndRestate(WidgetTester tester) async {
   await tester.tap(find.text('Agree'));
   await tester.pumpAndSettle();
-  await tester.enterText(find.byType(TextField), _noServiceStatement(tester));
+  await tester.enterText(find.byType(TextField), _restateStatement(tester));
   await tester.pump();
   await tester.tap(find.text('Confirm'));
   await tester.pumpAndSettle();
@@ -306,7 +306,7 @@ void main() {
 
       final agreed = requestDisclaimerConsent();
       await tester.pumpAndSettle();
-      expect(find.text('Data collection and privacy'), findsOneWidget);
+      expect(find.text('Data and privacy'), findsOneWidget);
       await _agreeAndRestate(tester);
       expect(await agreed, isTrue);
 
@@ -404,28 +404,28 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Agree'));
     await tester.pumpAndSettle();
-    expect(find.text('Restate the statement'), findsOneWidget);
+    expect(find.text('Type one sentence'), findsOneWidget);
     expect(_restateConfirmButton(tester).onPressed, isNull);
 
     final field = find.byType(TextField);
-    await tester.enterText(field, 'The Software itself');
+    await tester.enterText(field, 'This software provides');
     await tester.pump();
-    expect(find.text('Does not match the statement'), findsNothing);
+    expect(find.text('Does not match the sentence above'), findsNothing);
     expect(_restateConfirmButton(tester).onPressed, isNull);
 
-    await tester.enterText(field, 'The Software itself provides');
+    await tester.enterText(field, 'This software provides nodes');
     await tester.pump();
-    expect(find.text('Does not match the statement'), findsOneWidget);
+    expect(find.text('Does not match the sentence above'), findsOneWidget);
 
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
-    expect(find.text('Restate the statement'), findsNothing);
+    expect(find.text('Type one sentence'), findsNothing);
     expect(find.byType(DisclaimerView), findsOneWidget);
 
     await tester.tap(find.text('Agree'));
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(field).controller!.text, isEmpty);
-    await tester.enterText(field, '${_noServiceStatement(tester)}\n');
+    await tester.enterText(field, '${_restateStatement(tester)}\n');
     await tester.pump();
     expect(_restateConfirmButton(tester).onPressed, isNotNull);
     await tester.tap(find.text('Confirm'));
@@ -442,11 +442,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Agree'));
     await tester.pumpAndSettle();
-    expect(find.text('Confirm the statement'), findsOneWidget);
+    expect(find.text('One last check'), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
     expect(_restateConfirmButton(tester).onPressed, isNull);
 
-    await tester.tap(find.text('I have read and understand this statement'));
+    await tester.tap(find.text('I understand and confirm this sentence'));
     await tester.pump();
     expect(_restateConfirmButton(tester).onPressed, isNotNull);
     await tester.tap(find.text('Confirm'));
@@ -464,7 +464,7 @@ void main() {
     await tester.tap(find.text('Agree'));
     await tester.pumpAndSettle();
 
-    final statement = _noServiceStatement(tester);
+    final statement = _restateStatement(tester);
     expect(
       find.byWidgetPredicate(
         (widget) => widget is SelectableText && widget.data == statement,
@@ -484,18 +484,18 @@ void main() {
     await tester.showKeyboard(field);
     tester.testTextInput.updateEditingValue(
       const TextEditingValue(
-        text: 'The Softwarexy',
-        composing: TextRange(start: 12, end: 14),
+        text: 'This softwarexy',
+        composing: TextRange(start: 13, end: 15),
       ),
     );
     await tester.pump();
-    expect(find.text('Does not match the statement'), findsNothing);
+    expect(find.text('Does not match the sentence above'), findsNothing);
 
     tester.testTextInput.updateEditingValue(
-      const TextEditingValue(text: 'The Softwarexy'),
+      const TextEditingValue(text: 'This softwarexy'),
     );
     await tester.pump();
-    expect(find.text('Does not match the statement'), findsOneWidget);
+    expect(find.text('Does not match the sentence above'), findsOneWidget);
 
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
@@ -512,6 +512,21 @@ void main() {
     expect(find.text('Disclaimer'), findsWidgets);
     expect(find.text('Agree'), findsNothing);
     expect(find.text('Exit'), findsNothing);
+    expect(
+      find.textContaining('Tapping "Agree"'),
+      findsNothing,
+      reason: 'the settings page has no button to tap',
+    );
+  });
+
+  test('the sentence to type has no mark a keyboard may write differently', () {
+    for (final locale in AppLocalizations.supportedLocales) {
+      expect(
+        lookupAppLocalizations(locale).disclaimerRestateStatement,
+        isNot(matches(RegExp('[\'"‘’“”«»„]'))),
+        reason: '$locale: smart quotes would keep the sentence from matching',
+      );
+    }
   });
 
   testWidgets(

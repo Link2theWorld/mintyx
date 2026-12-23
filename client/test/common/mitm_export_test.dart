@@ -125,6 +125,28 @@ void main() {
       });
     });
 
+    test('keeps a query whose escapes are not UTF-8', () {
+      final har =
+          jsonDecode(
+                mitmHar((
+                  _exchange.copyWith(
+                    url: 'http://a.test/s?wd=%C4%E3%BA%C3&q=1',
+                  ),
+                  null,
+                  null,
+                  '1.0.0',
+                )),
+              )
+              as Map<String, Object?>;
+      final log = har['log']! as Map<String, Object?>;
+      final entry = (log['entries']! as List).single as Map<String, Object?>;
+      final request = entry['request']! as Map<String, Object?>;
+      expect(request['queryString'], [
+        {'name': 'wd', 'value': '%C4%E3%BA%C3'},
+        {'name': 'q', 'value': '1'},
+      ]);
+    });
+
     test('carries a body that is not text as Base64', () {
       final entry = entryOf(null, _body([0, 255]));
       final request = entry['request']! as Map<String, Object?>;

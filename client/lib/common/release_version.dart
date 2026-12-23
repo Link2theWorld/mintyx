@@ -10,7 +10,7 @@ final class ReleaseVersion implements Comparable<ReleaseVersion> {
     this.patch, {
     this.prerelease = const [],
     this.build = 0,
-    this.concord = false,
+    this.edition,
   });
 
   final int major;
@@ -18,7 +18,9 @@ final class ReleaseVersion implements Comparable<ReleaseVersion> {
   final int patch;
   final List<String> prerelease;
   final int build;
-  final bool concord;
+
+  /// The line the tag itself names; null for a plain `v1.2.3`.
+  final ReleaseLine? edition;
 
   static final _pattern = RegExp(
     r'^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+(\d+))?$',
@@ -26,9 +28,9 @@ final class ReleaseVersion implements Comparable<ReleaseVersion> {
 
   static ReleaseVersion? tryParse(String tag) {
     final clean = tag.trim();
-    final concord = isConcordReleaseTag(clean);
+    final edition = editionOfTag(clean);
     final match = _pattern.firstMatch(
-      concord ? clean.substring('concord-'.length) : clean,
+      edition == null ? clean : clean.substring('${edition.name}-'.length),
     );
     if (match == null) return null;
     final major = int.tryParse(match[1]!);
@@ -44,17 +46,17 @@ final class ReleaseVersion implements Comparable<ReleaseVersion> {
       patch,
       prerelease: match[4]?.split('.') ?? const [],
       build: build,
-      concord: concord,
+      edition: edition,
     );
   }
 
   bool get isPrerelease => prerelease.isNotEmpty;
 
-  ReleaseLine get line => concord
-      ? ReleaseLine.concord
-      : prerelease.firstOrNull == 'rs'
-      ? ReleaseLine.rs
-      : ReleaseLine.dev;
+  bool get concord => edition == ReleaseLine.concord;
+
+  ReleaseLine get line =>
+      edition ??
+      (prerelease.firstOrNull == 'rs' ? ReleaseLine.rs : ReleaseLine.dev);
 
   @override
   int compareTo(ReleaseVersion other) {
@@ -88,7 +90,8 @@ final class ReleaseVersion implements Comparable<ReleaseVersion> {
   String toString() {
     final pre = prerelease.isEmpty ? '' : '-${prerelease.join('.')}';
     final rebuild = build == 0 ? '' : '+$build';
-    return '${concord ? 'concord-' : ''}v$major.$minor.$patch$pre$rebuild';
+    final prefix = edition == null ? '' : '${edition!.name}-';
+    return '${prefix}v$major.$minor.$patch$pre$rebuild';
   }
 }
 

@@ -106,7 +106,7 @@ Use `flutter test`, not `dart test`, because models pull in Flutter types.
 A development build takes over the host exactly like a release: it creates the TUN device, sets the system proxy, on
 macOS registers the TUN as the system resolver, registers itself as the login item, and on Windows and Linux starts its
 Core through the shared privileged Helper, which stops the Core an installed FlClash is running. Only the data directory
-is kept apart, and only for some builds: a macOS debug build is `com.follow.clash.debug` and an Android debug build `com.follow.clash.dev`,
+is kept apart, and only for some builds: a macOS debug build is `com.follow.clash.debug` and an Android debug build `io.github.link2theworld.myntra.dev`,
 while profile and release builds, and every build on Windows and Linux, share the directory and preferences of the
 installed app. Safe mode keeps all of the host changes off and never opens the Core's listeners or external
 controller, so it does not compete with the installed app for the mixed, DNS, RESTful API and other loopback ports:
@@ -476,7 +476,7 @@ version from `pubspec.yaml`, which the upload job has already set from the tag, 
 stable tags only and ignores a `+M` tag.
 
 A `v*` tag pushed to `Link2theWorld/Myntra` builds the Windows (amd64, arm64) and macOS (arm64, amd64) rows and
-publishes them; no other repository and no other platform publishes a release. Once the release is up,
+publishes them; no other repository publishes a release. Once the release is up,
 `tool/publish.dart` deletes superseded prereleases of the same line: all but the newest two, and after a stable release
 every prerelease below it. It deletes the releases and their files but keeps the tags, since `tool/release.sh` numbers
 the next prerelease from them. `--dry-run` prints the releases it would delete:
@@ -522,6 +522,22 @@ all with the hardened runtime and a secure timestamp, the app with `macos/Runner
 assess it. A failed notarization prints the notary log. Without the variables, as in a local build, the app keeps its ad
 hoc signature. A Developer ID certificate expires after five years: renew it in the developer account and replace both
 certificate secrets before then.
+
+### Android Release
+
+An `android-vX.Y.Z` tag on `main` runs `.github/workflows/android-release.yaml`, which builds one arm64 APK under a
+version of its own and publishes it with `.github/android_release.md` as its notes. That text keeps the warning about AI
+apps on every release; add what changed with `gh release edit`, one `- ` line each, since the app's update dialog shows
+only those lines. The release never becomes the repository's latest: the desktop release has to stay there. The
+Android app looks only at `android-v*` tags, and every other edition skips them. A pull request that touches the
+workflow builds the package with a debug key and publishes nothing.
+
+- `ANDROID_KEYSTORE`: the PKCS12 keystore, base64 encoded, holding the key under the alias `myntra`.
+- `ANDROID_KEYSTORE_PASSWORD`: the password of both the keystore and the key.
+
+Phones take an update only from the certificate that signed the installed app, so these two never change; the workflow
+fails unless the APK carries the certificate in its `CERTIFICATE_SHA256` and the release application id. GitHub does not
+hand a secret back, so the maintainer keeps the keystore and its password elsewhere as well.
 
 ### Release File Names
 

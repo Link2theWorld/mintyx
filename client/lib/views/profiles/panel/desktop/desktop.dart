@@ -13,11 +13,13 @@ import 'package:fl_clash/views/profiles/panel/desktop/menu_bar.dart';
 import 'package:fl_clash/views/profiles/panel/desktop/wallpaper.dart';
 import 'package:fl_clash/views/profiles/panel/host_readings.dart';
 import 'package:fl_clash/views/profiles/panel/desktop/window_frame.dart';
+import 'package:fl_clash/views/profiles/panel/software/catalog.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 const _alertWidth = 420.0;
+const _appCenter = PanelFunctionApp(PanelFunction.apps);
 
 /// How the desktop last knew its panel's connection.
 enum PanelConnectionStatus { connected, reconnecting, disconnected }
@@ -99,7 +101,11 @@ class PanelDesktop extends ConsumerStatefulWidget {
   ConsumerState<PanelDesktop> createState() => _PanelDesktopState();
 }
 
-class _PanelDesktopState extends ConsumerState<PanelDesktop> {
+class _PanelDesktopState extends ConsumerState<PanelDesktop>
+    with
+        WidgetsBindingObserver,
+        ActivePollingMixin<PanelDesktop>,
+        PanelAppActions<PanelDesktop> {
   final _layerKey = GlobalKey();
   final _anchors = <PanelDesktopApp, GlobalKey>{};
 
@@ -117,6 +123,40 @@ class _PanelDesktopState extends ConsumerState<PanelDesktop> {
     if (!identical(oldWidget.windows, widget.windows)) {
       oldWidget.windows.removeListener(_onWindows);
       widget.windows.addListener(_onWindows);
+    }
+    if (oldWidget.server.id != serverId ||
+        oldWidget.answered != widget.answered) {
+      sendingApp = null;
+      followApps();
+    }
+  }
+
+  @override
+  String get serverId => widget.server.id;
+
+  /// A panel that has not answered yet is not asked for more.
+  @override
+  void followApps() {
+    if (widget.answered) {
+      super.followApps();
+    }
+  }
+
+  bool _shows(bool Function(PanelDesktopApp app) test) =>
+      _windows.windows.any((window) => window.isShown && test(window.app));
+
+  @override
+  bool announces(PanelAppJob job) =>
+      job.target.isEmpty &&
+      !_shows((app) => app == _appCenter || app == PanelSoftwareApp(job.app));
+
+  /// Only for a job no window is following.
+  @override
+  Future<void> poll(PollGuard isCurrent) async {
+    final job = ref.read(panelAppsProvider(serverId)).value?.job;
+    if ((job?.isRunning ?? false) &&
+        !_shows((app) => app == _appCenter || app is PanelSoftwareApp)) {
+      await super.poll(isCurrent);
     }
   }
 
@@ -169,11 +209,34 @@ class _PanelDesktopState extends ConsumerState<PanelDesktop> {
     );
   }
 
-  List<PanelSoftwareApp> _software() {
-    final apps = ref.watch(panelAppsProvider(widget.server.id)).value;
+  List<PopupMenuItem> _menuOf(PanelDesktopApp app) {
+    final apps = ref.read(panelAppsProvider(serverId)).value;
+    if (app is PanelSoftwareApp && apps != null) {
+      for (final software in apps.apps) {
+        if (software.id == app.id) {
+          return appMenuItems(
+            apps,
+            software,
+            onOpen: () => _open(app),
+            onOpenTerminal: widget.onOpenTerminal,
+          );
+        }
+      }
+    }
+    final l = context.appLocalizations;
+    final window = _windows.windowOf(app);
     return [
-      for (final app in apps?.apps ?? const <PanelApp>[])
-        if (app.onServer) PanelSoftwareApp(app.id),
+      PopupMenuItem(
+        glyph: AppGlyphs.openExternal,
+        label: l.panelAppOpen,
+        onPressed: () => _open(app),
+      ),
+      if (window != null)
+        PopupMenuItem(
+          glyph: AppGlyphs.close,
+          label: l.close,
+          onPressed: window.hasSheet ? null : () => _windows.close(window),
+        ),
     ];
   }
 
@@ -261,7 +324,11 @@ class _PanelDesktopState extends ConsumerState<PanelDesktop> {
         PanelMenuBarItem(
           label: appLocalizations.back,
           glyphOnly: true,
-          onPressed: () => Navigator.maybePop(context),
+          onPressed: () {
+            if (!_windows.asksToSave(_windows.windows)) {
+              Navigator.maybePop(context);
+            }
+          },
           child: const GlyphIcon(AppGlyphs.chevronBack, size: 16),
         ),
         PanelMenuBarItem(
@@ -381,7 +448,16 @@ class _PanelDesktopState extends ConsumerState<PanelDesktop> {
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
     final answered = widget.answered;
-    final software = answered ? _software() : const <PanelSoftwareApp>[];
+    final apps = answered ? ref.watch(panelAppsProvider(serverId)).value : null;
+    final software = [
+      for (final app in apps?.apps ?? const <PanelApp>[])
+        if (app.onServer) PanelSoftwareApp(app.id),
+    ];
+    final busy = <PanelDesktopApp>{
+      if (sendingApp case final id?) PanelSoftwareApp(id),
+      if (apps?.job case final job? when job.isRunning)
+        PanelSoftwareApp(job.app),
+    };
     final menuBarHeight = PanelMenuBar.heightOf(context);
     final icons = [
       for (final function in PanelFunction.values) PanelFunctionApp(function),
@@ -399,7 +475,12 @@ class _PanelDesktopState extends ConsumerState<PanelDesktop> {
             top: menuBarHeight,
             bottom: panelDockExtent,
             child: answered
-                ? PanelDesktopIcons(apps: icons, onOpen: _open)
+                ? PanelDesktopIcons(
+                    apps: icons,
+                    busy: busy,
+                    onOpen: _open,
+                    menuOf: _menuOf,
+                  )
                 : _buildWaiting(context),
           ),
           Positioned.fill(
@@ -444,7 +525,9 @@ class _PanelDesktopState extends ConsumerState<PanelDesktop> {
               child: PanelDock(
                 entries: _dockEntries(software),
                 running: _windows.openApps.map(_dockAppOf).toSet(),
+                busy: busy,
                 onOpen: _open,
+                menuOf: _menuOf,
                 anchorKeyOf: _anchorOf,
               ),
             ),

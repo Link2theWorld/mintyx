@@ -934,8 +934,19 @@ if command -v flock >/dev/null 2>&1 && [ -d "${LOCK%/*}" ]; then
 fi
 ''';
 
+/// `passwd_field USER N` prints field N of USER's passwd entry, from
+/// /etc/passwd where getent is missing or finds nothing.
+const mintyxPasswdFieldFunction = r'''
+passwd_field() {
+  v=$(getent passwd "$1" 2>/dev/null | cut -d: -f"$2")
+  [ -n "$v" ] || v=$(awk -F: -v u="$1" -v n="$2" '$1 == u { print $n; exit }' /etc/passwd 2>/dev/null || true)
+  printf '%s\n' "$v"
+}
+''';
+
 const mintyxLinkUserBody =
     mintyxLinkLockBody +
+    mintyxPasswdFieldFunction +
     r'''
 nologin=""
 for s in /usr/sbin/nologin /sbin/nologin /bin/false /usr/bin/false; do
@@ -958,7 +969,7 @@ if ! id "$USER" >/dev/null 2>&1; then
     exit 1
   fi
 else
-  cur_shell=$(getent passwd "$USER" 2>/dev/null | cut -d: -f7 || awk -F: -v u="$USER" '$1 == u { print $7; exit }' /etc/passwd || true)
+  cur_shell=$(passwd_field "$USER" 7)
   case "$cur_shell" in
     /usr/sbin/nologin|/sbin/nologin|/bin/false|/usr/bin/false) ;;
     *)
@@ -971,7 +982,7 @@ else
       ;;
   esac
 fi
-home=$(getent passwd "$USER" 2>/dev/null | cut -d: -f6 || awk -F: -v u="$USER" '$1 == u { print $6; exit }' /etc/passwd || true)
+home=$(passwd_field "$USER" 6)
 if [ -z "$home" ]; then home="$HOME_DIR"; fi
 if [ "$home" != "$HOME_DIR" ]; then
   echo "existing user $USER has home $home, not $HOME_DIR; refusing to change it as root" >&2
@@ -1002,6 +1013,7 @@ echo "key=added"
 
 const mintyxLinkRemoveKeyBody =
     mintyxLinkLockBody +
+    mintyxPasswdFieldFunction +
     r'''
 case "$PUBKEY" in
   ssh-*" "?*) ;;
@@ -1011,7 +1023,7 @@ if ! id "$USER" >/dev/null 2>&1; then
   echo "key=absent"
   exit 0
 fi
-home=$(getent passwd "$USER" 2>/dev/null | cut -d: -f6 || awk -F: -v u="$USER" '$1 == u { print $6; exit }' /etc/passwd || true)
+home=$(passwd_field "$USER" 6)
 if [ -z "$home" ]; then home="$HOME_DIR"; fi
 f="$home/.ssh/authorized_keys"
 if [ -L "$home" ] || [ -L "$home/.ssh" ] || [ -L "$f" ]; then

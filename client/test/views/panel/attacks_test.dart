@@ -299,6 +299,8 @@ void main() {
     expect(panels.calls, contains('attackers   50 50'));
     await scrollTo(tester, find.text('198.51.100.60'));
     expect(find.text(l().panelAttackLoadMore), findsNothing);
+    await tester.drag(pageScrollable(), const Offset(0, -400));
+    await tester.pumpAndSettle();
     expect(find.text(l().panelAttackShown(60)), findsOneWidget);
   });
 

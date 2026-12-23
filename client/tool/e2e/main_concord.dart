@@ -37,6 +37,25 @@ final _wsl = Platform.environment['CONCORD_E2E_WSL'];
 
 InternetAddress? _sshServer;
 
+/// The physical adapter, set on macOS, where root's programs pass the block by
+/// the Core's group alone.
+String? _adapter;
+
+/// Leaves past the TUN's routes with IP_BOUND_IF, as a daemon may.
+const _getByAdapter = r'''
+import socket, sys
+s = socket.socket()
+s.settimeout(4)
+if len(sys.argv) > 2:
+    s.setsockopt(socket.IPPROTO_IP, 25, socket.if_nametoindex(sys.argv[2]))
+s.connect((sys.argv[1], 80))
+s.sendall(b'GET / HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n' % sys.argv[1].encode())
+answer = b''
+while chunk := s.recv(4096):
+    answer += chunk
+print(answer.decode(errors='replace').split('\r\n\r\n', 1)[-1].strip() or 'empty')
+''';
+
 final _clock = Stopwatch()..start();
 late final IOSink _log;
 var _failures = 0;
@@ -167,6 +186,17 @@ Future<void> _run() async {
         await _reaches(_sshServer!, 22),
       );
     }
+    if (Platform.isMacOS) {
+      _adapter = await _Wire._defaultDevice();
+      for (final root in [false, true]) {
+        final answer = await _byAdapter(_adapter, root: root);
+        _check(
+          '${root ? 'root' : 'a user'} naming the adapter goes out directly',
+          _adapter != null && _isDirect(answer),
+          answer,
+        );
+      }
+    }
     if (_wsl != null) {
       final answer = await _curl(_target, wsl: _wsl);
       _check('WSL reaches the network directly', _isDirect(answer), answer);
@@ -199,6 +229,11 @@ Future<void> _run() async {
     probes.start();
     _check('traffic leaves through A', await _curl(_target) == 'via-A');
     _check('names leave through A', await _curl('example.com') == 'via-A');
+    if (_adapter != null) {
+      final answer = await _byAdapter(null, root: true);
+      _check('root leaves through A', answer == 'via-A', answer);
+    }
+    await _adapterIsBlocked('during a run');
     if (Platform.isLinux) {
       _check('IPv6 does not leak', !await probes.ipv6Leaves());
       if (netns != null) {
@@ -454,6 +489,7 @@ Future<void> _rebooted(_App app, _Probes probes) async {
   }
   await _helperReturns();
   await _expectAnswer((answer) => answer == null, 'a boot comes up blocked');
+  await _adapterIsBlocked('after a boot');
   probes.guarded = true;
   await app.start();
   await _expectAnswer((answer) => answer == 'via-A', 'a run after boot works');
@@ -842,6 +878,27 @@ Future<String?> _curl(String host, {String? wsl}) async {
         ]);
   final body = (result.stdout as String).trim();
   return result.exitCode == 0 ? (body.isEmpty ? 'empty' : body) : null;
+}
+
+Future<String?> _byAdapter(String? adapter, {required bool root}) async {
+  final get = ['/usr/bin/python3', '-c', _getByAdapter, _target, ?adapter];
+  final result = root
+      ? await Process.run('sudo', ['-n', ...get])
+      : await Process.run(get.first, get.skip(1).toList());
+  return result.exitCode == 0 ? (result.stdout as String).trim() : null;
+}
+
+Future<void> _adapterIsBlocked(String when) async {
+  final adapter = _adapter;
+  if (adapter == null) return;
+  for (final root in [false, true]) {
+    final answer = await _byAdapter(adapter, root: root);
+    _check(
+      '${root ? 'root' : 'a user'} naming the adapter is blocked $when',
+      answer == null,
+      answer,
+    );
+  }
 }
 
 Future<String?> _httpGet(String host) async {

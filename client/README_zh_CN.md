@@ -6,17 +6,19 @@
 
 ***让我们一起来扮演云美国人。***
 
-**防 IP 泄露的代理软件（NaiveProxy 客户端），支持 Windows、macOS、Linux（deb 系和 rpm 系）和 iOS（需要自己编译），见[支持的系统](#支持的系统)。** 强制全局隧道与操作系统级防火墙断网保护——连接期间，所有流量要么走隧道，要么不出去，不守规矩的程序和 AI 助手都没法绕开它暴露你的真实 IP。它管不到的情况见[局限](#局限)。
+**防 IP 泄露的代理软件（NaiveProxy 客户端），支持 Windows、macOS、Linux（deb 系和 rpm 系），安卓，以及 iOS（要自己编译），见[支持的系统](#支持的系统)。** 强制全局隧道与操作系统级防火墙断网保护——连接期间，所有流量要么走隧道，要么不出去，不守规矩的程序和 AI 助手都没法绕开它暴露你的真实 IP。它管不到的情况见[局限](#局限)。
 
 **禁止在中国大陆使用，禁止用于任何黑灰产。** 详见[禁止用途](#禁止用途)。
 
+**不建议在安卓手机上使用 AI 软件，可能会导致封号等问题。** 原因见[安卓版的说明](android/README_zh_CN.md)。
+
 [![Latest Release](https://img.shields.io/github/v/release/Link2theWorld/Myntra?style=flat-square&color=7C6AF6)](https://github.com/Link2theWorld/Myntra/releases/latest)
 [![License](https://img.shields.io/github/license/Link2theWorld/Myntra?style=flat-square)](LICENSE)
-[![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20iOS-555?style=flat-square)](#支持的系统)
+[![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20iOS%20%7C%20Android-555?style=flat-square)](#支持的系统)
 [![Core](https://img.shields.io/badge/core-Concord-555?style=flat-square)](https://github.com/concord-net/concord)
 [![GitHub Stars](https://img.shields.io/github/stars/Link2theWorld/Myntra?style=flat-square&color=E55A8E)](https://github.com/Link2theWorld/Myntra/stargazers)
 
-[English](README.md) · **简体中文**
+[English](README.md) · **简体中文** · [知识库](docs/README.md) · [llms.txt](llms.txt)
 
 [为什么做 Myntra](#为什么做-myntra) · [快速开始](#快速开始) · [功能](#功能) · [防泄露原理](#防泄露是怎么做到的) · [与其他客户端对比](#与其他客户端有何不同) · [常见问题](#常见问题) · [下载](#下载) · [Mintyx 服务端](https://github.com/Link2theWorld/mintyx)
 
@@ -104,7 +106,9 @@ Let's Encrypt 自动申请，到期前自动续签，不用自己准备证书文
   也能换协议。点地图上的出口，能看到服务器用什么协议连到它（服务器要已经配对）。粘贴分享链接就能添加服务器。
 - **我的指纹（Windows、macOS）。** 看看网站和程序能从这台电脑读到什么，和出口对不对得上。一键把系统的时区、语言和地区
   改成出口所在地的，或者改成你选的角色的。「隐私」一组看定位和广告跟踪开没开、电脑叫什么名字、装了哪些输入法，
-  会把打的字传给厂商的输入法标成高危。浏览器检测用的页面由本机提供，只读取，不改动浏览器报出去的内容。
+  会把打的字传给厂商的输入法标成高危；还会列出后来装进系统的根证书，说明是谁的、哪个国家的、像不像出口当地的用户，
+  不要的可以直接删掉。发现“国际学术资源访问通道”的根证书会标成高危并在连接时提醒，因为经过那个通道的内容能被对方解密。
+  浏览器检测用的页面由本机提供，只读取，不改动浏览器报出去的内容。
 - **在 Myntra 里管理自己的服务器。** 用 [Mintyx](https://github.com/Link2theWorld/mintyx) 部署并配对的服务器出现在
   「订阅」→「服务器」里。概览告诉你服务器是否正常、哪里要修，线路、访客、出口和分流、应用、攻击记录和日志也都在这里管，
   不用另开浏览器。窗口够宽时，每台服务器是一张像 macOS 的桌面，各项功能和服务器上的应用各开一个窗口，活动监视器画出
@@ -220,11 +224,15 @@ Myntra 只为个人在自己的电脑上保护隐私而做。以下用途一律�
 
 ## 免责声明
 
-- Myntra 是开源的网络代理客户端，不提供任何代理服务器、节点、订阅或网络接入服务，也和提供这些服务的人没有合作、代理或担保关系。
-- 请自行确认在你所在的国家或地区使用它是合法的。使用行为和后果由你自己负责。
+- Myntra 是免费的开源工具，不提供服务器、节点、订阅或网络接入服务，也和提供这些服务的人没有合作、代理或担保关系。
+- 请先确认在你所在的国家或地区使用它是合法的。怎么用、有什么后果，都由你自己负责。
+- 它能减少真实 IP 暴露的机会，但不保证匿名，也不保证账号不被封，它管不到的情况见[局限](#局限)。如果身份暴露会危及你的
+  人身安全，请不要只依靠它。
+- 电脑版会改动系统的网络和防火墙设置。断网保护和严格模式生效时，电脑可能上不了网。卸载之前请先关掉严格模式；删掉之后还
+  上不了网，见[常见问题](#删了-myntra-之后电脑上不了网怎么办)。
 - 软件按「现状」提供，不附带任何担保。在法律允许的最大范围内，开发者和贡献者不对使用或无法使用它造成的损失负责。
-- 开发者不收集你的订阅、节点、访问记录和日志。查询出口 IP、测试网络和检测指纹时会访问第三方网站，对方会看到你当时使用的 IP 地址。
-- 断网保护和严格模式生效时，电脑可能上不了网。删掉 Myntra 之后还上不了网，见[常见问题](#删了-myntra-之后电脑上不了网怎么办)。
+- 开发者不收集你的订阅、节点、访问记录和日志。查询出口 IP、测试网络和检测指纹时会访问第三方网站，对方会看到你当时使用的
+  IP 地址；没有连接时，那就是你的真实 IP。
 
 完整内容在应用的「设置」→「免责声明」里，以每个版本附带的为准。本声明不限制 GPL-3.0 授予你的任何权利。
 
@@ -239,8 +247,9 @@ Myntra 只为个人在自己的电脑上保护隐私而做。以下用途一律�
 | Linux（deb 系） | Debian 13、Ubuntu 26.04，x86_64 | `.deb`，自带 apt 软件源 | 停在 3.5.0 |
 | Linux（rpm 系） | Fedora，x86_64 | `.rpm`，自带 dnf 软件源 | 停在 3.5.0 |
 | iOS | iOS 15 及以上，iPhone 和 iPad | 不提供安装包，用 Mac 和自己的 Apple 开发者账号编译签名，见 [ios/README_zh_CN.md](ios/README_zh_CN.md) | 自己从源码重新编译 |
+| 安卓 | Android 7.0 及以上 | `.apk`（arm64），在[安卓版的发布页](https://github.com/Link2theWorld/Myntra/releases?q=android)下载，见 [android/README_zh_CN.md](android/README_zh_CN.md)。**不建议在安卓手机上使用 AI 软件，可能会被封号** | 有更新，版本号单独计算 |
 
-iOS 系统不给应用防火墙，所以 iOS 版没有断网保护和严格模式，见[局限](#局限)。
+iOS 和安卓都不让应用自己设防火墙，所以手机版没有严格模式，断网保护在 iOS 上没有，在安卓上要到系统设置里打开，见[局限](#局限)。
 
 ### 下载安装包
 
@@ -306,6 +315,10 @@ Windows 优先用安装包，便携版少了哪些保护见[局限](#局限)。�
 
 - **iOS：** 不提供安装包，App Store 只允许机构上架 VPN 应用。要在 iPhone 或 iPad 上用，需要一台 Mac 和付费的 Apple
   开发者账号，自己构建、签名，步骤见 [ios/README_zh_CN.md](ios/README_zh_CN.md)。iOS 版没有断网保护，见[局限](#局限)。
+- **安卓：** 在[安卓版的发布页](https://github.com/Link2theWorld/Myntra/releases?q=android)下载 `.apk`，传到手机上打开，再到系统设置里打开断网保护，
+  步骤见 [android/README_zh_CN.md](android/README_zh_CN.md)。不建议在安卓手机上使用 AI 软件
+  （比如 Claude、ChatGPT），可能会导致封号等问题：安卓软件能读到手机的语言、时区和 SIM 卡信息，也能看出手机开着 VPN，
+  这些 Myntra 都改不了，也遮不住。
 
 ## 从源码构建
 
@@ -324,7 +337,7 @@ dart tool/package.dart --targets=zip      # 只出 Windows 便携版，不需要
 [Inno Setup](https://jrsoftware.org/isinfo.php) 6；macOS 需要 Xcode 和 Node.js。
 
 iOS 版不提供下载：App Store 只允许机构上架 VPN 应用。[ios/README_zh_CN.md](ios/README_zh_CN.md) 说明了怎样自己构建
-iOS 版，并用自己的 Apple 开发者账号签名。
+iOS 版，并用自己的 Apple 开发者账号签名。安卓版也能自己构建，见 [android/README_zh_CN.md](android/README_zh_CN.md)。
 
 ## 局限
 
@@ -341,6 +354,9 @@ iOS 版，并用自己的 Apple 开发者账号签名。
   macOS 上不管装在哪里，这道检查都挡不住以你的身份运行的程序。
 - iOS 不给应用防火墙，所以 iOS 版没有断网保护和严格模式：连接时流量走隧道，断开时直连。其他不同之处见
   [iOS 版的说明](ios/README_zh_CN.md#ios-版的不同之处)。
+- 安卓版的断网保护由系统提供，要自己到系统的 VPN 设置里打开；没打开时，断开或出错后流量会直连。安卓版也没有严格模式。
+  安卓软件能读到手机的 SIM 卡、时区等信息，也能看出开着 VPN，所以不建议在安卓手机上使用 AI 软件，可能会导致封号等问题。
+  其他不同之处见[安卓版的说明](android/README_zh_CN.md#安卓版的不同之处)。
 - 国内直连模式下，中国大陆的目标会看到你的真实 IP，这是这个模式本来的设计。介意的话请用全局模式。
 - 不开严格模式时，断开连接、退出，或者没开自动连接时启动 Myntra，流量都会直接连出，直到下次重启，而且不需要
   管理员授权。能点 Myntra 自己按钮的程序也能这么做。
@@ -390,7 +406,7 @@ iOS 版，并用自己的 Apple 开发者账号签名。
 
 感谢 [FlClash](https://github.com/chen08209/FlClash) 贡献者提供以 GPL-3.0 发布的原始代码，
 感谢 [Concord](https://github.com/concord-net/concord) 提供电脑版的代理内核，
-以及 [mihomo](https://github.com/MetaCubeX/mihomo) 提供 iOS 版和早期电脑版的内核。
+以及 [mihomo](https://github.com/MetaCubeX/mihomo) 提供 iOS 版、安卓版和早期电脑版的内核。
 NaiveProxy 支持来自 [NaiveProxy](https://github.com/klzgrad/naiveproxy) 和
 [cronet-go](https://github.com/SagerNet/cronet-go)。
 

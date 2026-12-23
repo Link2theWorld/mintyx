@@ -43,6 +43,14 @@ class PanelInWindow extends InheritedWidget {
   bool updateShouldNotify(PanelInWindow oldWidget) => false;
 }
 
+/// A form is of the paper that lies on the sky; in a window it is of what the
+/// window is made of.
+SheetProps panelSheetProps(BuildContext context) => SheetProps(
+  backgroundColor: PanelInWindow.of(context)
+      ? null
+      : SkyColors.of(context).paper,
+);
+
 class PanelAsyncBody<T> extends StatelessWidget {
   const PanelAsyncBody({
     super.key,
@@ -294,5 +302,41 @@ void panelAskAgain(
     if (ref.exists(answer) && !ref.read(answer).isLoading) {
       ref.invalidate(answer);
     }
+  }
+}
+
+/// One of several pages stacked in one place, kept as it was while another
+/// shows.
+class PanelTabSlot extends StatelessWidget {
+  const PanelTabSlot({
+    super.key,
+    required this.active,
+    required this.pageActive,
+    this.opacity = kAlwaysCompleteAnimation,
+    required this.child,
+  });
+
+  final bool active;
+
+  /// Whether the page around it shows, which a slot can only narrow.
+  final bool pageActive;
+  final Animation<double> opacity;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Offstage(
+      offstage: !active,
+      child: PageActivityScope(
+        isActive: active && pageActive,
+        child: TickerMode(
+          enabled: active,
+          child: ExcludeFocus(
+            excluding: !active,
+            child: FadeTransition(opacity: opacity, child: child),
+          ),
+        ),
+      ),
+    );
   }
 }

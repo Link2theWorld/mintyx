@@ -7,8 +7,10 @@ import 'package:fl_clash/views/profiles/panel/audit.dart';
 import 'package:fl_clash/views/profiles/panel/exits.dart';
 import 'package:fl_clash/views/profiles/panel/logs.dart';
 import 'package:fl_clash/views/profiles/panel/reach.dart';
+import 'package:fl_clash/views/profiles/panel/route_graph.dart';
 import 'package:fl_clash/views/profiles/panel/rules.dart';
 import 'package:fl_clash/views/profiles/panel/settings.dart';
+import 'package:fl_clash/views/profiles/panel/software/files.dart';
 import 'package:flutter/widgets.dart';
 
 /// The panel's sections, which the dock on a phone switches between in order.
@@ -37,9 +39,11 @@ enum PanelDesktopTab {
 enum PanelManagePage {
   exits,
   rules,
+  routeGraph,
   reach,
   attacks,
   apps,
+  files,
   audit,
   logs,
   settings,
@@ -48,9 +52,11 @@ enum PanelManagePage {
   Glyph get glyph => switch (this) {
     exits => AppGlyphs.split,
     rules => AppGlyphs.rules,
+    routeGraph => AppGlyphs.routeGraph,
     reach => AppGlyphs.radar,
     attacks => AppGlyphs.block,
     apps => AppGlyphs.appsList,
+    files => AppGlyphs.folder,
     audit => AppGlyphs.clock,
     logs => AppGlyphs.logs,
     settings => AppGlyphs.settings,
@@ -60,9 +66,11 @@ enum PanelManagePage {
   String label(AppLocalizations appLocalizations) => switch (this) {
     exits => appLocalizations.panelExitsAndRouting,
     rules => appLocalizations.panelRules,
+    routeGraph => appLocalizations.panelRouteGraph,
     reach => appLocalizations.panelReach,
     attacks => appLocalizations.panelAttacks,
-    apps => appLocalizations.panelApps,
+    apps => appLocalizations.panelAppCenter,
+    files => appLocalizations.panelFiles,
     audit => appLocalizations.panelAudit,
     logs => appLocalizations.panelEngineLogs,
     settings => appLocalizations.panelSettingsTitle,
@@ -72,9 +80,11 @@ enum PanelManagePage {
   Widget page(String serverId) => switch (this) {
     exits => PanelExitsView(serverId: serverId),
     rules => PanelRulesView(serverId: serverId),
+    routeGraph => PanelRouteGraphView(serverId: serverId),
     reach => PanelReachView(serverId: serverId),
     attacks => PanelAttacksView(serverId: serverId),
     apps => PanelAppsView(serverId: serverId),
+    files => PanelFilesView(serverId: serverId),
     audit => PanelAuditView(serverId: serverId),
     logs => PanelEngineLogsView(serverId: serverId),
     settings => PanelSettingsView(serverId: serverId),

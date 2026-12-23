@@ -1,0 +1,133 @@
+name: Android release
+
+on:
+  push:
+    tags: ['android-v*']
+  pull_request:
+    paths: ['.github/workflows/android-release.yaml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release-${{ github.ref }}
+
+env:
+  FLUTTER_VERSION: '3.50.1'
+  GO_VERSION: '1.27.1'
+  NDK_VERSION: r28c
+  APPLICATION_ID: io.github.link2theworld.myntra
+  CERTIFICATE_SHA256: 9176e12564f3fedbb3dfbcce67514d4a40ad191e550f5e1f7db8eb4a052abff9
+
+jobs:
+  package:
+    if: github.repository == 'Link2theWorld/Myntra'
+    runs-on: ubuntu-latest
+    outputs:
+      channel: ${{ steps.tag.outputs.channel }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          submodules: recursive
+      - name: Resolve the version from the tag
+        id: tag
+        if: github.event_name == 'push'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          [[ "$TAG" =~ ^android-v([0-9]+\.[0-9]+\.[0-9]+)(-pre\.[0-9]+(\+[0-9]+)?)?$ ]]
+          version="${BASH_REMATCH[1]}+$(date -u +%Y%m%d%H)"
+          git merge-base --is-ancestor HEAD origin/main
+          sed -i "s/^version: .*/version: $version/" pubspec.yaml
+          channel=stable
+          [[ "$TAG" != *-pre.* ]] || channel=pre
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+      - uses: nttld/setup-ndk@ed92fe6cadad69be94a966a7ee3271275e62f779
+        id: ndk
+        with:
+          ndk-version: ${{ env.NDK_VERSION }}
+          link-to-sdk: true
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: flutter pub get
+      - name: Install the signing key
+        if: github.event_name == 'push'
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          for name in ANDROID_KEYSTORE ANDROID_KEYSTORE_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::$name is not set"
+              exit 1
+            fi
+          done
+          base64 --decode <<< "$ANDROID_KEYSTORE" > android/app/keystore.jks
+          printf 'storePassword=%s\nkeyAlias=myntra\nkeyPassword=%s\n' \
+            "$ANDROID_KEYSTORE_PASSWORD" "$ANDROID_KEYSTORE_PASSWORD" > android/local.properties
+      - name: Build the package
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+          TAG: ${{ github.ref_name }}
+          CHANNEL: ${{ steps.tag.outputs.channel }}
+        run: |
+          release=()
+          [[ -z "$CHANNEL" ]] || release=(--tag "$TAG" --env "$CHANNEL")
+          dart tool/package.dart android --arch arm64 "${release[@]}"
+      # Without its key the build falls back to a debug signature and a .dev id.
+      - name: Check the signature and the application id
+        if: github.event_name == 'push'
+        run: |
+          tools="$(printf '%s\n' "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$tools/apksigner" verify --print-certs dist/*.apk | tee signature.txt
+          grep -F "certificate SHA-256 digest: $CERTIFICATE_SHA256" signature.txt
+          [[ "$("$tools/aapt2" dump packagename dist/*.apk)" == "$APPLICATION_ID" ]]
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: android-arm64
+          path: dist
+          if-no-files-found: error
+
+  publish:
+    needs: package
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          submodules: recursive
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+      - run: flutter pub get
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: android-arm64
+          path: dist
+      - name: Sign the update checksums
+        env:
+          MYNTRA_UPDATE_SIGNING_KEY: ${{ secrets.MYNTRA_UPDATE_SIGNING_KEY }}
+        run: dart tool/package.dart sign dist
+      - run: dart tool/package.dart check dist
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
+        with:
+          files: dist/*
+          fail_on_unmatched_files: true
+          name: Myntra ${{ github.ref_name }}
+          body_path: .github/android_release.md
+          prerelease: ${{ needs.package.outputs.channel == 'pre' }}
+          # The desktop release stays the repository's latest: the site and older apps ask for it.
+          make_latest: false

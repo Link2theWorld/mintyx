@@ -55,9 +55,10 @@ Future<ResolvedVersion> resolveVersion(
   if (tag != null) {
     final version = releaseVersionOfTag(tag);
     final matches = switch (line) {
-      ReleaseLine.concord => isConcordReleaseTag(tag),
+      ReleaseLine.concord || ReleaseLine.android => editionOfTag(tag) == line,
       _ =>
         !tag.startsWith('concord-v') &&
+            !tag.startsWith('android-v') &&
             isRsReleaseVersion(version) == (line == ReleaseLine.rs),
     };
     if (!matches) {
@@ -95,7 +96,10 @@ Future<String?> _tagAtHead(String root, ReleaseLine line) async {
     '--points-at',
     'HEAD',
     '--list',
-    line == ReleaseLine.concord ? 'concord-v*' : 'v*',
+    switch (line) {
+      ReleaseLine.concord || ReleaseLine.android => '${line.name}-v*',
+      _ => 'v*',
+    },
     '--sort=-v:refname',
   ], workingDirectory: root);
   return tags.isEmpty ? null : tags.split('\n').first.trim();

@@ -184,7 +184,7 @@ class _PanelAttacksViewState extends ConsumerState<PanelAttacksView>
       slivers: [
         SliverPadding(
           padding: context.listInsets.page().copyWith(
-            top: context.sectionsTopPadding,
+            top: context.contentTopPadding,
             bottom: 16 + context.bottomInset,
           ),
           sliver: SliverMainAxisGroup(

@@ -12,10 +12,10 @@ import 'package:fl_clash/providers/panel_admin.dart';
 import 'package:fl_clash/providers/panel_overview.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
-import 'package:fl_clash/views/dashboard/style.dart';
 import 'package:fl_clash/views/profiles/panel/common.dart';
 import 'package:fl_clash/views/profiles/panel/destinations.dart';
 import 'package:fl_clash/views/profiles/panel/lines.dart';
+import 'package:fl_clash/views/profiles/panel/software/widgets.dart';
 import 'package:fl_clash/views/profiles/panel/visitors.dart';
 import 'package:fl_clash/views/profiles/panel_server.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -25,14 +25,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 const _sshKeyGuideUrl = 'https://fand.dev/go/mintyx-ssh-key';
 
-const _maxWidth = 960.0;
-
-/// Content narrower than this is a phone's: two tiles a row, fixes under
-/// what they fix.
-const _narrowWidth = 520.0;
-const _wideWidth = 760.0;
 const _sectionGap = 16.0;
-const _tileGap = 12.0;
 
 enum _Level {
   warn,
@@ -338,7 +331,7 @@ class _PanelOverviewBoardState extends ConsumerState<PanelOverviewBoard>
                 ? appLocalizations.panelHostMemoryOutHint
                 : _memoryReading(appLocalizations, health),
             fix: danger
-                ? _open(appLocalizations.panelApps, PanelManagePage.apps)
+                ? _open(appLocalizations.panelAppCenter, PanelManagePage.apps)
                 : null,
           );
         case 'load':
@@ -515,14 +508,14 @@ class _PanelOverviewBoardState extends ConsumerState<PanelOverviewBoard>
   }) {
     final total = status.total.traffic;
     final health = host.value;
-    _Tile unavailable(Glyph glyph, String title) => _Tile(
+    PanelStatCard unavailable(Glyph glyph, String title) => PanelStatCard(
       glyph: glyph,
       title: title,
       value: null,
       caption: appLocalizations.panelHostUnavailable,
     );
     return [
-      _Tile(
+      PanelStatCard(
         glyph: PanelDesktopTab.visitors.glyph,
         title: appLocalizations.panelVisitors,
         value: '${status.activeClientCount}',
@@ -530,7 +523,7 @@ class _PanelOverviewBoardState extends ConsumerState<PanelOverviewBoard>
         caption: appLocalizations.panelVisitorActive,
         onPressed: () => widget.onOpenTab(PanelDesktopTab.visitors),
       ),
-      _Tile(
+      PanelStatCard(
         glyph: AppGlyphs.dataUsage,
         title: appLocalizations.totalTraffic,
         value: total.value,
@@ -539,7 +532,7 @@ class _PanelOverviewBoardState extends ConsumerState<PanelOverviewBoard>
             '↑ ${status.totalUp.traffic.show} · '
             '↓ ${status.totalDown.traffic.show}',
       ),
-      _Tile(
+      PanelStatCard(
         glyph: PanelDesktopTab.lines.glyph,
         title: appLocalizations.panelLines,
         value: switch (lines) {
@@ -565,13 +558,13 @@ class _PanelOverviewBoardState extends ConsumerState<PanelOverviewBoard>
     ];
   }
 
-  Iterable<_Tile> _hostTiles(
+  Iterable<PanelStatCard> _hostTiles(
     AppLocalizations appLocalizations,
     ColorScheme colorScheme,
     PanelHostHealth health,
   ) sync* {
     final load = health.load;
-    yield _Tile(
+    yield PanelStatCard(
       glyph: AppGlyphs.cpu,
       title: appLocalizations.panelHostLoad,
       value: load == null || load.isEmpty
@@ -583,7 +576,7 @@ class _PanelOverviewBoardState extends ConsumerState<PanelOverviewBoard>
       color: _hostLevel(health, 'load')?.colorOf(colorScheme),
     );
     final (available, total) = (health.memAvailable, health.memTotal);
-    yield _Tile(
+    yield PanelStatCard(
       glyph: AppGlyphs.memory,
       title: appLocalizations.panelHostMemory,
       value: available?.traffic.value,
@@ -597,7 +590,7 @@ class _PanelOverviewBoardState extends ConsumerState<PanelOverviewBoard>
           : (used: total - available, total: total),
     );
     if (health.disks.isEmpty) {
-      yield _Tile(
+      yield PanelStatCard(
         glyph: AppGlyphs.resources,
         title: appLocalizations.panelHostDisks,
         value: null,
@@ -606,7 +599,7 @@ class _PanelOverviewBoardState extends ConsumerState<PanelOverviewBoard>
     }
     for (final disk in health.disks) {
       final free = disk.free.traffic;
-      yield _Tile(
+      yield PanelStatCard(
         glyph: AppGlyphs.resources,
         title: appLocalizations.panelHostDisk(disk.mount),
         value: free.value,
@@ -781,7 +774,7 @@ class _PanelOverviewBoardState extends ConsumerState<PanelOverviewBoard>
       builder: (context, width) {
         final side = math.max(
           context.listInsets.margin,
-          (width - _maxWidth) / 2,
+          (width - panelContentWidth) / 2,
         );
         final content = width - side * 2;
         return CustomScrollView(
@@ -829,15 +822,12 @@ class _PanelOverviewBoardState extends ConsumerState<PanelOverviewBoard>
                         for (final issue in issues)
                           _IssueRow(
                             issue: issue,
-                            stacked: content < _narrowWidth,
+                            stacked: content < panelNarrowWidth,
                           ),
                       ]),
                     ],
                     const SizedBox(height: _sectionGap),
-                    _TileRows(
-                      columns: _columnsFor(content, tiles.length),
-                      tiles: tiles,
-                    ),
+                    PanelCardGrid(children: tiles),
                     ListHeader(
                       title: appLocalizations.quickActions,
                       padding: listHeaderPaddingOf(
@@ -988,152 +978,6 @@ class _IssueRow extends StatelessWidget {
               children: [?detailText, below],
             ),
       trailing: stacked ? null : button,
-    );
-  }
-}
-
-/// Two on a phone; wider, three or four, whichever fills the last row more.
-int _columnsFor(double width, int count) {
-  if (width < _narrowWidth) {
-    return 2;
-  }
-  if (width < _wideWidth) {
-    return 3;
-  }
-  int empty(int columns) => (columns - count % columns) % columns;
-  return empty(3) < empty(4) ? 3 : 4;
-}
-
-/// Rows of tiles as tall as the tallest in them.
-class _TileRows extends StatelessWidget {
-  const _TileRows({required this.columns, required this.tiles});
-
-  final int columns;
-  final List<Widget> tiles;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: _tileGap,
-      children: [
-        for (var start = 0; start < tiles.length; start += columns)
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: _tileGap,
-              children: [
-                for (var index = start; index < start + columns; index++)
-                  Expanded(
-                    child: index < tiles.length
-                        ? RepaintBoundary(child: tiles[index])
-                        : const SizedBox.shrink(),
-                  ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _Tile extends StatelessWidget {
-  const _Tile({
-    required this.glyph,
-    required this.title,
-    required this.value,
-    this.unit = '',
-    required this.caption,
-    this.color,
-    this.share,
-    this.onPressed,
-  });
-
-  final Glyph glyph;
-  final String title;
-
-  /// Null for a reading the host could not take.
-  final String? value;
-  final String unit;
-  final String caption;
-
-  /// The level color of a reading past its line.
-  final Color? color;
-  final ({int used, int total})? share;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = context.colorScheme;
-    final muted = colorScheme.onSurfaceVariant;
-    final share = this.share;
-    return Card(
-      inert: onPressed == null,
-      onPressed: onPressed,
-      radius: AppCorner.lg,
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            spacing: 6,
-            children: [
-              GlyphIcon(glyph, size: 16, color: muted),
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: DashboardText.cardTitle(context),
-                ),
-              ),
-              if (onPressed != null)
-                GlyphIcon(AppGlyphs.chevronForward, size: 14, color: muted),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                  text: value ?? '—',
-                  style: DashboardText.figure(
-                    context,
-                    AppTextStyle.title1,
-                    color: value == null ? muted : color,
-                  ),
-                ),
-                TextSpan(
-                  text: unit,
-                  style: DashboardText.unit(context, AppTextStyle.footnote),
-                ),
-              ],
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const Spacer(),
-          if (share != null) ...[
-            const SizedBox(height: 10),
-            ProportionBar(
-              segments: [
-                (value: share.used, color: color ?? colorScheme.primary),
-                (
-                  value: share.total - share.used,
-                  color: SurfaceLevel.inset.colorOf(colorScheme),
-                ),
-              ],
-            ),
-          ],
-          const SizedBox(height: 8),
-          Text(
-            caption,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: DashboardText.label(context),
-          ),
-        ],
-      ),
     );
   }
 }

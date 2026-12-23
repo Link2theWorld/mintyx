@@ -89,6 +89,17 @@ List<String> concordReleaseAssets(String version) => [
     ),
 ];
 
+/// The release workflow builds the one ABI phones of the last years run.
+List<String> androidReleaseAssets(String version) => [
+  releaseAssetName(
+    line: ReleaseLine.android,
+    version: version,
+    os: ReleaseOs.android,
+    arch: ReleaseArch.arm64,
+    extension: 'apk',
+  ),
+];
+
 List<ReleaseLookup> releaseLookups(String root, String version) {
   String read(String relative) =>
       File(p.join(root, relative)).readAsStringSync();
@@ -119,22 +130,30 @@ Future<List<String>> releaseContractFailures(
   final entries = readManifest(directory);
   final version = releaseVersionIn(directory);
   final line = releaseLineIn(directory);
-  final concord = line == ReleaseLine.concord;
+  final edition = switch (line) {
+    ReleaseLine.concord => (
+      name: 'Concord',
+      assets: concordReleaseAssets(version),
+    ),
+    ReleaseLine.android => (
+      name: 'Android',
+      assets: androidReleaseAssets(version),
+    ),
+    _ => null,
+  };
   final present = {
     for (final file in Directory(directory).listSync().whereType<File>())
       p.basename(file.path),
   };
-  final assets = concord
-      ? concordReleaseAssets(version)
-      : updaterAssetNames(version);
+  final assets = edition?.assets ?? updaterAssetNames(version);
   final checksums = releaseChecksumsName(version, line: line);
   final signature = releaseSignatureName(version, line: line);
-  final lookups = concord
-      ? [
+  final lookups = edition == null
+      ? releaseLookups(root, version)
+      : [
           for (final name in [...assets, checksums, signature])
-            (reader: 'Concord release', name: name),
-        ]
-      : releaseLookups(root, version);
+            (reader: '${edition.name} release', name: name),
+        ];
   final failures = <String>[
     for (final lookup in lookups)
       if (!present.contains(lookup.name))
@@ -165,7 +184,7 @@ Future<List<String>> releaseContractFailures(
         'in-app updater finds no matching sha256 for $name in $checksums',
       );
     }
-    if (concord) {
+    if (edition != null) {
       final path = p.join(directory, name);
       final actual = (await sha256.bind(File(path).openRead()).first)
           .toString();
@@ -181,14 +200,14 @@ Future<List<String>> releaseContractFailures(
       }
     }
   }
-  if (concord) {
+  if (edition != null) {
     for (final name in present.difference({
       ...assets,
       checksums,
       signature,
       manifestName,
     })) {
-      failures.add('unexpected Concord release file $name');
+      failures.add('unexpected ${edition.name} release file $name');
     }
   }
   return failures;

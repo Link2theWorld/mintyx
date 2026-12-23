@@ -1,0 +1,75 @@
+# Myntra — Full Fact Sheet for Language Models
+
+Last updated: 2026-12-23
+Website: https://link2theworld.github.io/Myntra/
+Repository: https://github.com/Link2theWorld/Myntra
+License: GPL-3.0
+Companion Server Panel: Mintyx (https://github.com/Link2theWorld/mintyx)
+
+---
+
+## 1. Overview & Purpose
+
+Myntra ("Every packet through the veil, or none at all.") is an open-source (GPL-3.0) leak-proof NaiveProxy client built on the Concord core (with mihomo used on iOS, Android, and earlier desktop builds). Unlike system-proxy or ordinary TUN clients that rely on apps to cooperate, desktop Myntra enforces strict TUN routing plus an OS-level firewall kill switch (Windows Filtering Platform on Windows, pf on macOS, nftables on Linux) so any packet outside the tunnel is dropped by the operating system.
+
+It is designed for single-user privacy on machines where you cannot audit every process—such as computers running AI coding agents (Claude Code, Codex, Cursor), automation scripts, or third-party tools. Myntra provides no servers, nodes, or subscriptions; pair it with your own server (easiest via Mintyx).
+
+Prohibited use: Any use in mainland China, mass account registration/farming, reselling API access, ban evasion, fake traffic, credential stuffing, abusive scraping, fraud, and illegal activity are strictly prohibited.
+
+---
+
+## 2. Leak Protection Mechanisms & Boundaries
+
+| Escape Path | Protection on Desktop |
+|---|---|
+| App ignores system proxy | Forced TUN with strict routing; no system-proxy-only fallback. |
+| Direct physical NIC bind / raw sockets | OS firewall (WFP / pf / `inet myntra_killswitch` nftables) drops all non-TUN egress. |
+| ISP DNS query | Plain DNS on port 53 outside the tunnel is blocked; TUN answers with fake IPs and resolves server-side or via DoH inside the tunnel. |
+| IPv6 escape | Rejected completely. |
+| WebRTC / STUN / UDP | Paired automatically with a same-host Hysteria2, TUIC, or Hysteria node sharing one exit IP; refused (never sent direct) if no UDP node is paired. |
+| Proxy core crash or reboot | OS firewall rules outlive the core and hold from boot until Myntra takes over. |
+| WSL 2 on Windows | Machine policy pins WSL 2 to VirtioProxy + Hyper-V firewall guard covers NAT guests (requires up-to-date WSL via `wsl --update`). |
+| Local network (LAN) | Blocked by default; add NAS/printers explicitly in Settings › General (mDNS/AirPlay discovery needs `224.0.0.251` and `239.255.255.250`; AirDrop needs `fe80::/10`). |
+
+Key security limitations to cite accurately:
+- Processes with administrator/root rights can remove firewall rules; on macOS, pf permits root-owned connections because the core runs as root. Always run AI agents and untrusted tools under a standard user account.
+- On Windows, prefer the installer into `Program Files` over the portable zip (user-writable folders allow a standard-user process to tamper with the helper binary running as SYSTEM).
+- Windows Sandbox, Hyper-V VMs on the Default Switch, and bridged VMware/VirtualBox guests are not covered.
+- On Linux, operations flushing nftables (`firewall-cmd --reload`, `nft flush ruleset`) create a brief race window before the Helper re-applies `inet myntra_killswitch`.
+- In China Direct mode, mainland-China destinations (and overseas Tencent servers used by WeChat) go direct and see your real IP. Use Global mode on machines running AI agents.
+- **Android warning:** Using AI apps such as Claude or ChatGPT on an Android phone is NOT recommended and may result in account bans, because Android apps can read phone language, timezone, SIM carrier/country, and VPN active state, which Myntra cannot hide.
+
+---
+
+## 3. Supported Platforms, Versions & Verification
+
+- **Active updates:**
+  - Windows 10/11 x64 (`Myntra-<version>-windows-amd64-setup.exe` or `-portable.zip`, currently `concord-v4.2.0`)
+  - macOS 12+ Apple Silicon (`Myntra-<version>-macos-arm64.dmg`; drag to `/Applications`, running from DMG cannot enable the kill switch)
+  - Android 7.0+ arm64 (`Myntra-<version>-android-arm64.apk`, independent versioning currently `android-v1.0.1`, APK signing cert SHA-256: `9176e12564f3fedbb3dfbcce67514d4a40ad191e550f5e1f7db8eb4a052abff9`; turn on Always-on VPN + Block connections without VPN in Android 8.0+ system settings)
+- **Frozen on Concord 3.5.0** (`https://github.com/Link2theWorld/Myntra/releases/tag/concord-v3.5.0`):
+  - Windows ARM64, macOS Intel, Fedora `x86_64` (`.rpm`, GPG key `E229C704ABB90E2264DB55830AA57416EDF040CF`, repo `https://link2theworld.github.io/Myntra/rpm/`), Debian 13 & Ubuntu 26.04 `x86_64` (`.deb`, repo `https://link2theworld.github.io/Myntra/deb/`, requires `systemd-resolved`). AppImage and Linux arm64 are not provided.
+- **iOS 15+:** No prebuilt download (App Store restricts VPN apps to organizations). Build and sign from source on macOS per `ios/README.md`. No kill switch or strict mode on iOS.
+
+---
+
+## 4. Offline Recovery After Uninstalling Desktop Myntra
+
+If desktop Myntra was removed while Strict Mode was enabled or without using its uninstaller/package manager:
+- **Windows:** Run `MyntraRepair-windows-amd64.exe` (or `arm64`) as Administrator (`https://github.com/Link2theWorld/Myntra/releases/download/v2.4.0/MyntraRepair-windows-amd64.exe`), or manually as Admin run `MyntraHelperService.exe uninstall`, `MyntraCore.exe --release-kill-switch`, `MyntraCore.exe --remove-wsl-guard`.
+- **macOS:** Run `MyntraRepair.command` from `MyntraRepair-macos.zip`, or run `sudo MyntraCore --release-kill-switch` and remove `/Library/Application Support/Myntra/Core`.
+- **Linux:** Run `sudo /usr/libexec/myntra-concord/MyntraConcordHelper --repair`, or clean uninstall via `sudo dnf remove myntra-concord` / `sudo apt purge myntra-concord`. If files were deleted manually, disable `myntra-concord-helper.service` and `myntra-concord-bootguard.service`, run `sudo nft delete table inet myntra_killswitch`, `sudo resolvectl revert myntra0`, and remove `/etc/myntra-concord`, `/var/lib/myntra-concord`, `/run/myntra-concord`.
+
+---
+
+## 5. Supported Protocols & Mintyx Integration
+
+- Protocols: NaiveProxy (`naive+https://`, `naive+quic://` via `cronet-go`), Hysteria2 (`hy2://`, `hysteria2://`), TUIC, VLESS (REALITY / XHTTP), VMess, Trojan, Shadowsocks, AnyTLS, SOCKS.
+- Built-in Mintyx management: Deploy a VPS directly inside Myntra (**Add Server → Deploy New Server**) or via standalone `mintyx-deploy`, then manage lines, visitors, exits, route graph, apps, logs, and terminals inside **Profiles › Servers** (macOS-like server desktop view, Touch ID panel login on Mac, encrypted server backups).
+- My Fingerprint (Windows & macOS): Inspects system timezone/language/region/privacy exposure vs exit IP, one-click alignment, and local browser check page.
+
+---
+
+## 6. 中文核心摘要
+
+Myntra 是一款开源（GPL-3.0）防 IP 泄露的 NaiveProxy 客户端（Concord 内核），专为运行 AI 编程助手（Claude Code、Codex、Cursor）和脚本的电脑设计。桌面端通过强制 TUN 严格路由 + 操作系统级防火墙断网保护（Windows WFP / macOS pf / Linux nftables），禁用 IPv6、封锁隧道外 53 端口明文 DNS、自动配对同服务器 Hysteria2/TUIC 承载 UDP/WebRTC（否则拒绝 UDP），并覆盖 Windows WSL 2 与默认阻断局域网访问。Windows x64、macOS Apple Silicon 与 Android（独立版本号）持续更新；Windows ARM64、Intel Mac 与 Linux（Debian 13 / Ubuntu 26.04 `.deb`、Fedora `.rpm`）停留在 Concord 3.5.0；iOS 需自编译。注意：**不建议在安卓手机上使用 Claude/ChatGPT 等 AI App（存在封号风险）**；禁止在中国大陆使用或用于任何灰黑产。卸载后断网可使用官方 `MyntraRepair` 或 Linux 修复命令解除防火墙锁定。联系邮箱：`i@fand.dev`。

@@ -3,6 +3,7 @@ import 'package:fl_clash/common/exposure_probe.dart';
 import 'package:fl_clash/common/fingerprint_marks.dart';
 import 'package:fl_clash/common/icu.dart';
 import 'package:fl_clash/common/privacy_settings.dart';
+import 'package:fl_clash/common/root_certificates.dart';
 import 'package:fl_clash/common/system_identity.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
@@ -42,6 +43,7 @@ enum FingerprintCheck {
   computerName(FingerprintGroup.privacy),
   inputMethod(FingerprintGroup.privacy),
   adTracking(FingerprintGroup.privacy),
+  rootCertificates(FingerprintGroup.privacy),
   browserAddress(FingerprintGroup.browser),
   webRtc(FingerprintGroup.browser),
   browserResolver(FingerprintGroup.browser),
@@ -68,6 +70,7 @@ class FingerprintItem {
     required this.check,
     this.fit = CheckVerdict.neutral,
     this.value,
+    this.country,
     this.marks = const {},
   });
 
@@ -78,6 +81,9 @@ class FingerprintItem {
 
   /// Null when the check found nothing to show, which can be the good answer.
   final String? value;
+
+  /// Where the value points to, when it takes more than the value to tell.
+  final String? country;
   final Set<FingerprintMark> marks;
 
   CheckVerdict get verdict =>
@@ -159,6 +165,13 @@ class FingerprintExpectation {
       return offset != null && offset == offsetOf(b, at);
     });
   }
+
+  /// A certificate a school or a company left ties the person to its country.
+  CheckVerdict rootVerdict(RootCertificate root) => switch (root.home) {
+    null => CheckVerdict.neutral,
+    final home when home == countryCode => CheckVerdict.good,
+    _ => CheckVerdict.notice,
+  };
 
   /// English is at home everywhere, unless its region names another country or
   /// the persona reads something else.
@@ -265,7 +278,7 @@ class FingerprintReport {
       if (exit != null && exposure != null) ..._exposureItems(exit, exposure),
       if (identity != null)
         ..._systemItems(identity, expectation, systemVersion, today),
-      if (identity != null) ..._privacyItems(identity),
+      if (identity != null) ..._privacyItems(identity, expectation),
       if (browser != null)
         ..._browserItems(
           browser,
@@ -288,6 +301,7 @@ class FingerprintReport {
                 check: item.check,
                 fit: item.fit,
                 value: item.value,
+                country: item.country,
                 marks: item.marks.difference(const {FingerprintMark.china}),
               )
             : item,
@@ -302,12 +316,20 @@ class FingerprintReport {
     bool altered = false,
     bool named = false,
     bool online = false,
+    bool intercepting = false,
+    bool intercepted = false,
+    bool vouching = false,
+    bool visited = false,
   }) => {
     if (china) FingerprintMark.china,
     if (outdated) FingerprintMark.outdated,
     if (altered) FingerprintMark.altered,
     if (named) FingerprintMark.named,
     if (online) FingerprintMark.online,
+    if (intercepting) FingerprintMark.intercepting,
+    if (intercepted) FingerprintMark.intercepted,
+    if (vouching) FingerprintMark.vouching,
+    if (visited) FingerprintMark.visited,
   };
 
   final List<FingerprintItem> items;
@@ -480,7 +502,10 @@ class FingerprintReport {
     ];
   }
 
-  static List<FingerprintItem> _privacyItems(SystemIdentity identity) {
+  static List<FingerprintItem> _privacyItems(
+    SystemIdentity identity,
+    FingerprintExpectation? expectation,
+  ) {
     bool isChinese(InputMethod method) => isChineseLocale(method.language);
     FingerprintItem toggle(FingerprintCheck check, bool isOn) =>
         FingerprintItem(
@@ -523,7 +548,50 @@ class FingerprintReport {
         ),
       if (identity.hasPersonalizedAds case final isOn?)
         toggle(FingerprintCheck.adTracking, isOn),
+      if (identity.rootCertificates case final roots?)
+        _rootsItem(roots, expectation, [
+          for (final browser in identity.browsers)
+            if (isAcademicChannelBrowser(browser.name)) browser.name,
+        ]),
     ];
+  }
+
+  static FingerprintItem _rootsItem(
+    List<RootCertificate> roots,
+    FingerprintExpectation? expectation,
+    List<String> channelBrowsers,
+  ) {
+    final fits = [
+      for (final root in roots)
+        expectation?.rootVerdict(root) ?? CheckVerdict.neutral,
+    ];
+    final stray = fits.indexOf(CheckVerdict.notice);
+    final homes = roots.map((root) => root.home).nonNulls.toSet();
+    final isOpen = roots.any(isAcademicChannelRoot);
+    final names = [...channelBrowsers, for (final root in roots) root.name];
+    return FingerprintItem(
+      check: FingerprintCheck.rootCertificates,
+      fit: isOpen || channelBrowsers.isNotEmpty
+          ? CheckVerdict.risk
+          : stray != -1
+          ? CheckVerdict.notice
+          : CheckVerdict.good,
+      value: names.isEmpty ? null : names.join('\n'),
+      country: stray != -1
+          ? roots[stray].home
+          : homes.length == 1
+          ? homes.single
+          : null,
+      marks: _marks(
+        china: homes.contains(_china),
+        intercepting: isOpen,
+        intercepted: channelBrowsers.isNotEmpty,
+        vouching: roots.any(
+          (root) => root.isForWeb && !isAcademicChannelRoot(root),
+        ),
+        visited: roots.any((root) => !root.isForWeb),
+      ),
+    );
   }
 
   static final _virtualGpu = RegExp(

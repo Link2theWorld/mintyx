@@ -593,7 +593,6 @@ _VpnOptions _$VpnOptionsFromJson(Map<String, dynamic> json) => _VpnOptions(
   accessControlProps: AccessControlProps.fromJson(
     json['accessControlProps'] as Map<String, dynamic>,
   ),
-  allowBypass: json['allowBypass'] as bool,
   systemProxy: json['systemProxy'] as bool,
   bypassDomain: (json['bypassDomain'] as List<dynamic>)
       .map((e) => e as String)
@@ -615,7 +614,6 @@ Map<String, dynamic> _$VpnOptionsToJson(_VpnOptions instance) =>
       'ipv6': instance.ipv6,
       'dnsHijacking': instance.dnsHijacking,
       'accessControlProps': instance.accessControlProps,
-      'allowBypass': instance.allowBypass,
       'systemProxy': instance.systemProxy,
       'bypassDomain': instance.bypassDomain,
       'stack': instance.stack,

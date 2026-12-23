@@ -108,9 +108,16 @@ class SetupAction extends _$SetupAction {
     }
   }
 
+  @protected
+  bool get reportsServiceStart => system.isAndroid;
+
+  void _setServiceStarting(bool starting) =>
+      ref.read(serviceStartingProvider.notifier).value = starting;
+
   void _setLocalRunning(bool running) {
     _stopRuntimeTicker();
     if (!running) {
+      _setServiceStarting(false);
       _startTime = null;
       debouncer.cancel(FunctionTag.applyProfile);
       _pendingForceApply = false;
@@ -293,6 +300,9 @@ class SetupAction extends _$SetupAction {
     );
     _latestRunRequest = request;
     _resumeOnRestart = false;
+    if (running && _startTime == null && reportsServiceStart) {
+      _setServiceStarting(true);
+    }
     if (!running || !_core.isConcord) _setLocalRunning(running);
     final starting = ref.read(runStartingProvider.notifier)..value = running;
     final task = (running ? _start(request) : _stop(request)).whenComplete(() {
@@ -403,9 +413,10 @@ class SetupAction extends _$SetupAction {
 
   Future<void> _setCoreRunning(_RunRequest request) {
     return _listenerScheduler.run(() async {
-      if (!_isCurrent(request) ||
-          request.running && ref.read(suspendProvider) ||
+      if (!_isCurrent(request)) return;
+      if (request.running && ref.read(suspendProvider) ||
           (ref.read(safeModeProvider) && !_core.isConcord)) {
+        _setServiceStarting(false);
         return;
       }
       await _setListening(request.running);

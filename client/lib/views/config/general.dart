@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/form/form.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/plugins/app.dart';
 import 'package:fl_clash/providers/mitm.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/views/config/on_demand.dart';
@@ -435,6 +438,18 @@ class GeneralView extends ConsumerWidget {
                 if (strictSupported) appLocalizations.strictModeDesc,
                 appLocalizations.pauseProtectionDesc,
               ].join('\n'),
+            ),
+          if (system.isAndroid)
+            generateSection(
+              title: appLocalizations.protection,
+              items: [
+                ListItem(
+                  title: Text(appLocalizations.systemLockdown),
+                  subtitle: Text(appLocalizations.openVpnSettings),
+                  onTap: () => unawaited(app?.openVpnSettings()),
+                ),
+              ],
+              footer: appLocalizations.systemLockdownDesc,
             ),
           generateSection(
             title: appLocalizations.startupAndBackground,

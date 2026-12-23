@@ -98,7 +98,7 @@ func handleGuardStatus() GuardStatus {
 	guardMu.Lock()
 	status := guardStatus
 	guardMu.Unlock()
-	if status.State != guardOff {
+	if status.State != guardOff || hostOwnsTun {
 		status.UDP = udpCarrierFor()
 	}
 	status.Paused = guardPaused.Load()

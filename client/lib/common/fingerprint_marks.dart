@@ -14,6 +14,18 @@ enum FingerprintMark {
 
   /// Hands what is typed to its maker.
   online,
+
+  /// Opens every page to the academic channel.
+  intercepting,
+
+  /// A browser that trusts the academic channel by itself.
+  intercepted,
+
+  /// Lets whoever holds its key pass for any site.
+  vouching,
+
+  /// Names a place the person has been to.
+  visited,
 }
 
 const _chineseZones = {

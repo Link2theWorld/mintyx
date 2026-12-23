@@ -29,10 +29,11 @@ String homeTipMessage(
   String wsl = '',
 }) {
   final appLocalizations = context.appLocalizations;
-  final base = appLocalizations.homeTipPurpose;
   final purpose = isDesktop
-      ? appLocalizations.homeTipPurposeLanBlocked(base)
-      : base;
+      ? appLocalizations.homeTipPurposeLanBlocked(
+          appLocalizations.homeTipPurpose,
+        )
+      : appLocalizations.guardTunnelDesc;
   return switch (tip) {
     HomeTip.purpose when !system.isWindows => purpose,
     HomeTip.purpose when wsl == wslCovered =>

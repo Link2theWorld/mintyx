@@ -349,7 +349,7 @@ void main() {
     );
     expect(find.widgetWithText(TonalButton, l.view), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(TonalButton, l.panelApps));
+    await tester.tap(find.widgetWithText(TonalButton, l.panelAppCenter));
     await tester.pumpAndSettle();
 
     expect(openedPages, [PanelManagePage.apps]);

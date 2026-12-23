@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dartssh2/dartssh2.dart';
@@ -10,7 +11,10 @@ import 'package:fl_clash/common/secret_store.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/panel.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' show posix;
 import 'package:riverpod_annotation/riverpod_annotation.dart' show Override;
+
+import 'panel_desk_samples.dart';
 
 const fakePanelToken = 'mtx_Q2hhbmdlTWVJbkNsZWFyVGV4dE5ldmVyX0V2ZXI';
 const fakePanelCertificate =
@@ -138,6 +142,27 @@ class FakePanels {
   final hermesSouls = <String, PanelHermesSoul>{};
   final gatewayLogs = <String, List<String>>{};
 
+  var docker = PanelDeskSamples.docker();
+  var dockerStats = PanelDeskSamples.dockerStats();
+  final dockerLogs = PanelDeskSamples.dockerLogs();
+  final sites = PanelDeskSamples.sites();
+  final siteLogs = PanelDeskSamples.siteLogs();
+
+  /// The entries of each folder and the text of each text file, by path.
+  final folders = PanelDeskSamples.folders();
+  final texts = PanelDeskSamples.texts();
+
+  /// The bytes of what was uploaded, by path.
+  final uploads = <String, List<int>>{};
+  var fail2ban = PanelDeskSamples.fail2ban();
+  var vnstat = PanelDeskSamples.vnstat();
+  var iperf3 = const PanelIperf3(supported: true, installed: true);
+  var iperf3Result = PanelDeskSamples.iperf3Result();
+  var processes = PanelDeskSamples.processes();
+  var hostNetwork = PanelDeskSamples.network();
+  var codingAgents = PanelDeskSamples.codingAgents();
+  var graphLayout = const PanelGraphLayout();
+
   PanelHostHealth? hostHealth;
 
   /// What a server, by name, answers in place of the shared value.
@@ -166,6 +191,9 @@ class FakePanels {
 
   /// Makes the first change of each call named here, then loses its answer.
   final answersLost = <String, Exception>{};
+
+  /// How large the panel says a file being downloaded is, by path.
+  final sizes = <String, int>{};
   var _nextId = 100;
 
   int nextId() => _nextId++;
@@ -936,6 +964,481 @@ class FakePanelApi extends Fake implements PanelApi {
     'gateway-log $account $unit',
     () => _panels.gatewayLogs['$account/$unit'] ?? const [],
   );
+
+  static Never _conflict(String field) =>
+      throw PanelException(status: 409, code: 'conflict', field: field);
+
+  static Never _missing() => throw const PanelException(
+    status: 404,
+    code: 'not_found',
+    message: 'not found',
+  );
+
+  @override
+  Future<PanelDocker> docker() => _answer('docker', () => _panels.docker);
+
+  @override
+  Future<List<PanelDockerStats>> dockerStats() =>
+      _answer('docker-stats', () => _panels.dockerStats);
+
+  @override
+  Future<List<String>> dockerLog(String containerId) => _answer(
+    'docker-log $containerId',
+    () => _panels.dockerLogs[containerId] ?? const [],
+  );
+
+  PanelDockerContainer _container(String id) =>
+      _panels.docker.containers.where((item) => item.id == id).firstOrNull ??
+      _missing();
+
+  @override
+  Future<void> runDockerAction(String containerId, String action) =>
+      _change('docker $containerId $action', null, () {
+        _container(containerId);
+        final up = action != 'stop';
+        _panels.docker = _panels.docker.copyWith(
+          containers: [
+            for (final item in _panels.docker.containers)
+              item.id == containerId
+                  ? item.copyWith(
+                      state: up ? 'running' : 'exited',
+                      status: up
+                          ? 'Up Less than a second'
+                          : 'Exited (0) 1 second ago',
+                      health: '',
+                    )
+                  : item,
+          ],
+        );
+      });
+
+  @override
+  Future<void> removeDockerContainer(String containerId) =>
+      _change('docker-remove $containerId', null, () {
+        final gone = _container(containerId);
+        if (gone.isUp) {
+          _conflict('state');
+        }
+        _panels.docker = _panels.docker.copyWith(
+          containers: [
+            for (final item in _panels.docker.containers)
+              if (item.id != containerId) item,
+          ],
+          images: [
+            for (final item in _panels.docker.images)
+              item.name == gone.image
+                  ? item.copyWith(containers: item.containers - 1)
+                  : item,
+          ],
+        );
+      });
+
+  @override
+  Future<void> removeDockerImage(String imageId) =>
+      _change('docker-image-remove $imageId', null, () {
+        final image = _panels.docker.images
+            .where((item) => item.id == imageId)
+            .firstOrNull;
+        if ((image ?? _missing()).containers > 0) {
+          _conflict('state');
+        }
+        _panels.docker = _panels.docker.copyWith(
+          images: [
+            for (final item in _panels.docker.images)
+              if (item.id != imageId) item,
+          ],
+        );
+      });
+
+  @override
+  Future<int> pruneDocker() => _change('docker-prune', null, () {
+    var freed = 0;
+    _panels.docker = _panels.docker.copyWith(
+      images: [
+        for (final item in _panels.docker.images)
+          if (item.containers > 0) item,
+      ],
+      usage: [
+        for (final item in _panels.docker.usage)
+          if (item.kind == 'images' || item.kind == 'cache')
+            () {
+              freed += item.reclaimable;
+              return item.copyWith(
+                size: item.size - item.reclaimable,
+                reclaimable: 0,
+              );
+            }()
+          else
+            item,
+      ],
+    );
+    return freed;
+  });
+
+  @override
+  Future<PanelSites> sites(String server) => _answer(
+    'sites $server',
+    () => _panels.sites[server] ?? const PanelSites(supported: true),
+  );
+
+  PanelSite _saveSite(String server, String siteId, PanelSiteInput input) {
+    final saved = PanelSite(
+      id: '${input.domain}-${input.port}',
+      domains: [input.domain],
+      ports: input.https ? const [80, 443] : [input.port],
+      https: input.https,
+      kind: input.kind,
+      target: input.target,
+      managed: true,
+    );
+    final before = _panels.sites[server] ?? const PanelSites(supported: true);
+    final others = [
+      for (final site in before.sites)
+        if (siteId.isEmpty || site.id != siteId) site,
+    ];
+    if (others.any((site) => site.id == saved.id)) {
+      _conflict('port');
+    }
+    _panels.sites[server] = before.copyWith(sites: [...others, saved]);
+    return saved;
+  }
+
+  @override
+  Future<PanelSite> createSite(String server, PanelSiteInput site) => _change(
+    'createSite $server',
+    site.toJson(),
+    () => _saveSite(server, '', site),
+  );
+
+  @override
+  Future<PanelSite> updateSite(
+    String server,
+    String siteId,
+    PanelSiteInput site,
+  ) => _change(
+    'updateSite $server $siteId',
+    site.toJson(),
+    () => _saveSite(server, siteId, site),
+  );
+
+  @override
+  Future<void> deleteSite(String server, String siteId) =>
+      _change('deleteSite $server $siteId', null, () {
+        final before = _panels.sites[server]!;
+        _panels.sites[server] = before.copyWith(
+          sites: [
+            for (final site in before.sites)
+              if (site.id != siteId) site,
+          ],
+        );
+      });
+
+  @override
+  Future<void> reloadSites(String server) =>
+      _change('reloadSites $server', null, () {});
+
+  @override
+  Future<List<String>> siteLog(String server) =>
+      _answer('site-log $server', () => _panels.siteLogs[server] ?? const []);
+
+  PanelFileEntry? _entry(String path) => _panels.folders[posix.dirname(path)]
+      ?.where((entry) => entry.name == posix.basename(path))
+      .firstOrNull;
+
+  void _putEntry(String path, PanelFileEntry entry) {
+    final parent = posix.dirname(path);
+    _panels.folders[parent] = [
+      for (final other in _panels.folders[parent] ?? _missing())
+        if (other.name != posix.basename(path)) other,
+      entry.copyWith(name: posix.basename(path)),
+    ];
+  }
+
+  void _dropEntry(String path) {
+    final parent = posix.dirname(path);
+    _panels.folders[parent] = [
+      for (final other in _panels.folders[parent] ?? const <PanelFileEntry>[])
+        if (other.name != posix.basename(path)) other,
+    ];
+  }
+
+  static String _revision(String text) => '${text.hashCode}';
+
+  @override
+  Future<PanelFolder> folder(String path) => _answer(
+    'folder $path',
+    () => PanelFolder(path: path, entries: _panels.folders[path] ?? _missing()),
+  );
+
+  @override
+  Future<PanelTextFile> textFile(String path) => _answer('text $path', () {
+    if (_entry(path) == null) {
+      _missing();
+    }
+    final text = _panels.texts[path] ?? _conflict('state');
+    return PanelTextFile(text: text, revision: _revision(text));
+  });
+
+  @override
+  Future<String> saveTextFile(
+    String path, {
+    required String text,
+    String revision = '',
+  }) => _change('saveText $path', {'text': text, 'revision': revision}, () {
+    final before = _panels.texts[path];
+    if (revision.isEmpty && _entry(path) != null) {
+      _conflict('exists');
+    }
+    if (before != null && _revision(before) != revision) {
+      _conflict('revision');
+    }
+    _panels.texts[path] = text;
+    _putEntry(
+      path,
+      (_entry(path) ?? const PanelFileEntry(mode: '0644', owner: 'root'))
+          .copyWith(size: utf8.encode(text).length),
+    );
+    return _revision(text);
+  });
+
+  @override
+  Future<void> createFolder(String path) =>
+      _change('createFolder $path', null, () {
+        if (_entry(path) != null) {
+          _conflict('exists');
+        }
+        _putEntry(
+          path,
+          const PanelFileEntry(kind: 'dir', mode: '0755', owner: 'root'),
+        );
+        _panels.folders[path] = const [];
+      });
+
+  @override
+  Future<void> moveFile(String from, String to) =>
+      _change('moveFile $from', {'to': to}, () {
+        final moved = _entry(from) ?? _missing();
+        if (_entry(to) != null) {
+          _conflict('exists');
+        }
+        _putEntry(to, moved);
+        _dropEntry(from);
+        String carried(String path) => '$to${path.substring(from.length)}';
+        bool under(String path) => path == from || posix.isWithin(from, path);
+        for (final path in _panels.folders.keys.where(under).toList()) {
+          _panels.folders[carried(path)] = _panels.folders.remove(path)!;
+        }
+        for (final path in _panels.texts.keys.where(under).toList()) {
+          _panels.texts[carried(path)] = _panels.texts.remove(path)!;
+        }
+      });
+
+  @override
+  Future<void> deleteFile(String path, {bool recursive = false}) =>
+      _change('deleteFile $path${recursive ? ' recursive' : ''}', null, () {
+        if (_entry(path) == null) {
+          _missing();
+        }
+        if (!recursive && (_panels.folders[path]?.isNotEmpty ?? false)) {
+          _conflict('notEmpty');
+        }
+        _dropEntry(path);
+        bool gone(String other) => other == path || posix.isWithin(path, other);
+        _panels.folders.removeWhere((other, _) => gone(other));
+        _panels.texts.removeWhere((other, _) => gone(other));
+      });
+
+  @override
+  Future<void> downloadFile(
+    String path,
+    File target, {
+    PanelTransferProgress? onProgress,
+    PanelTransferCancel? cancel,
+  }) => _answer('download $path', () {
+    if (_entry(path) == null) {
+      _missing();
+    }
+    final bytes =
+        _panels.uploads[path] ?? utf8.encode(_panels.texts[path] ?? '');
+    onProgress?.call(bytes.length, _panels.sizes[path] ?? bytes.length);
+    // The mark of a part takes room in the name, as with the real one.
+    try {
+      File('${target.path}.part')
+        ..writeAsBytesSync(bytes)
+        ..renameSync(target.path);
+    } on FileSystemException {
+      throw const PanelLocalFileException(PanelLocalFileIssue.write);
+    }
+  });
+
+  @override
+  Future<void> uploadFile(
+    File source,
+    String path, {
+    bool overwrite = false,
+    PanelTransferProgress? onProgress,
+    PanelTransferCancel? cancel,
+  }) => _change('upload $path${overwrite ? ' overwrite' : ''}', null, () {
+    if (!overwrite && _entry(path) != null) {
+      _conflict('exists');
+    }
+    final bytes = source.readAsBytesSync();
+    onProgress?.call(bytes.length, bytes.length);
+    _panels.uploads[path] = bytes;
+    _putEntry(
+      path,
+      PanelFileEntry(size: bytes.length, mode: '0644', owner: 'root'),
+    );
+  });
+
+  @override
+  Future<PanelFail2ban> fail2ban() =>
+      _answer('fail2ban', () => _panels.fail2ban);
+
+  @override
+  Future<void> unbanAddress(String ip) => _change('unban', {'ip': ip}, () {
+    final left = [
+      for (final address in _panels.fail2ban.addresses)
+        if (address.ip != ip) address,
+    ];
+    _panels.fail2ban = _panels.fail2ban.copyWith(
+      addresses: left,
+      bannedNow: left.length,
+    );
+  });
+
+  @override
+  Future<PanelFail2ban> updateFail2ban(PanelFail2banSettings settings) =>
+      _change(
+        'updateFail2ban',
+        settings.toJson(),
+        () => _panels.fail2ban = _panels.fail2ban.copyWith(settings: settings),
+      );
+
+  @override
+  Future<PanelVnstat> vnstat() => _answer('vnstat', () => _panels.vnstat);
+
+  @override
+  Future<PanelIperf3> iperf3() => _answer('iperf3', () => _panels.iperf3);
+
+  @override
+  Future<PanelIperf3Listener> listenIperf3() =>
+      _change('listenIperf3', null, () {
+        final listening = PanelIperf3Listener(
+          host: _panels.settings.publicHost,
+          port: 5201,
+          until: DateTime.now().add(const Duration(seconds: 60)),
+        );
+        _panels.iperf3 = _panels.iperf3.copyWith(listening: listening);
+        return listening;
+      });
+
+  @override
+  Future<void> stopIperf3() => _change('stopIperf3', null, () {
+    _panels.iperf3 = _panels.iperf3.copyWith(listening: null);
+  });
+
+  @override
+  Future<PanelIperf3Result> runIperf3(
+    String host,
+    int port, {
+    bool reverse = false,
+  }) => _change('runIperf3', {
+    'host': host,
+    'port': port,
+    'reverse': reverse,
+  }, () => _panels.iperf3Result);
+
+  @override
+  Future<List<PanelHostProcess>> processes() =>
+      _answer('processes', () => _panels.processes);
+
+  @override
+  Future<void> endProcess(PanelHostProcess process, {bool force = false}) =>
+      _change(
+        'endProcess ${process.pid}',
+        {'started': process.started, 'force': force},
+        () {
+          if (process.role.isNotEmpty) {
+            throw const PanelException(
+              status: 403,
+              code: 'forbidden',
+              field: 'pid',
+            );
+          }
+          _panels.processes = [
+            for (final item in _panels.processes)
+              if (item.pid != process.pid) item,
+          ];
+        },
+      );
+
+  @override
+  Future<PanelHostNetwork> hostNetwork() =>
+      _answer('hostNetwork', () => _panels.hostNetwork);
+
+  void _setPorts(List<PanelFirewallPort> ports) => _panels.hostNetwork = _panels
+      .hostNetwork
+      .copyWith(firewall: _panels.hostNetwork.firewall.copyWith(ports: ports));
+
+  @override
+  Future<void> openPort(int port, String proto) => _change(
+    'openPort',
+    {'port': port, 'proto': proto},
+    () => _setPorts([
+      ..._panels.hostNetwork.firewall.ports,
+      PanelFirewallPort(from: port, to: port, proto: proto),
+    ]),
+  );
+
+  @override
+  Future<void> closePort(PanelFirewallPort port) =>
+      _change('closePort ${port.proto}/${port.from}', null, () {
+        if (port.locked) {
+          _conflict('lockedPort');
+        }
+        _setPorts([
+          for (final item in _panels.hostNetwork.firewall.ports)
+            if (item != port) item,
+        ]);
+      });
+
+  @override
+  Future<PanelNetworkBoost> setNetworkBoost(bool on) =>
+      _change('setNetworkBoost', {'on': on}, () {
+        final boost = _panels.hostNetwork.boost.copyWith(
+          on: on,
+          congestion: on ? 'bbr' : 'cubic',
+          qdisc: on ? 'fq' : 'fq_codel',
+        );
+        _panels.hostNetwork = _panels.hostNetwork.copyWith(boost: boost);
+        return boost;
+      });
+
+  @override
+  Future<PanelCodingAgents> codingAgents() =>
+      _answer('codingAgents', () => _panels.codingAgents);
+
+  @override
+  Future<void> setCodingAgentModel(String agentId, String model) =>
+      _change('setCodingAgentModel $agentId', {'model': model}, () {
+        _panels.codingAgents = _panels.codingAgents.copyWith(
+          agents: [
+            for (final agent in _panels.codingAgents.agents)
+              agent.id == agentId ? agent.copyWith(model: model) : agent,
+          ],
+        );
+      });
+
+  @override
+  Future<PanelGraphLayout> graphLayout() =>
+      _answer('graphLayout', () => _panels.graphLayout);
+
+  @override
+  Future<void> saveGraphLayout(PanelGraphLayout layout) =>
+      _change('saveGraphLayout', layout.toJson(), () {
+        _panels.graphLayout = layout;
+      });
 
   /// What the panel answers a wrong admin password with.
   static void _confirm(FakePanelAccount account, String password) {

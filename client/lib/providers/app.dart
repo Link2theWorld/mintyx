@@ -121,6 +121,11 @@ bool strictModeSupported(Ref ref) {
   );
 }
 
+/// Whether the app can read Android's own block on traffic outside the VPN.
+@Riverpod(keepAlive: true)
+bool systemLockdownReadable(Ref ref) =>
+    system.isAndroid && !system.isTV && ref.watch(versionProvider) >= 29;
+
 @Riverpod(keepAlive: true)
 bool strictHolds(Ref ref) =>
     ref.watch(strictModeProvider) == true &&
@@ -315,6 +320,16 @@ class TotalTraffic extends _$TotalTraffic with AutoDisposeNotifierMixin {
 /// once its Core listens.
 @Riverpod(keepAlive: true)
 class RunStarting extends _$RunStarting with AutoDisposeNotifierMixin {
+  @override
+  bool build() {
+    return false;
+  }
+}
+
+/// A run Android has taken but not brought up, such as one waiting for the
+/// user to allow the VPN.
+@Riverpod(keepAlive: true)
+class ServiceStarting extends _$ServiceStarting with AutoDisposeNotifierMixin {
   @override
   bool build() {
     return false;

@@ -284,9 +284,14 @@ String mitmUrlPattern(String url) {
 String mitmRejectLine(String url) => '${_field(mitmUrlPattern(url))} reject';
 
 String mitmAttachmentName(String url, Iterable<String> taken) {
-  final segment = Uri.tryParse(
-    url,
-  )?.pathSegments.lastWhereOrNull((segment) => segment.isNotEmpty);
+  final uri = Uri.tryParse(url);
+  List<String> segments;
+  try {
+    segments = uri?.pathSegments ?? const [];
+  } on FormatException {
+    segments = uri!.path.split('/');
+  }
+  final segment = segments.lastWhereOrNull((segment) => segment.isNotEmpty);
   final base = (segment ?? '').replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
   final name = base.isEmpty || base.startsWith('.') ? 'response$base' : base;
   final used = taken.toSet();

@@ -11,6 +11,7 @@ export 'ip_quality.dart';
 export 'panel.dart';
 export 'panel_account.dart';
 export 'panel_admin.dart';
+export 'panel_desk.dart';
 export 'profile.dart';
 export 'record_filter.dart';
 export 'references.dart';

@@ -7,6 +7,7 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/exposure_probe.dart';
 import 'package:fl_clash/common/fingerprint_report.dart';
 import 'package:fl_clash/common/icu.dart';
+import 'package:fl_clash/common/root_certificates.dart';
 import 'package:fl_clash/common/service_probe.dart';
 import 'package:fl_clash/common/system_identity.dart';
 import 'package:fl_clash/models/models.dart';
@@ -72,6 +73,11 @@ class SystemIdentityState extends _$SystemIdentityState {
   Future<SystemChange> turnOffPersonalizedAds() =>
       _change((host) => host.turnOffPersonalizedAds());
 
+  Future<SystemChange> removeRootCertificate(
+    RootCertificate root, {
+    required String prompt,
+  }) => _change((host) => host.removeRootCertificate(root, prompt: prompt));
+
   Future<SystemChange> _change(
     Future<SystemChange> Function(SystemIdentityHost host) change,
   ) async {
@@ -91,7 +97,7 @@ class SystemIdentityState extends _$SystemIdentityState {
 
 /// Null while disconnected or before the first answer.
 @riverpod
-IpInfo? fingerprintExitInfo(Ref ref) => ref.watch(isStartProvider)
+IpInfo? fingerprintExitInfo(Ref ref) => ref.watch(isRunUpProvider)
     ? ref.watch(
         outboundIpProbeProvider.select(
           (state) => state.valueOf(routedOutbound),

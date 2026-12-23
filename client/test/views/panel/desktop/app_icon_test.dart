@@ -55,7 +55,6 @@ void main() {
       'claude-code': PanelIconArt.claude,
       'hermes-agent': PanelIconArt.hermes,
       'codex': PanelIconArt.chatgpt,
-      'openclaw': PanelIconArt.openclaw,
     };
     for (final MapEntry(key: id, value: art) in arts.entries) {
       expect(panelSoftwareArt(id), art, reason: id);

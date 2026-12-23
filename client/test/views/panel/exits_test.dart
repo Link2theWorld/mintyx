@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:fl_clash/common/common.dart';
@@ -644,6 +645,26 @@ void main() {
       find.textContaining('Osaka relay → WARP → ${l.panelExitRoutingDirect}'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('routing on its way out is not offered to be dropped', (
+    tester,
+  ) async {
+    await pumpExits(tester);
+    await tester.pumpAndSettle();
+    final l = currentAppLocalizations;
+    await choose(tester, find.text('Reality'), 'Local WARP');
+    final answer = panels.gates['Tokyo updateRouting'] = Completer<void>();
+    await tester.tap(find.byTooltip(l.panelExitRoutingApply(1)));
+    await tester.pump();
+
+    await globalState.navigatorKey.currentState!.maybePop();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text(l.panelExitRoutingLeaveTip), findsNothing);
+
+    answer.complete();
+    await tester.pumpAndSettle();
+    expect(find.text(l.panelExitRoutingApplied), findsOneWidget);
   });
 
   testWidgets('routing marks the exits carrying line traffic and the ones '

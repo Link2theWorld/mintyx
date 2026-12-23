@@ -6,6 +6,7 @@ import 'package:fl_clash/manager/android_manager.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/plugins/service.dart';
 import 'package:fl_clash/providers/action.dart';
+import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/providers/state.dart';
@@ -95,6 +96,22 @@ void main() {
     await tester.pump();
 
     expect(_RecordingSetupAction.requests, [false]);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a start the service reports ends the wait for it', (
+    tester,
+  ) async {
+    await pumpAndroidManager(tester);
+    container.read(serviceStartingProvider.notifier).value = true;
+
+    (tester.state(find.byType(AndroidManager)) as ServiceListener)
+        .onServiceStarted();
+    await tester.pump();
+
+    expect(container.read(serviceStartingProvider), isFalse);
+    expect(_RecordingSetupAction.requests, isEmpty);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

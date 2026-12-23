@@ -122,6 +122,7 @@ class TestSetupAction extends SetupAction {
   Error? applyError;
   bool profileBuildFails = false;
   final Set<bool> unansweredCoreCalls = {};
+  bool reportsStart = false;
   int authorizeCalls = 0;
   AuthorizeCode authorizeResult = AuthorizeCode.none;
   DateTime? serviceStart;
@@ -136,6 +137,9 @@ class TestSetupAction extends SetupAction {
 
   @override
   Future<void> reauthorizeCore() async => reauthorizations++;
+
+  @override
+  bool get reportsServiceStart => reportsStart;
 
   @override
   Future<void> syncProtectionPaused() async => protectionSyncs++;
@@ -351,6 +355,68 @@ void main() {
 
       expect(action.coreRunningCalls, [true]);
       expect(container.read(runTimeProvider), isNotNull);
+    });
+
+    group('a service that asks for consent first', () {
+      setUp(() {
+        markInitialized();
+        action.reportsStart = true;
+      });
+
+      Future<void> start() =>
+          container.read(setupActionProvider.notifier).setRunning(true);
+
+      void reportStarted() =>
+          container.read(serviceStartingProvider.notifier).value = false;
+
+      test('is not up until it reports', () async {
+        await start();
+
+        expect(action.coreRunningCalls, [true]);
+        expect(container.read(isStartProvider), isTrue);
+        expect(container.read(isRunUpProvider), isFalse);
+
+        reportStarted();
+        expect(container.read(isRunUpProvider), isTrue);
+      });
+
+      test('is no longer waited for once stopped or refused', () async {
+        await start();
+        await container.read(setupActionProvider.notifier).setRunning(false);
+        expect(container.read(serviceStartingProvider), isFalse);
+
+        action.coreRunningError = StateError('refused');
+        await expectLater(start(), throwsStateError);
+        expect(container.read(serviceStartingProvider), isFalse);
+        expect(container.read(isStartProvider), isFalse);
+      });
+
+      test('stays up when the run is asked for again', () async {
+        await start();
+        reportStarted();
+
+        await start();
+
+        expect(container.read(isRunUpProvider), isTrue);
+      });
+
+      test('is not waited for while an excluded network parks it', () async {
+        final parked = TestSetupAction()..reportsStart = true;
+        final scoped = ProviderContainer(
+          overrides: [
+            setupActionProvider.overrideWith(() => parked),
+            commonActionProvider.overrideWith(TestCommonAction.new),
+            suspendProvider.overrideWithValue(true),
+          ],
+        );
+        addTearDown(scoped.dispose);
+        scoped.read(initProvider.notifier).value = true;
+
+        await scoped.read(setupActionProvider.notifier).setRunning(true);
+
+        expect(parked.coreRunningCalls, isEmpty);
+        expect(scoped.read(isRunUpProvider), isTrue);
+      });
     });
 
     test(

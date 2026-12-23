@@ -168,6 +168,8 @@ func ruleSetEntries(buf []byte) (cp.RuleFormat, []string) {
 		return cp.YamlRule, entries
 	}
 	var entries []string
+	// Notepad saves a BOM, which mihomo strips from a text rule set too.
+	buf = bytes.TrimPrefix(buf, []byte("\uFEFF"))
 	for _, line := range strings.Split(string(buf), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || line[0] == '#' || strings.HasPrefix(line, "//") {

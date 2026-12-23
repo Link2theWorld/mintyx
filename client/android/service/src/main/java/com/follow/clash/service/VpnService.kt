@@ -30,6 +30,9 @@ class VpnService : SystemVpnService(), ManagedService {
     private val tunLock = Any()
     private var tunRunning = false
 
+    override val isLockdown: Boolean
+        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && isLockdownEnabled
+
     override fun onDestroy() {
         try {
             cleanup()
@@ -111,7 +114,7 @@ class VpnService : SystemVpnService(), ManagedService {
         }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // Android starts always-on VPN through this callback instead of FlClash's bound-service
+        // Android starts always-on VPN through this callback instead of Myntra's bound-service
         // path. Notify the app layer so it can restore Core and fully initialize the VPN service.
         notifyVpnStartRequested()
         return super.onStartCommand(intent, flags, startId)
@@ -132,9 +135,6 @@ class VpnService : SystemVpnService(), ManagedService {
             setBlocking(false)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 setMetered(false)
-            }
-            if (options.allowBypass) {
-                allowBypass()
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && options.systemProxy) {
                 GlobalState.log("Enable VPN HTTP proxy")

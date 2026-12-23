@@ -46,8 +46,13 @@ app.*.map.json
 .claude/settings.local.json
 .claude/worktrees/
 
-# Documentation (generated/planning artifacts)
-docs/
+# Documentation (generated/planning artifacts; public knowledge-base guides are explicitly tracked)
+docs/*
+!docs/README.md
+!docs/AI_AGENT_IP_LEAK.md
+!docs/KILL_SWITCH_AND_RECOVERY.md
+!docs/PROTOCOLS_AND_PLATFORMS.md
+!docs/FAQ.md
 
 
 # Android Studio will place build artifacts here

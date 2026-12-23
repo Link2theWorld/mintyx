@@ -2,6 +2,7 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/panel_client.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/views/profiles/panel/apps.dart';
+import 'package:fl_clash/views/profiles/panel/software/catalog.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/context_menu.dart';
@@ -38,6 +39,8 @@ const _htop = PanelApp(
   version: '3.3.0',
 );
 
+String label(String id) => panelAppLabel(currentAppLocalizations, id);
+
 void main() {
   late FakePanels panels;
 
@@ -52,7 +55,7 @@ void main() {
   Future<void> pumpApps(WidgetTester tester) =>
       pumpOpsPage(tester, panels, const PanelAppsView(serverId: 'tokyo'));
 
-  testWidgets('apps are listed by category with their status and version', (
+  testWidgets('apps are listed by category with their purpose and status', (
     tester,
   ) async {
     await pumpApps(tester);
@@ -61,13 +64,41 @@ void main() {
     expect(find.text(l.panelAppCategoryWeb), findsOneWidget);
     expect(find.text(l.panelAppCategoryContainer), findsOneWidget);
     expect(find.text(l.panelAppCategoryTools), findsOneWidget);
-    expect(find.text('${l.running} · 1.24.0'), findsOneWidget);
+    expect(find.text(l.running), findsOneWidget);
     expect(find.text(l.panelAppStatusNotInstalled), findsOneWidget);
-    expect(find.text('${l.panelAppStatusStopped} · 26.1.5'), findsOneWidget);
-    expect(find.text('${l.panelAppStatusInstalled} · 3.3.0'), findsOneWidget);
+    expect(find.text(l.panelAppStatusStopped), findsOneWidget);
+    expect(find.text(l.panelAppStatusInstalled), findsOneWidget);
     expect(find.text(l.panelAppSource), findsOneWidget);
     expect(panels.calls, contains('apps'));
   });
+
+  testWidgets(
+    'software no longer offered stays out of an older panel\'s list',
+    (tester) async {
+      final retired = panelRetiredApps.first;
+      panels.apps = panels.apps.copyWith(
+        apps: [
+          ...panels.apps.apps,
+          PanelApp(id: retired, category: 'ai', installed: true),
+        ],
+        job: PanelAppJob(
+          app: retired,
+          action: 'install',
+          state: 'failed',
+          error: 'exit status 1',
+        ),
+      );
+      await pumpApps(tester);
+
+      expect(find.text(label('nginx')), findsOneWidget);
+      expect(find.textContaining(retired), findsNothing);
+      expect(
+        find.text(currentAppLocalizations.panelAppCategoryAi),
+        findsNothing,
+      );
+      expect(find.text('exit status 1'), findsNothing);
+    },
+  );
 
   testWidgets('the agents sit under their own category, named and described', (
     tester,
@@ -78,27 +109,58 @@ void main() {
         const PanelApp(id: 'claude-code', category: 'ai'),
         const PanelApp(id: 'codex', category: 'ai'),
         const PanelApp(id: 'hermes-agent', category: 'ai'),
-        const PanelApp(id: 'openclaw', category: 'ai'),
       ],
     );
     await pumpApps(tester);
     final l = currentAppLocalizations;
 
-    await tester.scrollUntilVisible(find.text('OpenClaw'), 200);
-    expect(find.text(l.panelAppCategoryAi), findsOneWidget);
-    for (final (name, description) in [
-      ('Claude Code', l.panelAppDescClaudeCode),
-      ('Codex', l.panelAppDescCodex),
-      ('Hermes Agent', l.panelAppDescHermesAgent),
-      ('OpenClaw', l.panelAppDescOpenclaw),
+    for (final (id, purpose, description) in [
+      ('claude-code', l.panelAppPurposeCoding, l.panelAppDescClaudeCode),
+      ('codex', l.panelAppPurposeCoding, l.panelAppDescCodex),
+      (panelHermesId, l.panelAppPurposeChat, l.panelAppDescHermesAgent),
     ]) {
-      await tester.scrollUntilVisible(find.text(name), 200);
-      await tester.tap(find.text(name));
+      final label = find.text(l.panelAppLabel(panelAppName(id), purpose));
+      await tester.scrollUntilVisible(label, 200);
+      expect(find.text(description), findsOneWidget);
+      await tester.tap(label);
       await tester.pumpAndSettle();
       expect(find.text(description), findsOneWidget);
+      expect(find.text(l.panelAppInstall), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
     }
+    expect(find.text(l.panelAppCategoryAi), findsOneWidget);
+  });
+
+  testWidgets('software the app dropped is left out though the panel still '
+      'lists it', (tester) async {
+    panels.apps = panels.apps.copyWith(
+      apps: [
+        ...panels.apps.apps,
+        for (final id in panelRetiredApps) PanelApp(id: id, category: 'ai'),
+      ],
+    );
+    await pumpApps(tester);
+
+    expect(find.text(label('htop')), findsOneWidget);
+    for (final id in panelRetiredApps) {
+      expect(find.textContaining(id), findsNothing);
+    }
+    expect(find.text(currentAppLocalizations.panelAppCategoryAi), findsNothing);
+  });
+
+  testWidgets('a wide desktop opens an app in a window of its own', (
+    tester,
+  ) async {
+    final opened = <String>[];
+    await pumpOpsPage(
+      tester,
+      panels,
+      PanelAppsView(serverId: 'tokyo', onOpenApp: opened.add),
+    );
+
+    await tester.tap(find.text(label('nginx')));
+    expect(opened, ['nginx']);
   });
 
   testWidgets('Fail2Ban is named and described among the tools', (
@@ -112,8 +174,8 @@ void main() {
     );
     await pumpApps(tester);
 
-    await tester.scrollUntilVisible(find.text('Fail2Ban'), 200);
-    await tester.tap(find.text('Fail2Ban'));
+    await tester.scrollUntilVisible(find.text(label('fail2ban')), 200);
+    await tester.tap(find.text(label('fail2ban')));
     await tester.pumpAndSettle();
     expect(
       find.text(currentAppLocalizations.panelAppDescFail2ban),
@@ -127,7 +189,7 @@ void main() {
     await pumpApps(tester);
     final l = currentAppLocalizations;
 
-    await tester.tap(find.text('Caddy'));
+    await tester.tap(find.text(label('caddy')));
     await tester.pumpAndSettle();
     expect(find.text(l.panelAppDescCaddy), findsOneWidget);
 
@@ -147,6 +209,13 @@ void main() {
 
     expect(panels.calls, contains('app caddy install'));
     expect(find.text(l.panelAppBusyInstall), findsOneWidget);
+    expect(find.text(l.panelInstallBackground), findsOneWidget);
+    expect(
+      find.text('Reading package lists...\nUnpacking caddy'),
+      findsNothing,
+    );
+    await tester.tap(find.text(l.panelAppLog));
+    await tester.pump();
     expect(
       find.text('Reading package lists...\nUnpacking caddy'),
       findsOneWidget,
@@ -173,14 +242,13 @@ void main() {
 
     expect(find.text(l.panelAppDoneInstall('Caddy')), findsWidgets);
     expect(find.text(l.running), findsOneWidget);
-    expect(find.text('2.6.2'), findsOneWidget);
   });
 
   testWidgets('uninstalling asks first and says what is lost', (tester) async {
     await pumpApps(tester);
     final l = currentAppLocalizations;
 
-    await rightClick(tester, find.text('Docker'));
+    await rightClick(tester, find.text(label('docker')));
     await tester.pumpAndSettle();
     await tester.tap(find.text(l.panelAppUninstall));
     await tester.pumpAndSettle();
@@ -189,7 +257,7 @@ void main() {
     await tapDialogButton(tester, l.cancel);
     expect(panels.calls, isNot(contains('app docker remove')));
 
-    await rightClick(tester, find.text('Docker'));
+    await rightClick(tester, find.text(label('docker')));
     await tester.pumpAndSettle();
     await tester.tap(find.text(l.panelAppUninstall));
     await tester.pumpAndSettle();
@@ -204,7 +272,7 @@ void main() {
     await pumpApps(tester);
     final l = currentAppLocalizations;
 
-    await tester.tap(find.text('Nginx'));
+    await tester.tap(find.text(label('nginx')));
     await tester.pumpAndSettle();
     expect(find.text(l.restart), findsOneWidget);
     expect(find.text(l.panelAppStart), findsNothing);
@@ -227,7 +295,7 @@ void main() {
       field: 'port',
     );
 
-    await tester.tap(find.text('Caddy'));
+    await tester.tap(find.text(label('caddy')));
     await tester.pumpAndSettle();
     await tester.tap(find.text(l.panelAppInstall));
     await tester.pumpAndSettle();
@@ -245,7 +313,7 @@ void main() {
     expect(find.text(l.panelAppDescCaddy), findsOneWidget);
     expect(find.text(l.panelAppSource), findsNothing);
 
-    await tester.tap(find.text('Caddy'));
+    await tester.tap(find.text(label('caddy')));
     await tester.pumpAndSettle();
     await tester.tap(find.text(l.panelAppInstall));
     await tester.pumpAndSettle();
@@ -268,6 +336,6 @@ void main() {
     await tester.tap(find.text(l.retry));
     await tester.pumpAndSettle();
 
-    expect(find.text('Nginx'), findsOneWidget);
+    expect(find.text(label('nginx')), findsOneWidget);
   });
 }

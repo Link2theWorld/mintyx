@@ -34,14 +34,20 @@ class PanelDock extends StatefulWidget {
     super.key,
     required this.entries,
     required this.running,
+    required this.busy,
     required this.onOpen,
+    required this.menuOf,
     required this.anchorKeyOf,
   });
 
   /// Apps in dock order, null for a separator.
   final List<PanelDesktopApp?> entries;
   final Set<PanelDesktopApp> running;
+
+  /// The apps the server is starting, stopping or removing right now.
+  final Set<PanelDesktopApp> busy;
   final ValueChanged<PanelDesktopApp> onOpen;
+  final List<PopupMenuItem> Function(PanelDesktopApp app) menuOf;
 
   /// Marks each icon, for a window to find where it minimizes to.
   final GlobalKey Function(PanelDesktopApp app) anchorKeyOf;
@@ -235,12 +241,16 @@ class _PanelDockState extends State<PanelDock> with TickerProviderStateMixin {
           bottom: _bottom + _pad + lift,
           width: size,
           height: size,
-          child: _DockIcon(
+          child: ContextMenuRegion(
             key: ValueKey(entry),
-            anchorKey: widget.anchorKeyOf(entry),
-            app: entry,
-            peak: icon * _peak,
-            onPressed: () => _open(entry),
+            menuBuilder: (_) => widget.menuOf(entry),
+            child: _DockIcon(
+              anchorKey: widget.anchorKeyOf(entry),
+              app: entry,
+              busy: widget.busy.contains(entry),
+              peak: icon * _peak,
+              onPressed: () => _open(entry),
+            ),
           ),
         ),
       );
@@ -327,15 +337,16 @@ class _DockPanel extends StatelessWidget {
 
 class _DockIcon extends StatelessWidget {
   const _DockIcon({
-    super.key,
     required this.anchorKey,
     required this.app,
+    required this.busy,
     required this.peak,
     required this.onPressed,
   });
 
   final GlobalKey anchorKey;
   final PanelDesktopApp app;
+  final bool busy;
 
   /// The size the icon is drawn at, for a swell that only scales it.
   final double peak;
@@ -354,7 +365,9 @@ class _DockIcon extends StatelessWidget {
         child: FittedBox(
           child: SizedBox.square(
             dimension: peak,
-            child: RepaintBoundary(child: app.icon(size: peak)),
+            child: RepaintBoundary(
+              child: PanelDesktopAppIcon(app: app, size: peak, busy: busy),
+            ),
           ),
         ),
       ),

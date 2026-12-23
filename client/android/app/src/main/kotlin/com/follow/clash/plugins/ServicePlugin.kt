@@ -60,6 +60,7 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             "init" -> initialize(result)
             "shutdown" -> shutdown(result)
             "getRunTime" -> getRunTime(result)
+            "isLockdown" -> isLockdown(result)
             "syncState" -> syncState(call, result)
             "start" -> start(call, result)
             "stop" -> stop(call, result)
@@ -105,6 +106,12 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         }
     }
 
+    private fun isLockdown(result: MethodChannel.Result) {
+        scope.launch {
+            result.success(ServiceController.isLockdown())
+        }
+    }
+
     private fun syncState(call: MethodCall, result: MethodChannel.Result) {
         val data = call.arguments as? String
         scope.launch {
@@ -121,9 +128,15 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     }
 
     private fun start(call: MethodCall, result: MethodChannel.Result) {
-        commandRevision = call.arguments as? Int ?: commandRevision
-        ServiceState.requestStart()
+        val revision = call.arguments as? Int ?: commandRevision
+        commandRevision = revision
+        val started = ServiceState.requestStart()
         result.success(true)
+        scope.launch(Dispatchers.Main) {
+            if (started.await()) {
+                channel.invokeMethod("started", revision)
+            }
+        }
     }
 
     private fun stop(call: MethodCall, result: MethodChannel.Result) {

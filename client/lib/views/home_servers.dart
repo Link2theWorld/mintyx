@@ -47,7 +47,7 @@ class _ServerFlagsState extends ConsumerState<ServerFlags> {
   void initState() {
     super.initState();
     _exits = ref.read(nodeExitsProvider.notifier);
-    ref.listenManual(isStartProvider, (_, _) => _lookUp());
+    ref.listenManual(isRunUpProvider, (_, _) => _lookUp());
     ref.listenManual(selectedPlaceProvider, (_, _) => _lookUp());
     ref.listenManual(
       serverPlacesProvider,
@@ -69,7 +69,7 @@ class _ServerFlagsState extends ConsumerState<ServerFlags> {
     final places = ref.read(serverPlacesProvider);
     final host = ref.read(selectedPlaceProvider)?.place.host;
     _exits.lookUp([
-      if (ref.read(isStartProvider)) ...[
+      if (ref.read(isRunUpProvider)) ...[
         for (final place in places)
           if (place.host == host &&
               !place.nodes.any((node) => exits.containsKey(node.name)))
@@ -204,7 +204,7 @@ class ServerFlag extends ConsumerWidget {
     final selected = node != null;
     final ring = !selected
         ? const Color(0x00000000)
-        : ref.watch(isStartProvider)
+        : ref.watch(isRunUpProvider)
         ? colors.accent
         : colors.primary;
     final warning = place.warning;

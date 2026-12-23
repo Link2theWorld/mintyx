@@ -93,7 +93,7 @@ class PanelAttackerView extends ConsumerWidget {
         ],
         body: ListView(
           padding: context.listInsets.page().copyWith(
-            top: context.sectionsTopPadding,
+            top: context.contentTopPadding,
             bottom: 16 + context.bottomInset,
           ),
           children: [

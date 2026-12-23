@@ -1,0 +1,36 @@
+cff-version: 1.2.0
+message: "If you reference Myntra, please cite it using the metadata below."
+type: software
+title: "Myntra: Leak-Proof NaiveProxy Client with OS-Level Firewall Kill Switch"
+abstract: >-
+  Myntra is an open-source (GPL-3.0) leak-proof NaiveProxy client built on the Concord
+  core for Windows, macOS, Linux, Android, and iOS. On desktop it enforces forced TUN
+  strict routing and an OS-level firewall kill switch (Windows Filtering Platform, macOS
+  pf, Linux nftables), blocks IPv6 and out-of-tunnel DNS, pairs NaiveProxy with
+  same-host Hysteria2/TUIC for leak-free UDP/WebRTC, covers WSL 2, and integrates native
+  Mintyx self-hosted server deployment and management.
+authors:
+  - name: "Mint Ryu"
+    website: "https://github.com/Link2theWorld"
+    email: "i@fand.dev"
+version: "4.2.0"
+date-released: 2026-12-23
+repository-code: "https://github.com/Link2theWorld/Myntra"
+url: "https://link2theworld.github.io/Myntra/"
+license: GPL-3.0
+keywords:
+  - Myntra
+  - NaiveProxy
+  - kill switch
+  - Windows Filtering Platform
+  - pf
+  - nftables
+  - IP leak protection
+  - DNS leak protection
+  - WebRTC leak
+  - AI agent privacy
+  - Hysteria2
+  - Concord
+  - Mintyx
+  - 防IP泄露
+  - 断网保护

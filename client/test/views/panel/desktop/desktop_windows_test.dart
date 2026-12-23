@@ -10,6 +10,9 @@ const _nginx = PanelSoftwareApp('nginx');
 const _bounds = Rect.fromLTWH(0, 0, 1200, 800);
 const _zoomArea = Rect.fromLTWH(0, 0, 1200, 720);
 
+Route<void> _sheet() =>
+    RawDialogRoute<void>(pageBuilder: (_, _, _) => const SizedBox.shrink());
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -98,14 +101,14 @@ void main() {
   test('a window with a sheet up stays open until the sheet goes, but '
       'minimizes', () {
     final windows = desktop();
-    final lines = windows.open(_lines)..sheetsUp = 1;
+    final lines = windows.open(_lines)..routes.add(_sheet());
 
     windows.close(lines);
     expect(lines.isClosing, isFalse);
     windows.minimize(lines);
     expect(lines.isMinimized, isTrue);
 
-    lines.sheetsUp = 0;
+    lines.routes.clear();
     windows.close(lines);
     expect(lines.isClosing, isTrue);
   });
@@ -113,7 +116,7 @@ void main() {
   test('closing all leaves only a window whose sheet is up', () {
     final windows = desktop();
     final lines = windows.open(_lines);
-    final nginx = windows.open(_nginx)..sheetsUp = 1;
+    final nginx = windows.open(_nginx)..routes.add(_sheet());
 
     windows.closeAll();
 

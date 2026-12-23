@@ -11,7 +11,6 @@ import 'package:fl_clash/providers/panel.dart';
 import 'package:fl_clash/providers/panel_admin.dart';
 import 'package:fl_clash/providers/panel_overview.dart';
 import 'package:fl_clash/providers/panel_sign_in.dart';
-import 'package:fl_clash/views/profiles/panel/apps.dart';
 import 'package:fl_clash/views/profiles/panel/desktop/desktop.dart';
 import 'package:fl_clash/views/profiles/panel/desktop/desktop_apps.dart';
 import 'package:fl_clash/views/profiles/panel/desktop/desktop_icons.dart';
@@ -22,6 +21,8 @@ import 'package:fl_clash/views/profiles/panel/desktop/window_frame.dart';
 import 'package:fl_clash/views/profiles/panel/desktop_tabs.dart';
 import 'package:fl_clash/views/profiles/panel/destinations.dart';
 import 'package:fl_clash/views/profiles/panel/logs.dart';
+import 'package:fl_clash/views/profiles/panel/software/catalog.dart';
+import 'package:fl_clash/views/profiles/panel/software/software.dart';
 import 'package:fl_clash/views/profiles/panel/visitors_detail.dart';
 import 'package:fl_clash/views/profiles/panel/visitors_form.dart';
 import 'package:fl_clash/views/profiles/panel_server.dart';
@@ -79,6 +80,8 @@ Future<void> _press(
   await tester.sendKeyUpEvent(modifier);
   await (settle ? tester.pumpAndSettle() : tester.pump());
 }
+
+String _label(String appId) => panelAppLabel(currentAppLocalizations, appId);
 
 Finder _windowOf(PanelDesktopApp app) => find.byWidgetPredicate(
   (widget) => widget is PanelWindowView && widget.window.app == app,
@@ -193,8 +196,8 @@ void main() {
       );
       await pumpDesktop(tester);
 
-      expect(_onDesktop(panelAppName(panelHermesId)), findsOneWidget);
-      expect(_onDesktop(panelAppName('codex')), findsNothing);
+      expect(_onDesktop(_label(panelHermesId)), findsOneWidget);
+      expect(_onDesktop(_label('codex')), findsNothing);
     });
 
     testWidgets('the desktop shows every function and the installed software '
@@ -204,7 +207,7 @@ void main() {
     ) async {
       await pumpDesktop(tester);
       final l = currentAppLocalizations;
-      final nginx = panelAppName('nginx');
+      final nginx = _label('nginx');
 
       for (final function in PanelFunction.values) {
         final label = function.label(l);
@@ -220,7 +223,7 @@ void main() {
       }
       expect(_onDesktop(nginx), findsOneWidget);
       expect(_onDock(nginx), findsOneWidget);
-      expect(_onDesktop(panelAppName('caddy')), findsNothing);
+      expect(_onDesktop(_label('caddy')), findsNothing);
       expect(find.byType(PanelWindowView), findsNothing);
       expect(find.byType(NavigationDock), findsNothing);
 
@@ -854,9 +857,10 @@ void main() {
       const attacks = PanelFunctionApp(PanelFunction.attacks);
       await _press(tester, LogicalKeyboardKey.digit7);
       expect(_windows(tester).focused?.app, attacks);
-      await _press(tester, LogicalKeyboardKey.digit8);
-      expect(_windows(tester).focused?.app, attacks);
-      expect(_windows(tester).openApps, [_lines, attacks]);
+      const files = PanelFunctionApp(PanelFunction.files);
+      await _press(tester, LogicalKeyboardKey.digit9);
+      expect(_windows(tester).focused?.app, files);
+      expect(_windows(tester).openApps, [_lines, attacks, files]);
 
       final status = asked('status');
       final connection = panels.apis.last;
@@ -991,7 +995,7 @@ void main() {
       final l = currentAppLocalizations;
       await tester.tap(_onDock(l.panelVisitors));
       await tester.pumpAndSettle();
-      await tester.tap(_onDock(panelAppName('nginx')));
+      await tester.tap(_onDock(_label('nginx')));
       await tester.pumpAndSettle();
       final navigator = Navigator.of(
         tester.element(find.byType(PanelServerView)),
@@ -1116,7 +1120,7 @@ void main() {
     });
 
     testWidgets('a desktop opened anew restores the server\'s saved windows '
-        'and leaves out software since uninstalled', (tester) async {
+        'and leaves out software since uninstalled or retired', (tester) async {
       Future<void> pumpNew([Map<String, Object> values = const {}]) =>
           pumpOpsPage(
             tester,
@@ -1132,7 +1136,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(_onDock(l.panelVisitors));
       await tester.pumpAndSettle();
-      await tester.tap(_onDock(panelAppName('nginx')));
+      await tester.tap(_onDock(_label('nginx')));
       await tester.pumpAndSettle();
       await tester.pump(const Duration(milliseconds: 600));
       await tester.runAsync(pumpEventQueue);
@@ -1160,9 +1164,48 @@ void main() {
         type: DioExceptionType.connectionTimeout,
       );
       await tester.pumpWidget(const SizedBox());
-      await pumpNew(saved);
+      final retired = {
+        ...layout.last,
+        'app': {'type': 'software', 'id': panelRetiredApps.first},
+      };
+      await pumpNew({
+        '$panelWindowLayoutKey.tokyo': json.encode([...layout, retired]),
+      });
       expect(_windows(tester).openApps, [_lines, _visitors, _nginx]);
       panels.failures.remove('Tokyo apps');
+    });
+
+    testWidgets('leaving before the server answered keeps its saved windows', (
+      tester,
+    ) async {
+      final saved = {
+        '$panelWindowLayoutKey.tokyo': json.encode([
+          {
+            'app': {'type': 'function', 'id': PanelFunction.lines.name},
+            'frame': [40, 40, 600, 500],
+          },
+        ]),
+      };
+      final apps = panels.gates['Tokyo apps'] = Completer<void>();
+      await pumpOpsPage(
+        tester,
+        panels,
+        PanelServerView(serverId: 'tokyo'),
+        servers: _servers,
+        size: _desktop,
+        preferenceValues: saved,
+        settle: false,
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await _switchServer(tester, 'Tokyo', 'Osaka');
+      await tester.runAsync(pumpEventQueue);
+      expect(await preferences.getPanelWindowLayout('tokyo'), hasLength(1));
+
+      await _switchServer(tester, 'Osaka', 'Tokyo');
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(pumpEventQueue);
+      expect(await preferences.getPanelWindowLayout('tokyo'), hasLength(1));
+      apps.complete();
     });
 
     testWidgets(
@@ -1222,14 +1265,14 @@ void main() {
         await tester.tap(_onDock(function.label(l)));
         await tester.pumpAndSettle();
       }
-      await tester.tap(_onDock(panelAppName('nginx')));
+      await tester.tap(_onDock(_label('nginx')));
       await tester.pumpAndSettle();
       await _switchServer(tester, 'Tokyo', 'Osaka');
       for (final function in panelDockFunctions) {
         await tester.tap(_onDock(function.label(l)));
         await tester.pumpAndSettle();
       }
-      await tester.tap(_onDock(panelAppName('nginx')));
+      await tester.tap(_onDock(_label('nginx')));
       await tester.pumpAndSettle();
       await _press(tester, LogicalKeyboardKey.keyK);
       expect(find.byType(SearchField), findsOneWidget);

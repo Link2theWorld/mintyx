@@ -20,7 +20,6 @@ private fun optionsWithRoutes(routeAddress: List<String>) = VpnOptions(
         acceptList = emptyList(),
         rejectList = emptyList(),
     ),
-    allowBypass = false,
     systemProxy = true,
     bypassDomain = emptyList(),
     stack = "gvisor",

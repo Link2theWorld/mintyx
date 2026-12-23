@@ -51,6 +51,7 @@ class PanelTrafficRate {
       if (changedAt != null && now.difference(changedAt) > _trafficStale) {
         _up = 0;
         _down = 0;
+        _changedAt = null;
       }
       return;
     }

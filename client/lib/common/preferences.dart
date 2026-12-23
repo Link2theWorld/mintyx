@@ -270,6 +270,60 @@ class Preferences {
     await preferences?.remove('$panelWindowLayoutKey.$serverId');
   }
 
+  /// The folders coding agents were last opened in on [serverId], newest
+  /// first, "" for the home folder.
+  Future<List<String>> getPanelAgentFolders(String serverId) async {
+    final preferences = await _store.value;
+    return preferences?.getStringList('$panelAgentFoldersKey.$serverId') ??
+        const [];
+  }
+
+  Future<void> savePanelAgentFolders(
+    String serverId,
+    List<String> folders,
+  ) async {
+    final preferences = await _store.value;
+    final key = '$panelAgentFoldersKey.$serverId';
+    if (folders.isEmpty) {
+      await preferences?.remove(key);
+    } else {
+      await preferences?.setStringList(key, folders);
+    }
+  }
+
+  /// The traffic plan entered for [serverId], decoded but not interpreted.
+  Future<Map<String, Object?>?> getPanelTrafficPlan(String serverId) async {
+    final preferences = await _store.value;
+    final saved = preferences?.getString('$panelTrafficPlanKey.$serverId');
+    if (saved == null) {
+      return null;
+    }
+    try {
+      final decoded = json.decode(saved);
+      return decoded is Map ? Map<String, Object?>.from(decoded) : null;
+    } on FormatException catch (e) {
+      commonPrint.log(
+        'getPanelTrafficPlan error $e',
+        logLevel: LogLevel.warning,
+      );
+      return null;
+    }
+  }
+
+  /// [plan] null forgets it.
+  Future<void> savePanelTrafficPlan(
+    String serverId,
+    Map<String, Object?>? plan,
+  ) async {
+    final preferences = await _store.value;
+    final key = '$panelTrafficPlanKey.$serverId';
+    if (plan == null) {
+      await preferences?.remove(key);
+    } else {
+      await preferences?.setString(key, json.encode(plan));
+    }
+  }
+
   Future<void> saveShareState(SharedState shareState) async {
     final preferences = await _store.value;
     await preferences?.setString('sharedState', json.encode(shareState));

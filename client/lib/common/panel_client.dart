@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -9,6 +10,7 @@ import 'package:fl_clash/common/panel_ssh.dart';
 import 'package:fl_clash/common/panel_tunnel.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:path/path.dart' show posix;
 
 typedef PanelProxyResolver = String Function(Uri uri);
 
@@ -61,6 +63,17 @@ class PanelException implements Exception {
 
   /// The panel is older than the endpoint.
   bool get isOutdated => status == 404 && message == _outdatedMessage;
+
+  /// Whether [field] is what stands in the way, such as `exists` for a name
+  /// already taken or `notEmpty` for a folder that still holds files.
+  bool conflictsOn(String field) => code == 'conflict' && this.field == field;
+
+  PanelException _blaming(String field) => PanelException(
+    status: status,
+    code: code,
+    message: message,
+    field: field,
+  );
 
   @override
   String toString() => 'PanelException(HTTP $status, $code)';
@@ -115,6 +128,27 @@ class PanelCertificateException implements Exception {
   @override
   String toString() => 'PanelCertificateException(changed: $changed)';
 }
+
+enum PanelLocalFileIssue { read, write, full }
+
+/// A transfer stopped at the file on this device, not at the server.
+class PanelLocalFileException implements Exception {
+  const PanelLocalFileException(this.issue);
+
+  final PanelLocalFileIssue issue;
+
+  @override
+  String toString() => 'PanelLocalFileException(${issue.name})';
+}
+
+/// Bytes moved so far out of [total], which is -1 when the panel did not say.
+typedef PanelTransferProgress = void Function(int done, int total);
+
+/// What the panel takes in one file, `hostfiles.MaxUpload` in Mintyx.
+const panelMaxUploadBytes = 2 << 30;
+
+/// Calls off the file transfer it was given to.
+typedef PanelTransferCancel = CancelToken;
 
 /// Pinned, it trusts no root, so only that certificate completes a handshake.
 HttpClient panelHttpClient(
@@ -177,12 +211,7 @@ class PanelApi {
        _sshSession = null,
        _panelAddress = null {
     _dio = _createDio('$url/', token);
-    _dio.httpClientAdapter =
-        adapter ??
-        IOHttpClientAdapter(
-          createHttpClient: _createHttpClient,
-          validateCertificate: fingerprint.isEmpty ? null : _matchesPin,
-        );
+    _dio.httpClientAdapter = adapter ?? _createAdapter();
   }
 
   factory PanelApi.ssh({
@@ -301,6 +330,11 @@ class PanelApi {
       _rejected = presented;
     },
   )..findProxy = _findProxy;
+
+  HttpClientAdapter _createAdapter() => IOHttpClientAdapter(
+    createHttpClient: _createHttpClient,
+    validateCertificate: fingerprint.isEmpty ? null : _matchesPin,
+  );
 
   bool _matchesPin(X509Certificate? certificate, String _, int _) =>
       certificateMatchesPin(certificate, fingerprint);
@@ -777,18 +811,604 @@ class PanelApi {
       );
 
   /// It holds what people sent the agent, so only a key that may write reads it.
-  Future<List<String>> gatewayLog(String account, String unit) async {
-    final data = _object(
-      await _request(
-        'GET',
-        '${_gatewayPath(account, unit)}/log',
-        writeKey: true,
-      ),
-    );
+  Future<List<String>> gatewayLog(String account, String unit) =>
+      _privateLog('${_gatewayPath(account, unit)}/log');
+
+  Future<List<String>> _privateLog(String path) async {
+    final data = _object(await _request('GET', path, writeKey: true));
     return _parse(
       () => [for (final line in _list(data['lines'])) line! as String],
     );
   }
+
+  Future<PanelDocker> docker() async {
+    final data = await _request('GET', 'api/docker');
+    return _parse(() => PanelDocker.fromJson(_object(data)));
+  }
+
+  /// Running containers only; Docker samples them for about two seconds.
+  Future<List<PanelDockerStats>> dockerStats() async {
+    final data = _object(await _request('GET', 'api/docker/stats'));
+    return _parse(
+      () => [
+        for (final container in _list(data['containers']))
+          PanelDockerStats.fromJson(_object(container)),
+      ],
+    );
+  }
+
+  String _containerPath(String containerId) =>
+      'api/docker/containers/${Uri.encodeComponent(containerId)}';
+
+  Future<List<String>> dockerLog(String containerId) =>
+      _privateLog('${_containerPath(containerId)}/log');
+
+  Future<void> runDockerAction(String containerId, String action) => _request(
+    'POST',
+    '${_containerPath(containerId)}/${Uri.encodeComponent(action)}',
+    receiveTimeout: _slowReceiveTimeout,
+  );
+
+  Future<void> removeDockerContainer(String containerId) => _request(
+    'DELETE',
+    _containerPath(containerId),
+    receiveTimeout: _slowReceiveTimeout,
+  );
+
+  Future<void> removeDockerImage(String imageId) => _request(
+    'DELETE',
+    'api/docker/images/${Uri.encodeComponent(imageId)}',
+    receiveTimeout: _slowReceiveTimeout,
+  );
+
+  /// The bytes freed.
+  Future<int> pruneDocker() async {
+    final data = _object(
+      await _request(
+        'POST',
+        'api/docker/prune',
+        receiveTimeout: _slowReceiveTimeout,
+      ),
+    );
+    return _parse(() => (data['freed']! as num).toInt());
+  }
+
+  String _sitesPath(String server) =>
+      'api/sites/${Uri.encodeComponent(server)}';
+
+  Future<PanelSites> sites(String server) async {
+    final data = await _request('GET', _sitesPath(server));
+    return _parse(() => PanelSites.fromJson(_object(data)));
+  }
+
+  Future<PanelSite> createSite(String server, PanelSiteInput site) =>
+      _saveSite('POST', _sitesPath(server), site);
+
+  Future<PanelSite> updateSite(
+    String server,
+    String siteId,
+    PanelSiteInput site,
+  ) => _saveSite(
+    'PUT',
+    '${_sitesPath(server)}/${Uri.encodeComponent(siteId)}',
+    site,
+  );
+
+  Future<PanelSite> _saveSite(
+    String method,
+    String path,
+    PanelSiteInput site,
+  ) async {
+    final data = await _request(
+      method,
+      path,
+      data: site.toJson(),
+      receiveTimeout: _slowReceiveTimeout,
+    );
+    return _parse(() => PanelSite.fromJson(_object(data)));
+  }
+
+  Future<void> deleteSite(String server, String siteId) => _request(
+    'DELETE',
+    '${_sitesPath(server)}/${Uri.encodeComponent(siteId)}',
+    receiveTimeout: _slowReceiveTimeout,
+  );
+
+  Future<void> reloadSites(String server) => _request(
+    'POST',
+    '${_sitesPath(server)}/reload',
+    receiveTimeout: _slowReceiveTimeout,
+  );
+
+  Future<List<String>> siteLog(String server) =>
+      _privateLog('${_sitesPath(server)}/log');
+
+  Future<PanelFolder> folder(String path) async {
+    final data = await _request(
+      'GET',
+      'api/files',
+      query: {'path': path},
+      writeKey: true,
+    );
+    return _parse(() => PanelFolder.fromJson(_object(data)));
+  }
+
+  Future<PanelTextFile> textFile(String path) async {
+    final data = await _request(
+      'GET',
+      'api/files/text',
+      query: {'path': path},
+      writeKey: true,
+    );
+    return _parse(() => PanelTextFile.fromJson(_object(data)));
+  }
+
+  /// Answers with the revision to save the next change against. An empty
+  /// [revision] makes a new file.
+  Future<String> saveTextFile(
+    String path, {
+    required String text,
+    String revision = '',
+  }) async {
+    try {
+      final data = _object(
+        await _request(
+          'PUT',
+          'api/files/text',
+          data: {'path': path, 'text': text, 'revision': revision},
+          receiveTimeout: _slowReceiveTimeout,
+        ),
+      );
+      return _parse<String>(() => data['revision']! as String);
+    } on PanelException catch (e) {
+      throw revision.isEmpty && e.conflictsOn('revision')
+          ? e._blaming('exists')
+          : e;
+    }
+  }
+
+  Future<void> createFolder(String path) =>
+      _request('POST', 'api/files/folder', data: {'path': path});
+
+  /// Onto another disk the panel copies all of it before it answers, and goes
+  /// on when nobody waits any more.
+  Future<void> moveFile(String from, String to) => _request(
+    'POST',
+    'api/files/move',
+    data: {'from': from, 'to': to},
+    receiveTimeout: const Duration(minutes: 30),
+  );
+
+  /// A folder that is not empty goes only with [recursive].
+  Future<void> deleteFile(String path, {bool recursive = false}) => _request(
+    'DELETE',
+    'api/files',
+    query: {'path': path, if (recursive) 'recursive': '1'},
+    receiveTimeout: _slowReceiveTimeout,
+  );
+
+  /// [target] appears once the whole file is here; one already there stays
+  /// as it was until then.
+  Future<void> downloadFile(
+    String path,
+    File target, {
+    PanelTransferProgress? onProgress,
+    PanelTransferCancel? cancel,
+  }) async {
+    await _request('GET', 'api/status', writeKey: true);
+    final part = File(
+      '${target.path}.${DateTime.now().microsecondsSinceEpoch}.part',
+    );
+    var saved = false;
+    try {
+      await _transfer((dio, headers) async {
+        final response = await dio.get<ResponseBody>(
+          _fileContentPath,
+          queryParameters: {'path': path},
+          cancelToken: cancel,
+          options: Options(
+            responseType: ResponseType.stream,
+            receiveTimeout: _stalledTransfer,
+            validateStatus: (_) => true,
+            headers: {
+              ...headers,
+              HttpHeaders.acceptHeader: '*/*',
+              HttpHeaders.acceptEncodingHeader: 'identity',
+            },
+          ),
+        );
+        final body = response.data!;
+        if (body.statusCode != HttpStatus.ok) {
+          throw _refusal(body.statusCode, await _tryReadJson(body.stream));
+        }
+        final file = await part.open(mode: FileMode.writeOnly);
+        var done = 0;
+        try {
+          await for (final chunk in body.stream) {
+            await file.writeFrom(chunk);
+            done += chunk.length;
+            onProgress?.call(done, body.contentLength);
+          }
+        } finally {
+          await file.close();
+        }
+        if (body.contentLength >= 0 && done != body.contentLength) {
+          throw HttpException('$done of ${body.contentLength} bytes came');
+        }
+      });
+      await part.rename(target.path);
+      saved = true;
+    } on FileSystemException catch (e) {
+      throw PanelLocalFileException(
+        _diskFullCodes.contains(e.osError?.errorCode)
+            ? PanelLocalFileIssue.full
+            : PanelLocalFileIssue.write,
+      );
+    } finally {
+      if (!saved) {
+        await _deleteIfThere(part);
+      }
+    }
+  }
+
+  /// A panel that refuses an upload hangs up on the rest of it, and its answer
+  /// is lost with the connection. So what it would refuse is looked for first,
+  /// and again after a transfer cut short.
+  Future<void> uploadFile(
+    File source,
+    String path, {
+    bool overwrite = false,
+    PanelTransferProgress? onProgress,
+    PanelTransferCancel? cancel,
+  }) async {
+    final folder = await this.folder(posix.dirname(path));
+    final name = posix.basename(path);
+    if (!overwrite && folder.entries.any((entry) => entry.name == name)) {
+      throw const PanelException(
+        status: HttpStatus.conflict,
+        code: 'conflict',
+        field: 'exists',
+      );
+    }
+    await _refuseUnwritable(path, taken: overwrite);
+    final stop = CancelToken();
+    unawaited(cancel?.whenCancel.then((_) => stop.cancel()));
+    var stalled = false;
+    Timer? watchdog;
+    void watch() {
+      watchdog?.cancel();
+      watchdog = Timer(_stalledTransfer, () {
+        stalled = true;
+        stop.cancel();
+      });
+    }
+
+    var length = 0;
+    try {
+      length = await source.length();
+      if (length > panelMaxUploadBytes) {
+        throw const PanelException(
+          status: HttpStatus.badRequest,
+          code: 'invalid',
+          field: 'size',
+        );
+      }
+      _refuseFullDisk(folder, length);
+      watch();
+      await _transfer(
+        (dio, headers) => dio.put<Object?>(
+          _fileContentPath,
+          queryParameters: {'path': path, if (overwrite) 'overwrite': '1'},
+          data: source.openRead(0, length),
+          cancelToken: stop,
+          onSendProgress: (done, total) {
+            if (done < total) {
+              watch();
+            } else {
+              watchdog?.cancel();
+            }
+            onProgress?.call(done, total);
+          },
+          options: Options(
+            sendTimeout: Duration.zero,
+            receiveTimeout: _slowReceiveTimeout,
+            contentType: 'application/octet-stream',
+            headers: {...headers, HttpHeaders.contentLengthHeader: length},
+          ),
+        ),
+      );
+    } on FileSystemException {
+      throw const PanelLocalFileException(PanelLocalFileIssue.read);
+    } on DioException catch (e) {
+      if (stalled) {
+        throw DioException.sendTimeout(
+          timeout: _stalledTransfer,
+          requestOptions: e.requestOptions,
+        );
+      }
+      if (e.error is FileSystemException) {
+        throw const PanelLocalFileException(PanelLocalFileIssue.read);
+      }
+      if (e.type != DioExceptionType.cancel) {
+        await _explainLostUpload(path, length);
+      }
+      rethrow;
+    } finally {
+      watchdog?.cancel();
+    }
+  }
+
+  static const _fileContentPath = 'api/files/content';
+
+  static const _stalledTransfer = Duration(seconds: 60);
+
+  /// ENOSPC, and ERROR_HANDLE_DISK_FULL and ERROR_DISK_FULL on Windows.
+  static const _diskFullCodes = {28, 39, 112};
+
+  /// Offers a revision no file has: the panel judges the place, then turns it
+  /// down without writing. A file already there is refused unless it may be
+  /// [taken]; a long folder lists only part of what it holds.
+  Future<void> _refuseUnwritable(String path, {bool taken = true}) async {
+    try {
+      await _request(
+        'PUT',
+        'api/files/text',
+        data: {'path': path, 'text': '', 'revision': '-'},
+      );
+    } on PanelException catch (e) {
+      if (e.conflictsOn('revision')) {
+        if (!taken) {
+          throw e._blaming('exists');
+        }
+      } else if (e.status != HttpStatus.notFound) {
+        rethrow;
+      }
+    }
+  }
+
+  /// Only writing tells a disk the system keeps read-only from one that is
+  /// not.
+  Future<void> _refuseReadOnly(String folder) async {
+    final probe = posix.join(
+      folder,
+      '.myntra-${DateTime.now().microsecondsSinceEpoch}',
+    );
+    await saveTextFile(probe, text: '');
+    await deleteFile(probe);
+  }
+
+  static void _refuseFullDisk(PanelFolder folder, int length) {
+    if (folder.free case final free? when free < length) {
+      throw const PanelException(
+        status: HttpStatus.conflict,
+        code: 'conflict',
+        field: 'space',
+      );
+    }
+  }
+
+  Future<void> _explainLostUpload(String path, int length) async {
+    try {
+      final parent = posix.dirname(path);
+      await _refuseUnwritable(path);
+      _refuseFullDisk(await folder(parent), length);
+      await _refuseReadOnly(parent);
+    } on PanelException catch (e) {
+      const refusals = {
+        HttpStatus.forbidden,
+        HttpStatus.notFound,
+        HttpStatus.conflict,
+      };
+      if (refusals.contains(e.status) && !e.isNotPanel) {
+        rethrow;
+      }
+    } on Exception {
+      return;
+    }
+  }
+
+  /// Sends a file on the sign-in the call before it settled, over a connection
+  /// of its own: anything asked meanwhile would wait behind the file until it
+  /// gave up on the connection, and [close] ends what goes over the others.
+  /// The SSH adapter holds whole bodies in memory, so there it takes a loopback
+  /// forward.
+  Future<void> _transfer(
+    Future<void> Function(Dio dio, Map<String, Object?> headers) send,
+  ) async {
+    final headers = {
+      if (_keyLogin case final login? when !_viaToken) ...{
+        HttpHeaders.authorizationHeader: null,
+        'X-Mintyx': '1',
+        HttpHeaders.cookieHeader:
+            '${PanelSession.cookieName}=${await _keyCookie(login, write: true)}',
+      },
+    };
+    final tunnel = switch (_sshSession) {
+      final session? => PanelSshSession.like(session),
+      null => null,
+    };
+    Dio? dio;
+    _rejected = null;
+    try {
+      dio = tunnel == null
+          ? (_createDio('$url/', _token)..httpClientAdapter = _createAdapter())
+          : (_createDio(
+                '${await tunnel.openBrowserForward(_panelAddress!)}',
+                _token,
+              )
+              ..httpClientAdapter = IOHttpClientAdapter(
+                createHttpClient: () =>
+                    HttpClient()..findProxy = (_) => 'DIRECT',
+              ));
+      await send(dio, headers);
+    } on DioException catch (e) {
+      final error = _translate(e);
+      throw _viaToken ? _ofToken(error) : error;
+    } on IOException catch (e) {
+      if (e is FileSystemException) {
+        rethrow;
+      }
+      throw DioException.connectionError(
+        requestOptions: RequestOptions(path: _fileContentPath),
+        reason: '',
+        error: e,
+      );
+    } finally {
+      dio?.close(force: true);
+      tunnel?.close();
+    }
+  }
+
+  static Future<Object?> _tryReadJson(Stream<List<int>> body) async {
+    try {
+      return await json.fuse(utf8).decoder.bind(body).first;
+    } on Exception {
+      return null;
+    }
+  }
+
+  static Future<void> _deleteIfThere(File file) async {
+    try {
+      await file.delete();
+    } on FileSystemException {
+      return;
+    }
+  }
+
+  Future<PanelFail2ban> fail2ban() async {
+    final data = await _request('GET', 'api/fail2ban');
+    return _parse(() => PanelFail2ban.fromJson(_object(data)));
+  }
+
+  Future<void> unbanAddress(String ip) =>
+      _request('POST', 'api/fail2ban/unban', data: {'ip': ip});
+
+  Future<PanelFail2ban> updateFail2ban(PanelFail2banSettings settings) async {
+    final data = await _request(
+      'PUT',
+      'api/fail2ban/settings',
+      data: settings.toJson(),
+      receiveTimeout: _slowReceiveTimeout,
+    );
+    return _parse(() => PanelFail2ban.fromJson(_object(data)));
+  }
+
+  Future<PanelVnstat> vnstat() async {
+    final data = await _request('GET', 'api/vnstat');
+    return _parse(() => PanelVnstat.fromJson(_object(data)));
+  }
+
+  Future<PanelIperf3> iperf3() async {
+    final data = await _request('GET', 'api/iperf3');
+    return _parse(() => PanelIperf3.fromJson(_object(data)));
+  }
+
+  /// Waits up to a minute for the one test another machine starts.
+  Future<PanelIperf3Listener> listenIperf3() async {
+    final data = await _request('POST', 'api/iperf3/listen');
+    return _parse(() => PanelIperf3Listener.fromJson(_object(data)));
+  }
+
+  Future<void> stopIperf3() => _request('DELETE', 'api/iperf3/listen');
+
+  /// Ten seconds of sending to [host], or of receiving from it in [reverse].
+  Future<PanelIperf3Result> runIperf3(
+    String host,
+    int port, {
+    bool reverse = false,
+  }) async {
+    final data = await _request(
+      'POST',
+      'api/iperf3/run',
+      data: {'host': host, 'port': port, 'reverse': reverse},
+      receiveTimeout: _slowReceiveTimeout,
+    );
+    return _parse(() => PanelIperf3Result.fromJson(_object(data)));
+  }
+
+  Future<List<PanelHostProcess>> processes() async {
+    final data = _object(
+      await _request('GET', 'api/host/processes', writeKey: true),
+    );
+    return _parse(
+      () => [
+        for (final process in _list(data['processes']))
+          PanelHostProcess.fromJson(_object(process)),
+      ],
+    );
+  }
+
+  /// Asks the process to quit, or kills it with [force].
+  Future<void> endProcess(PanelHostProcess process, {bool force = false}) =>
+      _request(
+        'POST',
+        'api/host/processes/${process.pid}/end',
+        data: {'started': process.started, 'force': force},
+      );
+
+  Future<PanelHostNetwork> hostNetwork() async {
+    final data = await _request('GET', 'api/host/network');
+    return _parse(() => PanelHostNetwork.fromJson(_object(data)));
+  }
+
+  /// [proto] is `tcp`, `udp` or "" for both.
+  Future<void> openPort(int port, String proto) => _request(
+    'POST',
+    'api/host/firewall',
+    data: {'port': port, 'proto': proto},
+  );
+
+  /// A port something still needs fails on `lockedPort`, unlike the `port` of
+  /// one that is taken.
+  Future<void> closePort(PanelFirewallPort port) async {
+    final proto = port.proto.isEmpty ? 'any' : port.proto;
+    final ports = port.to > port.from
+        ? '${port.from}-${port.to}'
+        : '${port.from}';
+    try {
+      await _request('DELETE', 'api/host/firewall/$proto/$ports');
+    } on PanelException catch (e) {
+      throw e.conflictsOn('port') ? e._blaming('lockedPort') : e;
+    }
+  }
+
+  /// Fails on `boost` where something outside the panel sets this too.
+  Future<PanelNetworkBoost> setNetworkBoost(bool on) async {
+    try {
+      final data = await _request('PUT', 'api/host/boost', data: {'on': on});
+      return _parse<PanelNetworkBoost>(
+        () => PanelNetworkBoost.fromJson(_object(data)),
+      );
+    } on PanelException catch (e) {
+      throw e.conflictsOn('state') ? e._blaming('boost') : e;
+    }
+  }
+
+  /// Slow the first time: each agent is asked whether it is signed in.
+  Future<PanelCodingAgents> codingAgents() async {
+    final data = await _request(
+      'GET',
+      'api/agents',
+      receiveTimeout: _slowReceiveTimeout,
+    );
+    return _parse(() => PanelCodingAgents.fromJson(_object(data)));
+  }
+
+  /// An empty [model] goes back to the agent's own choice.
+  Future<void> setCodingAgentModel(String agentId, String model) => _request(
+    'PUT',
+    'api/agents/${Uri.encodeComponent(agentId)}/model',
+    data: {'model': model},
+  );
+
+  Future<PanelGraphLayout> graphLayout() async {
+    final data = await _request('GET', 'api/graph/layout');
+    return _parse(() => PanelGraphLayout.fromJson(_object(data)));
+  }
+
+  /// Replaces every position: a node left out goes back to its default place.
+  Future<void> saveGraphLayout(PanelGraphLayout layout) =>
+      _request('PUT', 'api/graph/layout', data: layout.toJson());
 
   Future<String> rawShareSubscriptionUrl(int visitorId) async {
     final data = _object(await _request('GET', 'api/clients/$visitorId/share'));
@@ -1171,6 +1791,7 @@ class PanelApi {
           queryParameters: query,
           options: Options(
             method: method,
+            sendTimeout: receiveTimeout,
             receiveTimeout: receiveTimeout,
             headers: {
               HttpHeaders.authorizationHeader: null,
@@ -1435,11 +2056,15 @@ class PanelApi {
         path,
         data: data,
         queryParameters: query,
-        options: Options(method: method, receiveTimeout: receiveTimeout),
+        options: Options(
+          method: method,
+          sendTimeout: receiveTimeout,
+          receiveTimeout: receiveTimeout,
+        ),
       );
       return response.data;
     } on DioException catch (e) {
-      final error = _translate(e);
+      final error = _ofToken(_translate(e));
       if (login == null || !_refusesToken(error)) {
         throw error;
       }
@@ -1452,6 +2077,12 @@ class PanelApi {
       }
     }
   }
+
+  /// A panel that wants a stronger sign-in; a token has none.
+  static Exception _ofToken(Exception error) =>
+      error is PanelException && error.field == 'scope'
+      ? error._blaming('')
+      : error;
 
   static bool _refusesToken(Exception error) =>
       error is PanelException &&
@@ -1477,16 +2108,16 @@ class PanelApi {
     if (response == null) {
       return e;
     }
-    final body = response.data;
+    return _refusal(response.statusCode ?? 0, response.data);
+  }
+
+  static PanelException _refusal(int status, Object? body) {
     final error = body is Map ? body['error'] : null;
     if (error is! Map) {
-      return PanelException(
-        status: response.statusCode ?? 0,
-        code: PanelException.notPanelCode,
-      );
+      return PanelException(status: status, code: PanelException.notPanelCode);
     }
     return PanelException(
-      status: response.statusCode ?? 0,
+      status: status,
       code: '${error['code'] ?? ''}',
       message: '${error['message'] ?? ''}',
       field: '${error['field'] ?? ''}',

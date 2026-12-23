@@ -1,3 +1,4 @@
+import 'package:fl_clash/common/root_certificates.dart';
 import 'package:fl_clash/common/system_identity.dart';
 
 const Browser chrome = (id: 'com.google.Chrome', name: 'Chrome');
@@ -56,6 +57,16 @@ class FakeIdentityHost implements SystemIdentityHost {
       _change('ads off', hasPersonalizedAds: false);
 
   @override
+  Future<List<RootCertificate>?> rootCertificates() async =>
+      identity.rootCertificates;
+
+  @override
+  Future<SystemChange> removeRootCertificate(
+    RootCertificate root, {
+    required String prompt,
+  }) => _change('root ${root.name}', removed: root);
+
+  @override
   bool locksLocationApps = true;
 
   @override
@@ -74,6 +85,7 @@ class FakeIdentityHost implements SystemIdentityHost {
     Browser? browser,
     String? computerName,
     bool? hasPersonalizedAds,
+    RootCertificate? removed,
   }) async {
     changes.add(note);
     if (failure case final failure?) throw failure;
@@ -91,6 +103,9 @@ class FakeIdentityHost implements SystemIdentityHost {
         ownerNames: identity.ownerNames,
         inputMethods: identity.inputMethods,
         hasPersonalizedAds: hasPersonalizedAds ?? identity.hasPersonalizedAds,
+        rootCertificates: identity.rootCertificates
+            ?.where((root) => root != removed)
+            .toList(),
       );
     }
     return answer;

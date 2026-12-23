@@ -44,7 +44,7 @@ Future<void> openPanelLineEditor(
   );
 }
 
-Glyph _protocolGlyph(String protocol) =>
+Glyph panelLineGlyph(String protocol) =>
     ProtocolGlyphs.of(protocol.startsWith('vless') ? 'vless' : protocol);
 
 String _hostPort(String host, int port) =>
@@ -138,35 +138,51 @@ Future<void> _useLineHere(
   }
 }
 
+/// Turns [line] on or off, unless a line in front of it still needs it; asks
+/// with [offTip] before off, and calls [onSend] once nothing is left to ask.
+Future<void> setPanelLineEnabled(
+  WidgetRef ref,
+  String serverId,
+  PanelLine line,
+  bool enabled, {
+  String? offTip,
+  VoidCallback? onSend,
+}) async {
+  final frontId = _frontIdOf(line);
+  final front = enabled || frontId == null
+      ? null
+      : ref
+            .read(panelLinesProvider(serverId))
+            .value
+            ?.firstWhereOrNull((item) => item.id == frontId);
+  if (front != null && front.enabled) {
+    await dialogs.showAlert(
+      message: TextSpan(
+        text: currentAppLocalizations.panelLineFrontedDisable(front.name),
+      ),
+    );
+    return;
+  }
+  final admin = ref.read(panelAdminProvider.notifier);
+  if (!enabled && offTip != null) {
+    final confirmed = await dialogs.showMessage(
+      message: TextSpan(text: offTip),
+      confirmText: currentAppLocalizations.turnOff,
+      destructive: true,
+    );
+    if (confirmed != true) {
+      return;
+    }
+  }
+  onSend?.call();
+  await panelRun(() => admin.setLineEnabled(serverId, line.id, enabled));
+}
+
 class PanelLineItem extends ConsumerWidget {
   const PanelLineItem({super.key, required this.server, required this.line});
 
   final PanelServer server;
   final PanelLine line;
-
-  void _toggle(WidgetRef ref, bool enabled) {
-    final frontId = _frontIdOf(line);
-    final front = enabled || frontId == null
-        ? null
-        : ref
-              .read(panelLinesProvider(server.id))
-              .value
-              ?.firstWhereOrNull((item) => item.id == frontId);
-    if (front != null && front.enabled) {
-      unawaited(
-        dialogs.showAlert(
-          message: TextSpan(
-            text: currentAppLocalizations.panelLineFrontedDisable(front.name),
-          ),
-        ),
-      );
-      return;
-    }
-    final admin = ref.read(panelAdminProvider.notifier);
-    unawaited(
-      panelRun(() => admin.setLineEnabled(server.id, line.id, enabled)),
-    );
-  }
 
   void _edit(BuildContext context) {
     unawaited(openPanelLineEditor(context, server, line: line));
@@ -259,7 +275,7 @@ class PanelLineItem extends ConsumerWidget {
         ),
       ],
       child: DecorationListItem(
-        leading: GlyphIcon(_protocolGlyph(line.protocol)),
+        leading: GlyphIcon(panelLineGlyph(line.protocol)),
         title: Text(line.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -274,7 +290,8 @@ class PanelLineItem extends ConsumerWidget {
         trailing: Switch(
           value: line.enabled,
           semanticLabel: line.name,
-          onChanged: (enabled) => _toggle(ref, enabled),
+          onChanged: (enabled) =>
+              unawaited(setPanelLineEnabled(ref, server.id, line, enabled)),
         ),
         onPressed: () => _edit(context),
       ),

@@ -11,9 +11,11 @@ enum PanelIconArt {
   visitors,
   exits,
   rules,
+  routeGraph,
   reach,
   attacks,
   store,
+  files,
   audit,
   logs,
   settings,
@@ -29,7 +31,6 @@ enum PanelIconArt {
   claude,
   hermes,
   chatgpt,
-  openclaw,
 }
 
 /// The art for a piece of server software the panel's catalog lists, by its
@@ -45,7 +46,6 @@ PanelIconArt? panelSoftwareArt(String id) => switch (id) {
   'claude-code' => PanelIconArt.claude,
   'hermes-agent' => PanelIconArt.hermes,
   'codex' => PanelIconArt.chatgpt,
-  'openclaw' => PanelIconArt.openclaw,
   _ => null,
 };
 
@@ -284,9 +284,11 @@ _Drawing _drawingOf(PanelIconArt art, {required bool compact}) =>
       PanelIconArt.visitors => _visitors(compact),
       PanelIconArt.exits => _exits(compact),
       PanelIconArt.rules => _rules(compact),
+      PanelIconArt.routeGraph => _routeGraph(compact),
       PanelIconArt.reach => _reach(compact),
       PanelIconArt.attacks => _attacks(compact),
       PanelIconArt.store => _store(compact),
+      PanelIconArt.files => _files(compact),
       PanelIconArt.audit => _audit(compact),
       PanelIconArt.logs => _logs(compact),
       PanelIconArt.settings => _settings(compact),
@@ -302,7 +304,6 @@ _Drawing _drawingOf(PanelIconArt art, {required bool compact}) =>
       PanelIconArt.claude => _claude(compact),
       PanelIconArt.hermes => _whitePlate,
       PanelIconArt.chatgpt => _chatgpt(compact),
-      PanelIconArt.openclaw => _openclaw(compact),
     };
 
 double _rad(double degrees) => degrees * math.pi / 180;
@@ -542,6 +543,38 @@ _Drawing _rules(bool compact) {
   ], lift: 0.1);
 }
 
+_Drawing _routeGraph(bool compact) {
+  final half = compact ? 82.0 : 70.0;
+  const from = Offset(280, 512);
+  const stops = [
+    (Offset(744, 312), Color(0xFF34C759)),
+    (Offset(744, 512), Color(0xFFFF9F0A)),
+    (Offset(744, 712), Color(0xFFBF5AF2)),
+  ];
+  Path node(Offset at) => _rounded(
+    Rect.fromCenter(center: at, width: half * 2, height: half * 2),
+    half * 0.62,
+  );
+  final wires = Path();
+  for (final (stop, _) in stops) {
+    wires
+      ..moveTo(from.dx, from.dy)
+      ..cubicTo(520, from.dy, 500, stop.dy, stop.dx, stop.dy);
+  }
+  return _Drawing(_white, const Color(0xFFDDE4F0), [
+    _Mark(
+      wires,
+      _stroke(const Color(0xFF9FB0CC), compact ? 52 : 30),
+      casts: false,
+    ),
+    _Mark(node(from), _ink(const Color(0xFF4AA3FF), const Color(0xFF0A5FE6))),
+    for (final (stop, color) in stops) _Mark(node(stop), _fill(color)),
+    if (!compact)
+      for (final at in [from, for (final (stop, _) in stops) stop])
+        _Mark(_disc(at, 22), _fill(_white), casts: false),
+  ], lift: 0.16);
+}
+
 _Drawing _reach(bool compact) {
   const center = _middle;
   const lead = 330.0;
@@ -629,6 +662,35 @@ _Drawing _store(bool compact) {
     if (!compact)
       _Mark(arrow, _stroke(const Color(0xFF1E74EE), 46), casts: false),
   ]);
+}
+
+_Drawing _files(bool compact) {
+  const front = Rect.fromLTRB(206, 424, 818, 768);
+  final back = Path.combine(
+    PathOperation.union,
+    _rounded(const Rect.fromLTRB(206, 268, 512, 560), 54),
+    _rounded(const Rect.fromLTRB(206, 332, 818, 700), 54),
+  );
+  final sheet = _rounded(const Rect.fromLTRB(268, 374, 756, 640), 28);
+  return _Drawing(_white, const Color(0xFFE1E7F0), [
+    _Mark(back, _ink(const Color(0xFF2E97E8), const Color(0xFF0F6FC9))),
+    if (!compact) _Mark(sheet, _fill(const Color(0xFFF7FAFF)), casts: false),
+    _Mark(
+      _rounded(front, 58),
+      Paint()
+        ..shader = _vertical(
+          const Color(0xFF7CCBFF),
+          const Color(0xFF2F9DF4),
+          front,
+        ),
+    ),
+    if (!compact)
+      _Mark(
+        _pill(const Rect.fromLTRB(420, 662, 604, 694)),
+        _fill(const Color(0x80FFFFFF)),
+        casts: false,
+      ),
+  ], lift: 0.16);
 }
 
 _Drawing _audit(bool compact) {
@@ -1133,41 +1195,4 @@ _Drawing _chatgpt(bool compact) {
     ),
     _Mark(over, ink, casts: false),
   ], lift: 0);
-}
-
-_Drawing _openclaw(bool compact) {
-  final hull = Path()
-    ..moveTo(512, 120)
-    ..cubicTo(640, 150, 702, 330, 702, 540)
-    ..cubicTo(702, 720, 620, 840, 512, 840)
-    ..cubicTo(404, 840, 322, 720, 322, 540)
-    ..cubicTo(322, 330, 384, 150, 512, 120)
-    ..close();
-  final gap = Path()
-    ..moveTo(504, 560)
-    ..cubicTo(398, 470, 402, 230, 474, 100)
-    ..lineTo(528, 100)
-    ..cubicTo(598, 230, 608, 470, 504, 560)
-    ..close();
-  final edge = gap.computeMetrics().single;
-  final teeth = Path();
-  if (!compact) {
-    for (final share in const [0.13, 0.25, 0.75, 0.87]) {
-      teeth.addOval(
-        Rect.fromCircle(
-          center: edge.getTangentForOffset(edge.length * share)!.position,
-          radius: 22,
-        ),
-      );
-    }
-  }
-  final claw = Path.combine(PathOperation.union, _minus(hull, gap), teeth);
-  return _Drawing(const Color(0xFFFF6E50), const Color(0xFFD42B1C), [
-    _Mark(
-      _turned(claw, 38, _middle)
-          .transform(Matrix4.diagonal3Values(0.9, 0.9, 1).storage)
-          .shift(const Offset(28, 92)),
-      _ink(const Color(0xFFFFF6F2), const Color(0xFFFFD6C9)),
-    ),
-  ]);
 }

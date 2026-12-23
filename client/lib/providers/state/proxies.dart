@@ -177,6 +177,11 @@ bool isStart(Ref ref) {
   return ref.watch(runTimeProvider.select((state) => state != null));
 }
 
+/// Whether the run asked for carries traffic yet.
+@riverpod
+bool isRunUp(Ref ref) =>
+    ref.watch(isStartProvider) && !ref.watch(serviceStartingProvider);
+
 @riverpod
 ProxiesTabControllerState proxiesTabControllerState(Ref ref) {
   return ref.watch(

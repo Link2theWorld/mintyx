@@ -5,6 +5,7 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/panel_client.dart';
 import 'package:fl_clash/providers/panel.dart';
 import 'package:fl_clash/views/profiles/panel/terminal.dart';
+import 'package:fl_clash/views/profiles/panel/terminal_link.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xterm2/xterm.dart';
@@ -132,4 +133,23 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  test('a link is found across the lines it was wrapped over', () {
+    const link =
+        'https://claude.example.com/oauth/authorize?code=true&state=12';
+    final terminal = Terminal()..resize(20, 10);
+    terminal.write('Open this:\r\n$link.\r\nthen (https://a.example)\r\n');
+
+    Uri? at(int x, int y) => terminalLinkAt(terminal, CellOffset(x, y));
+
+    expect(at(0, 0), isNull);
+    expect(at(0, 1), Uri.parse(link));
+    expect(at(5, 2), Uri.parse(link));
+    expect(at(19, 3), Uri.parse(link));
+    expect(at(0, 4), Uri.parse(link));
+    expect(at(1, 4), isNull);
+    expect(at(1, 5), isNull);
+    expect(at(10, 5), Uri.parse('https://a.example'));
+    expect(at(0, 99), isNull);
+  });
 }

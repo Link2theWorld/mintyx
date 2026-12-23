@@ -48,7 +48,10 @@ void main() {
     final template =
         jsonDecode(File('$_arbDir/intl_en.arb').readAsStringSync())
             as Map<String, Object?>;
-    final placeholder = RegExp(r'\{([A-Za-z_][A-Za-z0-9_]*)');
+    // A plural's or select's own text, as in `1{Jan}`, is no placeholder.
+    final placeholder = RegExp(
+      r'(?<!\d)(?<!other)\{([A-Za-z_][A-Za-z0-9_]*)(?=\s*[,}])',
+    );
     final offenders = <String>[];
     for (final MapEntry(:key, :value) in template.entries) {
       if (key.startsWith('@') || value is! String) continue;

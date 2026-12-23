@@ -69,6 +69,7 @@ func TestCompileRuleSetReadsEachSourceFormat(t *testing.T) {
 		{"text ranges with comments", "# ranges\n10.0.0.0/8\n\n// more\n192.168.0.0/16\n", RuleSetInfo{"ipcidr", "text"}, true},
 		{"yaml classical", "payload:\n  - DOMAIN-KEYWORD,example\n", RuleSetInfo{"classical", "yaml"}, false},
 		{"text classical", "PROCESS-NAME,curl\n", RuleSetInfo{"classical", "text"}, false},
+		{"text ranges after a bom", "\uFEFF1.0.0.0/8\n2.0.0.0/8\n", RuleSetInfo{"ipcidr", "text"}, true},
 		{"mrs", domainMrs.String(), RuleSetInfo{"domain", "mrs"}, false},
 	}
 	for _, c := range cases {
@@ -240,5 +241,12 @@ func TestHandleCompileRuleSetReportsAFailedRequest(t *testing.T) {
 	}
 	if details, _ := methodErr.Details.(map[string]any); details["statusCode"] != http.StatusNotFound {
 		t.Fatalf("details = %v, want the status code", methodErr.Details)
+	}
+}
+
+func TestRuleSetEntriesDropATextBom(t *testing.T) {
+	format, entries := ruleSetEntries([]byte("\uFEFFexample.com\nfoo.com\n"))
+	if format != cp.TextRule || len(entries) != 2 || entries[0] != "example.com" {
+		t.Fatalf("ruleSetEntries = %v, %q", format, entries)
 	}
 }

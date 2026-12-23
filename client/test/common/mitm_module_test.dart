@@ -1852,6 +1852,10 @@ Sample = type=http-response,pattern=^https://a,script-path=sample.js
       );
       expect(mitmAttachmentName('https://a.test/', const []), 'response');
       expect(mitmAttachmentName('https://a.test/a%20b?c', const []), 'a_b');
+      expect(
+        mitmAttachmentName('http://a.test/%C4%E3.jpg', const []),
+        '_C4_E3.jpg',
+      );
     });
 
     test('is not added to a Stash override', () {

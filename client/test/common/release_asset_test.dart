@@ -124,6 +124,17 @@ void main() {
   test('a rebuild tag keeps its number without a plus', () {
     expect(releaseVersionOfTag('v0.9.4'), '0.9.4');
     expect(releaseVersionOfTag('v0.9.4-rs.1+2'), '0.9.4-rs.1.2');
+    expect(releaseVersionOfTag('android-v1.0.0-pre.1+2'), '1.0.0-pre.1.2');
+  });
+
+  test('an Android tag names files no other line signs', () {
+    const tag = 'android-v1.0.0';
+    expect(releaseLineOfTag(tag), ReleaseLine.android);
+    expect(namesReleaseFiles(tag), isTrue);
+    expect(updateChecksumsName(tag), 'Myntra-Android-1.0.0-SHA256SUMS');
+    for (final malformed in ['android-1.0.0', 'android-v1.0.0-beta']) {
+      expect(namesReleaseFiles(malformed), isFalse, reason: malformed);
+    }
   });
 
   test('an rs version starts its prerelease with rs', () {

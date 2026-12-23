@@ -155,7 +155,6 @@
   "unknown": "不明",
   "country": "地域",
   "search": "検索",
-  "allowBypass": "アプリによるVPNバイパスを許可",
   "externalController": "外部コントローラー",
   "externalControllerDesc": "外部コントローラーはポート 9090 で待ち受けます。",
   "externalControllerSecret": "外部コントローラーのシークレット",
@@ -366,37 +365,38 @@
   "actionDelayTest": "すべての遅延をテスト",
   "actionUpdateProfiles": "プロファイルを更新",
   "disclaimer": "免責事項",
-  "disclaimerDesc": "Myntra（以下「本ソフトウェア」）を使用する前に、本声明をよくお読みのうえ十分に理解してください。「同意する」をタップすると、以下の内容を読み理解したことになります。続行しない場合は「終了」をタップしてください。",
-  "disclaimerSoftwareTitle": "ソフトウェアの性質",
-  "disclaimerSoftwareContent": "本ソフトウェアはオープンソースのネットワークプロキシクライアントです。デスクトップ版は Concord コア、iOS 版は mihomo コアを使用し、設定管理、ルールによる振り分け、トラフィック転送、キルスイッチ、ご自身のサーバーの管理などのツール機能のみを提供します。\n\nデスクトップ版は、お客様の操作に応じてシステムのネットワーク、ファイアウォール、タイムゾーン、言語、地域の設定を変更します。キルスイッチや厳格モードが有効な間は、インターネットに接続できないことがあります。",
-  "disclaimerNoServiceStatement": "本ソフトウェア自体は、プロキシサーバー、ノード、サブスクリプション、ネットワーク接続サービスを一切提供しておらず、それらのサービス提供者と提携、代理、保証の関係はありません。",
-  "disclaimerUsageTitle": "使用について",
-  "disclaimerUsageContent": "有料配布、抱き合わせ販売、商用サービスの一部としての利用など、本ソフトウェアを用いて誰かが行う商業活動は本ソフトウェアの開発者とは無関係であり、開発者はそれを推奨、支援、保証しません。\n\nお住まいの国または地域の法令はご自身で遵守してください。本ソフトウェアの違法な使用により生じた結果はご自身の責任となります。",
+  "disclaimerDesc": "Myntra（以下「本ソフトウェア」）は無料のオープンソースツールです。使用する前に、できること、できないこと、そしてご自身が負う責任を確認してください。",
+  "disclaimerPointNoService": "サーバー、ノード、サブスクリプション、インターネット接続は提供しません。ご自身で用意してください。",
+  "disclaimerPointProhibited": "中国大陸での使用と、あらゆる詐欺・不正行為への使用を禁止します。",
+  "disclaimerPointLawful": "お住まいの地域で合法に使用できることを、先に確認してください。使い方とその結果は、ご自身の責任です。",
+  "disclaimerPointNoGuarantee": "実際の IP アドレスが漏れる可能性を減らしますが、匿名性やアカウントが停止されないことは保証しません。",
+  "disclaimerPointSystem": "デスクトップ版はシステムのネットワークとファイアウォールの設定を変更します。保護が有効な間は、インターネットに接続できないことがあります。",
+  "disclaimerPointPrivacy": "開発者は、サブスクリプション、閲覧記録、ログを収集しません。",
+  "disclaimerSoftwareTitle": "本ソフトウェアについて",
+  "disclaimerSoftwareContent": "本ソフトウェアはオープンソースのネットワークプロキシクライアントです。デスクトップ版は Concord コア、iOS 版と Android 版は mihomo コアを使用します。設定の管理、トラフィックの振り分けと転送、キルスイッチ、フィンガープリントの確認、ご自身のサーバーの管理を行うためのツールにすぎません。\n\nプロキシサーバー、ノード、サブスクリプション、ネットワーク接続サービスは提供しません。開発者は、それらを提供する者と提携、代理、保証の関係にありません。\n\n公式版は GitHub で無料で公開しています。本ソフトウェアを有料で配布する、抱き合わせで販売する、商用サービスに組み込むといった行為は開発者とは無関係であり、開発者はそれを推奨、支援、保証しません。",
   "disclaimerProhibitedTitle": "禁止される用途",
-  "disclaimerProhibitedContent": "本ソフトウェアは、個人がご自身の端末でプライバシーを守るためのものです。中国大陸での使用は禁止します。また、詐欺、賭博、マネーロンダリング、違法情報の拡散、アカウントの大量登録やアカウントプールの運営、アカウントの売買・貸与・共有、API の転売や中継、サービスによる利用停止や不正対策の回避、水増し、パスワードリスト攻撃、悪質なスクレイピングなどの不正行為への使用も禁止します。\n\n開発者はこれらの用途を一切支援しません。本ソフトウェアをこれらの用途に使用した方がすべての法的責任を負い、開発者は一切関与しません。",
+  "disclaimerProhibitedContent": "本ソフトウェアは、個人がご自身の端末でプライバシーを守るためのものです。次の用途は禁止します。\n• 中国大陸での使用。\n• 詐欺、賭博、マネーロンダリング、違法情報の拡散、その他お住まいの地域の法律に反する活動。\n• アカウントの大量登録、育成、買いだめ、またはアカウントプールの運営。\n• アカウントの売買、貸与、共有、または API の転売や中継。\n• サービスによる利用停止や不正対策の回避。停止後に別のアカウントや IP アドレスで使い続けることを含みます。\n• 水増し、架空注文、特典の不正取得、パスワードリスト攻撃、悪質なスクレイピングなど、自動化による不正行為。\n\n開発者はこれらの用途を一切支援しません。本ソフトウェアをこれらの用途に使用した方がすべての法的責任を負い、開発者は一切関与しません。",
   "disclaimerResponsibilityTitle": "利用者の責任",
-  "disclaimerResponsibilityContent": "お住まいの国または地域で本ソフトウェアの使用が合法であることはご自身で確認する必要があり、本ソフトウェアを使用したすべての行為とその結果について、ご自身が単独で法的責任を負います。\n\nインポートするサブスクリプション、ノード、設定はご自身の判断で選択したものです。その出所の適法性、内容の安全性、サービスの安定性については、利用者と各提供者の間で解決してください。",
-  "disclaimerThirdPartyTitle": "サードパーティのコンテンツ",
-  "disclaimerThirdPartyContent": "サブスクリプションリンク、設定ファイル、ルールセット、スクリプト、外部リソース、外部リンクはすべて第三者が提供するものであり、開発者はその適法性、正確性、安全性、可用性を審査または保証することはできず、また行いません。\n\nサードパーティのコンテンツの使用に起因する情報漏えい、財産上の損失、アカウント停止その他の損失は、利用者と第三者の間で解決するものとし、開発者は一切責任を負いません。",
-  "disclaimerWarrantyTitle": "無保証",
-  "disclaimerWarrantyContent": "本ソフトウェアは「現状のまま」かつ「提供可能な範囲で」提供され、商品性、特定目的への適合性、非侵害、継続的な可用性、エラーやセキュリティ上の脆弱性がないことの保証を含め、明示または黙示を問わずいかなる保証も伴いません。\n\n開発者は、本ソフトウェアが利用者の要件を満たすこと、また中断やエラーなく動作することを保証しません。",
-  "disclaimerLiabilityTitle": "責任の制限",
-  "disclaimerLiabilityContent": "適用法で認められる最大限の範囲において、開発者およびすべての貢献者は、本ソフトウェアの使用または使用不能に起因する直接的、間接的、偶発的、特別、懲罰的または結果的な損害（データの消失、機器の損傷、ネットワーク障害、業務の中断、逸失利益、およびそれに起因する法的紛争を含むがこれらに限らない）について、その可能性を知らされていた場合であっても、一切責任を負いません。",
-  "disclaimerPrivacyTitle": "データ収集とプライバシー",
-  "disclaimerPrivacyContent": "開発者は、サブスクリプション URL、ノード情報、設定内容、閲覧したウェブサイト、接続記録、通信内容、ログを収集せず、アクセスすることもできません。これらのデータは端末内に保存され、WebDAV バックアップなどの機能をご自身で設定した場合にのみ、指定した場所へ送信されます。\n\n本ソフトウェアは機能のために外部ネットワークへアクセスします。たとえば、プロファイル更新時には指定されたサブスクリプション URL、アップデート確認時には GitHub、出口 IP の確認・ネットワークのテスト・フィンガープリントの確認時には第三者のサイト、サーバー管理時にはご自身のサーバーへアクセスします。これらのサイトやサーバーには、その時点で使用している IP アドレスが見えます。\n\n本ソフトウェアには、どのプラットフォームでも統計やクラッシュレポートのサービスは一切組み込まれていません。",
-  "disclaimerLicenseTitle": "オープンソースライセンス",
-  "disclaimerLicenseContent": "本ソフトウェアは GPL-3.0 ライセンスのもとで公開されたオープンソースソフトウェアです。同ライセンスに従って実行、研究、改変、配布することができます。本ソフトウェアまたはその改変版を配布する場合は、同じく GPL-3.0 のもとでソースコードを提供し、元の著作権表示を保持する必要があります。\n\n本ソフトウェアに含まれるサードパーティコンポーネント（Concord コアと mihomo コアを含む）は、それぞれのライセンスに従います。他者が改変または配布したバージョンにより生じた問題について、原作者は責任を負いません。",
-  "disclaimerChangesTitle": "本声明の変更",
-  "disclaimerChangesContent": "本声明は今後のバージョンで改訂されることがあり、各バージョンに付属する内容が適用されます。",
-  "disclaimerAcceptTitle": "オープンソースライセンスとの関係",
-  "disclaimerAcceptContent": "本声明は本ソフトウェアの性質、リスク、責任を説明するものであり、GPL-3.0 に加わる追加条項ではなく、同ライセンスがあなたに与える実行、複製、改変、配布などのいかなる権利も制限しません。両者が異なる場合は GPL-3.0 が優先します。",
-  "disclaimerRestateTitle": "声明の復唱",
-  "disclaimerRestateTip": "内容を理解したことを確認するため、以下の声明を下の入力欄に正確に入力してください：",
-  "disclaimerRestateHint": "上記の声明を入力",
-  "disclaimerRestateMismatch": "声明の内容と一致しません",
-  "disclaimerAcknowledgeTitle": "声明の確認",
-  "disclaimerAcknowledgeTip": "内容を理解したことを確認するため、以下の声明を読み、下のチェックボックスをオンにしてください：",
-  "disclaimerAcknowledgeLabel": "この声明を読み、理解しました",
+  "disclaimerResponsibilityContent": "使用する前に、お住まいの国または地域で合法であることをご自身で確認し、現地の法律を守ってください。本ソフトウェアを使って行ったこととその結果については、ご自身が法的責任を負います。\n\nサーバー、サブスクリプション、ノード、設定、ルール、スクリプトは、ご自身で選んで追加するものです。その多くは第三者が提供しており、開発者はその適法性、正確性、安全性、安定性を審査も保証もしません。トラフィックは選んだサーバーを通るため、サーバーの運営者にはアクセス先のサイトが見える可能性があります。信頼できるサーバーだけを使用してください。\n\n第三者のコンテンツやサービスに起因する情報漏えい、財産上の損失、アカウント停止などの損失は、利用者と第三者の間で解決するものとし、開発者は責任を負いません。",
+  "disclaimerLimitsTitle": "保護できない場合",
+  "disclaimerLimitsContent": "キルスイッチとフィンガープリントの確認は、実際の IP アドレスが漏れる可能性を減らします。ただし、匿名であること、サイトやサービス、他者に識別されないこと、アカウントが停止されないことは保証しません。\n\nたとえば、次の場合は保護が及びません。\n• 管理者権限を持つプログラムは、キルスイッチを解除できます。\n• 中国直結モードでは、直接接続するサイトやアプリに実際の IP アドレスが見えます。\n• 厳格モードがオフのときは、切断または終了した後、トラフィックが直接外へ出ます。\n• iOS 版にはキルスイッチと厳格モードがありません。Android 版には厳格モードがなく、キルスイッチはシステム設定でご自身がオンにする必要があります。\n• Android スマートフォンのアプリは、言語、タイムゾーン、SIM の情報を読み取ることができ、VPN がオンであることも検知できます。アカウントが停止されるおそれがあるため、Android スマートフォンでの AI アプリの使用はお勧めしません。\n\n身元が知られると身に危険が及ぶ場合は、本ソフトウェアだけに頼らないでください。",
+  "disclaimerSystemTitle": "コンピューターへの変更",
+  "disclaimerSystemContent": "デスクトップ版は管理者権限を必要とし、システムのネットワークとファイアウォールの設定を変更します。「マイ指紋」で操作すると、タイムゾーン、言語、地域、コンピューター名、広告の設定も変更します。これらの変更はコンピューター全体に適用されます。\n\nキルスイッチや厳格モードが有効な間は、インターネットに接続できないことがあります。アンインストールの前に厳格モードをオフにし、システムの通常の方法でアンインストールしてください。そうしないと、接続できない状態が続くことがあります。修復方法は GitHub のプロジェクトページにあります。\n\n本ソフトウェアでサーバーを管理すると、操作はそのサーバーに直接反映されます。重要なデータはご自身でバックアップしてください。",
+  "disclaimerWarrantyTitle": "無保証と責任の制限",
+  "disclaimerWarrantyContent": "本ソフトウェアは「現状のまま」かつ「提供可能な範囲で」提供され、商品性、特定目的への適合性、非侵害、継続的な可用性、エラーやセキュリティ上の脆弱性がないことの保証を含め、明示または黙示を問わずいかなる保証も伴いません。\n\n適用法で認められる最大限の範囲において、開発者およびすべての貢献者は、本ソフトウェアの使用または使用不能に起因する直接的、間接的、偶発的、特別、懲罰的または結果的な損害（データの消失、機器の損傷、ネットワークの切断、実際の IP アドレスの露出、アカウントの停止、業務の中断、逸失利益、およびそれに起因する法的紛争を含むがこれらに限らない）について、その可能性を知らされていた場合であっても、一切責任を負いません。",
+  "disclaimerPrivacyTitle": "データとプライバシー",
+  "disclaimerPrivacyContent": "開発者は、サブスクリプション、ノード、設定、閲覧したウェブサイト、接続記録、通信内容、ログを収集せず、アクセスすることもできません。これらのデータは端末内に保存され、WebDAV バックアップなどの機能をご自身で設定した場合にのみ、指定した場所へ送信されます。本ソフトウェアには、統計やクラッシュレポートのサービスは組み込まれていません。\n\n一部の機能は外部のネットワークへアクセスします。サブスクリプションの更新では入力されたアドレス、アップデートの確認では GitHub、出口 IP の確認・ネットワークのテスト・フィンガープリントの確認では第三者のサイト、サーバーの管理ではご自身のサーバーへアクセスします。相手には、その時点で使用している IP アドレスが見えます。接続していないときは、それが実際の IP アドレスです。",
+  "disclaimerLicenseTitle": "オープンソースライセンスと本声明",
+  "disclaimerLicenseContent": "本ソフトウェアは GPL-3.0 ライセンスのオープンソースソフトウェアです。同ライセンスに従って実行、研究、改変、配布できます。本ソフトウェアまたはその改変版を配布する場合は、同じく GPL-3.0 でソースコードを提供し、元の著作権表示を保持する必要があります。サードパーティコンポーネント（Concord コアと mihomo コアを含む）は、それぞれのライセンスに従います。他者が改変または配布したバージョンの問題について、原作者は責任を負いません。\n\n本声明は本ソフトウェアの性質、リスク、責任を説明するものであり、GPL-3.0 に加わる追加条項ではなく、同ライセンスが与えるいかなる権利も制限しません。両者が異なる場合は GPL-3.0 が優先します。本声明はバージョンによって変わることがあり、お使いのバージョンに付属する内容が適用されます。",
+  "disclaimerConsentTip": "「同意する」をタップすると、本声明を読み、理解したことになります。",
+  "disclaimerRestateTitle": "一文を入力",
+  "disclaimerRestateTip": "理解したことを確認するため、次の文をそのまま入力してください：",
+  "disclaimerRestateStatement": "本ソフトウェアはノードや接続サービスを提供しません。私は法律を守って使用し、その結果に責任を負います。",
+  "disclaimerRestateHint": "上の文を入力",
+  "disclaimerRestateMismatch": "上の文と一致しません",
+  "disclaimerAcknowledgeTitle": "最後の確認",
+  "disclaimerAcknowledgeTip": "次の文を読み、下のチェックボックスをオンにしてください：",
+  "disclaimerAcknowledgeLabel": "この文を理解し、確認しました",
   "agree": "同意する",
   "hotkeyManagement": "ホットキー管理",
   "hotkeyDesc": "グローバルホットキーはウィンドウが非表示でも有効です。アクションをタップしてキーの組み合わせを記録します。",
@@ -2011,21 +2011,20 @@
   "panelAttackLookupDisclosure": "攻撃記録はこのサーバー自身のログから読み取るもので、ネットワークには接続しません。これをオンにすると、各送信元がどの国・ネットワークに属し、どこに通報すればよいかも調べます。照会には各地域インターネットレジストリの公開サービス（RDAP）を使います。パネルは IANA（data.iana.org）と APNIC、ARIN、RIPE NCC、LACNIC、AFRINIC などのレジストリに接続して攻撃者の IP アドレスを送り、相手にはこのサーバーのアドレスも見えます。ほかの第三者も、Mintyx プロジェクトのサーバーも経由しません。",
   "panelAttackCopyIp": "IP をコピー",
   "panelAttackReportNoMailApp": "報告を開けるメールアプリがありません。「すべてコピー」してメールに貼り付けてください。",
-  "panelAppCategoryWeb": "Web サーバー",
-  "panelAppCategoryContainer": "コンテナ",
+  "panelAppCategoryWeb": "ウェブサイト",
+  "panelAppCategoryContainer": "アプリの実行",
   "panelAppCategoryTools": "ツール",
-  "panelAppCategoryAi": "AI エージェント",
-  "panelAppDescNginx": "リバースプロキシとしても使える Web サーバーです。インストール後はポート 80 を使います。",
-  "panelAppDescCaddy": "設定が簡単で、HTTPS 証明書を自動で取得する Web サーバーです。インストール後はポート 80 を使います。",
-  "panelAppDescDocker": "既製のサービスをコンテナで動かします。",
-  "panelAppDescVnstat": "サーバー全体の通信量を日ごと・月ごとに集計します。",
-  "panelAppDescIperf3": "このサーバーと別のマシンの間の帯域幅を測定します。",
-  "panelAppDescHtop": "CPU・メモリ・プロセスの使用状況をターミナルで表示します。",
-  "panelAppDescFail2ban": "SSH のパスワードを何度も試す IP を締め出します。初期設定では、10 分以内にログインに 5 回失敗した IP は 10 分間 SSH に接続できません。見張るのは SSH だけで、ラインは対象外です。自分で何度も入力を間違えた場合も締め出されるので、10 分待ってください。",
-  "panelAppDescClaudeCode": "ターミナルで使う Anthropic のコーディングエージェントです。インストール後は SSH でサーバーに接続し、claude を実行してサインインします。",
-  "panelAppDescCodex": "ターミナルで使う OpenAI のコーディングエージェントです。ChatGPT アカウントでサインインできます。インストール後は SSH でサーバーに接続し、codex を実行します。",
-  "panelAppDescHermesAgent": "Nous Research のオープンソースのエージェントです。Telegram などのチャットアプリからも使えます。インストール後は SSH でサーバーに接続し、hermes setup を実行して設定します。チャットアプリからいつでも使えるようにするには、続けて hermes gateway install を実行します。",
-  "panelAppDescOpenclaw": "WhatsApp や Telegram などのチャットアプリで話しかける、オープンソースの個人向け AI アシスタントです。インストール後は SSH でサーバーに接続し、openclaw onboard --install-daemon を実行して設定と常駐を済ませます。",
+  "panelAppCategoryAi": "AI アシスタント",
+  "panelAppDescNginx": "ウェブサイトを公開します。ドメインをこのサーバーの別のサービスへつなぐこともできます。",
+  "panelAppDescCaddy": "ウェブサイトを公開します。HTTPS 証明書の取得と更新は自動です。",
+  "panelAppDescDocker": "アプリを一つずつ専用の箱で動かします。互いに影響せず、不要になれば箱ごと消せます。",
+  "panelAppDescVnstat": "このサーバーの通信量を時間ごと、日ごと、月ごとに記録します。",
+  "panelAppDescIperf3": "このサーバーと別のマシンの間の通信速度を測ります。",
+  "panelAppDescHtop": "どのプログラムが CPU とメモリを使っているかを表示し、固まったものを終了できます。",
+  "panelAppDescFail2ban": "ログインパスワードを何度も試す相手をしばらく締め出します。自分の入力ミスも数えられます。",
+  "panelAppDescClaudeCode": "Anthropic の AI コーディング助手です。やりたいことを伝えると、コードを書き、ファイルを直し、コマンドを実行します。",
+  "panelAppDescCodex": "OpenAI の AI コーディング助手です。ChatGPT のアカウントでログインすると、コードを書き、ファイルを直してくれます。",
+  "panelAppDescHermesAgent": "オープンソースの AI アシスタントです。Telegram などのチャットアプリで話しかけ、このサーバーで作業を頼めます。",
   "panelAppStatusNotInstalled": "未インストール",
   "panelAppStatusInstalled": "インストール済み",
   "panelAppStatusStopped": "停止中",
@@ -2083,9 +2082,9 @@
   "panelAuditActionTokenRevoke": "API トークンを取り消し",
   "panelAuditActionTokenRefused": "トークンの呼び出しを拒否",
   "panelAuditActionApiCall": "トークンによる API 呼び出し",
-  "panelAuditActionFirewallOpen": "ファイアウォールでラインのポートを開放",
+  "panelAuditActionFirewallOpen": "ファイアウォールでポートを開放",
   "panelAuditActionFirewallOpenFail": "ファイアウォールでポートを開放できず",
-  "panelAuditActionFirewallClose": "ファイアウォールでラインのポートを閉鎖",
+  "panelAuditActionFirewallClose": "ファイアウォールでポートを閉鎖",
   "panelAuditActionFirewallCloseFail": "ファイアウォールでポートを閉鎖できず",
   "panelAuditActionLineCreate": "ラインを作成",
   "panelAuditActionLineUpdate": "ラインを変更",
@@ -2304,45 +2303,30 @@
   "panelTerminalClosed": "ターミナル接続が閉じられました",
   "panelTerminalExited": "プロセスはコード {code} で終了しました",
   "panelAppOpen": "開く",
-  "panelAppOpenStartConfirm": "{name} は実行されていません。先に起動しますか？",
-  "@panelAppOpenStartConfirm": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "panelAppStatusOthers": "他のアカウントがインストール済み",
   "panelAppOthers": "他のアカウントのコピー",
   "panelAppOthersTip": "これらのアカウントが自分のホームフォルダーにインストールしたものです。パネルは一覧に表示するだけで、アンインストールはしません。必要なら root 用に別途インストールできます。",
-  "panelHermesAgents": "このサーバーの Hermes",
-  "panelHermesAgentsTip": "それぞれ自分のアカウントで動いています。パネルも Hermes のコマンドをそのアカウントとして実行し、root では実行しません。",
-  "panelHermesOutdated": "このサーバーの Mintyx は古いバージョンです。更新すると、ここで Hermes Agent を管理できます。",
-  "panelHermesTitle": "Hermes（{account}）",
   "panelHermesModel": "既定のモデル",
   "panelHermesProvider": "プロバイダー",
-  "panelHermesModelTip": "モデルだけを変更し、プロバイダーはそのままです。プロバイダーを変えるには、先に新しいプロバイダーにログインする必要があります。SSH でサーバーに接続し、hermes model を実行してください。",
+  "panelHermesModelTip": "変わるのはモデルだけで、プロバイダーはそのままです。",
   "panelHermesModelInvalid": "モデル名には英数字と . _ : / @ + - を使い、英数字で始め、128 文字以内にしてください。",
   "panelHermesSoul": "人格設定",
   "panelHermesSoulHint": "Hermes の人物像と話し方",
-  "panelHermesSoulTip": "Hermes の SOUL.md です。保存するとファイル全体が置き換わります。パネルはファイルの所有者と権限をそのまま残すので、root だけが変更できる人格設定は保存後もそのままです。",
+  "panelHermesSoulTip": "保存すると、人格設定全体が置き換わります。",
   "panelHermesSoulTooLong": "人格設定は 48 KiB 以内のテキストにしてください。",
   "panelHermesSoulRefused": "人格設定ファイルがリンクか、通常のファイルでないか、大きすぎるため、パネルは変更しません。SSH で変更してください。",
-  "panelHermesApplyTip": "モデルや人格設定の変更は、新しい会話（/new）またはゲートウェイの再起動後に反映されます。",
+  "panelHermesApplyTip": "変更は次の新しい会話から使われます。",
   "panelHermesPause": "緊急停止",
   "panelHermesResume": "再開",
   "panelHermesPaused": "緊急停止中",
-  "panelHermesPauseTip": "緊急停止中は、定期タスク、ボード、ゲートウェイが新しい会話を始めません。進行中の会話は中断されません。再開すると通常どおり動きます。",
+  "panelHermesPauseTip": "定期タスクと自動返信を止めます。進行中の会話は中断されません。",
   "panelHermesPauseReason": "理由",
   "panelHermesPauseReasonHint": "任意",
   "panelHermesPauseReasonInvalid": "理由は 1 行、200 文字以内にしてください。",
-  "panelHermesGateways": "ゲートウェイ",
-  "panelHermesGatewayMissing": "ゲートウェイサービスなし",
-  "panelHermesGatewayNone": "ゲートウェイがあると、Hermes はチャットアプリでいつでも返信できます。SSH でサーバーに接続して hermes gateway install でインストールすると、ここに表示されます。",
-  "panelHermesGatewaysUp": "ゲートウェイ {running}/{total} 稼働中",
+  "panelHermesGateways": "チャットアプリでの自動返信",
+  "panelHermesGatewayMissing": "自動返信サービスが見つかりません",
+  "panelHermesGatewayNone": "ターミナルでチャットアプリを選びます。バックグラウンドでの動かし方を聞かれたら「System service」を選び、ユーザーに root と入力してください。",
   "panelHermesGatewayLog": "ログ",
-  "panelHermesGatewayStopConfirm": "{unit} を停止しますか？停止すると Hermes はチャットアプリで返信しなくなり、再び起動するまでサーバー起動時にも自動では起動しません。",
-  "panelHermesGatewayTip": "ゲートウェイを起動すると自動起動も有効になり、停止すると自動起動も解除されます。ログには Hermes に送られたメッセージが含まれるため、読み取り専用のサインインでは開けません。",
   "panelHermesCommandFailed": "Hermes のコマンドが失敗しました：{message}",
   "panelReachHostAlerts": "ホストリソースの警告",
   "panelReachHostAlertsHelp": "サーバーのディスクやメモリが不足しそうなときにメールを送り、回復したらもう一通送ります。5 分ごとに確認し、2 回続けて不足したときだけ送ります。定期チェックとは独立していますが、下のメールサーバーの設定が必要です。",
@@ -2558,5 +2542,1127 @@
   "fingerprintAdTrackingTip": "システムがあなたの情報をもとに広告を選びます。オフにしても広告の数は変わりませんが、あなたに合わせて選ばれなくなります。",
   "fingerprintInterfaceLanguage": "表示言語",
   "fingerprintInterfaceLanguageTip": "サイトは日付の書き方からブラウザの表示言語を読み取れます。ブラウザの設定で変えてください。",
-  "youAreHere": "現在地"
+  "youAreHere": "現在地",
+  "panelAppLabel": "{purpose}（{name}）",
+  "@panelAppLabel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "purpose": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAppPurposeWebsite": "ウェブサイト",
+  "panelAppPurposeDocker": "アプリの箱",
+  "panelAppPurposeVnstat": "通信量の記録",
+  "panelAppPurposeIperf3": "速度測定",
+  "panelAppPurposeHtop": "タスク管理",
+  "panelAppPurposeFail2ban": "侵入対策",
+  "panelAppPurposeCoding": "AI 開発支援",
+  "panelAppPurposeChat": "AI チャット",
+  "panelRouteGraph": "ルートマップ",
+  "panelFiles": "ファイル",
+  "panelOpenInTerminal": "ターミナルで開く",
+  "panelAppNotRunning": "{name} は動いていません",
+  "@panelAppNotRunning": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAppNotRunningTip": "起動すると、ここで確認や設定ができます。",
+  "panelAppUsesPorts": "インストール後はポート {ports} を使います",
+  "@panelAppUsesPorts": {
+    "placeholders": {
+      "ports": {
+        "type": "String"
+      }
+    }
+  },
+  "panelInstallPrepare": "準備",
+  "panelInstallFetch": "ダウンロードとインストール",
+  "panelInstallFinish": "仕上げ",
+  "panelInstallBackground": "サーバーが自動で進めます。このウィンドウを閉じても続きます。",
+  "panelLogRecent": "最新の {count} 行（下ほど新しい）",
+  "@panelLogRecent": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelHermesSetup": "まだ設定されていません",
+  "panelHermesSetupTip": "ターミナルの案内に沿って、プロバイダーを選びログインします。",
+  "panelHermesSetupStart": "設定する",
+  "panelToolFailed": "サーバー上のソフトがこの操作を完了できませんでした。メッセージ：{message}",
+  "panelToolFailedSilently": "サーバー上のソフトがこの操作を完了できず、理由も示しませんでした。少し待ってからもう一度お試しください。",
+  "panelStateRefused": "今の状態ではこの操作はできません。更新して最新の状態を確認してからお試しください。",
+  "panelFileChangedElsewhere": "開いた後に、このファイルが別の場所で変更されました。開き直して最新の内容を確認してから、もう一度変更してください。",
+  "panelFileExists": "同じ名前のファイルかフォルダーがすでにあります",
+  "panelFolderNotEmpty": "このフォルダーにはまだ中身があります",
+  "panelServerDiskFull": "サーバーのディスクがいっぱいです。空き容量を増やしてからお試しください。",
+  "panelProtectedPath": "システムかパネルが使っているため、ここでは変更も削除もできません",
+  "panelProtectedProcess": "システムかパネルに必要なプログラムのため、ここでは終了できません",
+  "panelPortLocked": "このポートは SSH、パネル、ライン、証明書などで使われているため、ここでは閉じられません",
+  "panelSiteConfigRejected": "サイトの設定が検査を通らなかったため、元に戻しました。メッセージ：{message}",
+  "panelDomainInvalid": "ドメインの形になっていません。blog.example.com のように入力してください。",
+  "panelLocalFileUnreadable": "この端末にあるファイルを読み取れませんでした",
+  "panelLocalFileUnwritable": "その場所には保存できませんでした。別のフォルダーを選んでください。",
+  "panelLocalDiskFull": "この端末の空き容量が足りず、ファイルを保存できませんでした",
+  "panelAuditActionDockerStart": "Docker のアプリを起動",
+  "panelAuditActionDockerStop": "Docker のアプリを停止",
+  "panelAuditActionDockerRestart": "Docker のアプリを再起動",
+  "panelAuditActionDockerRemove": "Docker のアプリを削除",
+  "panelAuditActionDockerImageRemove": "Docker イメージを削除",
+  "panelAuditActionDockerPrune": "Docker の使用容量を整理",
+  "panelAuditActionSiteCreate": "サイトを追加",
+  "panelAuditActionSiteUpdate": "サイトを変更",
+  "panelAuditActionSiteDelete": "サイトを削除",
+  "panelAuditActionSiteReload": "サイト設定を再読み込み",
+  "panelAuditActionFileSave": "ファイルを保存",
+  "panelAuditActionFileUpload": "ファイルをアップロード",
+  "panelAuditActionFileDownload": "ファイルをダウンロード",
+  "panelAuditActionFileFolder": "フォルダーを作成",
+  "panelAuditActionFileMove": "ファイルを移動または名前変更",
+  "panelAuditActionFileDelete": "ファイルを削除",
+  "panelAuditActionFail2banUnban": "アドレスのブロックを解除",
+  "panelAuditActionFail2banSettings": "総当たり対策の設定を変更",
+  "panelAuditActionIperf3Listen": "速度測定を待機",
+  "panelAuditActionIperf3Run": "速度を測定",
+  "panelAuditActionProcessEnd": "プログラムを終了",
+  "panelAuditActionBoostOn": "ネットワーク高速化をオン",
+  "panelAuditActionBoostOff": "ネットワーク高速化をオフ",
+  "panelAuditActionAgentModel": "AI コーディングアシスタントのモデルを変更",
+  "panelFileDenied": "サーバーのシステムが拒否しました。ディスクが読み取り専用か、ファイルがロックされています",
+  "panelFileTooLarge": "ファイルは 1 つにつき最大 2 GB です",
+  "panelAuditActionFileMoveFail": "ファイルの移動が途中で失敗",
+  "panelAuditActionFileDeleteFail": "ファイルの削除が途中で失敗",
+  "panelNeedsUpdate": "Mintyx の更新が必要です",
+  "panelBoostElsewhere": "この高速化はパネル以外の場所でも設定されています。そちらで変更してください。",
+  "panelSiteExists": "このドメインとポートのサイトはすでにあります",
+  "panelSiteHttpsNeedsDomain": "HTTPS には Caddy と、このサーバーを指す公開ドメインが必要です",
+  "panelSiteTargetInvalid": "このアドレスまたはフォルダーは使えません。アドレスは http://127.0.0.1:3000 のように、フォルダーはサイトのファイルだけを入れた既存のフォルダーのフルパスで入力してください。",
+  "panelSpanUnderMinute": "1 分未満",
+  "panelSpanMinutes": "{count} 分",
+  "@panelSpanMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelSpanHours": "{count} 時間",
+  "@panelSpanHours": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelSpanDays": "{count} 日",
+  "@panelSpanDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelSpanWeeks": "{count} 週間",
+  "@panelSpanWeeks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelSpanMonths": "{count} か月",
+  "@panelSpanMonths": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelSpanYears": "{count} 年",
+  "@panelSpanYears": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelDockerAppsHeading": "アプリ（コンテナ）",
+  "panelDockerImages": "パッケージ",
+  "panelDockerImagesHeading": "パッケージ（イメージ）",
+  "panelDockerAppData": "アプリのデータ",
+  "panelDockerCache": "インストールのキャッシュ",
+  "panelDockerSpace": "使用容量",
+  "panelDockerSpaceCounting": "使用容量を計算しています…",
+  "panelDockerTotal": "全 {count} 個",
+  "@panelDockerTotal": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelDockerCanFree": "{size} を空けられます",
+  "@panelDockerCanFree": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "panelDockerNothingToFree": "整理するものはありません",
+  "panelDockerClean": "整理",
+  "panelDockerCleaning": "整理しています…",
+  "panelDockerCleanConfirm": "少なくとも {size} 空きます。削除するのは、どのアプリも使っていないパッケージとインストールのキャッシュだけです。アプリとそのデータには触れません。",
+  "@panelDockerCleanConfirm": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "panelDockerCleaned": "{size} 空きました",
+  "@panelDockerCleaned": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "panelCpu": "プロセッサ",
+  "panelDockerEmpty": "アプリはまだありません",
+  "panelDockerEmptyTip": "ターミナルでインストールしたアプリがここに表示されます。",
+  "panelDockerImagesEmpty": "パッケージはまだありません",
+  "panelDockerUnhealthy": "正常に動いていません",
+  "panelDockerWarming": "準備中",
+  "panelDockerCrashed": "エラーで停止",
+  "panelDockerPaused": "一時停止中",
+  "panelDockerRestarting": "再起動を繰り返しています",
+  "panelDockerNeverRan": "未起動",
+  "panelDockerRemoving": "削除しています…",
+  "panelDockerBroken": "破損",
+  "panelDockerUpFor": "稼働時間：{span}",
+  "@panelDockerUpFor": {
+    "placeholders": {
+      "span": {
+        "type": "String"
+      }
+    }
+  },
+  "panelDockerDownFor": "停止してから {span}",
+  "@panelDockerDownFor": {
+    "placeholders": {
+      "span": {
+        "type": "String"
+      }
+    }
+  },
+  "panelDockerKilledFor": "強制停止されてから {span}",
+  "@panelDockerKilledFor": {
+    "placeholders": {
+      "span": {
+        "type": "String"
+      }
+    }
+  },
+  "panelDockerFailedFor": "停止してから {span}、エラーコード {code}",
+  "@panelDockerFailedFor": {
+    "placeholders": {
+      "span": {
+        "type": "String"
+      },
+      "code": {
+        "type": "int"
+      }
+    }
+  },
+  "panelDockerErrorCode": "エラーコード {code}",
+  "@panelDockerErrorCode": {
+    "placeholders": {
+      "code": {
+        "type": "int"
+      }
+    }
+  },
+  "panelDockerSeeLog": "ログを見る",
+  "panelDockerOpenPort": "ポート {port} をブラウザで開く",
+  "@panelDockerOpenPort": {
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "panelDockerInnerPort": "ポート {port} はサーバー内専用",
+  "@panelDockerInnerPort": {
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "panelDockerStopConfirm": "「{name}」を停止しますか？もう一度起動するまで使えなくなります。",
+  "@panelDockerStopConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelDockerDeleteConfirm": "「{name}」を削除しますか？中に保存された内容も消え、もう一度使うには入れ直しが必要です。外に保存されたデータ（ボリューム）はサーバーに残ります。",
+  "@panelDockerDeleteConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelDockerImageUnnamed": "名前のない古いパッケージ",
+  "panelDockerImageUsedBy": "{count} 個のアプリが使用中",
+  "@panelDockerImageUsedBy": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelDockerImageUnused": "どのアプリも使っていません",
+  "panelDockerImageInUse": "アプリが使用中のため削除できません",
+  "panelDockerImageNeeded": "アプリまたは別のパッケージがまだ必要としています。先にそちらを削除してください。",
+  "panelDockerImageDeleteConfirm": "パッケージ「{name}」を削除しますか？次に使うときは再ダウンロードが必要です。自分で作ったものは元に戻せません。",
+  "@panelDockerImageDeleteConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelPortsOpen": "開いているポート",
+  "panelPortsAllOpen": "すべてのポートが開いています",
+  "panelPortsAllOpenTip": "有効なファイアウォールは見つかりませんでした。",
+  "panelPortsNone": "開いているポートはありません",
+  "panelPortsTip": "プロバイダーの管理画面にもファイアウォール（セキュリティグループ）がある場合は、そちらでも開けてください。",
+  "panelPortOpen": "ポートを開く",
+  "panelPortClose": "閉じる",
+  "panelPortCloseConfirm": "ポート {port} を閉じますか？このポートを使うソフトには外から接続できなくなります。",
+  "@panelPortCloseConfirm": {
+    "placeholders": {
+      "port": {
+        "type": "String"
+      }
+    }
+  },
+  "panelPortForSsh": "サーバーへのログイン（SSH）に必要",
+  "panelPortForPanel": "パネルに必要",
+  "panelPortForLine": "ライン「{name}」が使用中",
+  "@panelPortForLine": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelPortForStoppedLine": "ライン「{name}」用（現在オフ）",
+  "@panelPortForStoppedLine": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelPortForCertificate": "証明書の自動更新に必要",
+  "panelPortForRule": "追加の条件あり。変更はターミナルで",
+  "panelPortKindTip": "分からないときは「TCP と UDP」を選んでください。",
+  "panelBoost": "ネットワーク高速化",
+  "panelBoostTip": "遠距離の通信を速くします。通常はオンのままで構いません。",
+  "panelBoostUnsupported": "このサーバーのシステムは対応していません。",
+  "panelMonthName": "{month}月",
+  "@panelMonthName": {
+    "placeholders": {
+      "month": {
+        "type": "String"
+      }
+    }
+  },
+  "panelMonthOfYear": "{year}年{month}月",
+  "@panelMonthOfYear": {
+    "placeholders": {
+      "month": {
+        "type": "String"
+      },
+      "year": {
+        "type": "int"
+      }
+    }
+  },
+  "panelDayOfMonth": "{month}月{day}日",
+  "@panelDayOfMonth": {
+    "placeholders": {
+      "month": {
+        "type": "String"
+      },
+      "day": {
+        "type": "int"
+      }
+    }
+  },
+  "panelTrafficToday": "今日",
+  "panelTrafficMonth": "今月",
+  "panelTrafficTotal": "累計",
+  "panelTrafficForecast": "このペースで月末に約 {size}",
+  "@panelTrafficForecast": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "panelTrafficUsed": "使った量",
+  "panelTraffic24Hours": "24時間",
+  "panelTraffic30Days": "30日",
+  "panelTraffic12Months": "12か月",
+  "panelTrafficSum": "合計 {size}",
+  "@panelTrafficSum": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "panelTrafficEmpty": "記録を始めています",
+  "panelTrafficEmptyTip": "入れたばかりです。数分で出てきます。",
+  "panelTrafficPaused": "止まっているので、新しい通信は記録されません",
+  "panelTrafficNicInternet": "インターネット用",
+  "panelTrafficNicDocker": "Docker の内部",
+  "panelTrafficNicTunnel": "トンネル",
+  "panelTrafficNicVirtual": "仮想マシン用",
+  "panelTrafficNicOther": "その他",
+  "panelTrafficPlan": "毎月のプラン",
+  "panelTrafficPlanTip": "毎月使える量を入れると、残りがわかります。",
+  "panelTrafficPlanSet": "プランを入力",
+  "panelTrafficPlanLeft": "残り",
+  "panelTrafficPlanOver": "超過",
+  "panelTrafficPlanEnough": "このペースならリセットまで足ります",
+  "panelTrafficPlanRunsOut": "このペースだと {date}ごろ使い切ります",
+  "@panelTrafficPlanRunsOut": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "panelTrafficPlanGone": "今月の分は使い切りました",
+  "panelTrafficPlanSince": "{date}から記録。それより前の分は入っていません",
+  "@panelTrafficPlanSince": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "panelTrafficPlanSize": "毎月の量",
+  "panelTrafficPlanUnit": "単位",
+  "panelTrafficPlanCounts": "数え方",
+  "panelTrafficPlanBoth": "両方",
+  "panelTrafficPlanUpload": "送信のみ",
+  "panelTrafficPlanFormTip": "どれも事業者のプランのページに書いてあります。この端末にだけ保存されます。",
+  "panelSpeedServers": "自分のサーバー",
+  "panelSpeedElsewhere": "ほかのアドレス",
+  "panelSpeedHere": "このサーバー",
+  "panelSpeedThere": "相手",
+  "panelSpeedStart": "測定する",
+  "panelSpeedAgain": "もう一度測る",
+  "panelSpeedPreparing": "準備中…",
+  "panelSpeedDown": "ダウンロードを測定中",
+  "panelSpeedUp": "アップロードを測定中",
+  "panelSpeedSecondsLeft": "あと約 {count} 秒",
+  "@panelSpeedSecondsLeft": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelSpeedAlmost": "もうすぐです",
+  "panelSpeedVideos": "HD 動画なら同時に約 {count} 本",
+  "@panelSpeedVideos": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelSpeedVideosNone": "HD 動画は止まりがちです",
+  "panelSpeedEverySecond": "1秒ごとの速度",
+  "panelSpeedRecent": "最近の測定",
+  "panelSpeedAlone": "サーバーはこの1台だけです",
+  "panelSpeedAloneTip": "もう1台追加すると、2台の間の速さを測れます。",
+  "panelSpeedUseAddress": "アドレスで測る",
+  "panelSpeedPeerMissing": "「{name}」に測定ソフトがありません",
+  "@panelSpeedPeerMissing": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSpeedPeerMissingTip": "2台とも入っていないと測れません。",
+  "panelSpeedPeerInstall": "入れる",
+  "panelSpeedPeerInstalling": "「{name}」に入れています…",
+  "@panelSpeedPeerInstalling": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSpeedPeerOutdated": "「{name}」の Mintyx が古く、測定できません",
+  "@panelSpeedPeerOutdated": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSpeedPeerOffline": "「{name}」に接続できません",
+  "@panelSpeedPeerOffline": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSpeedFailed": "測定できませんでした",
+  "panelSpeedRefused": "相手が待ち受けていません",
+  "panelSpeedRefusedTip": "先に相手のマシンで iPerf3 を開いてから、もう一度試してください。",
+  "panelSpeedBlocked": "相手につながりません",
+  "panelSpeedBlockedServerTip": "「{name}」の事業者側のファイアウォールが原因のようです。事業者のサイトで TCP ポート 20000–32767 を許可してから、もう一度試してください。",
+  "@panelSpeedBlockedServerTip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSpeedBlockedAddressTip": "アドレスとポートを確認してください。相手のファイアウォールでもこのポートの許可が必要です。",
+  "panelSpeedBusy": "相手はほかの測定中です",
+  "panelSpeedJobBusy": "前回の測定がまだ終わっていません",
+  "panelSpeedBusyTip": "30秒ほど待ってから試してください。",
+  "panelSpeedUnknownHost": "アドレスが見つかりません",
+  "panelSpeedUnknownHostTip": "入力ミスがないか確認してください。",
+  "panelSpeedSelf": "それはこのサーバー自身です",
+  "panelSpeedSelfTip": "別のマシンで測ってください。",
+  "panelSiteAdd": "サイトを追加",
+  "panelSiteEdit": "サイトを変更",
+  "panelSiteDelete": "サイトを削除",
+  "panelSiteDeleteTip": "{name} を削除しますか？訪問者はすぐに開けなくなります。ページのファイルや裏のサービスは残ります。",
+  "@panelSiteDeleteTip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSiteEmpty": "サイトはまだありません",
+  "panelSiteKindProxy": "このサーバーのサービスにつなぐ",
+  "panelSiteKindProxyTip": "Docker で動くブログなど",
+  "panelSiteKindStatic": "フォルダーのページを表示する",
+  "panelSiteKindStaticTip": "作成済みのホームページなど",
+  "panelSiteToPort": "このサーバーのポート {port} につなぐ",
+  "@panelSiteToPort": {
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "panelSiteToAddress": "{address} につなぐ",
+  "@panelSiteToAddress": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSiteFromFolder": "{path} のページを表示",
+  "@panelSiteFromFolder": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSiteHandmade": "手書きの設定",
+  "panelSiteAnyDomain": "すべてのドメイン",
+  "panelSiteDomainTip": "先にドメインを購入したサービスで、このサーバー（{address}）を指すように設定してください。ドメインがなければサーバーの IP を入力します。",
+  "@panelSiteDomainTip": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSiteTarget": "サービスのポート",
+  "panelSiteTargetTip": "サービスが使うポート（例: 3000）。別のマシンなら http://192.168.1.8:3000 のような完全なアドレスを入力します。",
+  "panelSiteTargetSelf": "これはサイト自身のポートで、訪問者が堂々巡りになります。サービスが使うポートを入力してください。",
+  "panelSiteFolder": "ページのフォルダー",
+  "panelSiteFolderTip": "/var/www/blog のようにフルパスで入力してください。",
+  "panelSiteFolderMissing": "サーバーにこのフォルダーはありません。",
+  "panelSiteFolderDenied": "{name} にはこのフォルダーを開く権限がありません。/var/www の中など、別のフォルダーを選んでください。",
+  "@panelSiteFolderDenied": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSiteFolderPrivate": "このフォルダーには公開してはいけないものがあるかもしれません。/srv/blog など、別のフォルダーを選んでください。",
+  "panelSiteFolderUse": "このフォルダーを使う",
+  "panelSiteFolderUp": "一つ上へ",
+  "panelSiteFolderNone": "この中にフォルダーはありません",
+  "panelSiteHttps": "自動で暗号化（https）",
+  "panelSiteHttpsTip": "ドメインがすでにこのサーバーを指している必要があります。証明書は自動で取得・更新されます。",
+  "panelSiteVisitorPort": "訪問者用ポート",
+  "panelSitePort443": "443 は暗号化サイト用です。暗号化しないサイトは 80 など別のポートにしてください。",
+  "panelSitePort80": "80 は暗号化しないサイト用です。暗号化サイトは通常 443 を使います。",
+  "panelSitePortLine": "ポート {port} はライン「{name}」が使っています。",
+  "@panelSitePortLine": {
+    "placeholders": {
+      "port": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSitePortProgram": "ポート {port} は {name} が使用中です。",
+  "@panelSitePortProgram": {
+    "placeholders": {
+      "port": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSitePortMixed": "ポート {port} には別のサイトがあります。暗号化ありとなしのサイトは同じポートを使えません。",
+  "@panelSitePortMixed": {
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "panelSitePortChange": "別のポートを試してください。",
+  "panelSitePort8443": "代わりに 8443 を使えます。アドレスの末尾に :8443 が付き、サーバーのファイアウォールでも許可が必要です。",
+  "panelSiteHttpsNeeds80": "自動暗号化にはポート 80 も必要ですが、{name} が使用中です。先に空けてください。",
+  "@panelSiteHttpsNeeds80": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSiteEncrypted": "暗号化",
+  "panelSiteCheck": "設定チェック",
+  "panelSiteCheckOk": "正常",
+  "panelSiteCheckBad": "エラーあり",
+  "panelSiteConfigBroken": "サイトの設定にエラーがあります",
+  "panelSiteConfigBrokenTip": "問題のあるサイトを直すか削除すると、追加できるようになります。",
+  "panelSiteConfigEnv": "Caddy の設定で環境変数が使われているため、ここでは表示だけできます。",
+  "panelSiteReload": "再読み込み",
+  "panelSiteReloadTip": "設定ファイルを手で変えた後に押すと反映されます。訪問者の接続は切れません。",
+  "panelSiteReloaded": "再読み込みしました",
+  "panelSiteStoppedTip": "今はどのサイトも開けません。追加や変更は起動してから行えます。",
+  "panelSiteVisits": "最近のアクセス",
+  "panelSiteVisitsUnit": "回",
+  "panelSiteVisitOk": "表示できた",
+  "panelSiteVisitMoved": "別のアドレスへ",
+  "panelSiteVisitMissing": "見つからない・拒否",
+  "panelSiteVisitFailed": "サイトのエラー",
+  "panelAgentStart": "使い始める",
+  "panelAgentFolder": "どのフォルダで開くか",
+  "panelAgentPickFolder": "フォルダを選ぶ",
+  "panelAgentFolderGone": "このフォルダはもうありません。別のフォルダを選んでください。",
+  "panelAgentSignInTitle": "まずサインイン",
+  "panelAgentStepStart": "下の「{signIn}」を押す",
+  "@panelAgentStepStart": {
+    "placeholders": {
+      "signIn": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAgentStepOpen": "ターミナルに出たリンクを押し、ページでサインインする",
+  "panelAgentStepPaste": "ページに出たコードをターミナルに貼り付けて Enter を押す",
+  "panelAgentStepEnter": "ターミナルに出たコードをページに入力する",
+  "panelAgentDeviceCode": "初めてサインインする前に、ChatGPT でこれをオンにする",
+  "panelAgentSecurity": "セキュリティ",
+  "panelAgentDeviceCodeSwitch": "デバイスコードでのサインイン",
+  "panelAgentDeviceCodeOpen": "開く",
+  "panelAgentWaiting": "サインインが済むと自動で更新されます",
+  "panelAgentSignedIn": "サインイン済み",
+  "panelAgentSignedInDone": "{name} にサインインしました",
+  "@panelAgentSignedInDone": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAgentSignedOutDone": "{name} からサインアウトしました",
+  "@panelAgentSignedOutDone": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAgentUnknown": "サインインの状態を確認できませんでした",
+  "panelAgentPlan": "{plan} プラン",
+  "@panelAgentPlan": {
+    "placeholders": {
+      "plan": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAgentPlanApi": "API キー（従量課金）",
+  "panelAgentPlanChatgpt": "ChatGPT アカウント",
+  "panelAgentSignOutConfirm": "{name} からサインアウトしますか？もう一度使うにはサインインし直す必要があります。",
+  "@panelAgentSignOutConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAgentModel": "モデル",
+  "panelAgentModelTip": "デフォルトで大丈夫です",
+  "panelAgentModelSaved": "次に開くときから {model} を使います",
+  "@panelAgentModelSaved": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAgentModelRefused": "設定ファイルをここから変更できません。ターミナルで開き、/model と入力してください。",
+  "panelAgentModelHardest": "いちばん難しい作業に",
+  "panelAgentModelCoding": "コードや複雑な作業に",
+  "panelAgentModelDaily": "ふだんの作業に",
+  "panelAgentModelQuick": "速くて経済的",
+  "panelAgentModelSimple": "いちばん速い、簡単な作業に",
+  "panelAgentModelRepeat": "小さな繰り返し作業に",
+  "panelAgentModelPlan": "Opus が計画し、Sonnet が作業",
+  "panelBanOn": "保護中",
+  "panelBanOff": "保護していません",
+  "panelBanOffTip": "動いていますが、SSH ログインを見張っていません。上の「再起動」を試してください。",
+  "panelBanRule": "{window}以内に {tries} 回間違えると、{time}ブロック",
+  "@panelBanRule": {
+    "placeholders": {
+      "tries": {
+        "type": "int"
+      },
+      "window": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "panelBanRuleForever": "{window}以内に {tries} 回間違えると、ずっとブロック",
+  "@panelBanRuleForever": {
+    "placeholders": {
+      "tries": {
+        "type": "int"
+      },
+      "window": {
+        "type": "String"
+      }
+    }
+  },
+  "panelBanNow": "ブロック中",
+  "panelBanTotal": "これまでのブロック",
+  "panelBanSinceStart": "前回の起動から",
+  "panelBanWatching": "{count} 件を監視中",
+  "@panelBanWatching": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelBanDaily": "1 日のブロック回数",
+  "panelBanList": "ブロック中の相手",
+  "panelBanListEmpty": "今は誰もブロックしていません",
+  "panelBanUntil": "あと {time} で解除",
+  "@panelBanUntil": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "panelBanUntilSoon": "まもなく解除",
+  "panelBanUntilForever": "ずっとブロック",
+  "panelBanRelease": "解除",
+  "panelBanReleased": "{ip} のブロックを解除しました",
+  "@panelBanReleased": {
+    "placeholders": {
+      "ip": {
+        "type": "String"
+      }
+    }
+  },
+  "panelBanTries": "何回間違えたらブロックするか",
+  "panelBanTimes": "{count} 回",
+  "@panelBanTimes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelBanWindow": "まとめて数える時間",
+  "panelBanLength": "ブロックする時間",
+  "panelBanForever": "ずっと",
+  "panelBanForeverTip": "自分が間違えてもずっとブロックされます。先に下へ自分のアドレスを追加してください。",
+  "panelBanAllowed": "決してブロックしないアドレス",
+  "panelBanAddMine": "今の自分のアドレスを追加",
+  "panelBanAddAddress": "アドレスを追加",
+  "panelBanAddressInvalid": "IP アドレスを入力してください（例: 203.0.113.5）",
+  "panelBanAddressListed": "このアドレスはすでに含まれています",
+  "panelBanAllowedFull": "最大 {count} 件までです",
+  "@panelBanAllowedFull": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelBanLocked": "ここでは見るだけです",
+  "panelBanLockedTip": "この設定は、このアプリからインストールしたときのものではないか、手で編集されています。変更はターミナルでしかできません。",
+  "panelBanPort": "SSH ログインが守られていません",
+  "panelBanPortTip": "ログインはポート {actual} ですが、守っているのはポート {guarded} です。",
+  "@panelBanPortTip": {
+    "placeholders": {
+      "actual": {
+        "type": "String"
+      },
+      "guarded": {
+        "type": "String"
+      }
+    }
+  },
+  "panelBanPortFix": "守るようにする",
+  "panelBanSaved": "変更しました",
+  "panelBanSaving": "変更中…",
+  "panelProcessName": "プログラム",
+  "panelProcessRolePanel": "パネル",
+  "panelProcessRoleProxy": "プロキシコア",
+  "panelProcessRoleSsh": "SSH ログイン",
+  "panelProcessKeepSystem": "サーバーの動作に必要なため、終了できません。",
+  "panelProcessKeepPanel": "この画面はこれにつながっているため、終了できません。",
+  "panelProcessKeepProxy": "ラインがこれで動いています。止めるときは「ライン」でオフにしてください。",
+  "panelProcessKeepSsh": "終了するとサーバーにログインできなくなるため、終了できません。",
+  "panelProcessKernel": "システムカーネル",
+  "panelProcessKernelTasks": "バックグラウンド処理 {count} 件",
+  "@panelProcessKernelTasks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelProcessEnd": "終了",
+  "panelProcessKill": "強制終了",
+  "panelProcessEndAsk": "「{name}」を終了しますか？",
+  "@panelProcessEndAsk": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelProcessEndTip": "実行中の処理は止まり、これに頼っているものも使えなくなります。",
+  "panelProcessKillAsk": "「{name}」を強制終了しますか？",
+  "@panelProcessKillAsk": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelProcessKillTip": "保存する間もなく閉じるため、保存していないデータは失われます。",
+  "panelProcessEnding": "終了しています…",
+  "panelProcessStuck": "まだ終了していません",
+  "panelProcessEnded": "「{name}」を終了しました",
+  "@panelProcessEnded": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelProcessPid": "番号",
+  "panelProcessInit": "すべてを起動する親",
+  "panelProcessLog": "システムログ",
+  "panelProcessLogin": "ログイン管理",
+  "panelProcessHardware": "ハードウェア管理",
+  "panelProcessResolver": "名前解決",
+  "panelProcessNetwork": "ネットワーク接続",
+  "panelProcessClock": "時刻合わせ",
+  "panelProcessBus": "プログラム間の通信",
+  "panelProcessTimer": "定期実行",
+  "panelProcessConsole": "本体のログイン画面",
+  "panelProcessRights": "権限の管理",
+  "panelProcessUpdate": "ソフトの更新とインストール",
+  "panelProcessFirewall": "ファイアウォール",
+  "panelProcessMail": "メール",
+  "panelProcessDatabase": "データベース",
+  "panelProcessScript": "スクリプト",
+  "panelProcessShell": "コマンドライン",
+  "panelProcessTransfer": "ファイル転送",
+  "panelProcessShare": "ファイル共有",
+  "panelProcessDownload": "ダウンロード",
+  "panelProcessBackup": "バックアップと圧縮",
+  "panelProcessVideo": "動画の変換",
+  "panelProcessPhotos": "フォトアルバム",
+  "panelProcessMedia": "動画と音楽",
+  "panelProcessCode": "コードの保管",
+  "panelProcessVpn": "仮想プライベート網",
+  "panelProcessTunnel": "外部へのトンネル",
+  "panelProcessMonitor": "サーバー監視",
+  "panelProcessHoster": "事業者の管理ツール",
+  "panelProcessDisk": "ディスク管理",
+  "panelProcessMiner": "マイニングウイルスの可能性",
+  "panelDockerAppFiles": "アプリ本体",
+  "panelAgentFolderNameInvalid": "名前に「/」は使えません。先頭を「.」にすることもできません。",
+  "panelRouteTidy": "整列",
+  "panelRouteShowAll": "全体を表示",
+  "panelRouteZoomIn": "拡大",
+  "panelRouteZoomOut": "縮小",
+  "panelRouteDragHint": "丸い点を出口までドラッグすると、そこから出ていきます",
+  "panelRouteTapHint": "ラインをタップしてから、出口をタップ",
+  "panelRouteTapTargetHint": "次に、行き先をタップ",
+  "panelRouteLineOffTip": "「{name}」を使っている端末は切断されます。",
+  "@panelRouteLineOffTip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelFilesHome": "ホーム",
+  "panelFilesConfig": "システム設定",
+  "panelFilesDisk": "ディスク全体",
+  "panelFilesKindFolder": "フォルダー",
+  "panelFilesKindConfig": "設定ファイル",
+  "panelFilesKindCode": "コード",
+  "panelFilesKindVideo": "動画",
+  "panelFilesKindAudio": "音楽",
+  "panelFilesKindArchive": "圧縮ファイル",
+  "panelFilesKindDocument": "文書",
+  "panelFilesKindSheet": "表",
+  "panelFilesKindKey": "鍵や証明書",
+  "panelFilesKindData": "データ",
+  "panelFilesKindProgram": "プログラム",
+  "panelFilesKindLink": "ショートカット",
+  "panelFilesKindSpecial": "システム用",
+  "panelFilesNobody": "誰も不可",
+  "panelFilesOwnerOnly": "所有者だけ",
+  "panelFilesOwnerGroup": "所有者とグループ",
+  "panelFilesEveryone": "全員",
+  "panelFilesNameInvalid": "この名前は使えません",
+  "panelFilesNameSlash": "名前に「/」は使えません",
+  "panelFilesNameLong": "名前が長すぎます",
+  "panelFilesChanged": "更新日時",
+  "panelFilesSize": "サイズ",
+  "panelFilesUpload": "アップロード",
+  "panelFilesDownload": "ダウンロード",
+  "panelFilesNewFolder": "新しいフォルダー",
+  "panelFilesForward": "進む",
+  "panelFilesBackward": "戻る",
+  "panelFilesShowHidden": "隠しファイルを表示",
+  "panelFilesMoveTo": "移動先…",
+  "panelFilesCopyPath": "パスをコピー",
+  "panelFilesDetails": "情報",
+  "panelFilesEmpty": "まだ何もありません",
+  "panelFilesOnlyHidden": "隠しファイルだけがあります",
+  "panelFilesGone": "このフォルダーはありません",
+  "panelFilesTooMany": "数が多いため、最初の {count} 件だけを表示しています",
+  "@panelFilesTooMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelFilesReadOnly": "システムが使う場所なので、見るだけで変更はできません",
+  "panelFilesSystemItem": "サーバーに必要なため、名前の変更や移動、削除はできません",
+  "panelFilesDeleteTitle": "「{name}」を削除しますか？",
+  "@panelFilesDeleteTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelFilesDeleteFile": "削除すると元に戻せません。",
+  "panelFilesDeleteLink": "ショートカットだけが消え、元のファイルは残ります。",
+  "panelFilesDeleteFolder": "中の {count} 件も一緒に削除され、元に戻せません。",
+  "@panelFilesDeleteFolder": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelFilesDeleteFolderMany": "中の {count} 件以上も一緒に削除され、元に戻せません。",
+  "@panelFilesDeleteFolderMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelFilesDeleteEmpty": "中は空です。",
+  "panelFilesMoveInside": "自分自身の中には移動できません",
+  "panelFilesMoveSlow": "量が多いため、サーバーがまだ移動中です。しばらくしてから更新してください",
+  "panelFilesCannotOpen": "この種類のファイルはここでは開けません。ダウンロードして見ますか？",
+  "panelFilesTooLargeToOpen": "ファイルが大きすぎてここでは開けません。ダウンロードして見ますか？",
+  "panelFilesSpecialItem": "システム専用のため、開いて見る内容はありません",
+  "panelFilesUploadTaken": "「{name}」はすでにあります。",
+  "@panelFilesUploadTaken": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelFilesUploadTakenMany": "{count} 件の名前がすでに使われています。",
+  "@panelFilesUploadTakenMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelFilesKeepBoth": "名前を変えて送る",
+  "panelFilesWaiting": "待機中",
+  "panelFilesUploaded": "アップロードしました",
+  "panelFilesDownloaded": "ダウンロードしました",
+  "panelFilesShowInFolder": "フォルダーを開く",
+  "panelFilesPhoneTooLarge": "ファイルが大きすぎてスマートフォンでは保存できません。パソコンでダウンロードしてください。",
+  "panelFilesLocation": "場所",
+  "panelFilesOwner": "所有者",
+  "panelFilesWhoReads": "見られる人",
+  "panelFilesWhoWrites": "変更できる人",
+  "panelFilesPointsTo": "リンク先",
+  "panelFilesInside": "中身",
+  "panelFilesEdited": "未保存の変更があります",
+  "panelFilesEditConflict": "編集中に、このファイルが別の場所で変更されました。",
+  "panelFilesEditGone": "編集中に、このファイルが別の場所で削除されました。",
+  "panelFilesReload": "読み込み直す",
+  "panelFilesOverwrite": "自分の内容で上書き",
+  "panelFilesTextTooLarge": "文字が多すぎます。ここで保存できるのは 1 MB までです。",
+  "panelReachShort": "中国からの到達性",
+  "panelAccountShort": "アカウント",
+  "panelHermesGatewayStopConfirm": "チャットアプリでの自動返信を停止しますか？もう一度起動するまで、サーバーを再起動しても止まったままです。",
+  "panelHermesGatewayConnect": "チャットアプリを接続",
+  "panelHermesGatewayElsewhere": "チャットアプリを接続するには、サーバーに {account} でログインして hermes gateway setup を実行してください。そのアカウントが自分で動かしているサービスはここに表示されません。",
+  "@panelHermesGatewayElsewhere": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
+  "panelFilesDiscard": "保存しない",
+  "panelHermesProviderChange": "変更",
+  "panelHermesModelElsewhere": "変わるのはモデルだけです。プロバイダーを変えるには、サーバーに {account} でログインして hermes model を実行してください。",
+  "@panelHermesModelElsewhere": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
+  "panelClockTime": "{half} {time}",
+  "@panelClockTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "half": {
+        "type": "String"
+      }
+    }
+  },
+  "panelServerPortBusy": "ポート {port} は別のプログラムが使っています。そのプログラムを止めてから、もう一度試してください。",
+  "@panelServerPortBusy": {
+    "placeholders": {
+      "port": {
+        "type": "String"
+      }
+    }
+  },
+  "panelTrafficPlanResetDay": "毎月のリセット日",
+  "panelUsageAbout": "約 {used} / {quota}",
+  "@panelUsageAbout": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "quota": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSpeedCosts": "通信量を少し使います",
+  "panelSpeedCost": "今回は約 {size} 使いました",
+  "@panelSpeedCost": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "guardTunnelDesc": "接続中の通信はトンネルを通ります。キルスイッチがない場合、切断やエラーの後は直接外に出ます。",
+  "systemLockdown": "キルスイッチ",
+  "systemLockdownOff": "キルスイッチがオフです",
+  "systemLockdownDesc": "Android の VPN 設定で、Myntra の「常時接続 VPN」と「VPN 以外の接続のブロック」をオンにしてください。トンネルが切れても、通信が直接外に出なくなります。",
+  "openVpnSettings": "VPN 設定を開く",
+  "aiOnAndroid": "Android スマホでの AI アプリの使用はおすすめしません。アカウントが停止されるおそれがあります",
+  "aiOnAndroidDesc": "Android スマホで Claude や ChatGPT などの AI アプリを使うことはおすすめしません。アカウント停止などの問題につながるおそれがあります。\n\nAndroid アプリは、端末の言語、タイムゾーン、SIM の通信事業者と国を読み取れ、VPN がオンであることもわかります。Myntra はこれらを変えることも隠すこともできません。出口 IP と一致しないと、アカウントが制限または停止されることがあります。\n\nAI アプリはパソコンで使ってください。",
+  "fingerprintRoots": "ルート証明書",
+  "fingerprintRootsAdded": "{count} 件追加",
+  "fingerprintRootChannel": "学術チャネル",
+  "fingerprintRootsForWeb": "サイトに使用可能",
+  "fingerprintRootsForOther": "Wi-Fi 認証などのみ",
+  "fingerprintRootChannelTip": "高リスク：このコンピューターは、中国の学術アクセスチャネル（scholar.edu.cn）のルート証明書を信頼しています。このチャネルを通る通信は、ページの内容もパスワードも相手側で復号できます。削除し、専用ブラウザーでアカウントにログインしないでください。",
+  "fingerprintRootBrowserTip": "高リスク：中国の学術アクセスチャネル（scholar.edu.cn）の専用ブラウザーがインストールされています。相手側の証明書を最初から信頼しており、開いたページはパスワードも含めて復号できます。そこでアカウントにログインしないでください。",
+  "fingerprintRootWebTip": "システムに最初から入っていた証明書ではありません。その鍵を持つ人は、どのサイトにもなりすまし、そこでの操作を読み取れます。広告ブロッカーやデバッグツール、職場が追加することがあります。心当たりがなければ削除してください。",
+  "fingerprintRootOtherTip": "多くは職場や学校の Wi-Fi に接続したときに残ったものです。このコンピューターのすべてのアプリが名前を読み取り、行ったことのある場所を推測できます。",
+  "fingerprintRootRemoval": "このコンピューターから削除しますか？必要とするネットワークやアプリは、もう一度信頼を求めるか、使えなくなります。",
+  "fingerprintRootAlert": "ページの内容を読み取られるおそれがあります",
+  "fingerprintRootAdBlocker": "広告ブロッカー",
+  "fingerprintRootDeveloper": "デバッグ・開発ツール",
+  "fingerprintRootAntivirus": "ウイルス対策ソフト",
+  "fingerprintRootWorkplace": "職場のネットワーク管理",
+  "fingerprintRootUntil": "{date} まで",
+  "fingerprintRootForeignTip": "{country}のものです。{expected}の現地ユーザーらしくありません。",
+  "fingerprintRootLocalTip": "{country}のもので、現地ユーザーらしく見えます。",
+  "fingerprintRootUnplacedTip": "どの国のものかは分かりません。"
 }

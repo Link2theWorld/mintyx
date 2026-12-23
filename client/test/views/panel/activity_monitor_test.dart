@@ -45,4 +45,16 @@ void main() {
     rate.add(_totals(10, 20), at(110));
     expect((rate.up, rate.down), (0, 0));
   });
+
+  test('traffic that resumes after a quiet spell is one tick of it, not the '
+      'whole spell', () {
+    final rate = PanelTrafficRate()
+      ..add(_totals(0, 0), at(0))
+      ..add(_totals(3000, 3000), at(2))
+      ..add(_totals(3000, 3000), at(80));
+    expect((rate.up, rate.down), (0, 0));
+
+    rate.add(_totals(6000, 9000), at(302));
+    expect((rate.up, rate.down), (100, 200));
+  });
 }

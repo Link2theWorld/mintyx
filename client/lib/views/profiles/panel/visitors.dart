@@ -24,7 +24,7 @@ Future<void> openPanelVisitorEditor(
 }) {
   return showFormSheet<void>(
     context: context,
-    props: SheetProps(backgroundColor: SkyColors.of(context).paper),
+    props: panelSheetProps(context),
     builder: (_) => PanelVisitorForm(server: server, visitor: visitor),
   );
 }

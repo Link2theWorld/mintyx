@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -378,6 +379,23 @@ func TestShareLinksLeaveOutWhatNoLinkCarries(t *testing.T) {
 	for i, link := range links {
 		if link != "" {
 			t.Errorf("mapping %d encoded to %q", i, link)
+		}
+	}
+}
+
+func TestShareLinksKeepLongNumbersAsDigits(t *testing.T) {
+	var params ProxiesParams
+	err := json.Unmarshal([]byte(`{"proxies":[
+		{"name":"n","type":"trojan","server":"a.example","port":443,"password":12345678},
+		{"name":"m","type":"socks5","server":"a.example","port":1080,"username":"u","password":10000000}
+	]}`), &params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"trojan://12345678@a.example:443#n", "socks5://u:10000000@a.example:1080#m"}
+	for i, link := range handleEncodeShareLinks(params) {
+		if link != want[i] {
+			t.Errorf("link %d = %q, want %q", i, link, want[i])
 		}
 	}
 }

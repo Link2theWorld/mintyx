@@ -19,7 +19,7 @@ const _maxPasswordBytes = 72;
 Future<void> _showSheet(BuildContext context, Widget sheet) {
   return showFormSheet<void>(
     context: context,
-    props: SheetProps(backgroundColor: SkyColors.of(context).paper),
+    props: panelSheetProps(context),
     builder: (_) => sheet,
   );
 }

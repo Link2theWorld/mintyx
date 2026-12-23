@@ -109,8 +109,11 @@ SelfUpdateAsset? get selfUpdateAsset =>
 @visibleForTesting
 Future<bool> Function(Uri uri) launchReleasePage = launchUrl;
 
-ReleaseLine get appReleaseLine =>
-    appPath.isConcord ? ReleaseLine.concord : ReleaseLine.dev;
+ReleaseLine get appReleaseLine => appPath.isConcord
+    ? ReleaseLine.concord
+    : system.isAndroid
+    ? ReleaseLine.android
+    : ReleaseLine.dev;
 
 const _builtReleaseTag = String.fromEnvironment('RELEASE_TAG');
 

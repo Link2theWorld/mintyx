@@ -18,6 +18,20 @@ typedef _ExitsData = ({
   List<PanelLine> lines,
 });
 
+/// Times every exit again; the readings come in as the panel takes them.
+Future<void> measurePanelExits(WidgetRef ref, String serverId) async {
+  try {
+    await ref.read(panelAdminProvider.notifier).measureExitLatencies(serverId);
+  } on PanelException catch (error) {
+    dialogs.showBanner(
+      panelErrorMessage(error),
+      level: error.status == 429 ? BannerLevel.info : BannerLevel.error,
+    );
+  } catch (error) {
+    dialogs.showBanner(panelErrorMessage(error), level: BannerLevel.error);
+  }
+}
+
 /// The exits a panel's lines can leave through, and which way each line and
 /// exit hands its traffic on.
 class PanelExitsView extends ConsumerStatefulWidget {
@@ -71,25 +85,14 @@ class _PanelExitsViewState extends ConsumerState<PanelExitsView>
     if (_measuring) {
       return;
     }
-    final admin = ref.read(panelAdminProvider.notifier);
     setState(() {
       _measuring = true;
     });
-    try {
-      await admin.measureExitLatencies(_serverId);
-    } on PanelException catch (error) {
-      dialogs.showBanner(
-        panelErrorMessage(error),
-        level: error.status == 429 ? BannerLevel.info : BannerLevel.error,
-      );
-    } catch (error) {
-      dialogs.showBanner(panelErrorMessage(error), level: BannerLevel.error);
-    } finally {
-      if (mounted) {
-        setState(() {
-          _measuring = false;
-        });
-      }
+    await measurePanelExits(ref, _serverId);
+    if (mounted) {
+      setState(() {
+        _measuring = false;
+      });
     }
   }
 
@@ -186,6 +189,9 @@ class _PanelExitsViewState extends ConsumerState<PanelExitsView>
 
   /// True once the page may close: the edits went out or were dropped.
   Future<bool> _leave(PanelRoutingDraft draft) async {
+    if (_applying) {
+      return false;
+    }
     final appLocalizations = context.appLocalizations;
     final apply = await dialogs.showMessage(
       title: appLocalizations.panelExitRoutingPending,
@@ -339,7 +345,7 @@ class _ExitsBody extends StatelessWidget {
       slivers: [
         SliverPadding(
           padding: context.listInsets.page().copyWith(
-            top: context.sectionsTopPadding,
+            top: context.contentTopPadding,
             bottom: 16 + context.bottomInset,
           ),
           sliver: SliverMainAxisGroup(
@@ -481,20 +487,29 @@ class _ExitItem extends ConsumerWidget {
               : '${panelExitRegionLabel(appLocalizations, exit.region)} · '
                     '$description',
         ),
-        trailing: _Latency(latency: latency, refreshing: refreshing),
+        trailing: PanelExitLatencyText(
+          latency: latency,
+          refreshing: refreshing,
+        ),
         onPressed: () => openPanelExitEditor(context, serverId, exit: exit),
       ),
     );
   }
 }
 
-class _Latency extends StatelessWidget {
-  const _Latency({required this.latency, required this.refreshing});
+class PanelExitLatencyText extends StatelessWidget {
+  const PanelExitLatencyText({
+    super.key,
+    required this.latency,
+    required this.refreshing,
+    this.style = AppTextStyle.subheadline,
+  });
 
   static const _slowMs = 250;
 
   final PanelExitLatency? latency;
   final bool refreshing;
+  final AppTextStyle style;
 
   @override
   Widget build(BuildContext context) {
@@ -527,10 +542,7 @@ class _Latency extends StatelessWidget {
       message: latency.error,
       child: Text(
         text,
-        style: AppTextStyle.subheadline
-            .of(context)
-            .toTabular
-            .copyWith(color: color),
+        style: style.of(context).toTabular.copyWith(color: color),
       ),
     );
   }

@@ -19,7 +19,6 @@ data class VpnOptions(
     val ipv6: Boolean,
     val dnsHijacking: Boolean,
     val accessControlProps: AccessControlProps,
-    val allowBypass: Boolean,
     val systemProxy: Boolean,
     val bypassDomain: List<String>,
     val stack: String,

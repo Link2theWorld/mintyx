@@ -42,6 +42,10 @@ extension type CoreController._(CoreHandlerInterface _interface)
     _ => true,
   };
 
+  /// Whether the phone's own VPN service holds the TUN. The Core then has no
+  /// kill switch, and reports its guard as off throughout a run.
+  bool get hostOwnsTun => _interface is CoreLib;
+
   /// A failed Concord run that the block still stands for has not stopped.
   bool get concordStopped => switch (_interface) {
     ConcordService(:final running, :final holdsRun) => !running && !holdsRun,

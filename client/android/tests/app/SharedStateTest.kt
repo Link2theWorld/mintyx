@@ -44,7 +44,6 @@ class SharedStateTest {
                   "acceptList": ["a.b"],
                   "rejectList": ["c.d"]
                 },
-                "allowBypass": false,
                 "systemProxy": true,
                 "bypassDomain": ["example.test"],
                 "stack": "gvisor",
@@ -80,7 +79,7 @@ class SharedStateTest {
     fun `the constructed default keeps every fallback Flutter relies on`() {
         val defaults = SharedState()
 
-        assertEquals("FlClash", defaults.currentProfileName)
+        assertEquals("Myntra", defaults.currentProfileName)
         assertEquals("Stop", defaults.stopText)
         assertEquals(false, defaults.onlyStatisticsProxy)
         assertEquals(true, defaults.showStopAction)
@@ -97,7 +96,7 @@ class SharedStateTest {
 
         assertNotNull(state)
         assertEquals("Starting VPN...", state.startTip)
-        assertEquals("FlClash", state.currentProfileName)
+        assertEquals("Myntra", state.currentProfileName)
         assertNull(state.vpnOptions)
         assertNull(state.setupParams)
     }

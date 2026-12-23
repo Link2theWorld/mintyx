@@ -33,6 +33,10 @@ Future<Map<String, Object?>> _decodeResponse(
 abstract mixin class ServiceListener {
   void onServiceEvent(CoreEvent event) {}
 
+  /// Android takes a start before it asks for consent and tells here once the
+  /// service is up.
+  void onServiceStarted() {}
+
   void onServiceStopped([ServiceStartFailure? failure]) {}
 
   /// iOS answers Core calls from the tunnel's Core while the tunnel is up and
@@ -72,6 +76,12 @@ class Service {
               (listener) => listener.onServiceEvent(event),
             );
           }
+          break;
+        case 'started':
+          if (call.arguments != _commandRevision || !_startRequested) {
+            break;
+          }
+          _dispatch('start report', (listener) => listener.onServiceStarted());
           break;
         case 'stopped':
           final report = call.arguments as Map<Object?, Object?>;
@@ -179,6 +189,11 @@ class Service {
       return null;
     }
     return DateTime.fromMillisecondsSinceEpoch(ms);
+  }
+
+  /// Whether Android itself blocks traffic outside the tunnel.
+  Future<bool> isLockdown() async {
+    return await methodChannel.invokeMethod<bool>('isLockdown') ?? false;
   }
 
   bool get hasListeners {

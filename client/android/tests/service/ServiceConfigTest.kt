@@ -21,7 +21,6 @@ private fun vpnOptions(port: Int) = VpnOptions(
         acceptList = listOf("com.example.accepted"),
         rejectList = listOf("com.example.rejected"),
     ),
-    allowBypass = true,
     systemProxy = false,
     bypassDomain = listOf("example.test"),
     stack = "system",
@@ -33,7 +32,7 @@ class ServiceConfigTest {
     fun `notification params default to the app name and stop label`() {
         val defaults = NotificationParams()
 
-        assertEquals("FlClash", defaults.title)
+        assertEquals("Myntra", defaults.title)
         assertEquals("STOP", defaults.stopText)
         assertEquals(false, defaults.onlyStatisticsProxy)
         assertEquals(true, defaults.showStopAction)

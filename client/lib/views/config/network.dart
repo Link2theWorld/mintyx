@@ -63,19 +63,6 @@ ConfigToggleItem _networkToggle({
   );
 }
 
-class VPNItem extends ConsumerWidget {
-  const VPNItem({super.key});
-
-  @override
-  Widget build(BuildContext context, ref) {
-    return _vpnToggle(
-      title: (l) => 'VPN',
-      select: (state) => state.enable,
-      update: (state, value) => state.copyWith(enable: value),
-    );
-  }
-}
-
 class TUNItem extends ConsumerWidget {
   const TUNItem({super.key});
 
@@ -87,19 +74,6 @@ class TUNItem extends ConsumerWidget {
       onChanged: _tunWriter(
         (state, value) => state.copyWith.tun(enable: value),
       ),
-    );
-  }
-}
-
-class AllowBypassItem extends ConsumerWidget {
-  const AllowBypassItem({super.key});
-
-  @override
-  Widget build(BuildContext context, ref) {
-    return _vpnToggle(
-      title: (l) => l.allowBypass,
-      select: (state) => state.allowBypass,
-      update: (state, value) => state.copyWith(allowBypass: value),
     );
   }
 }
@@ -512,17 +486,13 @@ class VpnSections extends ConsumerWidget {
     final authenticationEnable = ref.watch(
       networkSettingProvider.select((state) => state.authentication.enable),
     );
-    // An iOS tunnel is always a VPN, and every app goes through it.
-    final android = system.isAndroid;
     return Column(
       children: [
-        if (android) generateSection(items: const [VPNItem()]),
         generateSection(
           title: 'VPN',
           items: [
             const VpnSystemProxyItem(),
             const BypassDomainItem(),
-            if (android) const AllowBypassItem(),
             const Ipv6Item(),
             const DNSHijackingItem(),
           ],

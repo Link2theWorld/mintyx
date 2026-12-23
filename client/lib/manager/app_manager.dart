@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/common/root_certificates.dart';
 import 'package:fl_clash/common/system_dns.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/providers/fingerprint.dart';
 import 'package:fl_clash/providers/mitm.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
@@ -24,6 +26,8 @@ class AppStateManager extends ConsumerStatefulWidget {
 
 class _AppStateManagerState extends ConsumerState<AppStateManager>
     with WidgetsBindingObserver {
+  var _warned = false;
+
   @override
   void initState() {
     super.initState();
@@ -62,6 +66,9 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
         ref.read(setupActionProvider.notifier).syncSuspend();
       }
     });
+    ref.listenManual(isStartProvider, (_, running) {
+      if (running) unawaited(_warnOfAcademicChannel());
+    });
     if (system.isMacOS && !safeModeBuild) {
       unawaited(restoreLegacySystemDns());
     }
@@ -71,6 +78,31 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  /// Once a run, as the tunnel starts: people count on it to hide what they do.
+  Future<void> _warnOfAcademicChannel() async {
+    if (_warned) return;
+    final List<RootCertificate>? roots;
+    try {
+      roots = await ref.read(systemIdentityHostProvider)?.rootCertificates();
+    } on Object catch (error) {
+      commonPrint.log(compactError(error), logLevel: LogLevel.warning);
+      return;
+    }
+    if (!mounted || _warned || !(roots?.any(isAcademicChannelRoot) ?? false)) {
+      return;
+    }
+    _warned = true;
+    final l = currentAppLocalizations;
+    final looks = await dialogs.showMessage(
+      title: l.fingerprintRootAlert,
+      message: TextSpan(text: l.fingerprintRootChannelTip),
+      confirmText: l.view,
+    );
+    if (looks == true && mounted) {
+      ref.read(currentPageLabelProvider.notifier).toPage(PageLabel.fingerprint);
+    }
   }
 
   void _updateVisible(AppLifecycleState? state) {

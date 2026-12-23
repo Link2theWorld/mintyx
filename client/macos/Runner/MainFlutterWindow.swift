@@ -25,6 +25,7 @@ class MainFlutterWindow: NSWindow {
         LoginKeyChannel.register(with: flutterViewController.engine.binaryMessenger)
         DefaultBrowserChannel.register(with: flutterViewController.engine.binaryMessenger)
         PrivacyChannel.register(with: flutterViewController.engine.binaryMessenger)
+        RootCertificateChannel.register(with: flutterViewController.engine.binaryMessenger)
         super.awakeFromNib()
     }
     override public func order(_ place: NSWindow.OrderingMode, relativeTo otherWin: Int) {

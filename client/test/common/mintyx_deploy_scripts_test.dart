@@ -238,6 +238,26 @@ void main() {
   });
 
   group('POSIX sh script execution', () {
+    test('passwd_field reads /etc/passwd where getent is missing', () async {
+      if (Platform.isWindows) {
+        return;
+      }
+      final bin = await Directory.systemTemp.createTemp('mintyx_passwd_');
+      addTearDown(() => bin.delete(recursive: true));
+      for (final tool in ['awk', 'cut']) {
+        final found = await Process.run('/bin/sh', ['-c', 'command -v $tool']);
+        await Link(
+          p.join(bin.path, tool),
+        ).create((found.stdout as String).trim());
+      }
+      final result = await Process.run(
+        '/bin/sh',
+        ['-c', '${mintyxPasswdFieldFunction}passwd_field root 3'],
+        environment: {'PATH': bin.path},
+      );
+      expect(result.stdout, '0\n');
+    });
+
     test(
       'install-file, file-sha256, setup-key, and reset-password run under /bin/sh',
       () async {

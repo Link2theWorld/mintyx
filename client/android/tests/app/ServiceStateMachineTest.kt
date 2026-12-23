@@ -29,7 +29,6 @@ private fun vpnOptions(enable: Boolean = true, stack: String = "gvisor") = VpnOp
         acceptList = emptyList(),
         rejectList = emptyList(),
     ),
-    allowBypass = false,
     systemProxy = true,
     bypassDomain = emptyList(),
     stack = stack,

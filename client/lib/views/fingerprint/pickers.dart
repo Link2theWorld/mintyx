@@ -1,7 +1,9 @@
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/fingerprint_report.dart';
+import 'package:fl_clash/common/root_certificates.dart';
 import 'package:fl_clash/common/system_identity.dart';
 import 'package:fl_clash/features/form/selection_sheet.dart';
+import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/ui/ui.dart';
 import 'package:fl_clash/views/profiles/panel/settings_time_zones.dart';
 import 'package:flutter/widgets.dart';
@@ -88,6 +90,57 @@ Future<Browser?> pickBrowser(BuildContext context, SystemIdentity identity) =>
       others: identity.browsers,
       labelOf: (browser) => browser.name,
     );
+
+/// The one to look at, the ones that open pages first.
+Future<RootCertificate?> pickRootCertificate(
+  BuildContext context,
+  List<RootCertificate> roots,
+  FingerprintWording wording,
+) {
+  final l = context.appLocalizations;
+  SelectionSection<RootCertificate> section(
+    String label,
+    bool Function(RootCertificate root) holds,
+  ) => SelectionSection(
+    label: label,
+    items: roots.where(holds).toList(),
+    subtitleBuilder: (_, root) {
+      final facts = wording.rootFactsOf(root);
+      return facts.isEmpty ? null : facts;
+    },
+  );
+  return showNestedSheet<RootCertificate>(
+    context,
+    builder: (context) => SelectionSheet<RootCertificate>(
+      title: l.fingerprintRoots,
+      sections: [
+        section(l.fingerprintRootChannel, isAcademicChannelRoot),
+        section(
+          l.fingerprintRootsForWeb,
+          (root) => root.isForWeb && !isAcademicChannelRoot(root),
+        ),
+        section(l.fingerprintRootsForOther, (root) => !root.isForWeb),
+      ],
+      labelBuilder: (root) => root.name,
+      titleBuilder: (root, title) {
+        final (mark, tone) = verdictMark(
+          context,
+          wording.expectation?.rootVerdict(root) ?? CheckVerdict.neutral,
+        );
+        return Row(
+          spacing: 10,
+          children: [
+            if (root.home case final country?) CountryFlag(country, size: 20),
+            Expanded(child: title),
+            if (mark != null) GlyphIcon(mark, size: 18, color: tone),
+          ],
+        );
+      },
+      selectedOf: (_) => null,
+      onSelected: (root) => Navigator.of(context).pop(root),
+    ),
+  );
+}
 
 /// Nodes carry no country but the one in their name, so the ones that say so
 /// come first and the choice stays with the person.

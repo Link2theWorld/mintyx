@@ -8,6 +8,9 @@ import com.follow.clash.common.sendBroadcast
 import com.follow.clash.core.Core
 
 interface ManagedService {
+    val isLockdown: Boolean
+        get() = false
+
     fun start()
 
     fun stop()

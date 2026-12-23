@@ -18,7 +18,7 @@ Future<void> openPanelRemoteLineEditor(
 }) {
   return showFormSheet<void>(
     context: context,
-    props: SheetProps(backgroundColor: SkyColors.of(context).paper),
+    props: panelSheetProps(context),
     builder: (_) =>
         _RemoteLineForm(server: server, visitor: visitor, line: line),
   );

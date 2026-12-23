@@ -178,16 +178,19 @@ void main() {
 
       final field = tester.widget<EditableText>(find.byType(EditableText));
       expect(field.focusNode.hasPrimaryFocus, isTrue);
-      expect(shown(tester).take(16).toList(), [
-        'Sections',
-        for (final tab in PanelDesktopTab.values) tab.label(appLocalizations),
-        'Management',
-        for (final page in PanelManagePage.values) page.label(appLocalizations),
-        'Servers',
-      ]);
+      expect(
+        shown(tester).take(16).toList(),
+        [
+          'Sections',
+          for (final tab in PanelDesktopTab.values) tab.label(appLocalizations),
+          'Management',
+          for (final page in PanelManagePage.values)
+            page.label(appLocalizations),
+        ].take(16).toList(),
+      );
       expect(highlighted(tester), 'Overview');
 
-      await press(tester, LogicalKeyboardKey.arrowDown, times: 14);
+      await press(tester, LogicalKeyboardKey.arrowDown, times: 16);
       expect(highlighted(tester), 'Fresno');
       final end = shown(tester);
       expect(end.sublist(end.length - 3), ['Servers', 'Osaka', 'Fresno']);
@@ -302,14 +305,14 @@ void main() {
       await tester.pump();
       expect(highlighted(tester), 'Lines');
 
-      await press(tester, LogicalKeyboardKey.arrowDown, times: 13);
+      await press(tester, LogicalKeyboardKey.arrowDown, times: 15);
       expect(highlighted(tester), 'Fresno');
       final viewport = tester.getRect(list());
       final last = tester.getRect(find.text('Fresno'));
       expect(last.top, greaterThanOrEqualTo(viewport.top));
       expect(last.bottom, lessThanOrEqualTo(viewport.bottom));
 
-      await press(tester, LogicalKeyboardKey.arrowUp, times: 14);
+      await press(tester, LogicalKeyboardKey.arrowUp, times: 16);
       expect(highlighted(tester), 'Overview');
       expect(
         tester.getRect(find.text('Sections')).top,
@@ -332,9 +335,9 @@ void main() {
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: Offset.zero);
     addTearDown(mouse.removePointer);
-    await mouse.moveTo(tester.getCenter(find.text('Apps')));
+    await mouse.moveTo(tester.getCenter(find.text('App Center')));
     await tester.pump();
-    expect(highlighted(tester), 'Apps');
+    expect(highlighted(tester), 'App Center');
 
     await tester.tap(find.text('Attacks'), kind: PointerDeviceKind.mouse);
     await tester.pumpAndSettle();

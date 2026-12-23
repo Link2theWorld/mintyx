@@ -160,7 +160,7 @@ class _PanelReachViewState extends ConsumerState<PanelReachView>
     unawaited(
       showFormSheet<void>(
         context: context,
-        props: SheetProps(backgroundColor: SkyColors.of(context).paper),
+        props: panelSheetProps(context),
         builder: (_) => PanelReachForm(serverId: _id, config: config),
       ),
     );
@@ -216,7 +216,7 @@ class _PanelReachViewState extends ConsumerState<PanelReachView>
       slivers: [
         SliverPadding(
           padding: context.listInsets.page().copyWith(
-            top: context.sectionsTopPadding,
+            top: context.contentTopPadding,
             bottom: 16 + context.bottomInset,
           ),
           sliver: SliverMainAxisGroup(

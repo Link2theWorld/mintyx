@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/service_probe.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/plugins/app.dart';
 import 'package:fl_clash/providers/node_exits.dart';
 import 'package:fl_clash/providers/outbound_ip.dart';
 import 'package:fl_clash/providers/providers.dart';
@@ -495,6 +496,12 @@ class _Footnote extends ConsumerWidget {
           glyph: AppGlyphs.lockOpen,
           label: appLocalizations.allowDirect,
           onPressed: ref.read(commonActionProvider.notifier).allowDirect,
+        ),
+      if (protection.canLockDown)
+        SkyIconButton(
+          glyph: AppGlyphs.settings,
+          label: appLocalizations.openVpnSettings,
+          onPressed: () => unawaited(app?.openVpnSettings()),
         ),
     ];
     final note = protection.note;

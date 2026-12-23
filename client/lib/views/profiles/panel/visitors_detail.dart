@@ -137,7 +137,7 @@ class _VisitorBody extends ConsumerWidget {
       slivers: [
         SliverPadding(
           padding: context.listInsets.page().copyWith(
-            top: context.sectionsTopPadding,
+            top: context.contentTopPadding,
             bottom: 16 + context.bottomInset,
           ),
           sliver: SliverMainAxisGroup(

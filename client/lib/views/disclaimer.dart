@@ -2,6 +2,7 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
+import 'package:fl_clash/views/ai_notice.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,13 +23,17 @@ class DisclaimerView extends StatelessWidget {
 
   static const _maxContentWidth = 720.0;
 
+  List<({Glyph glyph, String text})> _points(AppLocalizations l) => [
+    (glyph: AppGlyphs.proxies, text: l.disclaimerPointNoService),
+    (glyph: AppGlyphs.block, text: l.disclaimerPointProhibited),
+    (glyph: AppGlyphs.gavel, text: l.disclaimerPointLawful),
+    (glyph: AppGlyphs.eyeOff, text: l.disclaimerPointNoGuarantee),
+    (glyph: AppGlyphs.wifiOff, text: l.disclaimerPointSystem),
+    (glyph: AppGlyphs.lock, text: l.disclaimerPointPrivacy),
+  ];
+
   List<({String title, String content})> _terms(AppLocalizations l) => [
-    (
-      title: l.disclaimerSoftwareTitle,
-      content:
-          '${l.disclaimerSoftwareContent}\n\n${l.disclaimerNoServiceStatement}',
-    ),
-    (title: l.disclaimerUsageTitle, content: l.disclaimerUsageContent),
+    (title: l.disclaimerSoftwareTitle, content: l.disclaimerSoftwareContent),
     (
       title: l.disclaimerProhibitedTitle,
       content: l.disclaimerProhibitedContent,
@@ -37,16 +42,11 @@ class DisclaimerView extends StatelessWidget {
       title: l.disclaimerResponsibilityTitle,
       content: l.disclaimerResponsibilityContent,
     ),
-    (
-      title: l.disclaimerThirdPartyTitle,
-      content: l.disclaimerThirdPartyContent,
-    ),
+    (title: l.disclaimerLimitsTitle, content: l.disclaimerLimitsContent),
+    (title: l.disclaimerSystemTitle, content: l.disclaimerSystemContent),
     (title: l.disclaimerWarrantyTitle, content: l.disclaimerWarrantyContent),
-    (title: l.disclaimerLiabilityTitle, content: l.disclaimerLiabilityContent),
     (title: l.disclaimerPrivacyTitle, content: l.disclaimerPrivacyContent),
     (title: l.disclaimerLicenseTitle, content: l.disclaimerLicenseContent),
-    (title: l.disclaimerChangesTitle, content: l.disclaimerChangesContent),
-    (title: l.disclaimerAcceptTitle, content: l.disclaimerAcceptContent),
   ];
 
   static const _mobileGutter = 16.0;
@@ -135,7 +135,15 @@ class DisclaimerView extends StatelessWidget {
 
   List<Widget> _buildTerms(AppLocalizations appLocalizations) {
     return [
-      _DisclaimerIntro(text: appLocalizations.disclaimerDesc),
+      if (system.isAndroid)
+        const Padding(
+          padding: EdgeInsets.only(bottom: 16),
+          child: AiNoticeCard(),
+        ),
+      _DisclaimerIntro(
+        text: appLocalizations.disclaimerDesc,
+        points: _points(appLocalizations),
+      ),
       for (final (index, term) in _terms(appLocalizations).indexed)
         _DisclaimerTerm(
           index: index + 1,
@@ -148,12 +156,16 @@ class DisclaimerView extends StatelessWidget {
 
 class _DisclaimerIntro extends StatelessWidget {
   final String text;
+  final List<({Glyph glyph, String text})> points;
 
-  const _DisclaimerIntro({required this.text});
+  const _DisclaimerIntro({required this.text, required this.points});
+
+  static const _glyphSize = 20.0;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
+    final style = AppTextStyle.subheadline.of(context).copyWith(height: 1.6);
     return DecoratedBox(
       decoration: ShapeDecoration(
         color: context.raisedSurfaceLevel.colorOf(colorScheme),
@@ -161,19 +173,32 @@ class _DisclaimerIntro extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.all(20),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            GlyphIcon(AppGlyphs.gavel, size: 28, color: colorScheme.primary),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Text(
-                text,
-                style: AppTextStyle.subheadline
-                    .of(context)
-                    .copyWith(color: colorScheme.onSurfaceVariant, height: 1.6),
-              ),
+            Text(
+              text,
+              style: style.copyWith(color: colorScheme.onSurfaceVariant),
             ),
+            for (final point in points)
+              Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      height: style.fontSize! * style.height!,
+                      child: GlyphIcon(
+                        point.glyph,
+                        size: _glyphSize,
+                        color: colorScheme.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(child: Text(point.text, style: style)),
+                  ],
+                ),
+              ),
           ],
         ),
       ),
@@ -235,25 +260,51 @@ class _DisclaimerTerm extends StatelessWidget {
   }
 }
 
+/// Paragraphs parted by a blank line; a line that opens with [_bullet] is a list
+/// item and wraps clear of its mark.
 class _TermParagraphs extends StatelessWidget {
   final String text;
 
   const _TermParagraphs(this.text);
+
+  static const _bullet = '• ';
+
+  Widget _buildLine(String line, TextStyle style) {
+    if (!line.startsWith(_bullet)) {
+      return Text(line, style: style);
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Text(_bullet.trimRight(), style: style),
+        ),
+        Expanded(child: Text(line.substring(_bullet.length), style: style)),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final style = AppTextStyle.subheadline
         .of(context)
         .copyWith(color: context.colorScheme.onSurfaceVariant, height: 1.6);
-    final paragraphs = text.split('\n\n');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final (index, paragraph) in paragraphs.indexed)
-          Padding(
-            padding: EdgeInsets.only(top: index == 0 ? 0 : 10),
-            child: Text(paragraph, style: style),
-          ),
+        for (final (index, paragraph) in text.split('\n\n').indexed)
+          for (final (row, line) in paragraph.split('\n').indexed)
+            Padding(
+              padding: EdgeInsets.only(
+                top: row > 0
+                    ? 4
+                    : index > 0
+                    ? 10
+                    : 0,
+              ),
+              child: _buildLine(line, style),
+            ),
       ],
     );
   }
@@ -325,12 +376,30 @@ class _ConsentBar extends StatelessWidget {
     );
   }
 
+  Widget _buildTip(BuildContext context, {TextAlign? textAlign}) {
+    return Text(
+      context.appLocalizations.disclaimerConsentTip,
+      textAlign: textAlign,
+      style: AppTextStyle.footnote
+          .of(context)
+          .copyWith(color: context.colorScheme.onSurfaceVariant),
+    );
+  }
+
   Widget _buildCompactActions(BuildContext context) {
-    return Row(
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(child: _buildExitButton(context)),
-        const SizedBox(width: 12),
-        Expanded(child: _buildAgreeButton(context)),
+        _buildTip(context, textAlign: TextAlign.center),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(child: _buildExitButton(context)),
+            const SizedBox(width: 12),
+            Expanded(child: _buildAgreeButton(context)),
+          ],
+        ),
       ],
     );
   }
@@ -338,7 +407,8 @@ class _ConsentBar extends StatelessWidget {
   Widget _buildActions(BuildContext context) {
     return Row(
       children: [
-        const Spacer(),
+        Expanded(child: _buildTip(context)),
+        const SizedBox(width: 24),
         _buildExitButton(context),
         const SizedBox(width: 12),
         _buildAgreeButton(context),
@@ -468,7 +538,7 @@ class _RestateDialogState extends State<_RestateDialog> {
   @override
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
-    final statement = appLocalizations.disclaimerNoServiceStatement;
+    final statement = appLocalizations.disclaimerRestateStatement;
     // Typing the statement out takes hundreds of presses on a remote.
     if (RemoteFocusAdapter.isEnabledOf(context)) {
       return _buildDialog(

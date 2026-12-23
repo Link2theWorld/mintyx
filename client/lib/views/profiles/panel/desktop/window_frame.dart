@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:fl_clash/common/common.dart';
@@ -281,6 +280,7 @@ class _PanelWindowViewState extends State<PanelWindowView>
                 child: _WindowContent(
                   key: ValueKey(widget.serverId),
                   window: _window,
+                  onLeave: () => widget.windows.leave(_window),
                   focused: widget.focused,
                   pageBuilder: widget.pageBuilder,
                 ),
@@ -438,11 +438,13 @@ class _WindowContent extends StatefulWidget {
   const _WindowContent({
     super.key,
     required this.window,
+    required this.onLeave,
     required this.focused,
     required this.pageBuilder,
   });
 
   final PanelWindow window;
+  final VoidCallback onLeave;
   final bool focused;
   final WidgetBuilder pageBuilder;
 
@@ -452,7 +454,7 @@ class _WindowContent extends StatefulWidget {
 
 class _WindowContentState extends State<_WindowContent> {
   final _navigatorKey = GlobalKey<NavigatorState>();
-  late final _sheets = _SheetObserver(widget.window);
+  late final _routes = _RouteObserver(widget.window);
   final _scope = FocusScopeNode(debugLabel: 'panel window');
 
   @override
@@ -476,7 +478,7 @@ class _WindowContentState extends State<_WindowContent> {
   void dispose() {
     widget.window
       ..detachNavigator(_navigatorKey)
-      ..sheetsUp = 0;
+      ..routes.clear();
     _scope.dispose();
     super.dispose();
   }
@@ -489,9 +491,8 @@ class _WindowContentState extends State<_WindowContent> {
     });
   }
 
-  Route<void> _firstRoute() => PageRouteBuilder<void>(
-    transitionDuration: Duration.zero,
-    reverseTransitionDuration: Duration.zero,
+  Route<void> _firstRoute() => _FirstRoute(
+    onLeave: () => widget.onLeave(),
     pageBuilder: (context, _, _) => widget.pageBuilder(context),
   );
 
@@ -529,7 +530,7 @@ class _WindowContentState extends State<_WindowContent> {
                     child: HeroControllerScope.none(
                       child: Navigator(
                         key: _navigatorKey,
-                        observers: [_sheets],
+                        observers: [_routes],
                         onGenerateInitialRoutes: (_, _) => [_firstRoute()],
                       ),
                     ),
@@ -544,34 +545,51 @@ class _WindowContentState extends State<_WindowContent> {
   }
 }
 
-/// Keeps [PanelWindow.sheetsUp] to the popups over the window's pages.
-class _SheetObserver extends NavigatorObserver {
-  _SheetObserver(this.window);
+/// The page a window opens on. Leaving it takes the window along, which keeps
+/// showing it on its way out.
+class _FirstRoute extends PageRouteBuilder<void> {
+  _FirstRoute({required this.onLeave, required super.pageBuilder})
+    : super(
+        transitionDuration: Duration.zero,
+        reverseTransitionDuration: Duration.zero,
+      );
+
+  final VoidCallback onLeave;
+
+  @override
+  bool didPop(void result) {
+    if (willHandlePopInternally) {
+      return super.didPop(result);
+    }
+    onLeave();
+    return false;
+  }
+}
+
+/// Keeps [PanelWindow.routes] to what the window's navigator shows.
+class _RouteObserver extends NavigatorObserver {
+  _RouteObserver(this.window);
 
   final PanelWindow window;
 
-  void _count(Route<Object?>? route, int by) {
-    if (route is PopupRoute) {
-      window.sheetsUp = math.max(0, window.sheetsUp + by);
-    }
-  }
-
   @override
   void didPush(Route<Object?> route, Route<Object?>? previousRoute) =>
-      _count(route, 1);
+      window.routes.add(route);
 
   @override
   void didPop(Route<Object?> route, Route<Object?>? previousRoute) =>
-      _count(route, -1);
+      window.routes.remove(route);
 
   @override
   void didRemove(Route<Object?> route, Route<Object?>? previousRoute) =>
-      _count(route, -1);
+      window.routes.remove(route);
 
   @override
   void didReplace({Route<Object?>? newRoute, Route<Object?>? oldRoute}) {
-    _count(oldRoute, -1);
-    _count(newRoute, 1);
+    final at = oldRoute == null ? -1 : window.routes.indexOf(oldRoute);
+    if (at >= 0 && newRoute != null) {
+      window.routes[at] = newRoute;
+    }
   }
 }
 

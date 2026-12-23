@@ -29,7 +29,7 @@ fn valid_tun(name: &str) -> bool {
 pub(super) fn render_pf_rules(
     tun_interface: Option<&str>,
     lan: &[IpNet],
-    allow_root: bool,
+    core_gid: Option<u32>,
     ssh: &[u16],
 ) -> String {
     // With state, pf passes a TCP connection by its first packet alone, which
@@ -39,8 +39,13 @@ pub(super) fn render_pf_rules(
         writeln!(rules, "pass out quick on {tun} all").unwrap();
     }
     rules.push_str(&ssh_rules(lan, ssh));
-    if allow_root {
-        rules.push_str("pass out quick proto { tcp udp } user root\n");
+    // Root alone would let out every daemon that names the adapter itself.
+    if let Some(gid) = core_gid {
+        writeln!(
+            rules,
+            "pass out quick proto {{ tcp udp }} user root group {gid}"
+        )
+        .unwrap();
     }
     for server in DHCP_V4 {
         writeln!(
@@ -190,6 +195,8 @@ fn valid_token(token: &str) -> bool {
         && token.parse::<u64>().is_ok()
 }
 
+#[cfg(all(target_os = "macos", concord_edition))]
+pub(crate) use platform::core_bypass_gid;
 #[cfg(target_os = "macos")]
 pub(super) use platform::{
     disable_strict, enable_strict, engage, hold, open_pause, open_strict, release, repair,
@@ -201,7 +208,10 @@ pub(crate) use platform::{read_root, remove_root, write_root};
 #[cfg(target_os = "macos")]
 mod platform {
     use super::*;
-    use crate::killswitch::{parse_lan_prefixes, GuardState, GuardStatus};
+    use crate::killswitch::{
+        parse_lan_prefixes, random_u32, GuardState, GuardStatus, CORE_GID_BASE, CORE_GID_SPAN,
+    };
+    use once_cell::sync::OnceCell;
     use std::ffi::CString;
     use std::fs::{self, File, OpenOptions};
     use std::io::{self, Read, Write};
@@ -214,6 +224,13 @@ mod platform {
     const RUNTIME_DIR: &str = "/private/var/run";
     const DAEMON_GID: u32 = 1;
     static FILE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+    static CORE_BYPASS_GID: OnceCell<u32> = OnceCell::new();
+
+    /// The group this Helper gives its Core and lets out. The rule asks for root
+    /// as well, so an account group with the same number gains nothing.
+    pub(crate) fn core_bypass_gid() -> u32 {
+        *CORE_BYPASS_GID.get_or_init(|| CORE_GID_BASE + random_u32() % CORE_GID_SPAN)
+    }
 
     fn pfctl(input: &str, args: &[&str]) -> io::Result<String> {
         let mut child = Command::new("/sbin/pfctl")
@@ -395,7 +412,8 @@ mod platform {
         enable()
     }
 
-    fn install_boot(core: &Path, lan: &[IpNet], allow_root: bool) -> io::Result<()> {
+    /// No Core runs yet at boot, so these rules let none out; its run loads its own.
+    fn install_boot(core: &Path, lan: &[IpNet]) -> io::Result<()> {
         let core = core
             .to_str()
             .filter(|_| core.is_absolute())
@@ -406,11 +424,7 @@ mod platform {
                     "the boot guard requires an absolute UTF-8 Core path",
                 )
             })?;
-        write_root(
-            BOOT_RULES,
-            render_pf_rules(None, lan, allow_root, &[]),
-            0o644,
-        )?;
+        write_root(BOOT_RULES, render_pf_rules(None, lan, None, &[]), 0o644)?;
         write_root(
             BOOT_DAEMON,
             render_boot_daemon_plist(core, BOOT_RULES, STRICT),
@@ -521,8 +535,13 @@ mod platform {
         let strict_before = strict_lan()?.is_some();
         remember_ssh_ports(ssh)?;
         let guarded: &[u16] = if strict || strict_before { ssh } else { &[] };
-        apply(&render_pf_rules(Some(interface), &lan, true, guarded))?;
-        install_boot(core, &lan, !strict && !strict_before)?;
+        apply(&render_pf_rules(
+            Some(interface),
+            &lan,
+            Some(core_bypass_gid()),
+            guarded,
+        ))?;
+        install_boot(core, &lan)?;
         if strict && !strict_before {
             write_strict(&lan)?;
         }
@@ -537,8 +556,8 @@ mod platform {
             Some(lan) => lan,
             None => boot_lan()?,
         };
-        apply(&render_pf_rules(None, &lan, false, &[]))?;
-        install_boot(core, &lan, false)?;
+        apply(&render_pf_rules(None, &lan, None, &[]))?;
+        install_boot(core, &lan)?;
         status()
     }
 
@@ -643,10 +662,10 @@ mod platform {
         apply(&render_pf_rules(
             interface,
             &lan,
-            interface.is_some(),
+            interface.map(|_| core_bypass_gid()),
             &stored_ssh_ports()?,
         ))?;
-        install_boot(core, &lan, false)?;
+        install_boot(core, &lan)?;
         write_strict(&lan)?;
         status()
     }
@@ -668,8 +687,13 @@ mod platform {
             Some(_) => stored_ssh_ports()?,
             None => Vec::new(),
         };
-        apply(&render_pf_rules(interface, &lan, interface.is_some(), &ssh))?;
-        install_boot(core, &lan, interface.is_some() && strict.is_none())?;
+        apply(&render_pf_rules(
+            interface,
+            &lan,
+            interface.map(|_| core_bypass_gid()),
+            &ssh,
+        ))?;
+        install_boot(core, &lan)?;
         status()
     }
 
@@ -693,13 +717,13 @@ mod tests {
 
     #[test]
     fn running_rules_match_the_macos_exceptions_in_order() {
-        let rules = render_pf_rules(Some("utun7"), &[], true, &[]);
+        let rules = render_pf_rules(Some("utun7"), &[], Some(1_950_000_016), &[]);
         assert_eq!(
             rules,
             concat!(
                 "pass quick on lo0 all no state\n",
                 "pass out quick on utun7 all\n",
-                "pass out quick proto { tcp udp } user root\n",
+                "pass out quick proto { tcp udp } user root group 1950000016\n",
                 "pass out quick inet proto udp from any port 68 to 255.255.255.255/32 port 67\n",
                 "pass out quick inet proto udp from any port 68 to 10.0.0.0/8 port 67\n",
                 "pass out quick inet proto udp from any port 68 to 172.16.0.0/12 port 67\n",
@@ -719,7 +743,7 @@ mod tests {
             "192.168.3.0/24".parse().unwrap(),
             "fd00::1/128".parse().unwrap(),
         ];
-        let rules = render_pf_rules(None, &lan, false, &[]);
+        let rules = render_pf_rules(None, &lan, None, &[]);
         assert!(!rules.contains("user root"));
         assert!(!rules.contains("on utun"));
         assert!(rules.ends_with(concat!(
@@ -731,13 +755,13 @@ mod tests {
     }
 
     #[test]
-    fn non_strict_boot_rules_keep_root_but_not_a_tun_or_unrequested_lan() {
-        let rules = render_pf_rules(None, &[], true, &[]);
-        assert!(rules.contains("user root"));
+    fn boot_rules_let_out_no_core_tun_or_unrequested_lan() {
+        let rules = render_pf_rules(None, &[], None, &[]);
+        assert!(!rules.contains("user root"));
         assert!(!rules.contains("pass out quick on "));
         assert!(!rules.contains("pass out quick to "));
         assert_eq!(
-            render_pf_rules(Some("utun1\npass out quick all"), &[], true, &[]),
+            render_pf_rules(Some("utun1\npass out quick all"), &[], None, &[]),
             rules
         );
     }
@@ -781,21 +805,23 @@ mod tests {
         let opened = opened_rules(&[], &[]);
         assert_eq!(opened, "pass out all no state label \"myntra-opened\"\n");
         assert!(!blocks(&opened));
-        assert!(blocks(&render_pf_rules(None, &[], false, &[])));
+        assert!(blocks(&render_pf_rules(None, &[], None, &[])));
     }
 
     #[test]
-    fn strict_ssh_keeps_to_the_tunnel_and_the_lan_before_root_is_let_out() {
+    fn strict_ssh_keeps_to_the_tunnel_and_the_lan_before_the_core_is_let_out() {
         let lan = ["192.168.3.0/24".parse().unwrap()];
-        let rules = render_pf_rules(Some("utun7"), &lan, true, &[22, 7608]);
+        let rules = render_pf_rules(Some("utun7"), &lan, Some(1_950_000_016), &[22, 7608]);
         assert!(rules.starts_with(concat!(
             "pass quick on lo0 all no state\n",
             "pass out quick on utun7 all\n",
             "pass out quick proto tcp to 192.168.3.0/24 port { 22 7608 }\n",
             "block return out quick proto tcp to any port { 22 7608 }\n",
-            "pass out quick proto { tcp udp } user root\n",
+            "pass out quick proto { tcp udp } user root group 1950000016\n",
         )));
-        assert!(!render_pf_rules(Some("utun7"), &lan, true, &[]).contains("port { "));
+        assert!(
+            !render_pf_rules(Some("utun7"), &lan, Some(1_950_000_016), &[]).contains("port { ")
+        );
     }
 
     #[test]

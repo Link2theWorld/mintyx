@@ -209,6 +209,10 @@ class App extends AppIconSource {
     return methodChannel.invokeMethod<bool>('openAppSettings');
   }
 
+  Future<bool> openVpnSettings() async {
+    return await methodChannel.invokeMethod<bool>('openVpnSettings') ?? false;
+  }
+
   Future<({bool user, bool system, bool root})> locateCaCertificate(
     List<int> der,
   ) async {

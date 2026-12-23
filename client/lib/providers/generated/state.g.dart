@@ -654,7 +654,7 @@ final class VpnOptionsProvider
   }
 }
 
-String _$vpnOptionsHash() => r'8572d43f4359f7089aa0aae9adee755ee224b06b';
+String _$vpnOptionsHash() => r'22e069cc23fe316b5dcb8f019a8c3b1159b1f3c9';
 
 @ProviderFor(AccessControlState)
 final accessControlStateProvider = AccessControlStateProvider._();
@@ -2475,6 +2475,51 @@ final class IsStartProvider extends $FunctionalProvider<bool, bool, bool>
 }
 
 String _$isStartHash() => r'f8bcefa8515c44fbe14876a5fc6676110508e9b2';
+
+/// Whether the run asked for carries traffic yet.
+
+@ProviderFor(isRunUp)
+final isRunUpProvider = IsRunUpProvider._();
+
+/// Whether the run asked for carries traffic yet.
+
+final class IsRunUpProvider extends $FunctionalProvider<bool, bool, bool>
+    with $Provider<bool> {
+  /// Whether the run asked for carries traffic yet.
+  IsRunUpProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'isRunUpProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$isRunUpHash();
+
+  @$internal
+  @override
+  $ProviderElement<bool> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  bool create(Ref ref) {
+    return isRunUp(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(bool value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<bool>(value),
+    );
+  }
+}
+
+String _$isRunUpHash() => r'e3b70100ddf5dd3846337c7e569970280dc45ba0';
 
 @ProviderFor(proxiesTabControllerState)
 final proxiesTabControllerStateProvider = ProxiesTabControllerStateProvider._();

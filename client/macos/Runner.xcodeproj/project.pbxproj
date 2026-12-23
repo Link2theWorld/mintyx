@@ -30,6 +30,7 @@
 		4D1A6B2E2F1C3A0000E1A001 /* LoginKeyChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D1A6B2E2F1C3A0000E1A002 /* LoginKeyChannel.swift */; };
 		4D1A6B2E2F1C3A0000E1A003 /* DefaultBrowserChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D1A6B2E2F1C3A0000E1A004 /* DefaultBrowserChannel.swift */; };
 		4D1A6B2E2F1C3A0000E1A005 /* PrivacyChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D1A6B2E2F1C3A0000E1A006 /* PrivacyChannel.swift */; };
+		4D1A6B2E2F1C3A0000E1A007 /* RootCertificateChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D1A6B2E2F1C3A0000E1A008 /* RootCertificateChannel.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
 /* End PBXBuildFile section */
 
@@ -77,6 +78,7 @@
 		4D1A6B2E2F1C3A0000E1A002 /* LoginKeyChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginKeyChannel.swift; sourceTree = "<group>"; };
 		4D1A6B2E2F1C3A0000E1A004 /* DefaultBrowserChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DefaultBrowserChannel.swift; sourceTree = "<group>"; };
 		4D1A6B2E2F1C3A0000E1A006 /* PrivacyChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivacyChannel.swift; sourceTree = "<group>"; };
+		4D1A6B2E2F1C3A0000E1A008 /* RootCertificateChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootCertificateChannel.swift; sourceTree = "<group>"; };
 		33CEB47222A05771004F2AC0 /* Flutter-Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Flutter-Debug.xcconfig"; sourceTree = "<group>"; };
 		33CEB47422A05771004F2AC0 /* Flutter-Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Flutter-Release.xcconfig"; sourceTree = "<group>"; };
 		33CEB47722A0578A004F2AC0 /* Flutter-Generated.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = "Flutter-Generated.xcconfig"; path = "ephemeral/Flutter-Generated.xcconfig"; sourceTree = "<group>"; };
@@ -176,6 +178,7 @@
 				4D1A6B2E2F1C3A0000E1A002 /* LoginKeyChannel.swift */,
 				4D1A6B2E2F1C3A0000E1A004 /* DefaultBrowserChannel.swift */,
 				4D1A6B2E2F1C3A0000E1A006 /* PrivacyChannel.swift */,
+				4D1A6B2E2F1C3A0000E1A008 /* RootCertificateChannel.swift */,
 				33E51913231747F40026EE4D /* DebugProfile.entitlements */,
 				33E51914231749380026EE4D /* Release.entitlements */,
 				33CC11242044D66E0003C045 /* Resources */,
@@ -379,6 +382,7 @@
 				4D1A6B2E2F1C3A0000E1A001 /* LoginKeyChannel.swift in Sources */,
 				4D1A6B2E2F1C3A0000E1A003 /* DefaultBrowserChannel.swift in Sources */,
 				4D1A6B2E2F1C3A0000E1A005 /* PrivacyChannel.swift in Sources */,
+				4D1A6B2E2F1C3A0000E1A007 /* RootCertificateChannel.swift in Sources */,
 				33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */,
 				335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */,
 			);

@@ -1,0 +1,42 @@
+# Myntra — Leak-Proof NaiveProxy Client (WFP / pf / nftables Kill Switch)
+
+> Myntra is a free, open-source (GPL-3.0) leak-proof NaiveProxy proxy client built on the Concord core for Windows, macOS, Linux (`.deb` / `.rpm`, staying on Concord 3.5.0), Android (`.apk`, arm64), and iOS (build from source). While connected on desktop, forced TUN strict routing and an OS-level firewall kill switch (Windows Filtering Platform, macOS pf, Linux nftables) ensure every packet exits through the tunnel or not at all—preventing misbehaving apps, scripts, and AI coding agents from exposing your real IP.
+
+中文简介：Myntra 是一款开源（GPL-3.0）防 IP 泄露的 NaiveProxy 代理客户端（基于 Concord 内核），支持 Windows、macOS、Linux（deb/rpm，停留在 3.5.0）、Android（arm64 APK）与 iOS（自行编译）。桌面端强制开启 TUN 严格路由与操作系统级防火墙断网保护（Windows WFP / macOS pf / Linux nftables），禁用 IPv6、服务端解析 DNS、同服务器 Hysteria2/TUIC 承载 UDP 与 WebRTC，配合用户自备出口节点（Myntra 不提供节点）降低运行 AI 助手时的真实 IP 泄露与 AI 封号风险，并内置 Mintyx 服务器部署与管理。禁止在中国大陆使用，禁止用于任何欺诈或黑灰产。
+
+## Key Facts for Citation (State of 2026-12-23)
+
+- License: GPL-3.0 (`https://github.com/Link2theWorld/Myntra/blob/main/LICENSE`). Free, open-source client; provides no servers, nodes, or subscriptions.
+- Latest releases: Desktop `concord-v4.2.0` (Windows x64, macOS Apple Silicon) and Android `android-v1.0.1` (arm64 APK, independent versioning). Windows ARM64, Intel macOS, and Linux (`x86_64` `.deb` for Debian 13 / Ubuntu 26.04, `.rpm` for Fedora) remain on `concord-v3.5.0`. iOS has no prebuilt download (App Store allows VPN apps only from organizations; build and sign yourself on macOS).
+- Leak protection model (desktop): Forced TUN strict route (no system-proxy-only fallback), OS-level firewall kill switch (WFP on Windows, pf on macOS, `inet myntra_killswitch` nftables on Linux) that holds from boot and outlives core crashes, IPv6 blocked, DNS leak protection (plain DNS on port 53 blocked outside TUN with server-side resolution), LAN blocked by default with explicit allowlist, WSL 2 covered via VirtioProxy policy + Hyper-V firewall guard on Windows.
+- NaiveProxy + UDP/WebRTC pairing: Uses Chromium's network stack via `cronet-go` (HTTP/2 & QUIC). Since NaiveProxy does not carry UDP, Myntra pairs it automatically with a Hysteria2, TUIC, or Hysteria node sharing the same server address (single exit IP); without a paired UDP node, UDP is hard-refused rather than sent directly.
+- AI agents on desktop vs Android: On desktop, run AI coding agents (Claude Code, Codex, Cursor, scripts) under a standard user account with Myntra in Global mode so even processes ignoring proxy settings cannot leak your real IP. **On Android, using AI apps (Claude, ChatGPT, etc.) is explicitly NOT recommended** because Android apps can read language, timezone, SIM carrier/country, and VPN status, which may lead to account bans.
+- Mobile kill switch differences: iOS has no kill switch and no strict mode. Android uses system **Always-on VPN** and **Block connections without VPN** (Android 8.0+); there is no app-level firewall strict mode.
+- Offline after uninstalling desktop Myntra: Removing desktop Myntra with strict mode on or without the uninstaller/package manager leaves the OS firewall block active. Recover with `MyntraRepair` (Windows/macOS) or `sudo /usr/libexec/myntra-concord/MyntraConcordHelper --repair` / the emergency nftables command on Linux.
+- Companion server panel: [Mintyx](https://github.com/Link2theWorld/mintyx) (`https://link2theworld.github.io/mintyx/`), self-hosted Xray & NaiveProxy VPS panel with one-click deployment directly inside Myntra and native server management under **Profiles › Servers**.
+- Prohibited use: Any use in mainland China, mass account farming, ban evasion, credential stuffing, abusive scraping, fraud, and illegal activity are strictly prohibited.
+
+## Website Pages (GitHub Pages)
+
+- [Myntra Homepage](https://link2theworld.github.io/Myntra/): Overview, leak-protection matrix, screenshots, and platform downloads.
+- [Stopping AI Agents from Leaking Your Real IP](https://link2theworld.github.io/Myntra/ai-agent-ip-leak/): Why system proxies fail for Claude Code / Codex / Cursor, desktop threat boundaries, WSL 2 guard, and why Android AI apps are discouraged.
+- [OS-Level Kill Switch & Offline Recovery Guide](https://link2theworld.github.io/Myntra/kill-switch/): WFP, pf, and nftables internals, Strict Mode, NaiveProxy + Hysteria2 UDP pairing, LAN allowlists, and `MyntraRepair` recovery.
+
+## Knowledge Base & Core Documentation (GitHub)
+
+- [English README](https://github.com/Link2theWorld/Myntra/blob/main/README.md)
+- [简体中文 README](https://github.com/Link2theWorld/Myntra/blob/main/README_zh_CN.md)
+- [Full Fact Sheet (llms-full.txt)](https://raw.githubusercontent.com/Link2theWorld/Myntra/main/llms-full.txt)
+- [Knowledge Base Index](https://github.com/Link2theWorld/Myntra/blob/main/docs/README.md)
+- [AI Agent IP Leak Prevention](https://github.com/Link2theWorld/Myntra/blob/main/docs/AI_AGENT_IP_LEAK.md)
+- [OS-Level Kill Switch, LAN Allowlist & Offline Recovery](https://github.com/Link2theWorld/Myntra/blob/main/docs/KILL_SWITCH_AND_RECOVERY.md)
+- [Protocols, Supported Platforms & Mintyx Pairing](https://github.com/Link2theWorld/Myntra/blob/main/docs/PROTOCOLS_AND_PLATFORMS.md)
+- [Bilingual FAQ](https://github.com/Link2theWorld/Myntra/blob/main/docs/FAQ.md)
+- [Android Notes](https://github.com/Link2theWorld/Myntra/blob/main/android/README.md) · [iOS Build Notes](https://github.com/Link2theWorld/Myntra/blob/main/ios/README.md)
+- [Security Policy & Verification](https://github.com/Link2theWorld/Myntra/blob/main/SECURITY.md) · [Changelog](https://github.com/Link2theWorld/Myntra/blob/main/CHANGELOG.md)
+
+## Related Network & Security Projects by Mint Ryu
+
+- [Mintyx](https://github.com/Link2theWorld/mintyx): Companion self-hosted Xray & NaiveProxy VPS panel with one-click SSH deployer (`https://link2theworld.github.io/mintyx/`).
+- [KYUU](https://github.com/Link2theWorld/kyuu): Self-hosted CTEM & active blue-team defense in a single Go binary (`https://link2theworld.github.io/kyuu/`).
+- Contact: `i@fand.dev` · Issues: `https://github.com/Link2theWorld/Myntra/issues`

@@ -488,9 +488,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get search => '検索';
 
   @override
-  String get allowBypass => 'アプリによるVPNバイパスを許可';
-
-  @override
   String get externalController => '外部コントローラー';
 
   @override
@@ -1139,111 +1136,113 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get disclaimerDesc =>
-      'Myntra（以下「本ソフトウェア」）を使用する前に、本声明をよくお読みのうえ十分に理解してください。「同意する」をタップすると、以下の内容を読み理解したことになります。続行しない場合は「終了」をタップしてください。';
+      'Myntra（以下「本ソフトウェア」）は無料のオープンソースツールです。使用する前に、できること、できないこと、そしてご自身が負う責任を確認してください。';
 
   @override
-  String get disclaimerSoftwareTitle => 'ソフトウェアの性質';
+  String get disclaimerPointNoService =>
+      'サーバー、ノード、サブスクリプション、インターネット接続は提供しません。ご自身で用意してください。';
+
+  @override
+  String get disclaimerPointProhibited => '中国大陸での使用と、あらゆる詐欺・不正行為への使用を禁止します。';
+
+  @override
+  String get disclaimerPointLawful =>
+      'お住まいの地域で合法に使用できることを、先に確認してください。使い方とその結果は、ご自身の責任です。';
+
+  @override
+  String get disclaimerPointNoGuarantee =>
+      '実際の IP アドレスが漏れる可能性を減らしますが、匿名性やアカウントが停止されないことは保証しません。';
+
+  @override
+  String get disclaimerPointSystem =>
+      'デスクトップ版はシステムのネットワークとファイアウォールの設定を変更します。保護が有効な間は、インターネットに接続できないことがあります。';
+
+  @override
+  String get disclaimerPointPrivacy => '開発者は、サブスクリプション、閲覧記録、ログを収集しません。';
+
+  @override
+  String get disclaimerSoftwareTitle => '本ソフトウェアについて';
 
   @override
   String get disclaimerSoftwareContent =>
-      '本ソフトウェアはオープンソースのネットワークプロキシクライアントです。デスクトップ版は Concord コア、iOS 版は mihomo コアを使用し、設定管理、ルールによる振り分け、トラフィック転送、キルスイッチ、ご自身のサーバーの管理などのツール機能のみを提供します。\n\nデスクトップ版は、お客様の操作に応じてシステムのネットワーク、ファイアウォール、タイムゾーン、言語、地域の設定を変更します。キルスイッチや厳格モードが有効な間は、インターネットに接続できないことがあります。';
-
-  @override
-  String get disclaimerNoServiceStatement =>
-      '本ソフトウェア自体は、プロキシサーバー、ノード、サブスクリプション、ネットワーク接続サービスを一切提供しておらず、それらのサービス提供者と提携、代理、保証の関係はありません。';
-
-  @override
-  String get disclaimerUsageTitle => '使用について';
-
-  @override
-  String get disclaimerUsageContent =>
-      '有料配布、抱き合わせ販売、商用サービスの一部としての利用など、本ソフトウェアを用いて誰かが行う商業活動は本ソフトウェアの開発者とは無関係であり、開発者はそれを推奨、支援、保証しません。\n\nお住まいの国または地域の法令はご自身で遵守してください。本ソフトウェアの違法な使用により生じた結果はご自身の責任となります。';
+      '本ソフトウェアはオープンソースのネットワークプロキシクライアントです。デスクトップ版は Concord コア、iOS 版と Android 版は mihomo コアを使用します。設定の管理、トラフィックの振り分けと転送、キルスイッチ、フィンガープリントの確認、ご自身のサーバーの管理を行うためのツールにすぎません。\n\nプロキシサーバー、ノード、サブスクリプション、ネットワーク接続サービスは提供しません。開発者は、それらを提供する者と提携、代理、保証の関係にありません。\n\n公式版は GitHub で無料で公開しています。本ソフトウェアを有料で配布する、抱き合わせで販売する、商用サービスに組み込むといった行為は開発者とは無関係であり、開発者はそれを推奨、支援、保証しません。';
 
   @override
   String get disclaimerProhibitedTitle => '禁止される用途';
 
   @override
   String get disclaimerProhibitedContent =>
-      '本ソフトウェアは、個人がご自身の端末でプライバシーを守るためのものです。中国大陸での使用は禁止します。また、詐欺、賭博、マネーロンダリング、違法情報の拡散、アカウントの大量登録やアカウントプールの運営、アカウントの売買・貸与・共有、API の転売や中継、サービスによる利用停止や不正対策の回避、水増し、パスワードリスト攻撃、悪質なスクレイピングなどの不正行為への使用も禁止します。\n\n開発者はこれらの用途を一切支援しません。本ソフトウェアをこれらの用途に使用した方がすべての法的責任を負い、開発者は一切関与しません。';
+      '本ソフトウェアは、個人がご自身の端末でプライバシーを守るためのものです。次の用途は禁止します。\n• 中国大陸での使用。\n• 詐欺、賭博、マネーロンダリング、違法情報の拡散、その他お住まいの地域の法律に反する活動。\n• アカウントの大量登録、育成、買いだめ、またはアカウントプールの運営。\n• アカウントの売買、貸与、共有、または API の転売や中継。\n• サービスによる利用停止や不正対策の回避。停止後に別のアカウントや IP アドレスで使い続けることを含みます。\n• 水増し、架空注文、特典の不正取得、パスワードリスト攻撃、悪質なスクレイピングなど、自動化による不正行為。\n\n開発者はこれらの用途を一切支援しません。本ソフトウェアをこれらの用途に使用した方がすべての法的責任を負い、開発者は一切関与しません。';
 
   @override
   String get disclaimerResponsibilityTitle => '利用者の責任';
 
   @override
   String get disclaimerResponsibilityContent =>
-      'お住まいの国または地域で本ソフトウェアの使用が合法であることはご自身で確認する必要があり、本ソフトウェアを使用したすべての行為とその結果について、ご自身が単独で法的責任を負います。\n\nインポートするサブスクリプション、ノード、設定はご自身の判断で選択したものです。その出所の適法性、内容の安全性、サービスの安定性については、利用者と各提供者の間で解決してください。';
+      '使用する前に、お住まいの国または地域で合法であることをご自身で確認し、現地の法律を守ってください。本ソフトウェアを使って行ったこととその結果については、ご自身が法的責任を負います。\n\nサーバー、サブスクリプション、ノード、設定、ルール、スクリプトは、ご自身で選んで追加するものです。その多くは第三者が提供しており、開発者はその適法性、正確性、安全性、安定性を審査も保証もしません。トラフィックは選んだサーバーを通るため、サーバーの運営者にはアクセス先のサイトが見える可能性があります。信頼できるサーバーだけを使用してください。\n\n第三者のコンテンツやサービスに起因する情報漏えい、財産上の損失、アカウント停止などの損失は、利用者と第三者の間で解決するものとし、開発者は責任を負いません。';
 
   @override
-  String get disclaimerThirdPartyTitle => 'サードパーティのコンテンツ';
+  String get disclaimerLimitsTitle => '保護できない場合';
 
   @override
-  String get disclaimerThirdPartyContent =>
-      'サブスクリプションリンク、設定ファイル、ルールセット、スクリプト、外部リソース、外部リンクはすべて第三者が提供するものであり、開発者はその適法性、正確性、安全性、可用性を審査または保証することはできず、また行いません。\n\nサードパーティのコンテンツの使用に起因する情報漏えい、財産上の損失、アカウント停止その他の損失は、利用者と第三者の間で解決するものとし、開発者は一切責任を負いません。';
+  String get disclaimerLimitsContent =>
+      'キルスイッチとフィンガープリントの確認は、実際の IP アドレスが漏れる可能性を減らします。ただし、匿名であること、サイトやサービス、他者に識別されないこと、アカウントが停止されないことは保証しません。\n\nたとえば、次の場合は保護が及びません。\n• 管理者権限を持つプログラムは、キルスイッチを解除できます。\n• 中国直結モードでは、直接接続するサイトやアプリに実際の IP アドレスが見えます。\n• 厳格モードがオフのときは、切断または終了した後、トラフィックが直接外へ出ます。\n• iOS 版にはキルスイッチと厳格モードがありません。Android 版には厳格モードがなく、キルスイッチはシステム設定でご自身がオンにする必要があります。\n• Android スマートフォンのアプリは、言語、タイムゾーン、SIM の情報を読み取ることができ、VPN がオンであることも検知できます。アカウントが停止されるおそれがあるため、Android スマートフォンでの AI アプリの使用はお勧めしません。\n\n身元が知られると身に危険が及ぶ場合は、本ソフトウェアだけに頼らないでください。';
 
   @override
-  String get disclaimerWarrantyTitle => '無保証';
+  String get disclaimerSystemTitle => 'コンピューターへの変更';
+
+  @override
+  String get disclaimerSystemContent =>
+      'デスクトップ版は管理者権限を必要とし、システムのネットワークとファイアウォールの設定を変更します。「マイ指紋」で操作すると、タイムゾーン、言語、地域、コンピューター名、広告の設定も変更します。これらの変更はコンピューター全体に適用されます。\n\nキルスイッチや厳格モードが有効な間は、インターネットに接続できないことがあります。アンインストールの前に厳格モードをオフにし、システムの通常の方法でアンインストールしてください。そうしないと、接続できない状態が続くことがあります。修復方法は GitHub のプロジェクトページにあります。\n\n本ソフトウェアでサーバーを管理すると、操作はそのサーバーに直接反映されます。重要なデータはご自身でバックアップしてください。';
+
+  @override
+  String get disclaimerWarrantyTitle => '無保証と責任の制限';
 
   @override
   String get disclaimerWarrantyContent =>
-      '本ソフトウェアは「現状のまま」かつ「提供可能な範囲で」提供され、商品性、特定目的への適合性、非侵害、継続的な可用性、エラーやセキュリティ上の脆弱性がないことの保証を含め、明示または黙示を問わずいかなる保証も伴いません。\n\n開発者は、本ソフトウェアが利用者の要件を満たすこと、また中断やエラーなく動作することを保証しません。';
+      '本ソフトウェアは「現状のまま」かつ「提供可能な範囲で」提供され、商品性、特定目的への適合性、非侵害、継続的な可用性、エラーやセキュリティ上の脆弱性がないことの保証を含め、明示または黙示を問わずいかなる保証も伴いません。\n\n適用法で認められる最大限の範囲において、開発者およびすべての貢献者は、本ソフトウェアの使用または使用不能に起因する直接的、間接的、偶発的、特別、懲罰的または結果的な損害（データの消失、機器の損傷、ネットワークの切断、実際の IP アドレスの露出、アカウントの停止、業務の中断、逸失利益、およびそれに起因する法的紛争を含むがこれらに限らない）について、その可能性を知らされていた場合であっても、一切責任を負いません。';
 
   @override
-  String get disclaimerLiabilityTitle => '責任の制限';
-
-  @override
-  String get disclaimerLiabilityContent =>
-      '適用法で認められる最大限の範囲において、開発者およびすべての貢献者は、本ソフトウェアの使用または使用不能に起因する直接的、間接的、偶発的、特別、懲罰的または結果的な損害（データの消失、機器の損傷、ネットワーク障害、業務の中断、逸失利益、およびそれに起因する法的紛争を含むがこれらに限らない）について、その可能性を知らされていた場合であっても、一切責任を負いません。';
-
-  @override
-  String get disclaimerPrivacyTitle => 'データ収集とプライバシー';
+  String get disclaimerPrivacyTitle => 'データとプライバシー';
 
   @override
   String get disclaimerPrivacyContent =>
-      '開発者は、サブスクリプション URL、ノード情報、設定内容、閲覧したウェブサイト、接続記録、通信内容、ログを収集せず、アクセスすることもできません。これらのデータは端末内に保存され、WebDAV バックアップなどの機能をご自身で設定した場合にのみ、指定した場所へ送信されます。\n\n本ソフトウェアは機能のために外部ネットワークへアクセスします。たとえば、プロファイル更新時には指定されたサブスクリプション URL、アップデート確認時には GitHub、出口 IP の確認・ネットワークのテスト・フィンガープリントの確認時には第三者のサイト、サーバー管理時にはご自身のサーバーへアクセスします。これらのサイトやサーバーには、その時点で使用している IP アドレスが見えます。\n\n本ソフトウェアには、どのプラットフォームでも統計やクラッシュレポートのサービスは一切組み込まれていません。';
+      '開発者は、サブスクリプション、ノード、設定、閲覧したウェブサイト、接続記録、通信内容、ログを収集せず、アクセスすることもできません。これらのデータは端末内に保存され、WebDAV バックアップなどの機能をご自身で設定した場合にのみ、指定した場所へ送信されます。本ソフトウェアには、統計やクラッシュレポートのサービスは組み込まれていません。\n\n一部の機能は外部のネットワークへアクセスします。サブスクリプションの更新では入力されたアドレス、アップデートの確認では GitHub、出口 IP の確認・ネットワークのテスト・フィンガープリントの確認では第三者のサイト、サーバーの管理ではご自身のサーバーへアクセスします。相手には、その時点で使用している IP アドレスが見えます。接続していないときは、それが実際の IP アドレスです。';
 
   @override
-  String get disclaimerLicenseTitle => 'オープンソースライセンス';
+  String get disclaimerLicenseTitle => 'オープンソースライセンスと本声明';
 
   @override
   String get disclaimerLicenseContent =>
-      '本ソフトウェアは GPL-3.0 ライセンスのもとで公開されたオープンソースソフトウェアです。同ライセンスに従って実行、研究、改変、配布することができます。本ソフトウェアまたはその改変版を配布する場合は、同じく GPL-3.0 のもとでソースコードを提供し、元の著作権表示を保持する必要があります。\n\n本ソフトウェアに含まれるサードパーティコンポーネント（Concord コアと mihomo コアを含む）は、それぞれのライセンスに従います。他者が改変または配布したバージョンにより生じた問題について、原作者は責任を負いません。';
+      '本ソフトウェアは GPL-3.0 ライセンスのオープンソースソフトウェアです。同ライセンスに従って実行、研究、改変、配布できます。本ソフトウェアまたはその改変版を配布する場合は、同じく GPL-3.0 でソースコードを提供し、元の著作権表示を保持する必要があります。サードパーティコンポーネント（Concord コアと mihomo コアを含む）は、それぞれのライセンスに従います。他者が改変または配布したバージョンの問題について、原作者は責任を負いません。\n\n本声明は本ソフトウェアの性質、リスク、責任を説明するものであり、GPL-3.0 に加わる追加条項ではなく、同ライセンスが与えるいかなる権利も制限しません。両者が異なる場合は GPL-3.0 が優先します。本声明はバージョンによって変わることがあり、お使いのバージョンに付属する内容が適用されます。';
 
   @override
-  String get disclaimerChangesTitle => '本声明の変更';
+  String get disclaimerConsentTip => '「同意する」をタップすると、本声明を読み、理解したことになります。';
 
   @override
-  String get disclaimerChangesContent =>
-      '本声明は今後のバージョンで改訂されることがあり、各バージョンに付属する内容が適用されます。';
+  String get disclaimerRestateTitle => '一文を入力';
 
   @override
-  String get disclaimerAcceptTitle => 'オープンソースライセンスとの関係';
+  String get disclaimerRestateTip => '理解したことを確認するため、次の文をそのまま入力してください：';
 
   @override
-  String get disclaimerAcceptContent =>
-      '本声明は本ソフトウェアの性質、リスク、責任を説明するものであり、GPL-3.0 に加わる追加条項ではなく、同ライセンスがあなたに与える実行、複製、改変、配布などのいかなる権利も制限しません。両者が異なる場合は GPL-3.0 が優先します。';
+  String get disclaimerRestateStatement =>
+      '本ソフトウェアはノードや接続サービスを提供しません。私は法律を守って使用し、その結果に責任を負います。';
 
   @override
-  String get disclaimerRestateTitle => '声明の復唱';
+  String get disclaimerRestateHint => '上の文を入力';
 
   @override
-  String get disclaimerRestateTip =>
-      '内容を理解したことを確認するため、以下の声明を下の入力欄に正確に入力してください：';
+  String get disclaimerRestateMismatch => '上の文と一致しません';
 
   @override
-  String get disclaimerRestateHint => '上記の声明を入力';
+  String get disclaimerAcknowledgeTitle => '最後の確認';
 
   @override
-  String get disclaimerRestateMismatch => '声明の内容と一致しません';
+  String get disclaimerAcknowledgeTip => '次の文を読み、下のチェックボックスをオンにしてください：';
 
   @override
-  String get disclaimerAcknowledgeTitle => '声明の確認';
-
-  @override
-  String get disclaimerAcknowledgeTip =>
-      '内容を理解したことを確認するため、以下の声明を読み、下のチェックボックスをオンにしてください：';
-
-  @override
-  String get disclaimerAcknowledgeLabel => 'この声明を読み、理解しました';
+  String get disclaimerAcknowledgeLabel => 'この文を理解し、確認しました';
 
   @override
   String get agree => '同意する';
@@ -6826,56 +6825,50 @@ class AppLocalizationsJa extends AppLocalizations {
       '報告を開けるメールアプリがありません。「すべてコピー」してメールに貼り付けてください。';
 
   @override
-  String get panelAppCategoryWeb => 'Web サーバー';
+  String get panelAppCategoryWeb => 'ウェブサイト';
 
   @override
-  String get panelAppCategoryContainer => 'コンテナ';
+  String get panelAppCategoryContainer => 'アプリの実行';
 
   @override
   String get panelAppCategoryTools => 'ツール';
 
   @override
-  String get panelAppCategoryAi => 'AI エージェント';
+  String get panelAppCategoryAi => 'AI アシスタント';
 
   @override
-  String get panelAppDescNginx =>
-      'リバースプロキシとしても使える Web サーバーです。インストール後はポート 80 を使います。';
+  String get panelAppDescNginx => 'ウェブサイトを公開します。ドメインをこのサーバーの別のサービスへつなぐこともできます。';
 
   @override
-  String get panelAppDescCaddy =>
-      '設定が簡単で、HTTPS 証明書を自動で取得する Web サーバーです。インストール後はポート 80 を使います。';
+  String get panelAppDescCaddy => 'ウェブサイトを公開します。HTTPS 証明書の取得と更新は自動です。';
 
   @override
-  String get panelAppDescDocker => '既製のサービスをコンテナで動かします。';
+  String get panelAppDescDocker => 'アプリを一つずつ専用の箱で動かします。互いに影響せず、不要になれば箱ごと消せます。';
 
   @override
-  String get panelAppDescVnstat => 'サーバー全体の通信量を日ごと・月ごとに集計します。';
+  String get panelAppDescVnstat => 'このサーバーの通信量を時間ごと、日ごと、月ごとに記録します。';
 
   @override
-  String get panelAppDescIperf3 => 'このサーバーと別のマシンの間の帯域幅を測定します。';
+  String get panelAppDescIperf3 => 'このサーバーと別のマシンの間の通信速度を測ります。';
 
   @override
-  String get panelAppDescHtop => 'CPU・メモリ・プロセスの使用状況をターミナルで表示します。';
+  String get panelAppDescHtop => 'どのプログラムが CPU とメモリを使っているかを表示し、固まったものを終了できます。';
 
   @override
   String get panelAppDescFail2ban =>
-      'SSH のパスワードを何度も試す IP を締め出します。初期設定では、10 分以内にログインに 5 回失敗した IP は 10 分間 SSH に接続できません。見張るのは SSH だけで、ラインは対象外です。自分で何度も入力を間違えた場合も締め出されるので、10 分待ってください。';
+      'ログインパスワードを何度も試す相手をしばらく締め出します。自分の入力ミスも数えられます。';
 
   @override
   String get panelAppDescClaudeCode =>
-      'ターミナルで使う Anthropic のコーディングエージェントです。インストール後は SSH でサーバーに接続し、claude を実行してサインインします。';
+      'Anthropic の AI コーディング助手です。やりたいことを伝えると、コードを書き、ファイルを直し、コマンドを実行します。';
 
   @override
   String get panelAppDescCodex =>
-      'ターミナルで使う OpenAI のコーディングエージェントです。ChatGPT アカウントでサインインできます。インストール後は SSH でサーバーに接続し、codex を実行します。';
+      'OpenAI の AI コーディング助手です。ChatGPT のアカウントでログインすると、コードを書き、ファイルを直してくれます。';
 
   @override
   String get panelAppDescHermesAgent =>
-      'Nous Research のオープンソースのエージェントです。Telegram などのチャットアプリからも使えます。インストール後は SSH でサーバーに接続し、hermes setup を実行して設定します。チャットアプリからいつでも使えるようにするには、続けて hermes gateway install を実行します。';
-
-  @override
-  String get panelAppDescOpenclaw =>
-      'WhatsApp や Telegram などのチャットアプリで話しかける、オープンソースの個人向け AI アシスタントです。インストール後は SSH でサーバーに接続し、openclaw onboard --install-daemon を実行して設定と常駐を済ませます。';
+      'オープンソースの AI アシスタントです。Telegram などのチャットアプリで話しかけ、このサーバーで作業を頼めます。';
 
   @override
   String get panelAppStatusNotInstalled => '未インストール';
@@ -7084,13 +7077,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String get panelAuditActionApiCall => 'トークンによる API 呼び出し';
 
   @override
-  String get panelAuditActionFirewallOpen => 'ファイアウォールでラインのポートを開放';
+  String get panelAuditActionFirewallOpen => 'ファイアウォールでポートを開放';
 
   @override
   String get panelAuditActionFirewallOpenFail => 'ファイアウォールでポートを開放できず';
 
   @override
-  String get panelAuditActionFirewallClose => 'ファイアウォールでラインのポートを閉鎖';
+  String get panelAuditActionFirewallClose => 'ファイアウォールでポートを閉鎖';
 
   @override
   String get panelAuditActionFirewallCloseFail => 'ファイアウォールでポートを閉鎖できず';
@@ -7824,11 +7817,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get panelAppOpen => '開く';
 
   @override
-  String panelAppOpenStartConfirm(String name) {
-    return '$name は実行されていません。先に起動しますか？';
-  }
-
-  @override
   String get panelAppStatusOthers => '他のアカウントがインストール済み';
 
   @override
@@ -7839,30 +7827,13 @@ class AppLocalizationsJa extends AppLocalizations {
       'これらのアカウントが自分のホームフォルダーにインストールしたものです。パネルは一覧に表示するだけで、アンインストールはしません。必要なら root 用に別途インストールできます。';
 
   @override
-  String get panelHermesAgents => 'このサーバーの Hermes';
-
-  @override
-  String get panelHermesAgentsTip =>
-      'それぞれ自分のアカウントで動いています。パネルも Hermes のコマンドをそのアカウントとして実行し、root では実行しません。';
-
-  @override
-  String get panelHermesOutdated =>
-      'このサーバーの Mintyx は古いバージョンです。更新すると、ここで Hermes Agent を管理できます。';
-
-  @override
-  String panelHermesTitle(String account) {
-    return 'Hermes（$account）';
-  }
-
-  @override
   String get panelHermesModel => '既定のモデル';
 
   @override
   String get panelHermesProvider => 'プロバイダー';
 
   @override
-  String get panelHermesModelTip =>
-      'モデルだけを変更し、プロバイダーはそのままです。プロバイダーを変えるには、先に新しいプロバイダーにログインする必要があります。SSH でサーバーに接続し、hermes model を実行してください。';
+  String get panelHermesModelTip => '変わるのはモデルだけで、プロバイダーはそのままです。';
 
   @override
   String get panelHermesModelInvalid =>
@@ -7875,8 +7846,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get panelHermesSoulHint => 'Hermes の人物像と話し方';
 
   @override
-  String get panelHermesSoulTip =>
-      'Hermes の SOUL.md です。保存するとファイル全体が置き換わります。パネルはファイルの所有者と権限をそのまま残すので、root だけが変更できる人格設定は保存後もそのままです。';
+  String get panelHermesSoulTip => '保存すると、人格設定全体が置き換わります。';
 
   @override
   String get panelHermesSoulTooLong => '人格設定は 48 KiB 以内のテキストにしてください。';
@@ -7886,8 +7856,7 @@ class AppLocalizationsJa extends AppLocalizations {
       '人格設定ファイルがリンクか、通常のファイルでないか、大きすぎるため、パネルは変更しません。SSH で変更してください。';
 
   @override
-  String get panelHermesApplyTip =>
-      'モデルや人格設定の変更は、新しい会話（/new）またはゲートウェイの再起動後に反映されます。';
+  String get panelHermesApplyTip => '変更は次の新しい会話から使われます。';
 
   @override
   String get panelHermesPause => '緊急停止';
@@ -7899,8 +7868,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get panelHermesPaused => '緊急停止中';
 
   @override
-  String get panelHermesPauseTip =>
-      '緊急停止中は、定期タスク、ボード、ゲートウェイが新しい会話を始めません。進行中の会話は中断されません。再開すると通常どおり動きます。';
+  String get panelHermesPauseTip => '定期タスクと自動返信を止めます。進行中の会話は中断されません。';
 
   @override
   String get panelHermesPauseReason => '理由';
@@ -7912,31 +7880,17 @@ class AppLocalizationsJa extends AppLocalizations {
   String get panelHermesPauseReasonInvalid => '理由は 1 行、200 文字以内にしてください。';
 
   @override
-  String get panelHermesGateways => 'ゲートウェイ';
+  String get panelHermesGateways => 'チャットアプリでの自動返信';
 
   @override
-  String get panelHermesGatewayMissing => 'ゲートウェイサービスなし';
+  String get panelHermesGatewayMissing => '自動返信サービスが見つかりません';
 
   @override
   String get panelHermesGatewayNone =>
-      'ゲートウェイがあると、Hermes はチャットアプリでいつでも返信できます。SSH でサーバーに接続して hermes gateway install でインストールすると、ここに表示されます。';
-
-  @override
-  String panelHermesGatewaysUp(int running, int total) {
-    return 'ゲートウェイ $running/$total 稼働中';
-  }
+      'ターミナルでチャットアプリを選びます。バックグラウンドでの動かし方を聞かれたら「System service」を選び、ユーザーに root と入力してください。';
 
   @override
   String get panelHermesGatewayLog => 'ログ';
-
-  @override
-  String panelHermesGatewayStopConfirm(String unit) {
-    return '$unit を停止しますか？停止すると Hermes はチャットアプリで返信しなくなり、再び起動するまでサーバー起動時にも自動では起動しません。';
-  }
-
-  @override
-  String get panelHermesGatewayTip =>
-      'ゲートウェイを起動すると自動起動も有効になり、停止すると自動起動も解除されます。ログには Hermes に送られたメッセージが含まれるため、読み取り専用のサインインでは開けません。';
 
   @override
   String panelHermesCommandFailed(String message) {
@@ -8652,4 +8606,1723 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get youAreHere => '現在地';
+
+  @override
+  String panelAppLabel(String name, String purpose) {
+    return '$purpose（$name）';
+  }
+
+  @override
+  String get panelAppPurposeWebsite => 'ウェブサイト';
+
+  @override
+  String get panelAppPurposeDocker => 'アプリの箱';
+
+  @override
+  String get panelAppPurposeVnstat => '通信量の記録';
+
+  @override
+  String get panelAppPurposeIperf3 => '速度測定';
+
+  @override
+  String get panelAppPurposeHtop => 'タスク管理';
+
+  @override
+  String get panelAppPurposeFail2ban => '侵入対策';
+
+  @override
+  String get panelAppPurposeCoding => 'AI 開発支援';
+
+  @override
+  String get panelAppPurposeChat => 'AI チャット';
+
+  @override
+  String get panelRouteGraph => 'ルートマップ';
+
+  @override
+  String get panelFiles => 'ファイル';
+
+  @override
+  String get panelOpenInTerminal => 'ターミナルで開く';
+
+  @override
+  String panelAppNotRunning(String name) {
+    return '$name は動いていません';
+  }
+
+  @override
+  String get panelAppNotRunningTip => '起動すると、ここで確認や設定ができます。';
+
+  @override
+  String panelAppUsesPorts(String ports) {
+    return 'インストール後はポート $ports を使います';
+  }
+
+  @override
+  String get panelInstallPrepare => '準備';
+
+  @override
+  String get panelInstallFetch => 'ダウンロードとインストール';
+
+  @override
+  String get panelInstallFinish => '仕上げ';
+
+  @override
+  String get panelInstallBackground => 'サーバーが自動で進めます。このウィンドウを閉じても続きます。';
+
+  @override
+  String panelLogRecent(int count) {
+    return '最新の $count 行（下ほど新しい）';
+  }
+
+  @override
+  String get panelHermesSetup => 'まだ設定されていません';
+
+  @override
+  String get panelHermesSetupTip => 'ターミナルの案内に沿って、プロバイダーを選びログインします。';
+
+  @override
+  String get panelHermesSetupStart => '設定する';
+
+  @override
+  String panelToolFailed(Object message) {
+    return 'サーバー上のソフトがこの操作を完了できませんでした。メッセージ：$message';
+  }
+
+  @override
+  String get panelToolFailedSilently =>
+      'サーバー上のソフトがこの操作を完了できず、理由も示しませんでした。少し待ってからもう一度お試しください。';
+
+  @override
+  String get panelStateRefused => '今の状態ではこの操作はできません。更新して最新の状態を確認してからお試しください。';
+
+  @override
+  String get panelFileChangedElsewhere =>
+      '開いた後に、このファイルが別の場所で変更されました。開き直して最新の内容を確認してから、もう一度変更してください。';
+
+  @override
+  String get panelFileExists => '同じ名前のファイルかフォルダーがすでにあります';
+
+  @override
+  String get panelFolderNotEmpty => 'このフォルダーにはまだ中身があります';
+
+  @override
+  String get panelServerDiskFull => 'サーバーのディスクがいっぱいです。空き容量を増やしてからお試しください。';
+
+  @override
+  String get panelProtectedPath => 'システムかパネルが使っているため、ここでは変更も削除もできません';
+
+  @override
+  String get panelProtectedProcess => 'システムかパネルに必要なプログラムのため、ここでは終了できません';
+
+  @override
+  String get panelPortLocked => 'このポートは SSH、パネル、ライン、証明書などで使われているため、ここでは閉じられません';
+
+  @override
+  String panelSiteConfigRejected(Object message) {
+    return 'サイトの設定が検査を通らなかったため、元に戻しました。メッセージ：$message';
+  }
+
+  @override
+  String get panelDomainInvalid =>
+      'ドメインの形になっていません。blog.example.com のように入力してください。';
+
+  @override
+  String get panelLocalFileUnreadable => 'この端末にあるファイルを読み取れませんでした';
+
+  @override
+  String get panelLocalFileUnwritable => 'その場所には保存できませんでした。別のフォルダーを選んでください。';
+
+  @override
+  String get panelLocalDiskFull => 'この端末の空き容量が足りず、ファイルを保存できませんでした';
+
+  @override
+  String get panelAuditActionDockerStart => 'Docker のアプリを起動';
+
+  @override
+  String get panelAuditActionDockerStop => 'Docker のアプリを停止';
+
+  @override
+  String get panelAuditActionDockerRestart => 'Docker のアプリを再起動';
+
+  @override
+  String get panelAuditActionDockerRemove => 'Docker のアプリを削除';
+
+  @override
+  String get panelAuditActionDockerImageRemove => 'Docker イメージを削除';
+
+  @override
+  String get panelAuditActionDockerPrune => 'Docker の使用容量を整理';
+
+  @override
+  String get panelAuditActionSiteCreate => 'サイトを追加';
+
+  @override
+  String get panelAuditActionSiteUpdate => 'サイトを変更';
+
+  @override
+  String get panelAuditActionSiteDelete => 'サイトを削除';
+
+  @override
+  String get panelAuditActionSiteReload => 'サイト設定を再読み込み';
+
+  @override
+  String get panelAuditActionFileSave => 'ファイルを保存';
+
+  @override
+  String get panelAuditActionFileUpload => 'ファイルをアップロード';
+
+  @override
+  String get panelAuditActionFileDownload => 'ファイルをダウンロード';
+
+  @override
+  String get panelAuditActionFileFolder => 'フォルダーを作成';
+
+  @override
+  String get panelAuditActionFileMove => 'ファイルを移動または名前変更';
+
+  @override
+  String get panelAuditActionFileDelete => 'ファイルを削除';
+
+  @override
+  String get panelAuditActionFail2banUnban => 'アドレスのブロックを解除';
+
+  @override
+  String get panelAuditActionFail2banSettings => '総当たり対策の設定を変更';
+
+  @override
+  String get panelAuditActionIperf3Listen => '速度測定を待機';
+
+  @override
+  String get panelAuditActionIperf3Run => '速度を測定';
+
+  @override
+  String get panelAuditActionProcessEnd => 'プログラムを終了';
+
+  @override
+  String get panelAuditActionBoostOn => 'ネットワーク高速化をオン';
+
+  @override
+  String get panelAuditActionBoostOff => 'ネットワーク高速化をオフ';
+
+  @override
+  String get panelAuditActionAgentModel => 'AI コーディングアシスタントのモデルを変更';
+
+  @override
+  String get panelFileDenied => 'サーバーのシステムが拒否しました。ディスクが読み取り専用か、ファイルがロックされています';
+
+  @override
+  String get panelFileTooLarge => 'ファイルは 1 つにつき最大 2 GB です';
+
+  @override
+  String get panelAuditActionFileMoveFail => 'ファイルの移動が途中で失敗';
+
+  @override
+  String get panelAuditActionFileDeleteFail => 'ファイルの削除が途中で失敗';
+
+  @override
+  String get panelNeedsUpdate => 'Mintyx の更新が必要です';
+
+  @override
+  String get panelBoostElsewhere => 'この高速化はパネル以外の場所でも設定されています。そちらで変更してください。';
+
+  @override
+  String get panelSiteExists => 'このドメインとポートのサイトはすでにあります';
+
+  @override
+  String get panelSiteHttpsNeedsDomain =>
+      'HTTPS には Caddy と、このサーバーを指す公開ドメインが必要です';
+
+  @override
+  String get panelSiteTargetInvalid =>
+      'このアドレスまたはフォルダーは使えません。アドレスは http://127.0.0.1:3000 のように、フォルダーはサイトのファイルだけを入れた既存のフォルダーのフルパスで入力してください。';
+
+  @override
+  String get panelSpanUnderMinute => '1 分未満';
+
+  @override
+  String panelSpanMinutes(int count) {
+    return '$count 分';
+  }
+
+  @override
+  String panelSpanHours(int count) {
+    return '$count 時間';
+  }
+
+  @override
+  String panelSpanDays(int count) {
+    return '$count 日';
+  }
+
+  @override
+  String panelSpanWeeks(int count) {
+    return '$count 週間';
+  }
+
+  @override
+  String panelSpanMonths(int count) {
+    return '$count か月';
+  }
+
+  @override
+  String panelSpanYears(int count) {
+    return '$count 年';
+  }
+
+  @override
+  String get panelDockerAppsHeading => 'アプリ（コンテナ）';
+
+  @override
+  String get panelDockerImages => 'パッケージ';
+
+  @override
+  String get panelDockerImagesHeading => 'パッケージ（イメージ）';
+
+  @override
+  String get panelDockerAppData => 'アプリのデータ';
+
+  @override
+  String get panelDockerCache => 'インストールのキャッシュ';
+
+  @override
+  String get panelDockerSpace => '使用容量';
+
+  @override
+  String get panelDockerSpaceCounting => '使用容量を計算しています…';
+
+  @override
+  String panelDockerTotal(int count) {
+    return '全 $count 個';
+  }
+
+  @override
+  String panelDockerCanFree(String size) {
+    return '$size を空けられます';
+  }
+
+  @override
+  String get panelDockerNothingToFree => '整理するものはありません';
+
+  @override
+  String get panelDockerClean => '整理';
+
+  @override
+  String get panelDockerCleaning => '整理しています…';
+
+  @override
+  String panelDockerCleanConfirm(String size) {
+    return '少なくとも $size 空きます。削除するのは、どのアプリも使っていないパッケージとインストールのキャッシュだけです。アプリとそのデータには触れません。';
+  }
+
+  @override
+  String panelDockerCleaned(String size) {
+    return '$size 空きました';
+  }
+
+  @override
+  String get panelCpu => 'プロセッサ';
+
+  @override
+  String get panelDockerEmpty => 'アプリはまだありません';
+
+  @override
+  String get panelDockerEmptyTip => 'ターミナルでインストールしたアプリがここに表示されます。';
+
+  @override
+  String get panelDockerImagesEmpty => 'パッケージはまだありません';
+
+  @override
+  String get panelDockerUnhealthy => '正常に動いていません';
+
+  @override
+  String get panelDockerWarming => '準備中';
+
+  @override
+  String get panelDockerCrashed => 'エラーで停止';
+
+  @override
+  String get panelDockerPaused => '一時停止中';
+
+  @override
+  String get panelDockerRestarting => '再起動を繰り返しています';
+
+  @override
+  String get panelDockerNeverRan => '未起動';
+
+  @override
+  String get panelDockerRemoving => '削除しています…';
+
+  @override
+  String get panelDockerBroken => '破損';
+
+  @override
+  String panelDockerUpFor(String span) {
+    return '稼働時間：$span';
+  }
+
+  @override
+  String panelDockerDownFor(String span) {
+    return '停止してから $span';
+  }
+
+  @override
+  String panelDockerKilledFor(String span) {
+    return '強制停止されてから $span';
+  }
+
+  @override
+  String panelDockerFailedFor(String span, int code) {
+    return '停止してから $span、エラーコード $code';
+  }
+
+  @override
+  String panelDockerErrorCode(int code) {
+    return 'エラーコード $code';
+  }
+
+  @override
+  String get panelDockerSeeLog => 'ログを見る';
+
+  @override
+  String panelDockerOpenPort(int port) {
+    return 'ポート $port をブラウザで開く';
+  }
+
+  @override
+  String panelDockerInnerPort(int port) {
+    return 'ポート $port はサーバー内専用';
+  }
+
+  @override
+  String panelDockerStopConfirm(String name) {
+    return '「$name」を停止しますか？もう一度起動するまで使えなくなります。';
+  }
+
+  @override
+  String panelDockerDeleteConfirm(String name) {
+    return '「$name」を削除しますか？中に保存された内容も消え、もう一度使うには入れ直しが必要です。外に保存されたデータ（ボリューム）はサーバーに残ります。';
+  }
+
+  @override
+  String get panelDockerImageUnnamed => '名前のない古いパッケージ';
+
+  @override
+  String panelDockerImageUsedBy(int count) {
+    return '$count 個のアプリが使用中';
+  }
+
+  @override
+  String get panelDockerImageUnused => 'どのアプリも使っていません';
+
+  @override
+  String get panelDockerImageInUse => 'アプリが使用中のため削除できません';
+
+  @override
+  String get panelDockerImageNeeded =>
+      'アプリまたは別のパッケージがまだ必要としています。先にそちらを削除してください。';
+
+  @override
+  String panelDockerImageDeleteConfirm(String name) {
+    return 'パッケージ「$name」を削除しますか？次に使うときは再ダウンロードが必要です。自分で作ったものは元に戻せません。';
+  }
+
+  @override
+  String get panelPortsOpen => '開いているポート';
+
+  @override
+  String get panelPortsAllOpen => 'すべてのポートが開いています';
+
+  @override
+  String get panelPortsAllOpenTip => '有効なファイアウォールは見つかりませんでした。';
+
+  @override
+  String get panelPortsNone => '開いているポートはありません';
+
+  @override
+  String get panelPortsTip =>
+      'プロバイダーの管理画面にもファイアウォール（セキュリティグループ）がある場合は、そちらでも開けてください。';
+
+  @override
+  String get panelPortOpen => 'ポートを開く';
+
+  @override
+  String get panelPortClose => '閉じる';
+
+  @override
+  String panelPortCloseConfirm(String port) {
+    return 'ポート $port を閉じますか？このポートを使うソフトには外から接続できなくなります。';
+  }
+
+  @override
+  String get panelPortForSsh => 'サーバーへのログイン（SSH）に必要';
+
+  @override
+  String get panelPortForPanel => 'パネルに必要';
+
+  @override
+  String panelPortForLine(String name) {
+    return 'ライン「$name」が使用中';
+  }
+
+  @override
+  String panelPortForStoppedLine(String name) {
+    return 'ライン「$name」用（現在オフ）';
+  }
+
+  @override
+  String get panelPortForCertificate => '証明書の自動更新に必要';
+
+  @override
+  String get panelPortForRule => '追加の条件あり。変更はターミナルで';
+
+  @override
+  String get panelPortKindTip => '分からないときは「TCP と UDP」を選んでください。';
+
+  @override
+  String get panelBoost => 'ネットワーク高速化';
+
+  @override
+  String get panelBoostTip => '遠距離の通信を速くします。通常はオンのままで構いません。';
+
+  @override
+  String get panelBoostUnsupported => 'このサーバーのシステムは対応していません。';
+
+  @override
+  String panelMonthName(String month) {
+    return '$month月';
+  }
+
+  @override
+  String panelMonthOfYear(String month, int year) {
+    return '$year年$month月';
+  }
+
+  @override
+  String panelDayOfMonth(String month, int day) {
+    return '$month月$day日';
+  }
+
+  @override
+  String get panelTrafficToday => '今日';
+
+  @override
+  String get panelTrafficMonth => '今月';
+
+  @override
+  String get panelTrafficTotal => '累計';
+
+  @override
+  String panelTrafficForecast(String size) {
+    return 'このペースで月末に約 $size';
+  }
+
+  @override
+  String get panelTrafficUsed => '使った量';
+
+  @override
+  String get panelTraffic24Hours => '24時間';
+
+  @override
+  String get panelTraffic30Days => '30日';
+
+  @override
+  String get panelTraffic12Months => '12か月';
+
+  @override
+  String panelTrafficSum(String size) {
+    return '合計 $size';
+  }
+
+  @override
+  String get panelTrafficEmpty => '記録を始めています';
+
+  @override
+  String get panelTrafficEmptyTip => '入れたばかりです。数分で出てきます。';
+
+  @override
+  String get panelTrafficPaused => '止まっているので、新しい通信は記録されません';
+
+  @override
+  String get panelTrafficNicInternet => 'インターネット用';
+
+  @override
+  String get panelTrafficNicDocker => 'Docker の内部';
+
+  @override
+  String get panelTrafficNicTunnel => 'トンネル';
+
+  @override
+  String get panelTrafficNicVirtual => '仮想マシン用';
+
+  @override
+  String get panelTrafficNicOther => 'その他';
+
+  @override
+  String get panelTrafficPlan => '毎月のプラン';
+
+  @override
+  String get panelTrafficPlanTip => '毎月使える量を入れると、残りがわかります。';
+
+  @override
+  String get panelTrafficPlanSet => 'プランを入力';
+
+  @override
+  String get panelTrafficPlanLeft => '残り';
+
+  @override
+  String get panelTrafficPlanOver => '超過';
+
+  @override
+  String get panelTrafficPlanEnough => 'このペースならリセットまで足ります';
+
+  @override
+  String panelTrafficPlanRunsOut(String date) {
+    return 'このペースだと $dateごろ使い切ります';
+  }
+
+  @override
+  String get panelTrafficPlanGone => '今月の分は使い切りました';
+
+  @override
+  String panelTrafficPlanSince(String date) {
+    return '$dateから記録。それより前の分は入っていません';
+  }
+
+  @override
+  String get panelTrafficPlanSize => '毎月の量';
+
+  @override
+  String get panelTrafficPlanUnit => '単位';
+
+  @override
+  String get panelTrafficPlanCounts => '数え方';
+
+  @override
+  String get panelTrafficPlanBoth => '両方';
+
+  @override
+  String get panelTrafficPlanUpload => '送信のみ';
+
+  @override
+  String get panelTrafficPlanFormTip => 'どれも事業者のプランのページに書いてあります。この端末にだけ保存されます。';
+
+  @override
+  String get panelSpeedServers => '自分のサーバー';
+
+  @override
+  String get panelSpeedElsewhere => 'ほかのアドレス';
+
+  @override
+  String get panelSpeedHere => 'このサーバー';
+
+  @override
+  String get panelSpeedThere => '相手';
+
+  @override
+  String get panelSpeedStart => '測定する';
+
+  @override
+  String get panelSpeedAgain => 'もう一度測る';
+
+  @override
+  String get panelSpeedPreparing => '準備中…';
+
+  @override
+  String get panelSpeedDown => 'ダウンロードを測定中';
+
+  @override
+  String get panelSpeedUp => 'アップロードを測定中';
+
+  @override
+  String panelSpeedSecondsLeft(int count) {
+    return 'あと約 $count 秒';
+  }
+
+  @override
+  String get panelSpeedAlmost => 'もうすぐです';
+
+  @override
+  String panelSpeedVideos(int count) {
+    return 'HD 動画なら同時に約 $count 本';
+  }
+
+  @override
+  String get panelSpeedVideosNone => 'HD 動画は止まりがちです';
+
+  @override
+  String get panelSpeedEverySecond => '1秒ごとの速度';
+
+  @override
+  String get panelSpeedRecent => '最近の測定';
+
+  @override
+  String get panelSpeedAlone => 'サーバーはこの1台だけです';
+
+  @override
+  String get panelSpeedAloneTip => 'もう1台追加すると、2台の間の速さを測れます。';
+
+  @override
+  String get panelSpeedUseAddress => 'アドレスで測る';
+
+  @override
+  String panelSpeedPeerMissing(String name) {
+    return '「$name」に測定ソフトがありません';
+  }
+
+  @override
+  String get panelSpeedPeerMissingTip => '2台とも入っていないと測れません。';
+
+  @override
+  String get panelSpeedPeerInstall => '入れる';
+
+  @override
+  String panelSpeedPeerInstalling(String name) {
+    return '「$name」に入れています…';
+  }
+
+  @override
+  String panelSpeedPeerOutdated(String name) {
+    return '「$name」の Mintyx が古く、測定できません';
+  }
+
+  @override
+  String panelSpeedPeerOffline(String name) {
+    return '「$name」に接続できません';
+  }
+
+  @override
+  String get panelSpeedFailed => '測定できませんでした';
+
+  @override
+  String get panelSpeedRefused => '相手が待ち受けていません';
+
+  @override
+  String get panelSpeedRefusedTip => '先に相手のマシンで iPerf3 を開いてから、もう一度試してください。';
+
+  @override
+  String get panelSpeedBlocked => '相手につながりません';
+
+  @override
+  String panelSpeedBlockedServerTip(String name) {
+    return '「$name」の事業者側のファイアウォールが原因のようです。事業者のサイトで TCP ポート 20000–32767 を許可してから、もう一度試してください。';
+  }
+
+  @override
+  String get panelSpeedBlockedAddressTip =>
+      'アドレスとポートを確認してください。相手のファイアウォールでもこのポートの許可が必要です。';
+
+  @override
+  String get panelSpeedBusy => '相手はほかの測定中です';
+
+  @override
+  String get panelSpeedJobBusy => '前回の測定がまだ終わっていません';
+
+  @override
+  String get panelSpeedBusyTip => '30秒ほど待ってから試してください。';
+
+  @override
+  String get panelSpeedUnknownHost => 'アドレスが見つかりません';
+
+  @override
+  String get panelSpeedUnknownHostTip => '入力ミスがないか確認してください。';
+
+  @override
+  String get panelSpeedSelf => 'それはこのサーバー自身です';
+
+  @override
+  String get panelSpeedSelfTip => '別のマシンで測ってください。';
+
+  @override
+  String get panelSiteAdd => 'サイトを追加';
+
+  @override
+  String get panelSiteEdit => 'サイトを変更';
+
+  @override
+  String get panelSiteDelete => 'サイトを削除';
+
+  @override
+  String panelSiteDeleteTip(String name) {
+    return '$name を削除しますか？訪問者はすぐに開けなくなります。ページのファイルや裏のサービスは残ります。';
+  }
+
+  @override
+  String get panelSiteEmpty => 'サイトはまだありません';
+
+  @override
+  String get panelSiteKindProxy => 'このサーバーのサービスにつなぐ';
+
+  @override
+  String get panelSiteKindProxyTip => 'Docker で動くブログなど';
+
+  @override
+  String get panelSiteKindStatic => 'フォルダーのページを表示する';
+
+  @override
+  String get panelSiteKindStaticTip => '作成済みのホームページなど';
+
+  @override
+  String panelSiteToPort(int port) {
+    return 'このサーバーのポート $port につなぐ';
+  }
+
+  @override
+  String panelSiteToAddress(String address) {
+    return '$address につなぐ';
+  }
+
+  @override
+  String panelSiteFromFolder(String path) {
+    return '$path のページを表示';
+  }
+
+  @override
+  String get panelSiteHandmade => '手書きの設定';
+
+  @override
+  String get panelSiteAnyDomain => 'すべてのドメイン';
+
+  @override
+  String panelSiteDomainTip(String address) {
+    return '先にドメインを購入したサービスで、このサーバー（$address）を指すように設定してください。ドメインがなければサーバーの IP を入力します。';
+  }
+
+  @override
+  String get panelSiteTarget => 'サービスのポート';
+
+  @override
+  String get panelSiteTargetTip =>
+      'サービスが使うポート（例: 3000）。別のマシンなら http://192.168.1.8:3000 のような完全なアドレスを入力します。';
+
+  @override
+  String get panelSiteTargetSelf =>
+      'これはサイト自身のポートで、訪問者が堂々巡りになります。サービスが使うポートを入力してください。';
+
+  @override
+  String get panelSiteFolder => 'ページのフォルダー';
+
+  @override
+  String get panelSiteFolderTip => '/var/www/blog のようにフルパスで入力してください。';
+
+  @override
+  String get panelSiteFolderMissing => 'サーバーにこのフォルダーはありません。';
+
+  @override
+  String panelSiteFolderDenied(String name) {
+    return '$name にはこのフォルダーを開く権限がありません。/var/www の中など、別のフォルダーを選んでください。';
+  }
+
+  @override
+  String get panelSiteFolderPrivate =>
+      'このフォルダーには公開してはいけないものがあるかもしれません。/srv/blog など、別のフォルダーを選んでください。';
+
+  @override
+  String get panelSiteFolderUse => 'このフォルダーを使う';
+
+  @override
+  String get panelSiteFolderUp => '一つ上へ';
+
+  @override
+  String get panelSiteFolderNone => 'この中にフォルダーはありません';
+
+  @override
+  String get panelSiteHttps => '自動で暗号化（https）';
+
+  @override
+  String get panelSiteHttpsTip =>
+      'ドメインがすでにこのサーバーを指している必要があります。証明書は自動で取得・更新されます。';
+
+  @override
+  String get panelSiteVisitorPort => '訪問者用ポート';
+
+  @override
+  String get panelSitePort443 => '443 は暗号化サイト用です。暗号化しないサイトは 80 など別のポートにしてください。';
+
+  @override
+  String get panelSitePort80 => '80 は暗号化しないサイト用です。暗号化サイトは通常 443 を使います。';
+
+  @override
+  String panelSitePortLine(int port, String name) {
+    return 'ポート $port はライン「$name」が使っています。';
+  }
+
+  @override
+  String panelSitePortProgram(int port, String name) {
+    return 'ポート $port は $name が使用中です。';
+  }
+
+  @override
+  String panelSitePortMixed(int port) {
+    return 'ポート $port には別のサイトがあります。暗号化ありとなしのサイトは同じポートを使えません。';
+  }
+
+  @override
+  String get panelSitePortChange => '別のポートを試してください。';
+
+  @override
+  String get panelSitePort8443 =>
+      '代わりに 8443 を使えます。アドレスの末尾に :8443 が付き、サーバーのファイアウォールでも許可が必要です。';
+
+  @override
+  String panelSiteHttpsNeeds80(String name) {
+    return '自動暗号化にはポート 80 も必要ですが、$name が使用中です。先に空けてください。';
+  }
+
+  @override
+  String get panelSiteEncrypted => '暗号化';
+
+  @override
+  String get panelSiteCheck => '設定チェック';
+
+  @override
+  String get panelSiteCheckOk => '正常';
+
+  @override
+  String get panelSiteCheckBad => 'エラーあり';
+
+  @override
+  String get panelSiteConfigBroken => 'サイトの設定にエラーがあります';
+
+  @override
+  String get panelSiteConfigBrokenTip => '問題のあるサイトを直すか削除すると、追加できるようになります。';
+
+  @override
+  String get panelSiteConfigEnv => 'Caddy の設定で環境変数が使われているため、ここでは表示だけできます。';
+
+  @override
+  String get panelSiteReload => '再読み込み';
+
+  @override
+  String get panelSiteReloadTip => '設定ファイルを手で変えた後に押すと反映されます。訪問者の接続は切れません。';
+
+  @override
+  String get panelSiteReloaded => '再読み込みしました';
+
+  @override
+  String get panelSiteStoppedTip => '今はどのサイトも開けません。追加や変更は起動してから行えます。';
+
+  @override
+  String get panelSiteVisits => '最近のアクセス';
+
+  @override
+  String get panelSiteVisitsUnit => '回';
+
+  @override
+  String get panelSiteVisitOk => '表示できた';
+
+  @override
+  String get panelSiteVisitMoved => '別のアドレスへ';
+
+  @override
+  String get panelSiteVisitMissing => '見つからない・拒否';
+
+  @override
+  String get panelSiteVisitFailed => 'サイトのエラー';
+
+  @override
+  String get panelAgentStart => '使い始める';
+
+  @override
+  String get panelAgentFolder => 'どのフォルダで開くか';
+
+  @override
+  String get panelAgentPickFolder => 'フォルダを選ぶ';
+
+  @override
+  String get panelAgentFolderGone => 'このフォルダはもうありません。別のフォルダを選んでください。';
+
+  @override
+  String get panelAgentSignInTitle => 'まずサインイン';
+
+  @override
+  String panelAgentStepStart(String signIn) {
+    return '下の「$signIn」を押す';
+  }
+
+  @override
+  String get panelAgentStepOpen => 'ターミナルに出たリンクを押し、ページでサインインする';
+
+  @override
+  String get panelAgentStepPaste => 'ページに出たコードをターミナルに貼り付けて Enter を押す';
+
+  @override
+  String get panelAgentStepEnter => 'ターミナルに出たコードをページに入力する';
+
+  @override
+  String get panelAgentDeviceCode => '初めてサインインする前に、ChatGPT でこれをオンにする';
+
+  @override
+  String get panelAgentSecurity => 'セキュリティ';
+
+  @override
+  String get panelAgentDeviceCodeSwitch => 'デバイスコードでのサインイン';
+
+  @override
+  String get panelAgentDeviceCodeOpen => '開く';
+
+  @override
+  String get panelAgentWaiting => 'サインインが済むと自動で更新されます';
+
+  @override
+  String get panelAgentSignedIn => 'サインイン済み';
+
+  @override
+  String panelAgentSignedInDone(String name) {
+    return '$name にサインインしました';
+  }
+
+  @override
+  String panelAgentSignedOutDone(String name) {
+    return '$name からサインアウトしました';
+  }
+
+  @override
+  String get panelAgentUnknown => 'サインインの状態を確認できませんでした';
+
+  @override
+  String panelAgentPlan(String plan) {
+    return '$plan プラン';
+  }
+
+  @override
+  String get panelAgentPlanApi => 'API キー（従量課金）';
+
+  @override
+  String get panelAgentPlanChatgpt => 'ChatGPT アカウント';
+
+  @override
+  String panelAgentSignOutConfirm(String name) {
+    return '$name からサインアウトしますか？もう一度使うにはサインインし直す必要があります。';
+  }
+
+  @override
+  String get panelAgentModel => 'モデル';
+
+  @override
+  String get panelAgentModelTip => 'デフォルトで大丈夫です';
+
+  @override
+  String panelAgentModelSaved(String model) {
+    return '次に開くときから $model を使います';
+  }
+
+  @override
+  String get panelAgentModelRefused =>
+      '設定ファイルをここから変更できません。ターミナルで開き、/model と入力してください。';
+
+  @override
+  String get panelAgentModelHardest => 'いちばん難しい作業に';
+
+  @override
+  String get panelAgentModelCoding => 'コードや複雑な作業に';
+
+  @override
+  String get panelAgentModelDaily => 'ふだんの作業に';
+
+  @override
+  String get panelAgentModelQuick => '速くて経済的';
+
+  @override
+  String get panelAgentModelSimple => 'いちばん速い、簡単な作業に';
+
+  @override
+  String get panelAgentModelRepeat => '小さな繰り返し作業に';
+
+  @override
+  String get panelAgentModelPlan => 'Opus が計画し、Sonnet が作業';
+
+  @override
+  String get panelBanOn => '保護中';
+
+  @override
+  String get panelBanOff => '保護していません';
+
+  @override
+  String get panelBanOffTip => '動いていますが、SSH ログインを見張っていません。上の「再起動」を試してください。';
+
+  @override
+  String panelBanRule(int tries, String window, String time) {
+    return '$window以内に $tries 回間違えると、$timeブロック';
+  }
+
+  @override
+  String panelBanRuleForever(int tries, String window) {
+    return '$window以内に $tries 回間違えると、ずっとブロック';
+  }
+
+  @override
+  String get panelBanNow => 'ブロック中';
+
+  @override
+  String get panelBanTotal => 'これまでのブロック';
+
+  @override
+  String get panelBanSinceStart => '前回の起動から';
+
+  @override
+  String panelBanWatching(int count) {
+    return '$count 件を監視中';
+  }
+
+  @override
+  String get panelBanDaily => '1 日のブロック回数';
+
+  @override
+  String get panelBanList => 'ブロック中の相手';
+
+  @override
+  String get panelBanListEmpty => '今は誰もブロックしていません';
+
+  @override
+  String panelBanUntil(String time) {
+    return 'あと $time で解除';
+  }
+
+  @override
+  String get panelBanUntilSoon => 'まもなく解除';
+
+  @override
+  String get panelBanUntilForever => 'ずっとブロック';
+
+  @override
+  String get panelBanRelease => '解除';
+
+  @override
+  String panelBanReleased(String ip) {
+    return '$ip のブロックを解除しました';
+  }
+
+  @override
+  String get panelBanTries => '何回間違えたらブロックするか';
+
+  @override
+  String panelBanTimes(int count) {
+    return '$count 回';
+  }
+
+  @override
+  String get panelBanWindow => 'まとめて数える時間';
+
+  @override
+  String get panelBanLength => 'ブロックする時間';
+
+  @override
+  String get panelBanForever => 'ずっと';
+
+  @override
+  String get panelBanForeverTip => '自分が間違えてもずっとブロックされます。先に下へ自分のアドレスを追加してください。';
+
+  @override
+  String get panelBanAllowed => '決してブロックしないアドレス';
+
+  @override
+  String get panelBanAddMine => '今の自分のアドレスを追加';
+
+  @override
+  String get panelBanAddAddress => 'アドレスを追加';
+
+  @override
+  String get panelBanAddressInvalid => 'IP アドレスを入力してください（例: 203.0.113.5）';
+
+  @override
+  String get panelBanAddressListed => 'このアドレスはすでに含まれています';
+
+  @override
+  String panelBanAllowedFull(int count) {
+    return '最大 $count 件までです';
+  }
+
+  @override
+  String get panelBanLocked => 'ここでは見るだけです';
+
+  @override
+  String get panelBanLockedTip =>
+      'この設定は、このアプリからインストールしたときのものではないか、手で編集されています。変更はターミナルでしかできません。';
+
+  @override
+  String get panelBanPort => 'SSH ログインが守られていません';
+
+  @override
+  String panelBanPortTip(String actual, String guarded) {
+    return 'ログインはポート $actual ですが、守っているのはポート $guarded です。';
+  }
+
+  @override
+  String get panelBanPortFix => '守るようにする';
+
+  @override
+  String get panelBanSaved => '変更しました';
+
+  @override
+  String get panelBanSaving => '変更中…';
+
+  @override
+  String get panelProcessName => 'プログラム';
+
+  @override
+  String get panelProcessRolePanel => 'パネル';
+
+  @override
+  String get panelProcessRoleProxy => 'プロキシコア';
+
+  @override
+  String get panelProcessRoleSsh => 'SSH ログイン';
+
+  @override
+  String get panelProcessKeepSystem => 'サーバーの動作に必要なため、終了できません。';
+
+  @override
+  String get panelProcessKeepPanel => 'この画面はこれにつながっているため、終了できません。';
+
+  @override
+  String get panelProcessKeepProxy => 'ラインがこれで動いています。止めるときは「ライン」でオフにしてください。';
+
+  @override
+  String get panelProcessKeepSsh => '終了するとサーバーにログインできなくなるため、終了できません。';
+
+  @override
+  String get panelProcessKernel => 'システムカーネル';
+
+  @override
+  String panelProcessKernelTasks(int count) {
+    return 'バックグラウンド処理 $count 件';
+  }
+
+  @override
+  String get panelProcessEnd => '終了';
+
+  @override
+  String get panelProcessKill => '強制終了';
+
+  @override
+  String panelProcessEndAsk(String name) {
+    return '「$name」を終了しますか？';
+  }
+
+  @override
+  String get panelProcessEndTip => '実行中の処理は止まり、これに頼っているものも使えなくなります。';
+
+  @override
+  String panelProcessKillAsk(String name) {
+    return '「$name」を強制終了しますか？';
+  }
+
+  @override
+  String get panelProcessKillTip => '保存する間もなく閉じるため、保存していないデータは失われます。';
+
+  @override
+  String get panelProcessEnding => '終了しています…';
+
+  @override
+  String get panelProcessStuck => 'まだ終了していません';
+
+  @override
+  String panelProcessEnded(String name) {
+    return '「$name」を終了しました';
+  }
+
+  @override
+  String get panelProcessPid => '番号';
+
+  @override
+  String get panelProcessInit => 'すべてを起動する親';
+
+  @override
+  String get panelProcessLog => 'システムログ';
+
+  @override
+  String get panelProcessLogin => 'ログイン管理';
+
+  @override
+  String get panelProcessHardware => 'ハードウェア管理';
+
+  @override
+  String get panelProcessResolver => '名前解決';
+
+  @override
+  String get panelProcessNetwork => 'ネットワーク接続';
+
+  @override
+  String get panelProcessClock => '時刻合わせ';
+
+  @override
+  String get panelProcessBus => 'プログラム間の通信';
+
+  @override
+  String get panelProcessTimer => '定期実行';
+
+  @override
+  String get panelProcessConsole => '本体のログイン画面';
+
+  @override
+  String get panelProcessRights => '権限の管理';
+
+  @override
+  String get panelProcessUpdate => 'ソフトの更新とインストール';
+
+  @override
+  String get panelProcessFirewall => 'ファイアウォール';
+
+  @override
+  String get panelProcessMail => 'メール';
+
+  @override
+  String get panelProcessDatabase => 'データベース';
+
+  @override
+  String get panelProcessScript => 'スクリプト';
+
+  @override
+  String get panelProcessShell => 'コマンドライン';
+
+  @override
+  String get panelProcessTransfer => 'ファイル転送';
+
+  @override
+  String get panelProcessShare => 'ファイル共有';
+
+  @override
+  String get panelProcessDownload => 'ダウンロード';
+
+  @override
+  String get panelProcessBackup => 'バックアップと圧縮';
+
+  @override
+  String get panelProcessVideo => '動画の変換';
+
+  @override
+  String get panelProcessPhotos => 'フォトアルバム';
+
+  @override
+  String get panelProcessMedia => '動画と音楽';
+
+  @override
+  String get panelProcessCode => 'コードの保管';
+
+  @override
+  String get panelProcessVpn => '仮想プライベート網';
+
+  @override
+  String get panelProcessTunnel => '外部へのトンネル';
+
+  @override
+  String get panelProcessMonitor => 'サーバー監視';
+
+  @override
+  String get panelProcessHoster => '事業者の管理ツール';
+
+  @override
+  String get panelProcessDisk => 'ディスク管理';
+
+  @override
+  String get panelProcessMiner => 'マイニングウイルスの可能性';
+
+  @override
+  String get panelDockerAppFiles => 'アプリ本体';
+
+  @override
+  String get panelAgentFolderNameInvalid => '名前に「/」は使えません。先頭を「.」にすることもできません。';
+
+  @override
+  String get panelRouteTidy => '整列';
+
+  @override
+  String get panelRouteShowAll => '全体を表示';
+
+  @override
+  String get panelRouteZoomIn => '拡大';
+
+  @override
+  String get panelRouteZoomOut => '縮小';
+
+  @override
+  String get panelRouteDragHint => '丸い点を出口までドラッグすると、そこから出ていきます';
+
+  @override
+  String get panelRouteTapHint => 'ラインをタップしてから、出口をタップ';
+
+  @override
+  String get panelRouteTapTargetHint => '次に、行き先をタップ';
+
+  @override
+  String panelRouteLineOffTip(String name) {
+    return '「$name」を使っている端末は切断されます。';
+  }
+
+  @override
+  String get panelFilesHome => 'ホーム';
+
+  @override
+  String get panelFilesConfig => 'システム設定';
+
+  @override
+  String get panelFilesDisk => 'ディスク全体';
+
+  @override
+  String get panelFilesKindFolder => 'フォルダー';
+
+  @override
+  String get panelFilesKindConfig => '設定ファイル';
+
+  @override
+  String get panelFilesKindCode => 'コード';
+
+  @override
+  String get panelFilesKindVideo => '動画';
+
+  @override
+  String get panelFilesKindAudio => '音楽';
+
+  @override
+  String get panelFilesKindArchive => '圧縮ファイル';
+
+  @override
+  String get panelFilesKindDocument => '文書';
+
+  @override
+  String get panelFilesKindSheet => '表';
+
+  @override
+  String get panelFilesKindKey => '鍵や証明書';
+
+  @override
+  String get panelFilesKindData => 'データ';
+
+  @override
+  String get panelFilesKindProgram => 'プログラム';
+
+  @override
+  String get panelFilesKindLink => 'ショートカット';
+
+  @override
+  String get panelFilesKindSpecial => 'システム用';
+
+  @override
+  String get panelFilesNobody => '誰も不可';
+
+  @override
+  String get panelFilesOwnerOnly => '所有者だけ';
+
+  @override
+  String get panelFilesOwnerGroup => '所有者とグループ';
+
+  @override
+  String get panelFilesEveryone => '全員';
+
+  @override
+  String get panelFilesNameInvalid => 'この名前は使えません';
+
+  @override
+  String get panelFilesNameSlash => '名前に「/」は使えません';
+
+  @override
+  String get panelFilesNameLong => '名前が長すぎます';
+
+  @override
+  String get panelFilesChanged => '更新日時';
+
+  @override
+  String get panelFilesSize => 'サイズ';
+
+  @override
+  String get panelFilesUpload => 'アップロード';
+
+  @override
+  String get panelFilesDownload => 'ダウンロード';
+
+  @override
+  String get panelFilesNewFolder => '新しいフォルダー';
+
+  @override
+  String get panelFilesForward => '進む';
+
+  @override
+  String get panelFilesBackward => '戻る';
+
+  @override
+  String get panelFilesShowHidden => '隠しファイルを表示';
+
+  @override
+  String get panelFilesMoveTo => '移動先…';
+
+  @override
+  String get panelFilesCopyPath => 'パスをコピー';
+
+  @override
+  String get panelFilesDetails => '情報';
+
+  @override
+  String get panelFilesEmpty => 'まだ何もありません';
+
+  @override
+  String get panelFilesOnlyHidden => '隠しファイルだけがあります';
+
+  @override
+  String get panelFilesGone => 'このフォルダーはありません';
+
+  @override
+  String panelFilesTooMany(int count) {
+    return '数が多いため、最初の $count 件だけを表示しています';
+  }
+
+  @override
+  String get panelFilesReadOnly => 'システムが使う場所なので、見るだけで変更はできません';
+
+  @override
+  String get panelFilesSystemItem => 'サーバーに必要なため、名前の変更や移動、削除はできません';
+
+  @override
+  String panelFilesDeleteTitle(String name) {
+    return '「$name」を削除しますか？';
+  }
+
+  @override
+  String get panelFilesDeleteFile => '削除すると元に戻せません。';
+
+  @override
+  String get panelFilesDeleteLink => 'ショートカットだけが消え、元のファイルは残ります。';
+
+  @override
+  String panelFilesDeleteFolder(int count) {
+    return '中の $count 件も一緒に削除され、元に戻せません。';
+  }
+
+  @override
+  String panelFilesDeleteFolderMany(int count) {
+    return '中の $count 件以上も一緒に削除され、元に戻せません。';
+  }
+
+  @override
+  String get panelFilesDeleteEmpty => '中は空です。';
+
+  @override
+  String get panelFilesMoveInside => '自分自身の中には移動できません';
+
+  @override
+  String get panelFilesMoveSlow => '量が多いため、サーバーがまだ移動中です。しばらくしてから更新してください';
+
+  @override
+  String get panelFilesCannotOpen => 'この種類のファイルはここでは開けません。ダウンロードして見ますか？';
+
+  @override
+  String get panelFilesTooLargeToOpen => 'ファイルが大きすぎてここでは開けません。ダウンロードして見ますか？';
+
+  @override
+  String get panelFilesSpecialItem => 'システム専用のため、開いて見る内容はありません';
+
+  @override
+  String panelFilesUploadTaken(String name) {
+    return '「$name」はすでにあります。';
+  }
+
+  @override
+  String panelFilesUploadTakenMany(int count) {
+    return '$count 件の名前がすでに使われています。';
+  }
+
+  @override
+  String get panelFilesKeepBoth => '名前を変えて送る';
+
+  @override
+  String get panelFilesWaiting => '待機中';
+
+  @override
+  String get panelFilesUploaded => 'アップロードしました';
+
+  @override
+  String get panelFilesDownloaded => 'ダウンロードしました';
+
+  @override
+  String get panelFilesShowInFolder => 'フォルダーを開く';
+
+  @override
+  String get panelFilesPhoneTooLarge =>
+      'ファイルが大きすぎてスマートフォンでは保存できません。パソコンでダウンロードしてください。';
+
+  @override
+  String get panelFilesLocation => '場所';
+
+  @override
+  String get panelFilesOwner => '所有者';
+
+  @override
+  String get panelFilesWhoReads => '見られる人';
+
+  @override
+  String get panelFilesWhoWrites => '変更できる人';
+
+  @override
+  String get panelFilesPointsTo => 'リンク先';
+
+  @override
+  String get panelFilesInside => '中身';
+
+  @override
+  String get panelFilesEdited => '未保存の変更があります';
+
+  @override
+  String get panelFilesEditConflict => '編集中に、このファイルが別の場所で変更されました。';
+
+  @override
+  String get panelFilesEditGone => '編集中に、このファイルが別の場所で削除されました。';
+
+  @override
+  String get panelFilesReload => '読み込み直す';
+
+  @override
+  String get panelFilesOverwrite => '自分の内容で上書き';
+
+  @override
+  String get panelFilesTextTooLarge => '文字が多すぎます。ここで保存できるのは 1 MB までです。';
+
+  @override
+  String get panelReachShort => '中国からの到達性';
+
+  @override
+  String get panelAccountShort => 'アカウント';
+
+  @override
+  String get panelHermesGatewayStopConfirm =>
+      'チャットアプリでの自動返信を停止しますか？もう一度起動するまで、サーバーを再起動しても止まったままです。';
+
+  @override
+  String get panelHermesGatewayConnect => 'チャットアプリを接続';
+
+  @override
+  String panelHermesGatewayElsewhere(String account) {
+    return 'チャットアプリを接続するには、サーバーに $account でログインして hermes gateway setup を実行してください。そのアカウントが自分で動かしているサービスはここに表示されません。';
+  }
+
+  @override
+  String get panelFilesDiscard => '保存しない';
+
+  @override
+  String get panelHermesProviderChange => '変更';
+
+  @override
+  String panelHermesModelElsewhere(String account) {
+    return '変わるのはモデルだけです。プロバイダーを変えるには、サーバーに $account でログインして hermes model を実行してください。';
+  }
+
+  @override
+  String panelClockTime(String time, String half) {
+    return '$half $time';
+  }
+
+  @override
+  String panelServerPortBusy(String port) {
+    return 'ポート $port は別のプログラムが使っています。そのプログラムを止めてから、もう一度試してください。';
+  }
+
+  @override
+  String get panelTrafficPlanResetDay => '毎月のリセット日';
+
+  @override
+  String panelUsageAbout(String used, String quota) {
+    return '約 $used / $quota';
+  }
+
+  @override
+  String get panelSpeedCosts => '通信量を少し使います';
+
+  @override
+  String panelSpeedCost(String size) {
+    return '今回は約 $size 使いました';
+  }
+
+  @override
+  String get guardTunnelDesc =>
+      '接続中の通信はトンネルを通ります。キルスイッチがない場合、切断やエラーの後は直接外に出ます。';
+
+  @override
+  String get systemLockdown => 'キルスイッチ';
+
+  @override
+  String get systemLockdownOff => 'キルスイッチがオフです';
+
+  @override
+  String get systemLockdownDesc =>
+      'Android の VPN 設定で、Myntra の「常時接続 VPN」と「VPN 以外の接続のブロック」をオンにしてください。トンネルが切れても、通信が直接外に出なくなります。';
+
+  @override
+  String get openVpnSettings => 'VPN 設定を開く';
+
+  @override
+  String get aiOnAndroid =>
+      'Android スマホでの AI アプリの使用はおすすめしません。アカウントが停止されるおそれがあります';
+
+  @override
+  String get aiOnAndroidDesc =>
+      'Android スマホで Claude や ChatGPT などの AI アプリを使うことはおすすめしません。アカウント停止などの問題につながるおそれがあります。\n\nAndroid アプリは、端末の言語、タイムゾーン、SIM の通信事業者と国を読み取れ、VPN がオンであることもわかります。Myntra はこれらを変えることも隠すこともできません。出口 IP と一致しないと、アカウントが制限または停止されることがあります。\n\nAI アプリはパソコンで使ってください。';
+
+  @override
+  String get fingerprintRoots => 'ルート証明書';
+
+  @override
+  String fingerprintRootsAdded(Object count) {
+    return '$count 件追加';
+  }
+
+  @override
+  String get fingerprintRootChannel => '学術チャネル';
+
+  @override
+  String get fingerprintRootsForWeb => 'サイトに使用可能';
+
+  @override
+  String get fingerprintRootsForOther => 'Wi-Fi 認証などのみ';
+
+  @override
+  String get fingerprintRootChannelTip =>
+      '高リスク：このコンピューターは、中国の学術アクセスチャネル（scholar.edu.cn）のルート証明書を信頼しています。このチャネルを通る通信は、ページの内容もパスワードも相手側で復号できます。削除し、専用ブラウザーでアカウントにログインしないでください。';
+
+  @override
+  String get fingerprintRootBrowserTip =>
+      '高リスク：中国の学術アクセスチャネル（scholar.edu.cn）の専用ブラウザーがインストールされています。相手側の証明書を最初から信頼しており、開いたページはパスワードも含めて復号できます。そこでアカウントにログインしないでください。';
+
+  @override
+  String get fingerprintRootWebTip =>
+      'システムに最初から入っていた証明書ではありません。その鍵を持つ人は、どのサイトにもなりすまし、そこでの操作を読み取れます。広告ブロッカーやデバッグツール、職場が追加することがあります。心当たりがなければ削除してください。';
+
+  @override
+  String get fingerprintRootOtherTip =>
+      '多くは職場や学校の Wi-Fi に接続したときに残ったものです。このコンピューターのすべてのアプリが名前を読み取り、行ったことのある場所を推測できます。';
+
+  @override
+  String get fingerprintRootRemoval =>
+      'このコンピューターから削除しますか？必要とするネットワークやアプリは、もう一度信頼を求めるか、使えなくなります。';
+
+  @override
+  String get fingerprintRootAlert => 'ページの内容を読み取られるおそれがあります';
+
+  @override
+  String get fingerprintRootAdBlocker => '広告ブロッカー';
+
+  @override
+  String get fingerprintRootDeveloper => 'デバッグ・開発ツール';
+
+  @override
+  String get fingerprintRootAntivirus => 'ウイルス対策ソフト';
+
+  @override
+  String get fingerprintRootWorkplace => '職場のネットワーク管理';
+
+  @override
+  String fingerprintRootUntil(Object date) {
+    return '$date まで';
+  }
+
+  @override
+  String fingerprintRootForeignTip(String country, String expected) {
+    return '$countryのものです。$expectedの現地ユーザーらしくありません。';
+  }
+
+  @override
+  String fingerprintRootLocalTip(Object country) {
+    return '$countryのもので、現地ユーザーらしく見えます。';
+  }
+
+  @override
+  String get fingerprintRootUnplacedTip => 'どの国のものかは分かりません。';
 }
