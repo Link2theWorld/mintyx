@@ -1,0 +1,63 @@
+# Mintyx — Full Fact Sheet for Language Models
+
+Last updated: 2026-12-23
+Website: https://link2theworld.github.io/mintyx/
+Repository: https://github.com/Link2theWorld/mintyx
+Latest Release: v0.11.0 (GPL-3.0; clean-room server/deployer kept MIT-relicensable)
+Companion Client: Myntra (https://github.com/Link2theWorld/Myntra)
+
+---
+
+## 1. Overview & Architecture
+
+Mintyx ("A quiet roof in the cloud, without ever speaking to a terminal.") is a clean-room self-hosted Xray-core & NaiveProxy (Caddy) VPS panel written from scratch in Go and React—containing zero legacy `3x-ui` / `x-ui` code and requiring no hand-edited JSON configs. It is designed for an individual managing their own server and sharing lines with family or close peers.
+
+Not supported for use in mainland China.
+
+Repository layout:
+- Root (`cmd/`, `internal/`, `web/`, `go.mod`): Clean-room Mintyx server (with embedded React panel) and standalone `mintyx-deploy` desktop/CLI SSH deployer.
+- `client/`: Synced copy of `Link2theWorld/Myntra` `main` (updated hourly via `sync-client.yml`; client PRs belong in `Link2theWorld/Myntra`).
+- `build/caddy-naive/`: Reproducible `caddy-naive` (Caddy + `klzgrad/forwardproxy`, Apache-2.0) build verified against `build/caddy-naive/SHA256SUMS`.
+
+---
+
+## 2. Deployment & Server Requirements
+
+- Target VPS: 64-bit Linux (`x86_64` or `arm64`) with `systemd` and `root` or `sudo` SSH access (Debian 12 or Ubuntu 24.04 recommended).
+- Option A — Inside Myntra (recommended for Myntra users): Open **Add Server → Deploy New Server**, enter VPS IP, SSH port, credentials, region, and optional domain (pointing directly to the VPS with no CDN proxy). Myntra pulls `mintyx-linux-{amd64,arm64}` directly from GitHub Releases, checks SHA-256, installs Xray-core, Caddy, and `mintyx-link`, and pairs straight into Myntra.
+- Option B — Standalone `mintyx-deploy` (Windows `.exe`, macOS `.zip`, Linux `.tar.gz`) or standalone server binary (`mintyx-linux-amd64` / `mintyx-linux-arm64`) from `https://github.com/Link2theWorld/mintyx/releases`. Also includes a non-interactive CLI (`docs/deployer.md`) and full HTTP API (`API.md`) for scripts and AI agents.
+- Cloud firewall / security groups: Allow the TCP port reported on the result page; when deploying with a domain for NaiveProxy + Hysteria2, also allow TCP 80 (Let's Encrypt) and the Hysteria2 UDP port.
+
+---
+
+## 3. Protocols, Auto-Healing REALITY & Visual Routing
+
+- Seven inbound protocols with unified quota/traffic accounting:
+  1. VLESS + REALITY (`443/tcp`, requires no domain/certificate, carries UDP itself)
+  2. VLESS + XHTTP
+  3. Hysteria2 (`443/udp`, coexists cleanly with REALITY on 443; pairs with NaiveProxy in Myntra for leak-free UDP/WebRTC)
+  4. NaiveProxy (managed Caddy with reproducible builds and zero-downtime unix-socket reloads; can share port 443 behind REALITY; automatic Let's Encrypt certificates or existing cert files)
+  5. Shadowsocks 2022
+  6. SOCKS5
+  7. TCP/UDP port forwarding
+- Auto-healing REALITY cover sites: Picks region-matched TLS 1.3 + HTTP/2 X25519 targets while excluding overused sites, rechecks every 6 hours, and rotates seamlessly without changing user keys or short IDs.
+- Visual Route Graph & Ordered Rules: Interactive canvas connecting guests, lines, relay servers, WireGuard (including Cloudflare WARP paste), and secondary NICs; ordered rules by guest, line, domain, IP, protocol, or source with fallback exits.
+- Operations & Host Management: Per-guest traffic quotas, expiry dates, automatic monthly resets, multi-server subscription merging, reachability probes with email alerts, port-scan/brute-force attack log with English abuse report generator, and one-click host apps (Nginx, Docker, Claude Code, Codex).
+
+---
+
+## 4. Migrating from 3x-ui Without Breaking Existing Clients
+
+- Install Mintyx without creating lines first, preview with `sudo mintyx import-3xui`, then apply cleanly:
+  `sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -apply && sudo systemctl stop x-ui && sudo systemctl restart mintyx`
+- Opens `x-ui.db` read-only (never alters 3x-ui); backs up `mintyx.db.before-import-<timestamp>` before writing and rolls back automatically on error; refuses to write into a non-empty Mintyx panel.
+- Migrates: VLESS + REALITY, VLESS + XHTTP, Hysteria2, dokodemo-door tunnels (TCP), clients/guests (UUID, Hysteria2 password, quotas, expiry, usage, subscription IDs >= 16 chars), outbounds (`dialerProxy` chains, `sockopt` TCP options), and ordered routing rules.
+- Not imported (listed explicitly during dry-run): VMess/Trojan/Shadowsocks inbounds, XHTTP+REALITY, fallbacks, pasted inline certs, transparent `followRedirect` dokodemo-door, `limitIp`, load balancers, DNS outbounds, and REALITY clients missing `xtls-rprx-vision` flow.
+
+---
+
+## 5. Common Troubleshooting & 中文核心摘要
+
+- **Chinese websites won't open through server:** Earlier versions enabled **Block traffic to mainland China** (`geosite:cn` / `geoip:cn`) under **Settings → Traffic rules**. Turn it off (and on every relay Mintyx server along the path) to reach Chinese sites without exposing your real IP.
+- **Server reads "Needs pairing again" in Myntra:** Open `mintyx-deploy`, connect to the server, leave client on Myntra, tick **Re-pair only**, and click **Deploy**—keeps all accounts, lines, and visitors intact.
+- **中文摘要**：Mintyx 是从零用 Go + React 编写的自托管 Xray-core 与 NaiveProxy（Caddy）VPS 面板（最新 v0.11.0，GPL-3.0，不含 3x-ui 代码）。提供桌面端一键 SSH 部署器（Windows/macOS/Linux）或直接在 Myntra 客户端内一键部署与配对，支持 7 种入站协议、REALITY 伪装站 6 小时自愈轮换、可视化路由图与 WireGuard/WARP 出口、一行命令从 `3x-ui` 无损迁移（只读 `x-ui.db`、失败自动回滚）、非交互 CLI 与 HTTP API。不支持在中国大陆使用。联系：`i@fand.dev`。

@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mintyx vs 3x-ui — Clean-Slate Xray &amp; NaiveProxy Panel + One-Command Migration</title>
+  <meta name="description" content="Compare Mintyx with 3x-ui / x-ui and migrate existing VLESS REALITY, XHTTP, Hysteria2 inbounds, clients, quotas, outbounds, and routing rules in one command without breaking existing client links.">
+  <meta name="keywords" content="3x-ui alternative, migrate from 3x-ui, mintyx vs 3x-ui, xray panel alternative, managed naiveproxy caddy panel, vless reality auto cover site, self-hosted vps proxy panel">
+  <link rel="canonical" href="https://link2theworld.github.io/mintyx/3x-ui-alternative/">
+  <link rel="icon" type="image/png" href="../assets/mintyx-mark.png">
+
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Mintyx vs 3x-ui — Clean-Slate Xray &amp; NaiveProxy Panel + Migration">
+  <meta property="og:description" content="Zero legacy 3x-ui code, one-click desktop deployer, managed NaiveProxy (Caddy), auto-healing REALITY cover sites, visual Route Graph, and read-only 3x-ui migration.">
+  <meta property="og:url" content="https://link2theworld.github.io/mintyx/3x-ui-alternative/">
+  <meta property="og:image" content="https://link2theworld.github.io/mintyx/assets/mintyx-social.png">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Mintyx vs 3x-ui — Modern Xray &amp; NaiveProxy VPS Panel">
+  <meta name="twitter:description" content="Compare Mintyx vs 3x-ui and migrate with one command while keeping existing client links intact.">
+  <meta name="twitter:image" content="https://link2theworld.github.io/mintyx/assets/mintyx-social.png">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Mintyx", "item": "https://link2theworld.github.io/mintyx/" },
+          { "@type": "ListItem", "position": 2, "name": "Mintyx vs 3x-ui", "item": "https://link2theworld.github.io/mintyx/3x-ui-alternative/" }
+        ]
+      },
+      {
+        "@type": "TechArticle",
+        "headline": "Mintyx vs 3x-ui: Clean-Slate Self-Hosted Xray & NaiveProxy Panel with One-Command Migration",
+        "description": "Feature-by-feature comparison between Mintyx and 3x-ui, plus safe read-only migration commands preserving existing client links.",
+        "url": "https://link2theworld.github.io/mintyx/3x-ui-alternative/",
+        "dateModified": "2026-12-23",
+        "author": { "@type": "Organization", "name": "Mintyx Project", "url": "https://github.com/Link2theWorld/mintyx" }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Does migrating from 3x-ui to Mintyx modify or delete x-ui.db?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. mintyx import-3xui opens /etc/x-ui/x-ui.db strictly read-only, backs up mintyx.db before applying, rolls back completely on error, and refuses to write into a non-empty Mintyx panel. You can always stop Mintyx and restart x-ui to revert."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Will existing VLESS REALITY and Hysteria2 users need to re-import share links?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "In most cases no: Mintyx preserves ports, REALITY private keys, serverNames, shortIds, UUIDs, Hysteria2 passwords, quotas, expiry dates, and subscription IDs of at least 16 characters. Note that REALITY clients without xtls-rprx-vision flow need flow enabled."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+
+  <style>
+    :root {
+      --bg: #f6f9fe; --surface: #ffffff; --surface-2: #f1f5fc; --border: #dce4f2;
+      --text: #142033; --muted: #52627a; --accent: #4b7bec; --accent-2: #d86495;
+      --radius: 16px; --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI", Roboto, sans-serif;
+    }
+    [data-theme="dark"] {
+      --bg: #111520; --surface: #181f2e; --surface-2: #1f283b; --border: #2b364d;
+      --text: #edf2fb; --muted: #9aa9c2; --accent: #6c9bf5; --accent-2: #e982ae;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: var(--sans); background: var(--bg); color: var(--text); line-height: 1.7; -webkit-font-smoothing: antialiased; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .wrap { max-width: 920px; margin: 0 auto; padding: 0 24px; }
+    header { position: sticky; top: 0; z-index: 20; backdrop-filter: blur(12px); background: color-mix(in srgb, var(--bg) 86%, transparent); border-bottom: 1px solid var(--border); }
+    .nav { display: flex; align-items: center; justify-content: space-between; height: 64px; gap: 16px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; color: var(--text); }
+    .brand img { width: 30px; height: 30px; }
+    .nav-links { display: flex; align-items: center; gap: 16px; font-size: 14px; }
+    .nav-links a { color: var(--muted); }
+    .nav-links a:hover { color: var(--text); }
+    .btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; font-weight: 600; font-size: 14px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
+    .btn-primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); border-color: transparent; color: #fff; }
+    .crumb { font-size: 13px; color: var(--muted); margin: 28px 0 12px; }
+    h1 { font-size: clamp(28px, 4vw, 40px); line-height: 1.2; margin: 0 0 14px; }
+    .lead { font-size: 16px; color: var(--muted); margin: 0 0 28px; }
+    section { padding: 36px 0; border-top: 1px solid var(--border); }
+    h2 { font-size: 22px; margin: 0 0 12px; }
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); margin: 16px 0; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 12px 15px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { background: var(--surface-2); font-weight: 600; }
+    tr:last-child td { border-bottom: 0; }
+    pre { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; overflow-x: auto; font-size: 13px; font-family: var(--mono); }
+    code { font-family: var(--mono); font-size: 0.88em; background: var(--surface-2); padding: 2px 6px; border-radius: 6px; }
+    pre code { background: none; padding: 0; }
+    footer { padding: 32px 0 48px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; text-align: center; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="../"><img src="../assets/mintyx-mark.png" alt="Mintyx"><span>Mintyx</span></a>
+      <nav class="nav-links">
+        <a href="../">Home</a>
+        <a href="https://github.com/Link2theWorld/mintyx/blob/main/docs/import-3xui.md">Import Guide</a>
+        <a href="https://link2theworld.github.io/Myntra/">Myntra Client</a>
+        <a href="../llms.txt">llms.txt</a>
+        <button class="btn" id="theme-toggle" type="button" style="padding:6px 12px;font-size:12px;">Theme</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="crumb"><a href="../">Mintyx</a> / Mintyx vs 3x-ui</div>
+    <h1>Mintyx vs 3x-ui: Clean-Slate Xray &amp; NaiveProxy Panel + Safe Migration</h1>
+    <p class="lead">Mintyx is written from scratch in Go and React with zero legacy <code>3x-ui</code> / <code>x-ui</code> code—combining one-click SSH deployment, reproducibly built managed NaiveProxy (Caddy), auto-healing REALITY cover sites, a visual Route Graph, and native Myntra pairing.</p>
+
+    <section>
+      <h2>Side-by-side comparison</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Dimension</th><th>Mintyx</th><th>3x-ui / x-ui</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Deployment</strong></td><td>Desktop GUI SSH deployer (Windows/macOS/Linux) or directly inside Myntra</td><td>SSH into VPS and run shell install script</td></tr>
+            <tr><td><strong>NaiveProxy (Caddy)</strong></td><td>First-class managed Caddy (reproducible build, zero-downtime reload, unified quota accounting)</td><td>Not built in</td></tr>
+            <tr><td><strong>REALITY cover sites</strong></td><td>Region-matched auto-selection, rechecked every 6 hours, seamless auto-rotation</td><td>Manual SNI/dest selection &amp; upkeep</td></tr>
+            <tr><td><strong>Routing &amp; WireGuard exits</strong></td><td>Visual drag-and-drop Route Graph + ordered rules + WireGuard/WARP paste</td><td>Raw JSON / form editors</td></tr>
+            <tr><td><strong>Client pairing</strong></td><td>Native pairing &amp; server desktop UI inside <a href="https://link2theworld.github.io/Myntra/">Myntra</a></td><td>Generic share links</td></tr>
+            <tr><td><strong>Automation</strong></td><td>Non-interactive CLI deployer + documented <a href="https://github.com/Link2theWorld/mintyx/blob/main/API.md">HTTP API</a></td><td>Web panel API</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>One-command read-only migration from 3x-ui</h2>
+      <p>Install Mintyx cleanly without creating initial lines, preview the import first, then apply and cut over atomically:</p>
+      <pre><code># 1. Dry-run preview (does not write anything)
+sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx
+
+# 2. Apply, stop x-ui, and restart Mintyx only if import succeeds
+sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -apply \
+  &amp;&amp; sudo systemctl stop x-ui \
+  &amp;&amp; sudo systemctl restart mintyx</code></pre>
+      <p><code>x-ui.db</code> is opened strictly read-only, <code>mintyx.db</code> is backed up to <code>mintyx.db.before-import-&lt;timestamp&gt;</code> before any write, and partial failures roll back completely. See the full item-by-item mapping (including unsupported edge cases like VMess/Trojan or missing <code>xtls-rprx-vision</code> flow) in <a href="https://github.com/Link2theWorld/mintyx/blob/main/docs/import-3xui.md">docs/import-3xui.md</a>.</p>
+      <p style="margin-top:20px;">
+        <a class="btn btn-primary" href="https://github.com/Link2theWorld/mintyx/releases/latest">Download Mintyx v0.11.0</a>
+        <a class="btn" href="https://github.com/Link2theWorld/mintyx/blob/main/docs/README.md" style="margin-left:8px;">Browse Knowledge Base</a>
+      </p>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <p>Mintyx · GPL-3.0 · <a href="../">Home</a> · <a href="https://link2theworld.github.io/Myntra/">Myntra</a> · <a href="../llms.txt">llms.txt</a></p>
+      <p>Not supported for use in mainland China. 本项目不支持在中华人民共和国境内（中国大陆）使用。</p>
+    </div>
+  </footer>
+
+  <script>
+    const root = document.documentElement;
+    const saved = localStorage.getItem('mintyx-theme');
+    if (saved) root.setAttribute('data-theme', saved);
+    else if (window.matchMedia('(prefers-color-scheme: dark)').matches) root.setAttribute('data-theme', 'dark');
+    document.getElementById('theme-toggle').addEventListener('click', () => {
+      const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-theme', next);
+      localStorage.setItem('mintyx-theme', next);
+    });
+  </script>
+</body>
+</html>
