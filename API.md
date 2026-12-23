@@ -33,7 +33,7 @@
 - 错误响应：`{"error": {"code": "<机器可读>", "message": "<英文说明>", "field": "<可选>"}}`。
   code 取值：`unauthorized`(401) `forbidden`(403) `not_found`(404) `conflict`(409，
   `field` 为 `port`/`name`/`secret`/`subToken`，应用接口另有 `job`/`state`/`host`) `invalid`(400，`field` 为出错字段)
-  `rate_limited`(429) `engine`(502，配置已保存但引擎应用失败) `agent`(502，Hermes Agent 自己的命令失败，见「Hermes Agent」) `internal`(500)
+  `rate_limited`(429) `engine`(502，配置已保存但引擎应用失败) `agent`(502，Hermes Agent 自己的命令失败，见「Hermes Agent」) `tool`(502，服务器上的软件自己的命令失败，见「桌面软件」) `internal`(500)
   `certificate`(409，面板没能为线路申请到证书，`field` 是原因，见下面「自动申请证书」)。
 - `/api/` 下没有的接口（方法加路径对不上，包括老版本面板还没有的接口）一律 404 `not_found`，`message`
   固定为 `no such endpoint`，不带 `field`，也不检查登录或令牌（非 GET 请求仍先过上面的 `X-Mintyx`、同源检查）。
@@ -1071,6 +1071,192 @@ AI 智能体、htop 和 fail2ban（`fail2ban-client status sshd`，列出被挡�
 
 审计动作：`hermes.pause`、`hermes.resume`、`hermes.model`（`detail` 是新模型）、`hermes.soul`，对象是账户；
 `hermes.gateway.<action>`，对象是 `账户/服务名`，后台失败时再记一条 `hermes.gateway.<action>.fail`。
+
+## 桌面软件
+
+服务器桌面（Myntra 的服务器窗口）里各软件窗口用的接口。都是给一个人看着窗口管自己这台服务器用的：
+没有批量操作，没有执行任意命令的入口，面板以 root 运行的命令由代码里的固定参数拼出，请求里的值只能当作
+其中一个参数，先校验再用，而且不经过 shell。
+
+共同约定：
+
+- 带 `supported`、`reason`、`installed`、`running` 的响应，含义同 `GET /api/apps`。软件没装或没在运行时照样返回 200，
+  列表为空；这时调用改动接口为 409 `conflict`，`field` 为 `state`。服务器不能管理应用时为 409，`field` 为 `host`。
+- 标「可写」的 GET 会给出日志、文件内容或命令行，只读登录钥匙和只读 API 令牌调用时为 403 `forbidden`，`field` 为 `scope`。
+- 值不对为 400 `invalid`，`field` 为出错的字段；对象不存在为 404 `not_found`。
+- 软件自己的命令失败为 502 `tool`，`message` 是它输出的最后几行（最多 20 行、2000 字符）。
+- 每次改动记一条审计，动作名见各节；日志、文件内容和密钥不写进审计。
+
+### Docker
+
+`GET /api/docker` →
+
+```jsonc
+{
+  "supported": true, "reason": "", "installed": true, "running": true, "version": "26.1.5",
+  "containers": [{
+    "id": "<64 位十六进制>", "name": "blog", "image": "nginx:alpine",
+    "state": "running",            // created | running | paused | restarting | exited | dead
+    "status": "Up 3 hours", "health": "", // healthy | unhealthy | starting | ""
+    "ports": [{"address": "0.0.0.0", "host": 8080, "container": 80, "proto": "tcp"}],
+    "project": "blog",             // compose 项目名，没有时为 ""
+    "createdAt": "…"
+  }],
+  "images": [{"id": "sha256:…", "name": "nginx:alpine", "size": 52428800, "createdAt": "…", "containers": 1}],
+  "usage": [{"kind": "images", "size": 0, "reclaimable": 0}] // images | containers | volumes | cache
+}
+```
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/docker/stats` | `{"containers":[{"id","cpuPercent","memUsed","memLimit","netRx","netTx"}]}`，只有在运行的；要等 Docker 采样约 2 秒 |
+| GET | `/api/docker/containers/{id}/log` | 可写。`{"lines":["…"]}`，最近 200 行 |
+| POST | `/api/docker/containers/{id}/{action}` | 204。`start` `stop` `restart` |
+| DELETE | `/api/docker/containers/{id}` | 204。还在运行时 409 `state`；不删它的数据卷 |
+| DELETE | `/api/docker/images/{id}` | 204。有容器在用时 409 `state` |
+| POST | `/api/docker/prune` | `{"freed": 字节}`。清理没有容器在用的镜像和构建缓存，不碰容器和数据卷 |
+
+审计：`docker.start` `docker.stop` `docker.restart` `docker.remove` `docker.image.remove` `docker.prune`。
+
+### 网站
+
+`{server}` 是 `nginx` 或 `caddy`，指「应用」里装的那个，不是 Naive 线路用的、由面板自己管的 Caddy。
+
+`GET /api/sites/{server}` →
+
+```jsonc
+{
+  "supported": true, "reason": "", "installed": true, "running": true,
+  "configOk": true, "configError": "",    // 配置检查的结果，不通过时附输出
+  "sites": [{
+    "id": "blog.example.com-80",          // 面板建的才有，别的为 ""
+    "domains": ["blog.example.com"], "ports": [80], "https": false,
+    "kind": "proxy",                      // proxy | static | other
+    "target": "http://127.0.0.1:3000",    // proxy 是上游地址，static 是目录，other 为 ""
+    "managed": true,                      // 面板建的，可以改和删；别的只显示
+    "file": "/etc/nginx/conf.d/mintyx-blog.example.com-80.conf"
+  }]
+}
+```
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/sites/{server}` | `{"domain","port","kind","target","https"}`，201 返回这个站点。`https` 只有 caddy 支持，由 Caddy 自己申请证书，要占 80 和 443 |
+| PUT | `/api/sites/{server}/{id}` | 请求同上，200。只能改 `managed` 的 |
+| DELETE | `/api/sites/{server}/{id}` | 204。只能删 `managed` 的，不删网站目录 |
+| POST | `/api/sites/{server}/reload` | 204。检查通过才平滑重载 |
+| GET | `/api/sites/{server}/log` | 可写。`{"lines":["…"]}`，最近 200 行 |
+
+写入前先检查：端口被线路或别的程序占着时 409 `conflict`，`field` 为 `port`。写好后运行软件自己的配置检查，
+不通过就撤回改动，返回 400 `invalid`，`field` 为 `config`，`message` 是检查的输出。
+
+审计：`site.create` `site.update` `site.delete` `site.reload`，对象是 `软件/站点 id`。
+
+### 文件
+
+全部要可写的登录。`path` 是绝对路径，先整理成最简形式再判断。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/files?path=` | `{"path","entries":[{"name","kind","size","mode","owner","modifiedAt","target"}],"truncated"}`。`kind`：`dir` `file` `link` `other`；`mode` 如 `0644`；`target` 是链接指向；最多 5000 项 |
+| GET | `/api/files/text?path=` | `{"text","revision"}`。不是普通文件、不是 UTF-8 文本或超过 1 MiB 时 409 `state` |
+| PUT | `/api/files/text` | `{"path","text","revision"}` → `{"revision"}`。`revision` 和现在的不一致（别处改过）时 409，`field` 为 `revision` |
+| GET | `/api/files/content?path=` | 下载，正文是文件本身，带 `Content-Length` |
+| PUT | `/api/files/content?path=&overwrite=` | 上传，正文是文件本身，201。已有同名文件又没带 `overwrite=1` 时 409，`field` 为 `exists`；传到一半断开不留下半个文件 |
+| POST | `/api/files/folder` | `{"path"}`，201 |
+| POST | `/api/files/move` | `{"from","to"}`，204。`to` 已存在时 409 `exists` |
+| DELETE | `/api/files?path=&recursive=` | 204。目录不空又没带 `recursive=1` 时 409，`field` 为 `notEmpty` |
+
+保存和上传都先写同目录的临时文件再换名，沿用原文件的属主和权限。`/proc`、`/sys`、`/dev`、`/run` 只能看不能改；
+系统目录（`/`、`/etc`、`/usr`、`/bin`、`/lib*`、`/sbin`、`/boot`、`/var`、`/home`、`/root` 等顶层目录本身）和
+面板自己的程序、数据目录不能删、不能改名：403 `forbidden`，`field` 为 `path`。磁盘满时 409，`field` 为 `space`。
+
+审计：`file.save` `file.upload` `file.download` `file.folder` `file.move` `file.delete`，对象是路径。
+
+### Fail2Ban
+
+`GET /api/fail2ban` →
+
+```jsonc
+{
+  "supported": true, "reason": "", "installed": true, "running": true,
+  "bannedNow": 2, "bannedTotal": 31, "failedNow": 4, "failedTotal": 512,
+  "addresses": [{"ip": "203.0.113.7", "since": "…", "until": "…"}], // 读不到时间时为 null
+  "days": [{"date": "2026-12-23", "bans": 5}],                      // 最近 14 天，按服务器时区
+  "settings": {
+    "maxRetry": 5, "findTimeSec": 600, "banTimeSec": 600, "ignore": ["198.51.100.4"], "port": "22",
+    "editable": true                                                 // mintyx.local 不是面板写的那种样子时为 false
+  }
+}
+```
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/fail2ban/unban` | `{"ip"}`，204 |
+| PUT | `/api/fail2ban/settings` | 除 `editable` 外的 `settings`，200 返回整个 `GET` 的内容。只改 `mintyx.local` 里 `[sshd]` 的这几项，其余原样保留，再重新加载；加载失败就撤回 |
+
+审计：`fail2ban.unban` `fail2ban.settings`。
+
+### vnStat
+
+`GET /api/vnstat` → `{"supported","reason","installed","running","interfaces":[{"name","rx","tx","hours":[Slot],"days":[Slot],"months":[Slot]}]}`，
+`Slot` 是 `{"at": "2026-12-23T08:00:00-08:00", "rx": 字节, "tx": 字节}`，从旧到新，最多 24 小时、30 天、12 个月。
+
+### iPerf3
+
+测这台服务器和另一台机器之间的带宽。一台等着（`listen`），另一台去连（`run`）。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/iperf3` | `{"supported","reason","installed","listening": null 或 {"host","port","until"}}` |
+| POST | `/api/iperf3/listen` | 200，返回 `listening`。临时等一次测速，最多 60 秒，测完或超时就停；防火墙开着时临时放行这个端口，停下时撤掉 |
+| DELETE | `/api/iperf3/listen` | 204 |
+| POST | `/api/iperf3/run` | `{"host","port","reverse"}` → `{"bitsPerSecond","retransmits","samples":[{"second","bitsPerSecond"}]}`，测 10 秒。`reverse` 为真时由对方发给本机。连不上时 502 `tool`；同一时间只跑一个，否则 409 `job` |
+
+审计：`iperf3.listen` `iperf3.run`。
+
+### 进程
+
+`GET /api/host/processes`，可写 → `{"processes":[{"pid","started","name","command","user","cpuPercent","memory","role"}]}`。
+只读 `/proc`；`cpuPercent` 是两次读取之间的占用，一个核满载为 100；`started` 是开机以来的时钟滴答，用来认准是同一个进程；
+`role` 是 `system`（1 号进程、内核线程、systemd 自己的服务）、`panel`、`xray`、`caddy`、`ssh` 或 `""`。
+
+`POST /api/host/processes/{pid}/end`，`{"started","force"}` → 204。`force` 为假发 SIGTERM，为真发 SIGKILL。
+`role` 不是 `""` 的为 403 `forbidden`，`field` 为 `pid`；`started` 对不上为 409 `state`。审计：`process.end`，对象是进程名。
+
+### 端口放行和网络加速
+
+`GET /api/host/network` →
+
+```jsonc
+{
+  "firewall": {
+    "backend": "ufw",                 // ufw | firewalld | ""（没有认得的防火墙，或没打开）
+    "ports": [{"from": 443, "to": 443, "proto": "tcp", "line": "首尔", "locked": false}]
+    // proto 为 "" 表示 TCP 和 UDP；line 是用这个端口的线路名；locked：SSH、面板自己或启用的线路在用，不能关
+  },
+  "boost": {"supported": true, "on": true, "congestion": "bbr", "qdisc": "fq"}
+}
+```
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/host/firewall` | `{"port","proto"}`，204。没有认得的防火墙时 409 `state` |
+| DELETE | `/api/host/firewall/{proto}/{port}` | 204。`locked` 的为 409，`field` 为 `port` |
+| PUT | `/api/host/boost` | `{"on"}`，200 返回 `boost`。写 `/etc/sysctl.d/90-mintyx-bbr.conf` 并立即生效，读回来不对就撤回；关掉时删掉这个文件，换回系统原来的值 |
+
+审计：`firewall.open` `firewall.close` `boost.on` `boost.off`。
+
+### Claude Code 和 Codex
+
+这两个在终端里用，这里只有登录状态和常用设置，只管 root 的那一份。
+
+`GET /api/agents` → `{"supported","reason","agents":[{"id","installed","version","signedIn","account","plan","model","models","commands"}]}`，
+`id` 为 `claude-code` 或 `codex`；`signedIn` 问不出来时为 `null`；`model` 为 `""` 表示用它自己的默认；`models` 是可选的模型；
+`commands` 是 `{"open","signIn","signOut","update"}`，客户端在终端窗口里运行，面板不代为执行，也不读写登录凭据。
+
+`PUT /api/agents/{id}/model`，`{"model"}` → 204。只改它自己配置文件里的模型一项，其余原样保留；`""` 去掉这一项。
+审计：`agent.model`，对象是 `id`，`detail` 是新模型。
 
 ## 终端
 

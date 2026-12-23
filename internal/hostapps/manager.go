@@ -72,6 +72,8 @@ type Exec func(ctx context.Context, name string, args ...string) ([]byte, error)
 type Options struct {
 	// Exec replaces real command execution; nil runs the commands on this host.
 	Exec Exec
+	// Run replaces the execution of the commands whose output is parsed; nil runs them on this host.
+	Run Run
 	// FileID names the program a path leads to, through its links, as it is now: one put in its
 	// place or rewritten gets a new name. ok is false when no program is there. nil reads the disk.
 	FileID func(path string) (id string, ok bool)
@@ -139,6 +141,7 @@ const (
 // Manager runs at most one job at a time: apt holds a system-wide lock anyway.
 type Manager struct {
 	exec        Exec
+	runTool     Run
 	fileID      func(string) (string, bool)
 	unsupported func() string
 	portFree    func(int) bool
@@ -155,7 +158,7 @@ type Manager struct {
 }
 
 func New(opts Options) *Manager {
-	m := &Manager{exec: opts.Exec, fileID: opts.FileID, unsupported: opts.Unsupported, portFree: opts.PortFree, writeFile: opts.WriteFile, accounts: opts.Accounts, fsRoot: opts.FSRoot, now: opts.Now}
+	m := &Manager{exec: opts.Exec, runTool: opts.Run, fileID: opts.FileID, unsupported: opts.Unsupported, portFree: opts.PortFree, writeFile: opts.WriteFile, accounts: opts.Accounts, fsRoot: opts.FSRoot, now: opts.Now}
 	if m.fsRoot == "" {
 		m.fsRoot = "/"
 	}
@@ -164,6 +167,9 @@ func New(opts Options) *Manager {
 	}
 	if m.exec == nil {
 		m.exec = runCommand
+	}
+	if m.runTool == nil {
+		m.runTool = runSeparate
 	}
 	if m.fileID == nil {
 		m.fileID = fileID
@@ -659,14 +665,8 @@ func appendLog(log []string, line string) []string {
 // A service's PATH often lacks the sbin directories dpkg's maintainer scripts expect.
 const commandPath = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
-func runCommand(ctx context.Context, name string, args ...string) ([]byte, error) {
-	// Resolve against the PATH the command itself will get, not the service's.
-	path, err := lookPath(name)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", name, err)
-	}
-	cmd := exec.CommandContext(ctx, path, args...)
-	cmd.Env = append(os.Environ(),
+func commandEnv() []string {
+	return append(os.Environ(),
 		"PATH="+commandPath,
 		// systemd gives a service without User= no HOME. The makers' installers put the AI
 		// agents in the home of the user running them, which has to be root's, where root's
@@ -677,6 +677,16 @@ func runCommand(ctx context.Context, name string, args ...string) ([]byte, error
 		"NEEDRESTART_MODE=a",
 		"LC_ALL=C",
 	)
+}
+
+func runCommand(ctx context.Context, name string, args ...string) ([]byte, error) {
+	// Resolve against the PATH the command itself will get, not the service's.
+	path, err := lookPath(name)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	cmd := exec.CommandContext(ctx, path, args...)
+	cmd.Env = commandEnv()
 	return cmd.CombinedOutput()
 }
 

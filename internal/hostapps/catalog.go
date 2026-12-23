@@ -136,9 +136,9 @@ var Catalog = []App{
 		}},
 		Units: []string{"fail2ban.service"}, Terminal: "fail2ban-client status sshd"},
 
-	// The AI agents are tools: no service, no port. Hermes Agent and OpenClaw can also run a
-	// gateway as a service; the user sets that up over SSH with their own commands. The panel
-	// looks after the gateways of Hermes Agent it finds (hermes.go), never one of OpenClaw.
+	// The AI agents are tools: no service, no port. Hermes Agent can also run a gateway as a
+	// service; the user sets that up over SSH with its own commands. The panel looks after the
+	// gateways it finds (hermes.go).
 
 	// https://code.claude.com/docs/en/setup: the recommended native installer. It checks the
 	// binary against the release manifest's SHA-256, puts it under ~/.local/share/claude with a
@@ -182,22 +182,6 @@ var Catalog = []App{
 		Needs:   []string{"git", "curl", "ca-certificates", "libatomic1"},
 		Install: script("hermes-agent", "https://hermes-agent.nousresearch.com/install.sh", "--non-interactive"),
 		Remove:  [][]string{{rootHome + "/.local/bin/hermes", "uninstall", "--yes"}},
-	}},
-	// https://docs.openclaw.ai/install/installer: install-cli.sh keeps OpenClaw and a Node.js of
-	// its own under one prefix. OpenClaw needs Node.js 24.16 or later, newer than stable Debian or
-	// the Ubuntu LTS releases ship; this script fetches it from nodejs.org and checks its SHA-256,
-	// where install.sh would add the NodeSource apt source. A prefix of its own (/opt/openclaw is
-	// the page's example) keeps the program apart from the settings in ~/.openclaw and holds
-	// nothing else, so the removal can take it whole: https://docs.openclaw.ai/install/uninstall
-	// only warns against deleting a prefix that is shared. Also: the script's default prefix.
-	{ID: "openclaw", Category: CategoryAI, Vendor: &Vendor{
-		Command: "openclaw",
-		Home:    "/opt/openclaw/bin/openclaw",
-		Also:    []string{rootHome + "/.openclaw/bin/openclaw"},
-		InHome:  []string{".openclaw/bin/openclaw"},
-		Needs:   []string{"git", "curl", "ca-certificates"},
-		Install: script("openclaw", "https://openclaw.ai/install-cli.sh", "--prefix", "/opt/openclaw", "--no-onboard"),
-		Remove:  [][]string{{"rm", "-rf", "/opt/openclaw"}},
 	}},
 }
 
