@@ -662,15 +662,20 @@ func (m *Manager) SetHermesSoul(ctx context.Context, account, text string) error
 	case !errors.Is(err, fs.ErrNotExist):
 		return err
 	}
+	return replaceFile(dir, name, []byte(text), uid, gid, mode)
+}
+
+// replaceFile puts data at name in dir whole, by way of a new file beside it.
+func replaceFile(dir *os.Root, name string, data []byte, uid, gid int, mode fs.FileMode) error {
 	var suffix [6]byte
 	_, _ = rand.Read(suffix[:])
-	tmp := ".hermes/.SOUL.md.mintyx-" + hex.EncodeToString(suffix[:])
+	tmp := path.Join(path.Dir(name), "."+path.Base(name)+".mintyx-"+hex.EncodeToString(suffix[:]))
 	f, err := dir.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
 	}
 	defer dir.Remove(tmp)
-	_, err = f.WriteString(text)
+	_, err = f.Write(data)
 	if err == nil {
 		err = f.Chown(uid, gid)
 	}

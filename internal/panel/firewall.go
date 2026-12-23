@@ -9,11 +9,14 @@ import (
 	"github.com/Link2theWorld/mintyx/internal/model"
 )
 
-// HostFirewall lets a line's port in through the host's firewall; see hostfw.
+// HostFirewall lets a line's port in through the host's firewall, and shows the admin what it lets
+// in; see hostfw.
 type HostFirewall interface {
 	Look(ctx context.Context) hostfw.Snapshot
 	Open(ctx context.Context, b hostfw.Backend, r hostfw.Rule) error
 	Close(ctx context.Context, b hostfw.Backend, r hostfw.Rule) error
+	List(ctx context.Context) (hostfw.Backend, []hostfw.Opening)
+	Withdraw(ctx context.Context, b hostfw.Backend, o hostfw.Opening) error
 }
 
 // firewallLookEvery is how long the line list trusts what it last saw of the firewall.

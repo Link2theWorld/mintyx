@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -38,19 +40,31 @@ const Comment = "mintyx"
 // Snapshot is what the firewall lets in at one moment.
 type Snapshot struct {
 	Backend Backend
-	open    []portRange
+	open    []Opening
 }
 
-type portRange struct {
-	from, to int
-	proto    string // "" for both
+// Opening is a port, or a range of them, the firewall lets in from anywhere.
+type Opening struct {
+	From, To int
+	// Proto is "tcp", "udp" or "" for both.
+	Proto string
+	// Fixed is a rule Withdraw does not take back: it says more than a port, such as an
+	// application profile, several ports at once, one address, one interface or logging.
+	Fixed bool
+	// limit is ufw's rule that also slows down whoever connects too often.
+	limit bool
+}
+
+// Covers says whether o lets r in.
+func (o Opening) Covers(r Rule) bool {
+	return (o.Proto == "" || o.Proto == r.Proto) && o.From <= r.Port && r.Port <= o.To
 }
 
 // NewSnapshot is a firewall b that lets in exactly the rules open, as a stand-in host would.
 func NewSnapshot(b Backend, open ...Rule) Snapshot {
 	s := Snapshot{Backend: b}
 	for _, r := range open {
-		s.open = append(s.open, portRange{from: r.Port, to: r.Port, proto: r.Proto})
+		s.open = append(s.open, Opening{From: r.Port, To: r.Port, Proto: r.Proto})
 	}
 	return s
 }
@@ -58,12 +72,7 @@ func NewSnapshot(b Backend, open ...Rule) Snapshot {
 // Allows says whether the firewall lets r in from anywhere. With no recognised firewall it is
 // false: the panel cannot tell.
 func (s Snapshot) Allows(r Rule) bool {
-	for _, p := range s.open {
-		if (p.proto == "" || p.proto == r.Proto) && p.from <= r.Port && r.Port <= p.to {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(s.open, func(o Opening) bool { return o.Covers(r) })
 }
 
 // Options are for tests; the zero value drives the real host.
@@ -104,6 +113,72 @@ func (f *Firewall) Look(ctx context.Context) Snapshot {
 		return Snapshot{Backend: Firewalld, open: parseFirewalld(string(ports))}
 	}
 	return Snapshot{}
+}
+
+// List is everything the firewall that is on lets in from anywhere, for showing to the admin. It
+// also resolves what Look leaves out: ufw's application profiles and firewalld's services.
+func (f *Firewall) List(ctx context.Context) (Backend, []Opening) {
+	if out, err := f.exec(ctx, "ufw", "status", "verbose"); err == nil && ufwActive(string(out)) {
+		return UFW, parseUFW(string(out))
+	}
+	snap := f.Look(ctx)
+	if snap.Backend != Firewalld {
+		return snap.Backend, snap.open
+	}
+	open := snap.open
+	services, err := f.exec(ctx, "firewall-cmd", "--list-services")
+	if err != nil {
+		return Firewalld, open
+	}
+	for _, name := range strings.Fields(string(services)) {
+		out, err := f.exec(ctx, "firewall-cmd", "--info-service="+name)
+		if err != nil {
+			continue
+		}
+		for line := range strings.Lines(string(out)) {
+			if ports, ok := strings.CutPrefix(strings.TrimSpace(line), "ports:"); ok {
+				for _, o := range parseFirewalld(ports) {
+					o.Fixed = true
+					open = append(open, o)
+				}
+			}
+		}
+	}
+	return Firewalld, open
+}
+
+// Withdraw takes back an opening List gave, whoever added it.
+func (f *Firewall) Withdraw(ctx context.Context, b Backend, o Opening) error {
+	if o.Fixed || o.From < 1 || o.To < o.From || o.To > 65535 || (o.Proto != "" && o.Proto != "tcp" && o.Proto != "udp") {
+		return fmt.Errorf("hostfw: cannot take back %s", o)
+	}
+	switch b {
+	case UFW:
+		action := "allow"
+		if o.limit {
+			action = "limit"
+		}
+		return f.run(ctx, "ufw", "delete", action, o.spec(":"))
+	case Firewalld:
+		if err := f.run(ctx, "firewall-cmd", "--remove-port="+o.spec("-")); err != nil {
+			return err
+		}
+		return f.run(ctx, "firewall-cmd", "--permanent", "--remove-port="+o.spec("-"))
+	}
+	return fmt.Errorf("hostfw: no firewall to close %s in", o)
+}
+
+func (o Opening) String() string { return o.spec("-") }
+
+func (o Opening) spec(sep string) string {
+	s := strconv.Itoa(o.From)
+	if o.To != o.From {
+		s += sep + strconv.Itoa(o.To)
+	}
+	if o.Proto != "" {
+		s += "/" + o.Proto
+	}
+	return s
 }
 
 // Open lets r in, in the running firewall and in the one loaded at boot.
@@ -167,52 +242,56 @@ func ufwActive(status string) bool {
 	return strings.TrimSpace(first) == "Status: active"
 }
 
-// parseUFW reads the IPv4 rules of `ufw status` that let a port in from anywhere:
+// ufwRule is a rule line of `ufw status`. ufw pads the first column to 26 characters, and one
+// longer than that has a single space after it.
+var ufwRule = regexp.MustCompile(`^(\S.*?)\s+(ALLOW|LIMIT)(?: IN)?\s+(.*)$`)
+
+// parseUFW reads the IPv4 rules of `ufw status`, or of `ufw status verbose`, that let a port in
+// from anywhere:
 //
 //	To                         Action      From
 //	--                         ------      ----
 //	22/tcp                     ALLOW       Anywhere
 //	8000:8100/udp              ALLOW       Anywhere                   # relays
 //	443                        LIMIT       Anywhere
+//	80,443/tcp (Nginx Full)    ALLOW IN    Anywhere
 //	22/tcp (v6)                ALLOW       Anywhere (v6)
-func parseUFW(status string) []portRange {
-	var out []portRange
-	for _, line := range strings.Split(status, "\n") {
+func parseUFW(status string) []Opening {
+	var out []Opening
+	for line := range strings.Lines(status) {
 		line, _, _ = strings.Cut(line, "#")
-		cols := splitColumns(line)
-		if len(cols) < 3 {
+		m := ufwRule.FindStringSubmatch(strings.TrimSpace(line))
+		if m == nil {
 			continue
 		}
-		to, action, from := cols[0], cols[1], cols[2]
-		if strings.HasSuffix(to, "(v6)") || from != "Anywhere" {
+		to, limit := m[1], m[2] == "LIMIT"
+		// A rule that also logs has "(log)" in a column of its own; `ufw delete` does not find it by
+		// its port, though it exits 0.
+		from, logs, _ := strings.Cut(m[3], "  ")
+		if from != "Anywhere" || strings.HasSuffix(to, "(v6)") {
 			continue
 		}
-		if a := strings.Fields(action); len(a) == 0 || (a[0] != "ALLOW" && a[0] != "LIMIT") || (len(a) > 1 && a[1] != "IN") {
-			continue
-		}
-		// "8443/udp", "1.2.3.4 8443/udp" (one address) or "8443/udp on eth0"; app profiles such
-		// as "Nginx Full" have no port to read and are skipped.
-		for _, f := range strings.Fields(to) {
-			out = append(out, parsePorts(f, ":")...)
+		// "8443/udp", "1.2.3.4 8443/udp" (one address), "8443/udp on eth0" or, in the verbose
+		// list, "80,443/tcp (Nginx Full)"; the plain list has a profile's name alone, with no port
+		// to read.
+		words := strings.Fields(to)
+		for i, f := range words {
+			if strings.HasPrefix(f, "(") || (i > 0 && words[i-1] == "on") {
+				break
+			}
+			ports := parsePorts(f, ":")
+			for _, o := range ports {
+				o.limit, o.Fixed = limit, len(words) > 1 || len(ports) > 1 || strings.TrimSpace(logs) != ""
+				out = append(out, o)
+			}
 		}
 	}
 	return out
 }
 
-// splitColumns splits a line of `ufw status` at runs of two or more spaces.
-func splitColumns(line string) []string {
-	var cols []string
-	for _, c := range strings.Split(strings.TrimSpace(line), "  ") {
-		if c = strings.TrimSpace(c); c != "" {
-			cols = append(cols, c)
-		}
-	}
-	return cols
-}
-
 // parseFirewalld reads `firewall-cmd --list-ports`: "443/tcp 8443/udp 2000-2100/tcp".
-func parseFirewalld(list string) []portRange {
-	var out []portRange
+func parseFirewalld(list string) []Opening {
+	var out []Opening
 	for _, f := range strings.Fields(list) {
 		if strings.Contains(f, "/") {
 			out = append(out, parsePorts(f, "-")...)
@@ -222,12 +301,12 @@ func parseFirewalld(list string) []portRange {
 }
 
 // parsePorts reads "443", "443/tcp", "80,443/tcp" or "8000<sep>8100/udp"; anything else is none.
-func parsePorts(spec, sep string) []portRange {
+func parsePorts(spec, sep string) []Opening {
 	ports, proto, _ := strings.Cut(spec, "/")
 	if proto != "" && proto != "tcp" && proto != "udp" {
 		return nil
 	}
-	var out []portRange
+	var out []Opening
 	for _, p := range strings.Split(ports, ",") {
 		lo, hi, isRange := strings.Cut(p, sep)
 		from, err := strconv.Atoi(lo)
@@ -240,7 +319,7 @@ func parsePorts(spec, sep string) []portRange {
 				return nil
 			}
 		}
-		out = append(out, portRange{from: from, to: to, proto: proto})
+		out = append(out, Opening{From: from, To: to, Proto: proto})
 	}
 	return out
 }

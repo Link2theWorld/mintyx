@@ -225,6 +225,7 @@ type fakeFirewall struct {
 	mu      sync.Mutex
 	backend hostfw.Backend
 	open    []hostfw.Rule
+	wide    []hostfw.Opening // what only List shows, such as ranges
 	calls   []string
 	fail    error
 }

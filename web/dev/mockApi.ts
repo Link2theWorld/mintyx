@@ -139,7 +139,6 @@ const hostApps = [
   { id: "claude-code", category: "ai", ports: [] as number[], service: false, installed: true, version: "2.1.211", status: "" },
   { id: "codex", category: "ai", ports: [] as number[], service: false, installed: false, version: "", status: "" },
   { id: "hermes-agent", category: "ai", ports: [] as number[], service: false, installed: false, version: "", status: "" },
-  { id: "openclaw", category: "ai", ports: [] as number[], service: false, installed: false, version: "", status: "" },
 ];
 let appJob: { app: string; action: string; state: string; startedAt: string; endedAt: string | null; error: string; log: string[] } | null = null;
 const appsReply = () => ({ supported: true, reason: "", apps: hostApps, job: appJob });

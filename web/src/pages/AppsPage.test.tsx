@@ -52,7 +52,7 @@ describe("AppsPage", () => {
     renderPage(reply([
       app("htop", { category: "tools", service: false }),
       app("claude-code", { category: "ai", service: false, installed: true, version: "2.1.211" }),
-      app("openclaw", { category: "ai", service: false }),
+      app("codex", { category: "ai", service: false }),
     ]));
     const section = within(await screen.findByRole("region", { name: "AI agents" }));
     expect(section.getByText("Claude Code")).toBeInTheDocument();
@@ -60,7 +60,7 @@ describe("AppsPage", () => {
     expect(section.queryByText("htop")).not.toBeInTheDocument();
     const names = (id: string) => card(id).getAllByRole("button").map((b) => b.getAttribute("aria-label"));
     expect(names("claude-code")).toEqual(["Uninstall Claude Code"]);
-    expect(names("openclaw")).toEqual(["Install OpenClaw"]);
+    expect(names("codex")).toEqual(["Install Codex"]);
     expect(card("claude-code").getByText("Installed")).toBeInTheDocument();
     expect(card("claude-code").getByText("Version 2.1.211")).toBeInTheDocument();
   });

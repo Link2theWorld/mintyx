@@ -219,9 +219,15 @@ func joinStopped(s []Stopped) string {
 // ProcListeners reads listening sockets from root/net/tcp and tcp6 and finds their owners
 // through root/<pid>/fd. Where root has no such files (not Linux), nothing listens.
 func ProcListeners(root string) func(ctx context.Context, port int) ([]Process, error) {
+	return ProcHolders(root, "tcp")
+}
+
+// ProcHolders is ProcListeners for network "tcp"; for "udp" it finds the owners of the sockets
+// bound to the port.
+func ProcHolders(root, network string) func(ctx context.Context, port int) ([]Process, error) {
 	return func(ctx context.Context, port int) ([]Process, error) {
 		sockets := map[string]bool{}
-		for _, name := range []string{"net/tcp", "net/tcp6"} {
+		for _, name := range []string{"net/" + network, "net/" + network + "6"} {
 			data, err := os.ReadFile(filepath.Join(root, name))
 			if errors.Is(err, os.ErrNotExist) {
 				continue
@@ -229,7 +235,7 @@ func ProcListeners(root string) func(ctx context.Context, port int) ([]Process, 
 			if err != nil {
 				return nil, err
 			}
-			for _, inode := range boundInodes(string(data), port, true) {
+			for _, inode := range boundInodes(string(data), port, network == "tcp") {
 				sockets["socket:["+inode+"]"] = true
 			}
 		}

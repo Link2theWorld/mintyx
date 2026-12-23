@@ -136,7 +136,7 @@ func TestAppsOpenToolsInATerminal(t *testing.T) {
 func TestAppsListsTheAIAgents(t *testing.T) {
 	f, _, c := appsFixture(t, &fakeApt{installed: map[string]bool{}})
 	body := decodeBody[appsBody](t, f.do("GET", "/api/apps", nil, withCookie(c)))
-	for _, id := range []string{"claude-code", "codex", "hermes-agent", "openclaw"} {
+	for _, id := range []string{"claude-code", "codex", "hermes-agent"} {
 		a := appByID(t, body, id)
 		if a.Category != hostapps.CategoryAI || a.Installed || a.Version != "" || a.Service || a.Status != "" || a.Ports == nil || len(a.Ports) != 0 {
 			t.Errorf("%s: %+v", id, a)
