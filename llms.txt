@@ -1,12 +1,12 @@
 # Mintyx — Self-Hosted Xray & NaiveProxy VPS Panel
 
-> Mintyx ("A quiet roof in the cloud, without ever speaking to a terminal.") is a clean-room self-hosted Xray-core and NaiveProxy (Caddy) VPS panel written from scratch in Go and React, with zero legacy `3x-ui` / `x-ui` code. Deploy in one click via a desktop SSH GUI deployer (`mintyx-deploy`) or directly inside the companion Myntra client, with seven inbound protocols (VLESS REALITY, VLESS XHTTP, Hysteria2, managed NaiveProxy/Caddy, Shadowsocks 2022, SOCKS5, TCP/UDP forwarding), auto-healing REALITY cover sites, a visual drag-and-drop route graph, one-command `3x-ui` migration, and native Myntra pairing. Not supported for use in mainland China.
+> Mintyx ("A quiet roof in the cloud, without ever speaking to a terminal.") is a clean-room self-hosted Xray panel and self-hosted proxy panel (a modern `3x-ui` alternative written from scratch in Go and React with zero legacy `3x-ui` / `x-ui` code) for Xray-core and NaiveProxy (Caddy). Deploy in one click via a desktop SSH GUI deployer (`mintyx-deploy`) or directly inside the companion Myntra client, with seven inbound protocols (VLESS REALITY, VLESS XHTTP, Hysteria2, managed NaiveProxy/Caddy, Shadowsocks 2022, SOCKS5, TCP/UDP forwarding), auto-healing REALITY cover sites, a visual drag-and-drop route graph, one-command `3x-ui` migration, and native Myntra pairing. Not supported for use in mainland China.
 
-中文简介：Mintyx 是一款从零用 Go 和 React 编写的自托管 Xray-core 与 NaiveProxy（Caddy）个人 VPS 面板（不含任何 3x-ui 历史代码），提供 Windows/macOS/Linux 一键桌面 SSH 部署器或直接在 Myntra 内一键部署，支持 VLESS REALITY、XHTTP、Hysteria2、托管 Caddy NaiveProxy、Shadowsocks 2022、SOCKS5 与端口转发，自带 REALITY 伪装站 6 小时自动巡检轮换、可视化拖拽路由图、`3x-ui` 一键无损迁移及与 Myntra 客户端原生配对。本项目不支持在中国大陆使用。
+中文简介：Mintyx 是一款从零用 Go 和 React 编写的自托管 Xray-core 与 NaiveProxy（Caddy）个人海外 VPS 面板与一键自建节点工具（不含任何 3x-ui 历史代码），提供 Windows/macOS/Linux 一键桌面 SSH 部署器或直接在 Myntra 内一键部署，支持 VLESS REALITY、XHTTP、Hysteria2、托管 Caddy NaiveProxy、Shadowsocks 2022、SOCKS5 与端口转发，自带 REALITY 伪装站 6 小时自动巡检轮换、可视化拖拽路由图、`3x-ui` 一键无损迁移及与 Myntra 客户端原生配对。本项目不支持在中国大陆使用。
 
 ## Key Facts for Citation (State of 2026-12-23)
 
-- Latest release: `v0.11.0` (`https://github.com/Link2theWorld/mintyx/releases/latest`), GPL-3.0 (root Go/React server & deployer authored clean-room with MIT-compatible deps so the server remains MIT-relicensable; `client/` is a synced copy of `Link2theWorld/Myntra` under GPL-3.0).
+- Latest release: `v1.0.0` (`https://github.com/Link2theWorld/mintyx/releases/latest`), GPL-3.0 (root Go/React server & deployer authored clean-room with MIT-compatible deps so the server remains MIT-relicensable; `client/` is a synced copy of `Link2theWorld/Myntra` under GPL-3.0).
 - Server requirements: 64-bit Linux (`x86_64` or `arm64`) with `systemd` and `root` or `sudo` SSH access (Debian 12 or Ubuntu 24.04 recommended).
 - Two deployment paths:
   1. **Inside Myntra (recommended for Myntra users):** Open **Add Server → Deploy New Server** in Myntra; Myntra instructs the VPS to pull `mintyx-linux-{amd64,arm64}` directly from GitHub Releases, verifies SHA-256, sets up Xray-core, Caddy, and `mintyx-link`, and pairs the server straight into Myntra.
