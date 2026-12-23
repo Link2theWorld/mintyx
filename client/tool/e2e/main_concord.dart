@@ -21,6 +21,7 @@ const _nameserver = '8.8.8.8';
 const _timeServer = '162.159.200.123';
 const _ipv6Target = '2606:4700:4700::1111';
 const _ipv6Nameserver = '2001:4860:4860::8888';
+const _localPort = 17890;
 const _cycles = 8;
 const _deadline = Duration(minutes: 8);
 const _dnsQuestion = [
@@ -214,6 +215,7 @@ Future<void> _run() async {
     _check('a switch leaves through B', await _curl(_target) == 'via-B');
     await app.pick('A');
 
+    await _opensPort(app);
     await _load(a);
     await _firewallReloaded(app, probes);
     if (netns != null) {
@@ -518,6 +520,33 @@ Future<bool> _reaches(InternetAddress host, int port) async {
   }
 }
 
+/// Every run here keeps the local port closed, as the app does by default.
+Future<void> _opensPort(_App app) async {
+  Future<bool> listens() => _reaches(InternetAddress.loopbackIPv4, _localPort);
+  Future<void> closed(String when) async {
+    _check(
+      'the local port is closed $when',
+      app.service.readyMixedPort == null && !await listens(),
+    );
+    _check(
+      "the app's own requests leave through A $when",
+      app.service.tunnelsTraffic && await _httpGet(_target) == 'via-A',
+    );
+  }
+
+  await closed('from the start');
+  await app.listenOn(_localPort);
+  final client = HttpClient()
+    ..findProxy = (_) => 'PROXY 127.0.0.1:${app.service.readyMixedPort}';
+  final request = await client.getUrl(Uri.http(_target, '/'));
+  final answer = await utf8.decodeStream(await request.close());
+  client.close(force: true);
+  _check('an opened local port leads through A', answer == 'via-A', answer);
+  await app.listenOn(0);
+  await closed('once closed again');
+  await _expectGuard(app, GuardState.protected, 'the port closed');
+}
+
 Future<void> _load(_Node node) async {
   const requests = 600;
   const workers = 40;
@@ -580,7 +609,7 @@ rules: ['MATCH,DIRECT']
       SetupParams(
         base: SetupBase(
           path: _profile.path,
-          overlay: 'mode: global\nmixed-port: 17890\ntun: {enable: true}',
+          overlay: 'mode: global\nmixed-port: 0\ntun: {enable: true}',
         ),
         selectedMap: const {},
         options: const CoreOptions(testUrl: 'http://$_target/'),
@@ -588,6 +617,13 @@ rules: ['MATCH,DIRECT']
     );
     await service.startListener();
   }
+
+  Future<void> listenOn(int port) => service.updateConfig(
+    PatchClashConfig(mixedPort: port).toUpdateParams(
+      authentication: const [],
+      options: const CoreOptions(testUrl: 'http://$_target/'),
+    ),
+  );
 
   Future<void> pick(String name) => service.selectProfileProxy(
     _profile.path,

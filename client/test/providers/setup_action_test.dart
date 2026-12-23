@@ -2442,6 +2442,45 @@ void main() {
       expect(await tun(null), {'enable': false});
     });
 
+    test('Concord opens its port only when something needs it', () async {
+      Future<Object?> port(
+        FakeConcordHelper? helper, {
+        bool authorized = true,
+        NetworkProps network = const NetworkProps(),
+      }) async {
+        final scoped = _concordScope({
+          'profile.inspect': {
+            'config': <String, Object?>{},
+            'digest': 'saved',
+            'matchRules': [],
+            'proxyGroups': 0,
+          },
+        }, helper: helper);
+        scoped.read(networkSettingProvider.notifier).value = network;
+        if (authorized) {
+          scoped.read(authorizedTunEnableProvider.notifier).value =
+              TunAuthorizationState.authorized;
+        }
+        final profile = await scoped
+            .read(setupActionProvider.notifier)
+            .getProfile(
+              setupState: nullProfileSetupState.copyWith(profileId: 42),
+              patchConfig: const PatchClashConfig(mixedPort: 7891),
+            );
+        return (loadYaml(profile.yaml) as Map)['mixed-port'];
+      }
+
+      expect(await port(FakeConcordHelper()), 0);
+      for (final network in const [
+        NetworkProps(localPort: true),
+        NetworkProps(systemProxy: true),
+      ]) {
+        expect(await port(FakeConcordHelper(), network: network), 7891);
+      }
+      expect(await port(FakeConcordHelper(), authorized: false), 7891);
+      expect(await port(null), 7891);
+    }, skip: !system.isDesktop);
+
     test(
       'Concord builds a custom profile from the app data and sends custom exits '
       'to the target the profile picked',

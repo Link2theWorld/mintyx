@@ -1,5 +1,6 @@
 import 'package:fl_clash/common/browser_fingerprint.dart';
 import 'package:fl_clash/common/exposure_probe.dart';
+import 'package:fl_clash/common/fingerprint_marks.dart';
 import 'package:fl_clash/common/fingerprint_report.dart';
 import 'package:fl_clash/common/system_identity.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -425,6 +426,112 @@ void main() {
         expect(report.verdictOf(check), CheckVerdict.good, reason: '$check');
       }
     });
+  });
+
+  group('privacy', () {
+    FingerprintReport of(SystemIdentity identity, {FingerprintPersona? as}) =>
+        FingerprintReport.of(
+          identity: identity,
+          expectation: as == null ? null : FingerprintExpectation.ofPersona(as),
+          isMacOS: true,
+        );
+    FingerprintItem? item(FingerprintReport report, FingerprintCheck check) =>
+        report.items.where((item) => item.check == check).firstOrNull;
+
+    test('is judged without anything to hold it against', () {
+      final open = of(
+        const SystemIdentity(
+          isLocationOn: true,
+          computerName: "Alex's Mac",
+          ownerNames: ['Alex Kimura'],
+          inputMethods: [
+            (id: 'kotoeri', name: 'Hiragana', language: 'ja'),
+            (id: 'pinyin', name: 'Pinyin', language: 'zh-Hans'),
+            (id: 'sogou', name: 'Sogou', language: 'zh-Hans'),
+          ],
+          hasPersonalizedAds: true,
+        ),
+      );
+      expect(open.of(FingerprintGroup.privacy), hasLength(4));
+      expect(open.of(FingerprintGroup.privacy).map((item) => item.verdict), [
+        CheckVerdict.notice,
+        CheckVerdict.notice,
+        CheckVerdict.risk,
+        CheckVerdict.notice,
+      ]);
+      expect(item(open, FingerprintCheck.computerName)?.marks, {
+        FingerprintMark.named,
+      });
+      final typing = item(open, FingerprintCheck.inputMethod);
+      expect(typing?.value, 'Sogou\nPinyin\nHiragana');
+      expect(typing?.marks, {FingerprintMark.china, FingerprintMark.online});
+
+      final shut = of(
+        const SystemIdentity(
+          isLocationOn: false,
+          computerName: 'MacBook Pro',
+          ownerNames: ['Alex Kimura'],
+          inputMethods: [],
+          hasPersonalizedAds: false,
+        ),
+      );
+      expect(shut.count(CheckVerdict.good), 4);
+    });
+
+    test('a Chinese input method that stays offline is no more than odd', () {
+      final typing = item(
+        of(
+          const SystemIdentity(
+            inputMethods: [
+              (
+                id: 'com.apple.inputmethod.SCIM.ITABC',
+                name: 'Pinyin',
+                language: 'zh-Hans',
+              ),
+            ],
+          ),
+        ),
+        FingerprintCheck.inputMethod,
+      );
+      expect(typing?.verdict, CheckVerdict.notice);
+    });
+
+    test('shows only what the system tells', () {
+      expect(of(const SystemIdentity()).of(FingerprintGroup.privacy), isEmpty);
+    });
+
+    test('keeps the mark of a leak for one who asked to look Chinese', () {
+      final typing = item(
+        of(
+          const SystemIdentity(
+            inputMethods: [(id: 'sogou', name: 'Sogou', language: 'zh-Hans')],
+          ),
+          as: FingerprintPersona.beijing,
+        ),
+        FingerprintCheck.inputMethod,
+      );
+      expect(typing?.marks, {FingerprintMark.online});
+      expect(typing?.verdict, CheckVerdict.risk);
+    });
+  });
+
+  test('the language of the menus is judged apart from the list', () {
+    FingerprintItem? of(String? tag) =>
+        FingerprintReport.of(
+              browser: BrowserFingerprint(
+                languages: const ['en-US'],
+                interfaceLanguage: tag,
+              ),
+              expectation: _expect('US', language: 'en-US'),
+              isMacOS: true,
+            ).items
+            .where((item) => item.check == FingerprintCheck.browserInterface)
+            .firstOrNull;
+
+    expect(of('zh-CN')?.fit, CheckVerdict.notice);
+    expect(of('zh-CN')?.marks, {FingerprintMark.china});
+    expect(of('en-US')?.verdict, CheckVerdict.good);
+    expect(of(null), isNull);
   });
 
   test('values show unjudged while disconnected', () {

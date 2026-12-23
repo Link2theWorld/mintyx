@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:fl_clash/common/http.dart';
 import 'package:fl_clash/common/yaml.dart';
+import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/desktop/concord_session_rpc.dart';
 import 'package:fl_clash/core/desktop/concord_service.dart';
 import 'package:fl_clash/core/desktop/lifecycle.dart';
@@ -9,9 +11,12 @@ import 'package:fl_clash/core/desktop/model.dart';
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/providers/app.dart';
+import 'package:fl_clash/providers/core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:path/path.dart' as p;
+import 'package:riverpod/riverpod.dart';
 
 import 'fake_concord_helper.dart';
 import 'fakes.dart';
@@ -180,6 +185,20 @@ void main() {
       await guarded.initialize(home);
     });
 
+    String route() {
+      final container = ProviderContainer(
+        overrides: [
+          coreHandlerProvider.overrideWithValue(CoreController.scoped(guarded)),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.read(runTimeProvider.notifier).value = 1;
+      return FlClashHttpOverrides.findProxyFor(
+        container,
+        Uri.parse('https://example.com'),
+      );
+    }
+
     Map<Object?, Object?> applied() =>
         loadPlainYaml(File(p.join(home, 'config.yaml')).readAsStringSync())
             as Map;
@@ -206,6 +225,42 @@ void main() {
       expect(params('config.patch'), isNot(contains('tun')));
       await guarded.stopListener();
       expect((await guarded.getGuardStatus()).state, GuardState.off);
+    });
+
+    test('a run with its port closed is up once its block stands', () async {
+      results['config.general'] = {'mixedPort': 0, 'fellBack': false};
+      await guarded.setupConfig(setup);
+      expect(guarded.running, isFalse);
+      await guarded.startListener();
+      expect(guarded.running, isTrue);
+      expect(guarded.readyMixedPort, isNull);
+      expect(guarded.tunnelsTraffic, isTrue);
+      expect(route(), 'DIRECT');
+
+      await guarded.updateConfig(_update.copyWith(mixedPort: 0));
+      expect(params('config.patch'), containsPair('mixedPort', 0));
+      expect(guarded.tunnelsTraffic, isTrue);
+
+      helper.reachable = false;
+      await guarded.failRun();
+      expect(guarded.running, isFalse);
+      expect(guarded.tunnelsTraffic, isFalse);
+      expect(route, throwsA(isA<HttpException>()));
+    });
+
+    test('the app sends nothing out while the block is not up', () async {
+      results['config.general'] = {'mixedPort': 0, 'fellBack': false};
+      helper.engageError = 'guardFailed';
+      await guarded.setupConfig(setup);
+      await guarded.startListener();
+      expect(guarded.running, isTrue);
+      expect(route, throwsA(isA<HttpException>()));
+    });
+
+    test('the app takes an open port over the tunnel', () async {
+      await guarded.setupConfig(setup);
+      await guarded.startListener();
+      expect(route(), 'PROXY 127.0.0.1:7890');
     });
 
     test('a profile that breaks a run leaves the machine blocked', () async {
@@ -237,6 +292,8 @@ void main() {
       await guarded.startListener();
       expect(helper.requests, isEmpty);
       expect((await guarded.getGuardStatus()).state, GuardState.exposed);
+      expect(guarded.readyMixedPort, 7890);
+      expect(guarded.tunnelsTraffic, isFalse);
       expect(applied(), isNot(contains('tun')));
     });
   });

@@ -85,6 +85,107 @@ void main() {
       expect(identity.browsers, hasLength(2));
     });
 
+    test('reads the privacy settings, and only those that are there', () async {
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        MacOSIdentityHost.privacyChannel,
+        (_) async => {
+          'location': true,
+          'inputMethods': [
+            {'id': 'pinyin', 'name': 'Pinyin', 'language': 'zh-Hans'},
+            {'id': 'bare', 'name': 'Bare'},
+          ],
+        },
+      );
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(
+          MacOSIdentityHost.privacyChannel,
+          null,
+        ),
+      );
+      answers.addAll({
+        'ComputerName': "Alex's Mac\n",
+        '-F': 'Alex Kimura\n',
+        'allowApplePersonalizedAdvertising': '0\n',
+      });
+      final host = MacOSIdentityHost(run: run, userName: 'alex');
+
+      final identity = await host.read();
+      expect(identity.isLocationOn, isTrue);
+      expect(identity.computerName, "Alex's Mac");
+      expect(identity.ownerNames, ['Alex Kimura', 'alex']);
+      expect(identity.inputMethods, [
+        (id: 'pinyin', name: 'Pinyin', language: 'zh-Hans'),
+        (id: 'bare', name: 'Bare', language: null),
+      ]);
+      expect(identity.hasPersonalizedAds, isFalse);
+
+      answers.clear();
+      messenger.setMockMethodCallHandler(
+        MacOSIdentityHost.privacyChannel,
+        null,
+      );
+      final bare = await host.read();
+      expect(bare.isLocationOn, isNull);
+      expect(bare.computerName, isNull);
+      expect(bare.inputMethods, isNull);
+      expect(bare.hasPersonalizedAds, isNull);
+    });
+
+    test('a computer name is reported only once the system holds it', () async {
+      var agrees = true;
+      final host = MacOSIdentityHost(
+        run: run,
+        runAsAdministrator: (_, _) async => agrees,
+      );
+      Future<SystemChange> rename() =>
+          host.setComputerName('MacBook Pro', prompt: '');
+
+      await expectLater(rename(), throwsA(isA<ProcessException>()));
+      answers['ComputerName'] = 'MacBook Pro\n';
+      expect(await rename(), SystemChange.done);
+      agrees = false;
+      expect(await rename(), SystemChange.declined);
+    });
+
+    test('a plain name is that of the model', () async {
+      final host = MacOSIdentityHost(run: run);
+      expect(await host.plainComputerName(), 'Mac');
+      answers['SPHardwareDataType'] = '      Model Name: MacBook Air\n';
+      expect(await host.plainComputerName(), 'MacBook Air');
+    });
+
+    test('personalized ads go off without a password', () async {
+      await MacOSIdentityHost(run: run).turnOffPersonalizedAds();
+      expect(commands.single.skip(1), [
+        'write',
+        'com.apple.AdLib',
+        'allowApplePersonalizedAdvertising',
+        '-bool',
+        'false',
+      ]);
+    });
+
+    test('the list of apps takes the password dialog', () async {
+      String? clients;
+      final opened = <Uri>[];
+      final host = MacOSIdentityHost(
+        run: run,
+        readAsAdministrator: (_, _) async => clients,
+        openSettings: (uri) async {
+          opened.add(uri);
+          return true;
+        },
+      );
+      expect(host.locksLocationApps, isTrue);
+      expect(await host.locationApps(prompt: ''), isNull);
+      clients = '<dict/>';
+      expect(await host.locationApps(prompt: ''), isEmpty);
+      await host.openLocationSettings();
+      expect(opened.single.query, 'Privacy_LocationServices');
+    });
+
     test('the country it was made for ends its model number', () {
       String? of(String region) => MacOSIdentityHost.parseSalesCountry(
         '    "model" = <"Mac17,2">\n    "region-info" = <$region>\n',
@@ -317,6 +418,68 @@ void main() {
     });
   });
 
+  group('Windows privacy', () {
+    test('reads the settings, and only those that are there', () async {
+      Future<SystemIdentity> read(String answer) => WindowsIdentityHost(
+        run: (_, _) async => _ok(answer),
+        readBrowserId: () => null,
+      ).read();
+
+      final identity = await read(
+        '{"location":false,"computerName":"DESKTOP-1","owners":["Alex"],'
+        '"ads":true,"inputMethods":[{"id":"0804:{1}{2}","name":"Pinyin",'
+        '"language":"zh-Hans-CN"}]}',
+      );
+      expect(identity.isLocationOn, isFalse);
+      expect(identity.computerName, 'DESKTOP-1');
+      expect(identity.ownerNames, ['Alex']);
+      expect(identity.hasPersonalizedAds, isTrue);
+      expect(identity.inputMethods?.single.language, 'zh-Hans-CN');
+
+      final bare = await read('{"location":null,"ads":null}');
+      expect(bare.isLocationOn, isNull);
+      expect(bare.hasPersonalizedAds, isNull);
+      expect(bare.inputMethods, isNull);
+    });
+
+    test('a new name waits for a restart', () async {
+      int? code = 0;
+      final arguments = <String>[];
+      final host = WindowsIdentityHost(
+        runAsAdministrator: (_, line) async {
+          arguments.add(line);
+          return code;
+        },
+      );
+      Future<SystemChange> rename(String name) =>
+          host.setComputerName(name, prompt: '');
+
+      expect(await rename('DESKTOP-1'), SystemChange.doneAfterRestart);
+      expect(arguments.single, contains("-NewName 'DESKTOP-1'"));
+      code = null;
+      expect(await rename('DESKTOP-1'), SystemChange.declined);
+      code = 1;
+      await expectLater(rename('PC-1'), throwsA(isA<ProcessException>()));
+      await expectLater(rename("a'; b"), throwsArgumentError);
+      expect(arguments, hasLength(3));
+    });
+
+    test('the list of apps takes no password', () async {
+      final opened = <Uri>[];
+      final host = WindowsIdentityHost(
+        run: (_, _) async => _ok('{"apps":["Chrome","Maps"]}'),
+        openSettings: (uri) async {
+          opened.add(uri);
+          return true;
+        },
+      );
+      expect(host.locksLocationApps, isFalse);
+      expect(await host.locationApps(prompt: ''), ['Chrome', 'Maps']);
+      await host.openLocationSettings();
+      expect('${opened.single}', 'ms-settings:privacy-location');
+    });
+  });
+
   test('the machine running this answers for itself', () async {
     final host = systemIdentityHostOf(
       isMacOS: Platform.isMacOS,
@@ -326,5 +489,6 @@ void main() {
 
     expect(identity.timeZone, isNotEmpty);
     expect(identity.languages, isNotEmpty);
+    expect(identity.computerName, isNotEmpty);
   }, skip: !Platform.isMacOS && !Platform.isWindows);
 }

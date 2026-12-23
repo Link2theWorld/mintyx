@@ -2,6 +2,7 @@ import 'package:fl_clash/common/browser_fingerprint.dart';
 import 'package:fl_clash/common/exposure_probe.dart';
 import 'package:fl_clash/common/fingerprint_marks.dart';
 import 'package:fl_clash/common/icu.dart';
+import 'package:fl_clash/common/privacy_settings.dart';
 import 'package:fl_clash/common/system_identity.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
@@ -15,11 +16,12 @@ enum CheckVerdict {
   /// Tells a story that does not fit the exit, or is odd in itself.
   notice,
 
-  /// Shows where this machine really is, or that a program drives it.
+  /// Shows where this machine really is, that a program drives it, or hands
+  /// on what is typed.
   risk,
 }
 
-enum FingerprintGroup { exit, exposure, system, browser }
+enum FingerprintGroup { exit, exposure, system, privacy, browser }
 
 enum FingerprintCheck {
   exitAddress(FingerprintGroup.exit),
@@ -36,11 +38,16 @@ enum FingerprintCheck {
   browser(FingerprintGroup.system),
   systemVersion(FingerprintGroup.system),
   salesCountry(FingerprintGroup.system),
+  location(FingerprintGroup.privacy),
+  computerName(FingerprintGroup.privacy),
+  inputMethod(FingerprintGroup.privacy),
+  adTracking(FingerprintGroup.privacy),
   browserAddress(FingerprintGroup.browser),
   webRtc(FingerprintGroup.browser),
   browserResolver(FingerprintGroup.browser),
   browserTimeZone(FingerprintGroup.browser),
   browserLanguage(FingerprintGroup.browser),
+  browserInterface(FingerprintGroup.browser),
   userAgent(FingerprintGroup.browser),
   automation(FingerprintGroup.browser),
   gpu(FingerprintGroup.browser),
@@ -258,6 +265,7 @@ class FingerprintReport {
       if (exit != null && exposure != null) ..._exposureItems(exit, exposure),
       if (identity != null)
         ..._systemItems(identity, expectation, systemVersion, today),
+      if (identity != null) ..._privacyItems(identity),
       if (browser != null)
         ..._browserItems(
           browser,
@@ -292,10 +300,14 @@ class FingerprintReport {
     bool china = false,
     bool outdated = false,
     bool altered = false,
+    bool named = false,
+    bool online = false,
   }) => {
     if (china) FingerprintMark.china,
     if (outdated) FingerprintMark.outdated,
     if (altered) FingerprintMark.altered,
+    if (named) FingerprintMark.named,
+    if (online) FingerprintMark.online,
   };
 
   final List<FingerprintItem> items;
@@ -468,6 +480,52 @@ class FingerprintReport {
     ];
   }
 
+  static List<FingerprintItem> _privacyItems(SystemIdentity identity) {
+    bool isChinese(InputMethod method) => isChineseLocale(method.language);
+    FingerprintItem toggle(FingerprintCheck check, bool isOn) =>
+        FingerprintItem(
+          check: check,
+          fit: isOn ? CheckVerdict.notice : CheckVerdict.good,
+        );
+    return [
+      if (identity.isLocationOn case final isOn?)
+        toggle(FingerprintCheck.location, isOn),
+      if (identity.computerName case final name?)
+        FingerprintItem(
+          check: FingerprintCheck.computerName,
+          fit: CheckVerdict.good,
+          value: name,
+          marks: _marks(
+            china: isChineseComputerName(name),
+            named: isNamedAfter(name, identity.ownerNames),
+          ),
+        ),
+      if (identity.inputMethods case final methods?)
+        FingerprintItem(
+          check: FingerprintCheck.inputMethod,
+          fit: methods.any(isOnlineInputMethod)
+              ? CheckVerdict.risk
+              : CheckVerdict.good,
+          value: methods.isEmpty
+              ? null
+              : {
+                  for (final method in [
+                    ...methods.where(isOnlineInputMethod),
+                    ...methods.where(isChinese),
+                    ...methods,
+                  ])
+                    method.name,
+                }.join('\n'),
+          marks: _marks(
+            china: methods.any(isChinese),
+            online: methods.any(isOnlineInputMethod),
+          ),
+        ),
+      if (identity.hasPersonalizedAds case final isOn?)
+        toggle(FingerprintCheck.adTracking, isOn),
+    ];
+  }
+
   static final _virtualGpu = RegExp(
     'swiftshader|llvmpipe|basic render|vmware|virtualbox|parallels|virtio|'
     'paravirtual',
@@ -555,6 +613,13 @@ class FingerprintReport {
           altered: isOdd(BrowserQuirk.language),
         ),
       ),
+      if (browser.interfaceLanguage case final tag?)
+        FingerprintItem(
+          check: FingerprintCheck.browserInterface,
+          fit: expectation?.languageVerdict(tag) ?? CheckVerdict.neutral,
+          value: tag,
+          marks: _marks(china: isChineseLocale(tag)),
+        ),
       FingerprintItem(
         check: FingerprintCheck.userAgent,
         fit: agent == null

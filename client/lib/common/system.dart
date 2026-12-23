@@ -416,6 +416,23 @@ class System {
     return result.exitCode == 0;
   }
 
+  /// What [shell] prints, or null when the person turns the password dialog
+  /// down.
+  Future<String?> readShellAsMacOSAdministrator(
+    String shell,
+    String prompt,
+  ) async {
+    if (_refusesAdminPrompt()) return null;
+    final result = await runProcess('osascript', [
+      '-e',
+      _macOSAdminShell(shell, prompt),
+    ]);
+    if (result.exitCode == 0) return result.stdout.toString();
+    final reason = result.stderr.toString().trim();
+    if (reason.contains('(-128)')) return null;
+    throw ProcessException('osascript', [shell], reason, result.exitCode);
+  }
+
   @visibleForTesting
   Future<bool> runLinuxConcordHelperFlag(String helperPath, String flag) =>
       linuxElevation.elevate([helperPath, flag]);

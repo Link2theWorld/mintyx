@@ -1,12 +1,22 @@
 part of '../state.dart';
 
+/// The tunnel takes every app by itself, so Concord opens the local port only
+/// for what was set to use it.
+@riverpod
+bool localPortClosed(Ref ref) {
+  final core = ref.watch(coreHandlerProvider);
+  return core.isConcord &&
+      core.guardsTraffic &&
+      !ref.watch(networkSettingProvider.select((state) => state.usesLocalPort));
+}
+
 @riverpod
 UpdateParams updateParams(Ref ref) {
   final authentication = ref.watch(
     networkSettingProvider.select((state) => state.authentication),
   );
   final options = ref.watch(coreOptionsProvider);
-  return ref.watch(
+  final params = ref.watch(
     patchClashConfigProvider.select(
       (state) => state.toUpdateParams(
         authentication: authentication.credentials,
@@ -14,6 +24,9 @@ UpdateParams updateParams(Ref ref) {
       ),
     ),
   );
+  return ref.watch(localPortClosedProvider)
+      ? params.copyWith(mixedPort: 0)
+      : params;
 }
 
 @riverpod

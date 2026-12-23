@@ -54,6 +54,7 @@ extension FingerprintGroupLabel on FingerprintGroup {
     FingerprintGroup.exit => l.fingerprintGroupExit,
     FingerprintGroup.exposure => l.fingerprintGroupExposure,
     FingerprintGroup.system => l.fingerprintGroupSystem,
+    FingerprintGroup.privacy => l.fingerprintGroupPrivacy,
     FingerprintGroup.browser => l.fingerprintGroupBrowser,
   };
 }
@@ -77,6 +78,11 @@ extension FingerprintCheckLabel on FingerprintCheck {
     FingerprintCheck.browser => l.fingerprintDefaultBrowser,
     FingerprintCheck.systemVersion => l.fingerprintSystemVersion,
     FingerprintCheck.salesCountry => l.fingerprintSalesCountry,
+    FingerprintCheck.location => l.fingerprintLocation,
+    FingerprintCheck.computerName => l.fingerprintComputerName,
+    FingerprintCheck.inputMethod => l.fingerprintInputMethod,
+    FingerprintCheck.adTracking => l.fingerprintAdTracking,
+    FingerprintCheck.browserInterface => l.fingerprintInterfaceLanguage,
     FingerprintCheck.webRtc => l.fingerprintWebRtc,
     FingerprintCheck.userAgent => l.fingerprintUserAgent,
     FingerprintCheck.automation => l.fingerprintAutomation,
@@ -106,6 +112,11 @@ extension FingerprintCheckLabel on FingerprintCheck {
     FingerprintCheck.browser || FingerprintCheck.userAgent => AppGlyphs.target,
     FingerprintCheck.systemVersion => AppGlyphs.settings,
     FingerprintCheck.salesCountry => AppGlyphs.devices,
+    FingerprintCheck.location => AppGlyphs.locate,
+    FingerprintCheck.computerName => AppGlyphs.account,
+    FingerprintCheck.inputMethod => AppGlyphs.keyboard,
+    FingerprintCheck.adTracking => AppGlyphs.eye,
+    FingerprintCheck.browserInterface => AppGlyphs.appsList,
     FingerprintCheck.browserAddress => AppGlyphs.eye,
     FingerprintCheck.webRtc => AppGlyphs.camera,
     FingerprintCheck.automation => AppGlyphs.wrench,
@@ -117,13 +128,14 @@ extension FingerprintCheckLabel on FingerprintCheck {
     FingerprintCheck.fonts => AppGlyphs.font,
   };
 
-  bool get _showsAddress => switch (this) {
+  bool get _namesPerson => switch (this) {
     FingerprintCheck.exitAddress ||
     FingerprintCheck.directV4 ||
     FingerprintCheck.directV6 ||
     FingerprintCheck.resolver ||
     FingerprintCheck.browserAddress ||
     FingerprintCheck.webRtc ||
+    FingerprintCheck.computerName ||
     FingerprintCheck.browserResolver => true,
     _ => false,
   };
@@ -151,7 +163,7 @@ class FingerprintWording {
   String valueOf(FingerprintItem item) {
     final FingerprintItem(:check, :verdict, :value) = item;
     if (value == null) return _absent(check, verdict);
-    if (hideAddresses && check._showsAddress) return _hiddenAddress;
+    if (hideAddresses && check._namesPerson) return _hiddenAddress;
     return switch (check) {
       FingerprintCheck.exitCountry => switch (value.split(' · ')) {
         [final country, final zone] =>
@@ -163,6 +175,7 @@ class FingerprintWording {
         '${cityNameOf(l, icu, value)} ($value)',
       FingerprintCheck.language ||
       FingerprintCheck.browserLanguage ||
+      FingerprintCheck.browserInterface ||
       FingerprintCheck.region =>
         value.split(', ').map((tag) => languageNameOf(l, icu, tag)).join(', '),
       FingerprintCheck.salesCountry => countryNameOf(l, value),
@@ -188,7 +201,8 @@ class FingerprintWording {
         text: cityNameOf(l, icu, value),
       ),
       FingerprintCheck.language ||
-      FingerprintCheck.browserLanguage => _language(
+      FingerprintCheck.browserLanguage ||
+      FingerprintCheck.browserInterface => _language(
         value.split(',').first,
         against: fit == CheckVerdict.notice ? expectation?.language : null,
       ),
@@ -210,6 +224,10 @@ class FingerprintWording {
       FingerprintCheck.salesCountry => (
         country: value,
         text: item.marks.isEmpty ? null : l.fingerprintChineseModel,
+      ),
+      FingerprintCheck.inputMethod => (
+        country: null,
+        text: value.split('\n').first,
       ),
       FingerprintCheck.userAgent => (
         country: null,
@@ -241,7 +259,8 @@ class FingerprintWording {
             : _country(expectation!.countryCode),
       FingerprintCheck.timeZone || FingerprintCheck.browserTimeZone => city,
       FingerprintCheck.language ||
-      FingerprintCheck.browserLanguage => switch (expectation?.language) {
+      FingerprintCheck.browserLanguage ||
+      FingerprintCheck.browserInterface => switch (expectation?.language) {
         final tag? => _language(tag, against: item.value?.split(',').first),
         null => null,
       },
@@ -282,6 +301,9 @@ class FingerprintWording {
           verdict == CheckVerdict.risk
               ? l.fingerprintFound
               : l.fingerprintNotFound,
+        FingerprintCheck.location || FingerprintCheck.adTracking =>
+          verdict == CheckVerdict.good ? l.disabled : l.enabled,
+        FingerprintCheck.inputMethod => l.fingerprintNotFound,
         _ => l.fingerprintUnknown,
       };
 
@@ -303,14 +325,20 @@ class FingerprintWording {
             FingerprintCheck.browser ||
             FingerprintCheck.userAgent => l.fingerprintChineseBrowserTip,
             FingerprintCheck.language => l.fingerprintChineseLanguageTip,
+            FingerprintCheck.inputMethod => l.fingerprintChineseInputTip,
             _ => l.fingerprintChinaTip,
           },
           FingerprintMark.outdated => l.fingerprintOutdatedTip,
           FingerprintMark.altered => l.fingerprintAlteredTip,
+          FingerprintMark.named => l.fingerprintComputerNameTip,
+          FingerprintMark.online => l.fingerprintOnlineInputTip,
         },
       if (item.check == FingerprintCheck.browserLanguage &&
           item.verdict == CheckVerdict.notice)
         l.fingerprintBrowserLanguageTip,
+      if (item.check == FingerprintCheck.browserInterface &&
+          item.verdict == CheckVerdict.notice)
+        l.fingerprintInterfaceLanguageTip,
     ];
     return tips.isEmpty ? null : tips.join('\n');
   }
@@ -326,11 +354,14 @@ class FingerprintWording {
           null => null,
         },
       FingerprintCheck.language ||
-      FingerprintCheck.browserLanguage => switch (expectation?.language) {
+      FingerprintCheck.browserLanguage ||
+      FingerprintCheck.browserInterface => switch (expectation?.language) {
         final tag? => l.fingerprintLanguageTip(languageNameOf(l, icu, tag)),
         null => null,
       },
       FingerprintCheck.region => l.fingerprintRegionTip,
+      FingerprintCheck.location => l.fingerprintLocationTip,
+      FingerprintCheck.adTracking => l.fingerprintAdTrackingTip,
       FingerprintCheck.exitCountry => l.fingerprintExitTip,
       FingerprintCheck.exitType => l.fingerprintHostingTip,
       FingerprintCheck.exitReputation => l.fingerprintReputationTip,

@@ -44,8 +44,7 @@ extension type CoreController._(CoreHandlerInterface _interface)
 
   /// A failed Concord run that the block still stands for has not stopped.
   bool get concordStopped => switch (_interface) {
-    ConcordService(:final readyMixedPort, :final holdsRun) =>
-      readyMixedPort == null && !holdsRun,
+    ConcordService(:final running, :final holdsRun) => !running && !holdsRun,
     _ => false,
   };
 
@@ -63,6 +62,16 @@ extension type CoreController._(CoreHandlerInterface _interface)
   CoreCapabilities? get concordCapabilities => switch (_interface) {
     ConcordService(:final capabilities) => capabilities?.core,
     _ => null,
+  };
+
+  bool get concordRunning => switch (_interface) {
+    ConcordService(:final running) => running,
+    _ => false,
+  };
+
+  bool get concordTunnelsTraffic => switch (_interface) {
+    ConcordService(:final tunnelsTraffic) => tunnelsTraffic,
+    _ => false,
   };
 
   int? get concordMixedPort => switch (_interface) {

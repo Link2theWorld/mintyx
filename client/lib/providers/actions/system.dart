@@ -418,6 +418,13 @@ class SystemAction extends _$SystemAction {
   }
 
   Future<void> copyProxyEnv() async {
+    if (ref.read(localPortClosedProvider) && _core.concordMixedPort == null) {
+      dialogs.showBanner(
+        currentAppLocalizations.localPortClosed,
+        level: BannerLevel.info,
+      );
+      return;
+    }
     final port = ref.read(
       patchClashConfigProvider.select((state) => state.mixedPort),
     );

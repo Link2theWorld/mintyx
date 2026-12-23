@@ -351,6 +351,8 @@ void main() {
     test('default values', () {
       const props = NetworkProps();
       expect(props.systemProxy, false);
+      expect(props.localPort, false);
+      expect(props.usesLocalPort, false);
       expect(props.bypassDomain, defaultBypassDomain);
       expect(props.bypassPrivateRoute, true);
       expect(props.appendSystemDns, false);

@@ -66,6 +66,12 @@ class SystemIdentityState extends _$SystemIdentityState {
   Future<SystemChange> setBrowser(Browser browser) =>
       _change((host) => host.setBrowser(browser));
 
+  Future<SystemChange> setComputerName(String name, {required String prompt}) =>
+      _change((host) => host.setComputerName(name, prompt: prompt));
+
+  Future<SystemChange> turnOffPersonalizedAds() =>
+      _change((host) => host.turnOffPersonalizedAds());
+
   Future<SystemChange> _change(
     Future<SystemChange> Function(SystemIdentityHost host) change,
   ) async {

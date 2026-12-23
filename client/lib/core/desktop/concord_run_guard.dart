@@ -43,6 +43,9 @@ final class ConcordRunGuard {
 
   bool get engaged => _interface != null;
 
+  /// Whether a run's block stands and lets out only its TUN.
+  bool get protects => engaged && _status.state == GuardState.protected;
+
   /// Whether a block stands that only a stop opens: a run's, a failed one's, or
   /// one an earlier run left behind.
   bool get holdsRun => engaged || _left;

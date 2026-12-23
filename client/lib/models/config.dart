@@ -421,6 +421,7 @@ extension AuthenticationPropsExt on AuthenticationProps {
 abstract class NetworkProps with _$NetworkProps {
   const factory NetworkProps({
     @Default(false) bool systemProxy,
+    @Default(false) bool localPort,
     @Default(defaultBypassDomain) List<String> bypassDomain,
     @Default(false) bool pacMode,
     @Default(defaultPacScript) String pacScript,
@@ -432,6 +433,10 @@ abstract class NetworkProps with _$NetworkProps {
 
   factory NetworkProps.fromJson(Map<String, Object?>? json) =>
       json == null ? const NetworkProps() : _$NetworkPropsFromJson(json);
+}
+
+extension NetworkPropsExt on NetworkProps {
+  bool get usesLocalPort => localPort || systemProxy;
 }
 
 /// Reads the styles named `standard`, `icon` and `none` before they became

@@ -308,9 +308,26 @@ class GeneralView extends ConsumerWidget {
     ];
   }
 
-  List<Widget> _inboundItems({required bool authentication}) {
+  List<Widget> _inboundItems({
+    required bool authentication,
+    required bool canClosePort,
+    required bool portClosed,
+    required bool systemProxy,
+  }) {
     return [
-      const PortItem(),
+      if (canClosePort)
+        ConfigToggleItem(
+          title: (l) => l.localPort,
+          subtitle: systemProxy ? (l) => l.localPortSystemProxy : null,
+          enabled: !systemProxy,
+          selector: networkSettingProvider.select(
+            (state) => state.usesLocalPort,
+          ),
+          onChanged: (ref, value) => ref
+              .read(networkSettingProvider.notifier)
+              .update((state) => state.copyWith(localPort: value)),
+        ),
+      if (!portClosed) const PortItem(),
       _clashToggle(
         title: (l) => l.allowLan,
         select: (state) => state.allowLan,
@@ -378,6 +395,8 @@ class GeneralView extends ConsumerWidget {
     );
     final strictSupported = ref.watch(strictModeSupportedProvider);
     final strictHolds = ref.watch(strictHoldsProvider);
+    final core = ref.watch(coreHandlerProvider);
+    final canClosePort = core.isConcord && core.guardsTraffic;
     return BaseScaffold(
       title: appLocalizations.general,
       body: ListView(
@@ -386,7 +405,7 @@ class GeneralView extends ConsumerWidget {
           bottom: 16 + context.bottomInset,
         ),
         children: [
-          if (system.isDesktop && ref.watch(coreHandlerProvider).guardsTraffic)
+          if (system.isDesktop && core.guardsTraffic)
             generateSection(
               title: appLocalizations.protection,
               items: [
@@ -429,7 +448,15 @@ class GeneralView extends ConsumerWidget {
           ),
           generateSection(
             title: appLocalizations.inbound,
-            items: _inboundItems(authentication: authentication),
+            items: _inboundItems(
+              authentication: authentication,
+              canClosePort: canClosePort,
+              portClosed: ref.watch(localPortClosedProvider),
+              systemProxy: ref.watch(
+                networkSettingProvider.select((state) => state.systemProxy),
+              ),
+            ),
+            footer: canClosePort ? appLocalizations.localPortDesc : null,
           ),
           generateSection(
             title: appLocalizations.connection,

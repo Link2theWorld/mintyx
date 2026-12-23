@@ -1713,6 +1713,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mixedPort => '混合端口';
 
   @override
+  String get localPort => '本地代理端口';
+
+  @override
+  String get localPortDesc => '本地代理端口默认关闭。只有要在别的软件里手动填代理地址时，才需要打开。';
+
+  @override
+  String get localPortSystemProxy => '系统代理正在用它';
+
+  @override
+  String get localPortClosed => '本地代理端口没开，可以在“常规”设置里打开。';
+
+  @override
   String get socksPort => 'Socks端口';
 
   @override
@@ -8414,6 +8426,72 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get fingerprintChineseLanguageTip => '语言列表里有中文，一键匹配不会删掉它，要在系统设置里自己删。';
+
+  @override
+  String get fingerprintGroupPrivacy => '隐私';
+
+  @override
+  String get fingerprintLocation => '定位';
+
+  @override
+  String get fingerprintLocationTip =>
+      '你允许过的网站和软件能读到真实位置，换节点也没用。关掉的话，“查找”和按无线网名称排除网络也会失效。';
+
+  @override
+  String get fingerprintLocationApps => '哪些软件能定位';
+
+  @override
+  String get fingerprintLocationAppsNone => '没有软件能定位。';
+
+  @override
+  String get fingerprintLocationAppsRefused => '系统没让看这份名单，请到系统设置里看。';
+
+  @override
+  String get fingerprintLocationAdminPrompt => 'Myntra 需要管理员密码才能查看哪些软件能定位。';
+
+  @override
+  String get fingerprintOpenSettings => '打开系统设置';
+
+  @override
+  String get fingerprintComputerName => '电脑名';
+
+  @override
+  String get fingerprintComputerNameTip => '里面有你的名字。同一网络的设备和装在这台电脑上的软件都看得到。';
+
+  @override
+  String get fingerprintComputerNameInvalid => '换个简短的名字，只用英文字母和数字。';
+
+  @override
+  String get fingerprintComputerNameAdminPrompt => 'Myntra 需要管理员密码才能更改电脑名。';
+
+  @override
+  String get fingerprintRename => '改名';
+
+  @override
+  String get fingerprintChangedAfterRestart => '改好了，重启后生效';
+
+  @override
+  String get fingerprintInputMethod => '输入法';
+
+  @override
+  String get fingerprintChineseInputTip => '这是中文输入法。网站读不到，但装在这台电脑上的软件都读得到。';
+
+  @override
+  String get fingerprintOnlineInputTip =>
+      '高危：它会联网选词，打的字可能传到厂商的服务器。建议换成系统自带的输入法。';
+
+  @override
+  String get fingerprintAdTracking => '广告跟踪';
+
+  @override
+  String get fingerprintAdTrackingTip => '系统会按你的信息挑选广告。关掉后广告不会变少，但不再按你的信息挑选。';
+
+  @override
+  String get fingerprintInterfaceLanguage => '界面语言';
+
+  @override
+  String get fingerprintInterfaceLanguageTip =>
+      '网页能从日期的写法看出浏览器菜单用的语言。要在浏览器自己的设置里改。';
 
   @override
   String get youAreHere => '你在这里';

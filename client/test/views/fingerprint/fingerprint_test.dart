@@ -16,6 +16,7 @@ import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/providers/routed_probe.dart';
 import 'package:fl_clash/views/fingerprint/fingerprint.dart';
 import 'package:fl_clash/views/fingerprint/tiles.dart';
+import 'package:fl_clash/widgets/widgets.dart' show TextButton;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -498,6 +499,112 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text(l().fingerprintGood), findsOneWidget);
+  });
+
+  group('privacy', () {
+    setUp(
+      () => host.identity = const SystemIdentity(
+        timeZone: 'Asia/Seoul',
+        languages: ['ko-KR'],
+        region: 'ko-KR',
+        isLocationOn: true,
+        computerName: "Alex's Mac",
+        ownerNames: ['Alex'],
+        inputMethods: [(id: 'sogou', name: 'Sogou', language: 'zh-Hans')],
+        hasPersonalizedAds: true,
+      ),
+    );
+
+    testWidgets('the location shows its apps, then hands over', (tester) async {
+      host.apps = ['Browser', 'Maps'];
+      await open(tester);
+      final button = find.widgetWithText(
+        TextButton,
+        l().fingerprintLocationApps,
+      );
+
+      await tap(tester, find.text(l().fingerprintLocation));
+      expect(find.textContaining(l().fingerprintLocationTip), findsOneWidget);
+      expect(find.textContaining('Maps'), findsNothing);
+      await tap(tester, button);
+      expect(find.text('Browser\nMaps'), findsOneWidget);
+      await tap(tester, find.text(l().fingerprintOpenSettings));
+      expect(host.changes, ['settings']);
+
+      host.locksLocationApps = false;
+      await tap(tester, find.text(l().fingerprintLocation));
+      expect(find.textContaining('Browser\nMaps'), findsOneWidget);
+      expect(button, findsNothing);
+    });
+
+    testWidgets('a list the system keeps to itself is told as such', (
+      tester,
+    ) async {
+      await open(tester);
+      Future<void> ask() async {
+        await tap(tester, find.text(l().fingerprintLocation));
+        await tap(tester, find.text(l().fingerprintLocationApps));
+      }
+
+      host.apps = null;
+      await ask();
+      expect(find.text(l().fingerprintOpenSettings), findsNothing);
+
+      host.appsFailure = const ProcessException('osascript', [], 'denied');
+      await ask();
+      expect(find.text(l().fingerprintLocationAppsRefused), findsOneWidget);
+    });
+
+    testWidgets('the computer takes a name that says nothing', (tester) async {
+      await open(tester);
+
+      await tap(tester, find.text("Alex's Mac"));
+      expect(
+        find.textContaining(l().fingerprintComputerNameTip),
+        findsOneWidget,
+      );
+      await tap(tester, find.text(l().fingerprintRename));
+      await tester.enterText(find.byType(EditableText), "a'b");
+      await tap(tester, find.text(l().submit));
+      expect(find.text(l().fingerprintComputerNameInvalid), findsOneWidget);
+      await tester.enterText(find.byType(EditableText), 'MacBook Pro');
+      await tap(tester, find.text(l().submit));
+
+      expect(host.changes, ['computer name MacBook Pro']);
+      expect(find.text('MacBook Pro'), findsOneWidget);
+    });
+
+    testWidgets('personalized ads go off once agreed to', (tester) async {
+      await open(tester);
+
+      await tap(tester, find.text(l().fingerprintAdTracking));
+      await tap(tester, find.text(l().turnOff));
+      expect(host.changes, ['ads off']);
+
+      await tap(tester, find.text(l().fingerprintAdTracking));
+      expect(find.text(l().turnOff), findsNothing);
+    });
+
+    testWidgets('an input method tells who reads along', (tester) async {
+      await open(tester);
+
+      await tap(tester, find.text('Sogou'));
+      expect(
+        find.textContaining(l().fingerprintOnlineInputTip),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(l().fingerprintChineseInputTip),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the computer name goes with the hidden addresses', (
+      tester,
+    ) async {
+      await open(tester, hideIp: true);
+      expect(find.textContaining('Alex'), findsNothing);
+    });
   });
 
   testWidgets('every width fits the rows', (tester) async {

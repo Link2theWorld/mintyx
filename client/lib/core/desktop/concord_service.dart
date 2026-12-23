@@ -51,7 +51,8 @@ final class ConcordService extends CoreHandlerInterface {
   int? _initialized;
   late String _home;
   bool _configured = false;
-  int? _readyMixedPort;
+  bool _running = false;
+  int _mixedPort = 0;
   String? _profilePath;
   final _engineCommands = SerialTaskScheduler();
   ConcordCapabilities? _capabilities;
@@ -174,9 +175,13 @@ final class ConcordService extends CoreHandlerInterface {
     return ChangeProxyResult.fromJson(result);
   });
 
-  int? get readyMixedPort => _generation != null && _generation == _initialized
-      ? _readyMixedPort
-      : null;
+  bool get running =>
+      _running && _generation != null && _generation == _initialized;
+
+  int? get readyMixedPort => running && _mixedPort > 0 ? _mixedPort : null;
+
+  /// Whether a request sent the ordinary way goes through this run or nowhere.
+  bool get tunnelsTraffic => running && (_guard?.protects ?? false);
 
   Future<void> _engineCommand(Future<void> Function(int generation) command) {
     final generation = _generation;
@@ -237,7 +242,7 @@ final class ConcordService extends CoreHandlerInterface {
     await call('core.init', {'home': home});
     _requireGeneration(generation);
     _configured = false;
-    _readyMixedPort = null;
+    _running = false;
     _initialized = generation;
     _profilePath = null;
     _home = home;
@@ -306,8 +311,8 @@ final class ConcordService extends CoreHandlerInterface {
 
   Future<void> _apply(ConcordJson params, {SetupBase? saved}) => _engineCommand(
     (generation) async {
-      var wasRunning = _readyMixedPort != null;
-      _readyMixedPort = null;
+      var wasRunning = _running;
+      _running = false;
       _configured = false;
       _profilePath = null;
       _nodeFacts = {};
@@ -346,7 +351,7 @@ final class ConcordService extends CoreHandlerInterface {
           if (wasRunning) await call('engine.start');
         }
         if (wasRunning) {
-          await _publishReadyPort(generation, general);
+          await _publishRun(generation, general);
           await _guardRun();
         }
         _configured = true;
@@ -454,7 +459,7 @@ final class ConcordService extends CoreHandlerInterface {
 
   /// A stopped run has no route to ask by, and asking without one would show a
   /// stranger this machine's own address.
-  bool get _canProbe => _readyMixedPort != null;
+  bool get _canProbe => _running;
 
   /// The block goes up once the TUN is there for it to let out.
   Future<void> _guardRun() async {
@@ -538,7 +543,7 @@ final class ConcordService extends CoreHandlerInterface {
     try {
       await call('engine.start');
       _requireGeneration(generation);
-      await _publishReadyPort(generation, await call('config.general'));
+      await _publishRun(generation, await call('config.general'));
       await _guardRun();
     } catch (_) {
       await _stopAfterFailure(generation);
@@ -546,7 +551,7 @@ final class ConcordService extends CoreHandlerInterface {
     }
   });
 
-  Future<void> _publishReadyPort(int generation, ConcordJson general) async {
+  Future<void> _publishRun(int generation, ConcordJson general) async {
     _requireGeneration(generation);
     final status = await engineStates()
         .timeout(concordTimeout)
@@ -564,13 +569,13 @@ final class ConcordService extends CoreHandlerInterface {
         message: 'Concord installed its refuse-all configuration',
       );
     }
-    final port = general['mixedPort'] as int;
-    _readyMixedPort = port > 0 ? port : null;
+    _mixedPort = general['mixedPort'] as int;
+    _running = true;
   }
 
   Future<void> _stopAfterFailure(int? generation) async {
     if (generation == null || generation != _generation) return;
-    _readyMixedPort = null;
+    _running = false;
     try {
       await call('engine.stop');
     } catch (_) {
@@ -592,7 +597,7 @@ final class ConcordService extends CoreHandlerInterface {
   Future<void> stopListener() async {
     if (_generation == null) await _guard?.open();
     await _engineCommand((generation) async {
-      _readyMixedPort = null;
+      _running = false;
       try {
         await call('engine.stop');
       } catch (_) {
@@ -706,8 +711,8 @@ final class ConcordService extends CoreHandlerInterface {
   @override
   Future<void> updateConfig(UpdateParams params) =>
       _engineCommand((generation) async {
-        final wasRunning = _readyMixedPort != null;
-        _readyMixedPort = null;
+        final wasRunning = _running;
+        _running = false;
         try {
           await call('config.patch', {
             ...params.concordSettings(
@@ -724,7 +729,7 @@ final class ConcordService extends CoreHandlerInterface {
             _requireReady(status);
           }
           if (wasRunning) {
-            await _publishReadyPort(generation, await call('config.general'));
+            await _publishRun(generation, await call('config.general'));
           }
         } catch (_) {
           if (generation == _generation) _configured = false;
@@ -738,7 +743,7 @@ final class ConcordService extends CoreHandlerInterface {
     final guard = _guard;
     if (guard == null) return GuardStatus(udp: _udpCarrier ?? '');
     final status = await guard.status();
-    if (status.state == GuardState.off && _readyMixedPort == null) {
+    if (status.state == GuardState.off && !_running) {
       return status;
     }
     return status.copyWith(

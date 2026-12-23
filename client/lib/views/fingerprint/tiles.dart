@@ -287,6 +287,7 @@ class CheckTile extends StatelessWidget {
     final face = wording.faceOf(item);
     final target = wording.targetOf(item);
     final (mark, tone) = verdictMark(context, item.verdict);
+    final atRisk = item.verdict == CheckVerdict.risk;
     final small = AppTextStyle.footnote.of(context);
     final headline = AppTextStyle.headline.of(context);
     final text = face.text;
@@ -303,9 +304,14 @@ class CheckTile extends StatelessWidget {
       label: [label, wording.valueOf(item), ?wording.tipOf(item)].join(', '),
       excludeSemantics: true,
       child: PressSurface(
-        fill: colors.card,
+        fill: atRisk
+            ? Color.alphaBlend(
+                context.colorScheme.errorContainer.withValues(alpha: 0.5),
+                colors.card,
+              )
+            : colors.card,
         shape: AppShape.all(SkyCard.radius),
-        side: BorderSide(color: colors.cardEdge),
+        side: BorderSide(color: atRisk ? colors.danger : colors.cardEdge),
         look: PressLook.tint,
         padding: const EdgeInsets.all(14),
         onPressed: onPressed,

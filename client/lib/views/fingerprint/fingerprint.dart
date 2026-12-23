@@ -97,6 +97,7 @@ class _FingerprintViewState extends ConsumerState<FingerprintView> {
               );
               final machine = [
                 const _SystemSection(),
+                const _PrivacySection(),
                 const _ExposureSection(),
               ];
               return SingleChildScrollView(
@@ -180,13 +181,14 @@ Future<void> _pickNode(
   }
 }
 
-/// Tells the whole of what a tile had no room for.
+/// What a tile had no room for.
+String _wholeOf(FingerprintWording wording, FingerprintItem item) =>
+    [wording.valueOf(item), ?wording.tipOf(item)].join('\n\n');
+
 void _explain(FingerprintWording wording, FingerprintItem item) => unawaited(
   dialogs.showAlert(
     title: item.check.label(wording.l),
-    message: TextSpan(
-      text: [wording.valueOf(item), ?wording.tipOf(item)].join('\n\n'),
-    ),
+    message: TextSpan(text: _wholeOf(wording, item)),
   ),
 );
 
@@ -586,6 +588,10 @@ void _announce(AppLocalizations l, SystemChange? change) {
   final (text, level) = switch (change) {
     null => ('', BannerLevel.info),
     SystemChange.done => (l.fingerprintChanged, BannerLevel.success),
+    SystemChange.doneAfterRestart => (
+      l.fingerprintChangedAfterRestart,
+      BannerLevel.success,
+    ),
     SystemChange.declined => (l.fingerprintUnchanged, BannerLevel.info),
     SystemChange.handedOver => (
       l.fingerprintBrowserHandedOver,
@@ -737,7 +743,7 @@ class _SystemSection extends ConsumerWidget {
       loading: !ref.watch(
         systemIdentityStateProvider.select((state) => state.hasValue),
       ),
-      editorOf: (check) => switch (check) {
+      editorOf: (item) => switch (item.check) {
         FingerprintCheck.timeZone => () => unawaited(
           _pickTimeZone(context, ref),
         ),
@@ -746,6 +752,147 @@ class _SystemSection extends ConsumerWidget {
         ),
         FingerprintCheck.browser => () => unawaited(_pickBrowser(context, ref)),
         _ => null,
+      },
+    );
+  }
+}
+
+enum _LocationChoice { apps, settings }
+
+class _PrivacySection extends ConsumerWidget {
+  const _PrivacySection();
+
+  Future<void> _openLocation(
+    WidgetRef ref,
+    AppLocalizations l,
+    String message, {
+    required bool isOn,
+  }) async {
+    final host = ref.read(systemIdentityHostProvider);
+    if (host == null) return;
+    final locked = isOn && host.locksLocationApps;
+    final open = isOn && !locked ? await _locationApps(host, l) : null;
+    final choice = await dialogs.showChoices(
+      title: l.fingerprintLocation,
+      message: TextSpan(
+        text: [
+          message,
+          if (open != null) '${l.fingerprintLocationApps}\n$open',
+        ].join('\n\n'),
+      ),
+      choices: [
+        if (locked) (_LocationChoice.apps, l.fingerprintLocationApps),
+        (_LocationChoice.settings, l.fingerprintOpenSettings),
+      ],
+    );
+    if (choice == null) return;
+    if (choice == _LocationChoice.settings) return host.openLocationSettings();
+    final apps = await _locationApps(host, l);
+    if (apps == null) return;
+    final next = await dialogs.showChoices(
+      title: l.fingerprintLocationApps,
+      message: TextSpan(text: apps),
+      choices: [(_LocationChoice.settings, l.fingerprintOpenSettings)],
+    );
+    if (next != null) await host.openLocationSettings();
+  }
+
+  /// Null when the person turned the password dialog down.
+  Future<String?> _locationApps(
+    SystemIdentityHost host,
+    AppLocalizations l,
+  ) async {
+    try {
+      final apps = await host.locationApps(
+        prompt: l.fingerprintLocationAdminPrompt,
+      );
+      return apps == null
+          ? null
+          : apps.isEmpty
+          ? l.fingerprintLocationAppsNone
+          : apps.join('\n');
+    } on Object catch (error) {
+      commonPrint.log(compactError(error), logLevel: LogLevel.warning);
+      return l.fingerprintLocationAppsRefused;
+    }
+  }
+
+  Future<void> _rename(
+    WidgetRef ref,
+    AppLocalizations l,
+    String message,
+  ) async {
+    final host = ref.read(systemIdentityHostProvider);
+    if (host == null) return;
+    final agreed = await dialogs.showMessage(
+      title: l.fingerprintComputerName,
+      message: TextSpan(text: message),
+      confirmText: l.fingerprintRename,
+    );
+    if (agreed != true) return;
+    final plain = await host.plainComputerName();
+    final name = await dialogs.showCommonDialog<String>(
+      child: InputDialog(
+        title: l.fingerprintComputerName,
+        value: plain,
+        validator: (value) => host.isComputerName(value ?? '')
+            ? null
+            : l.fingerprintComputerNameInvalid,
+      ),
+    );
+    if (name == null || !ref.context.mounted) return;
+    final state = ref.read(systemIdentityStateProvider.notifier);
+    _announce(
+      l,
+      await _attempt(
+        l,
+        () => state.setComputerName(
+          name,
+          prompt: l.fingerprintComputerNameAdminPrompt,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _turnOffAds(
+    WidgetRef ref,
+    AppLocalizations l,
+    String message,
+  ) async {
+    final agreed = await dialogs.showMessage(
+      title: l.fingerprintAdTracking,
+      message: TextSpan(text: message),
+      confirmText: l.turnOff,
+    );
+    if (agreed != true || !ref.context.mounted) return;
+    final state = ref.read(systemIdentityStateProvider.notifier);
+    _announce(l, await _attempt(l, state.turnOffPersonalizedAds));
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.appLocalizations;
+    final wording = _wordingOf(context, ref);
+    return _Section(
+      group: FingerprintGroup.privacy,
+      loading: !ref.watch(
+        systemIdentityStateProvider.select((state) => state.hasValue),
+      ),
+      editorOf: (item) {
+        final message = _wholeOf(wording, item);
+        final isOff = item.verdict == CheckVerdict.good;
+        return switch (item.check) {
+          FingerprintCheck.location => () => unawaited(
+            _openLocation(ref, l, message, isOn: !isOff),
+          ),
+          FingerprintCheck.computerName => () => unawaited(
+            _rename(ref, l, message),
+          ),
+          FingerprintCheck.adTracking when !isOff => () => unawaited(
+            _turnOffAds(ref, l, message),
+          ),
+          _ => null,
+        };
       },
     );
   }
@@ -765,7 +912,7 @@ class _Section extends ConsumerWidget {
   final bool loading;
   final String? checkLabel;
   final VoidCallback? onCheck;
-  final VoidCallback? Function(FingerprintCheck check)? editorOf;
+  final VoidCallback? Function(FingerprintItem item)? editorOf;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -799,7 +946,7 @@ class _Section extends ConsumerWidget {
             TileGrid(
               children: [
                 for (final item in items)
-                  if (editorOf?.call(item.check) case final edit?)
+                  if (editorOf?.call(item) case final edit?)
                     CheckTile(
                       item: item,
                       wording: wording,

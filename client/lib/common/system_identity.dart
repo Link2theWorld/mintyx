@@ -6,6 +6,7 @@ import 'package:ffi/ffi.dart';
 import 'package:fl_clash/common/concord_home.dart';
 import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/common/icu.dart';
+import 'package:fl_clash/common/privacy_settings.dart';
 import 'package:fl_clash/common/system.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -17,6 +18,9 @@ typedef Browser = ({String id, String name});
 
 enum SystemChange {
   done,
+
+  /// Windows takes a new computer name only as it starts.
+  doneAfterRestart,
 
   /// The person turned down the system's own prompt.
   declined,
@@ -36,6 +40,11 @@ class SystemIdentity {
     this.browsers = const [],
     this.browserId,
     this.salesCountry,
+    this.isLocationOn,
+    this.computerName,
+    this.ownerNames = const [],
+    this.inputMethods,
+    this.hasPersonalizedAds,
   });
 
   final String? timeZone;
@@ -53,6 +62,15 @@ class SystemIdentity {
   /// site can read it; every program installed here can.
   final String? salesCountry;
 
+  /// Null, as the ones below, where the system does not say.
+  final bool? isLocationOn;
+  final String? computerName;
+
+  /// What the account in use is called, in full and in short.
+  final List<String> ownerNames;
+  final List<InputMethod>? inputMethods;
+  final bool? hasPersonalizedAds;
+
   Browser? get browser =>
       browsers.where((browser) => browser.id == browserId).firstOrNull;
 }
@@ -66,6 +84,25 @@ abstract interface class SystemIdentityHost {
   Future<SystemChange> setLanguage(String tag);
 
   Future<SystemChange> setBrowser(Browser browser);
+
+  bool isComputerName(String name);
+
+  /// A name that says nothing about the owner.
+  Future<String> plainComputerName();
+
+  Future<SystemChange> setComputerName(String name, {required String prompt});
+
+  Future<SystemChange> turnOffPersonalizedAds();
+
+  /// Whether [locationApps] costs the person a password.
+  bool get locksLocationApps;
+
+  /// The names of the apps that may read where this computer is; null when the
+  /// person turns the password dialog down.
+  Future<List<String>?> locationApps({required String prompt});
+
+  /// No program may switch the location off, so its settings page opens.
+  Future<void> openLocationSettings();
 }
 
 SystemIdentityHost? systemIdentityHostOf({
@@ -96,29 +133,54 @@ class MacOSIdentityHost implements SystemIdentityHost {
     this.run = Process.run,
     this.localTime = _localTime,
     this.runAsAdministrator,
-  });
+    this.readAsAdministrator,
+    this.openSettings = launchUrl,
+    String? userName,
+  }) : userName = userName ?? Platform.environment['USER'];
 
   final ProcessRunner run;
   final String localTime;
   final Future<bool> Function(String shell, String prompt)? runAsAdministrator;
+  final Future<String?> Function(String shell, String prompt)?
+  readAsAdministrator;
+  final Future<bool> Function(Uri uri) openSettings;
+  final String? userName;
 
   @visibleForTesting
   static const channel = MethodChannel('$packageName/default_browser');
+  @visibleForTesting
+  static const privacyChannel = MethodChannel('$packageName/privacy');
 
   static const _localTime = '/etc/localtime';
   static const _zoneFiles = '/var/db/timezone/zoneinfo';
   static const _automaticTimeZone =
       '/Library/Preferences/com.apple.timezone.auto';
+  static const _personalizedAds = [
+    'com.apple.AdLib',
+    'allowApplePersonalizedAdvertising',
+  ];
+  static const _locationClients = '/var/db/locationd/clients.plist';
 
   @override
   Future<SystemIdentity> read() async {
-    final (zone, automatic, languages, region, browsers, sold) = await (
-      _timeZone(),
-      _defaults([_automaticTimeZone, 'Active']),
-      _defaults(['-g', 'AppleLanguages']),
-      _defaults(['-g', 'AppleLocale']),
-      _browsers(),
-      _salesCountry(),
+    final (
+      (zone, automatic, languages, region, browsers, sold),
+      (privacy, computerName, fullName, ads),
+    ) = await (
+      (
+        _timeZone(),
+        _defaults([_automaticTimeZone, 'Active']),
+        _defaults(['-g', 'AppleLanguages']),
+        _defaults(['-g', 'AppleLocale']),
+        _browsers(),
+        _salesCountry(),
+      ).wait,
+      (
+        _privacy(),
+        _computerName(),
+        _output('/usr/bin/id', ['-F']),
+        _defaults(_personalizedAds),
+      ).wait,
     ).wait;
     return SystemIdentity(
       timeZone: zone,
@@ -128,6 +190,31 @@ class MacOSIdentityHost implements SystemIdentityHost {
       browsers: browsers.all,
       browserId: browsers.current,
       salesCountry: sold,
+      isLocationOn: privacy.location,
+      computerName: computerName,
+      ownerNames: [?fullName, ?userName],
+      inputMethods: privacy.inputMethods,
+      hasPersonalizedAds: switch (ads) {
+        '1' => true,
+        '0' => false,
+        _ => null,
+      },
+    );
+  }
+
+  Future<String?> _computerName() =>
+      _output('/usr/sbin/scutil', ['--get', 'ComputerName']);
+
+  Future<({bool? location, List<InputMethod>? inputMethods})> _privacy() async {
+    final Map<String, Object?>? answer;
+    try {
+      answer = await privacyChannel.invokeMapMethod<String, Object?>('read');
+    } on MissingPluginException {
+      return (location: null, inputMethods: null);
+    }
+    return (
+      location: answer?['location'] as bool?,
+      inputMethods: inputMethodsOf(answer?['inputMethods']),
     );
   }
 
@@ -193,9 +280,13 @@ class MacOSIdentityHost implements SystemIdentityHost {
     }
   }
 
-  Future<String?> _defaults(List<String> key) async {
-    final result = await run('/usr/bin/defaults', ['read', ...key]);
-    return result.exitCode == 0 ? result.stdout.toString().trim() : null;
+  Future<String?> _defaults(List<String> key) =>
+      _output('/usr/bin/defaults', ['read', ...key]);
+
+  Future<String?> _output(String executable, List<String> arguments) async {
+    final result = await run(executable, arguments);
+    final output = result.stdout.toString().trim();
+    return result.exitCode == 0 && output.isNotEmpty ? output : null;
   }
 
   Future<({List<Browser> all, String? current})> _browsers() async {
@@ -259,11 +350,13 @@ class MacOSIdentityHost implements SystemIdentityHost {
       await _defaults(['-g', 'AppleLanguages']) ?? '',
     );
     await _write([
+      '-g',
       'AppleLanguages',
       '-array',
       ...reorderLanguages(current, tag),
     ]);
     await _write([
+      '-g',
       'AppleLocale',
       [
         wanted.language,
@@ -294,11 +387,7 @@ class MacOSIdentityHost implements SystemIdentityHost {
   }
 
   Future<void> _write(List<String> arguments) async {
-    final result = await run('/usr/bin/defaults', [
-      'write',
-      '-g',
-      ...arguments,
-    ]);
+    final result = await run('/usr/bin/defaults', ['write', ...arguments]);
     if (result.exitCode != 0) {
       throw ProcessException(
         'defaults',
@@ -314,6 +403,60 @@ class MacOSIdentityHost implements SystemIdentityHost {
     final changed = await channel.invokeMethod<bool>('set', browser.id);
     return changed == true ? SystemChange.done : SystemChange.declined;
   }
+
+  @override
+  bool isComputerName(String name) => isMacComputerName(name);
+
+  @override
+  Future<String> plainComputerName() async {
+    final model = await _output('/usr/sbin/system_profiler', [
+      'SPHardwareDataType',
+    ]);
+    final name = RegExp(r'Model Name: (.+)').firstMatch(model ?? '')?[1];
+    return name != null && isComputerName(name) ? name : 'Mac';
+  }
+
+  @override
+  Future<SystemChange> setComputerName(
+    String name, {
+    required String prompt,
+  }) async {
+    final elevate = runAsAdministrator ?? system.runShellAsMacOSAdministrator;
+    if (!await elevate(macComputerNameShell(name), prompt)) {
+      return SystemChange.declined;
+    }
+    if (await _computerName() != name) {
+      throw ProcessException('scutil', [name], 'computer name unchanged');
+    }
+    return SystemChange.done;
+  }
+
+  @override
+  Future<SystemChange> turnOffPersonalizedAds() async {
+    await _write([..._personalizedAds, '-bool', 'false']);
+    return SystemChange.done;
+  }
+
+  @override
+  bool get locksLocationApps => true;
+
+  @override
+  Future<List<String>?> locationApps({required String prompt}) async {
+    final read = readAsAdministrator ?? system.readShellAsMacOSAdministrator;
+    final clients = await read(
+      '/usr/bin/plutil -convert xml1 -o - $_locationClients',
+      prompt,
+    );
+    return clients == null ? null : parseLocationClients(clients);
+  }
+
+  @override
+  Future<void> openLocationSettings() => openSettings(
+    Uri.parse(
+      'x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension'
+      '?Privacy_LocationServices',
+    ),
+  );
 }
 
 class WindowsIdentityHost implements SystemIdentityHost {
@@ -324,6 +467,7 @@ class WindowsIdentityHost implements SystemIdentityHost {
     this.ianaZoneOf,
     this.windowsZoneOf,
     this.openSettings = launchUrl,
+    this.runAsAdministrator,
   }) : readBrowserId = readBrowserId ?? _associatedProgram;
 
   final Future<ProcessResult> Function(
@@ -336,6 +480,10 @@ class WindowsIdentityHost implements SystemIdentityHost {
   final String? Function(String windowsZone)? ianaZoneOf;
   final String? Function(String zone)? windowsZoneOf;
   final Future<bool> Function(Uri uri) openSettings;
+
+  /// The exit code, or null when the person turns the prompt down.
+  final Future<int?> Function(String program, String arguments)?
+  runAsAdministrator;
 
   /// Windows 11 opens on the browser this names; Windows 10 ignores it and
   /// opens its list of defaults.
@@ -360,14 +508,34 @@ $browsers = @(foreach ($root in 'HKCU', 'HKLM') {
     }
   }
 })
+$languages = Get-WinUserLanguageList
+$inputMethods = @(foreach ($language in $languages) {
+  foreach ($tip in $language.InputMethodTips) {
+    if ($tip -notmatch '^([0-9A-F]{4}):(\{[0-9A-F-]+\})(\{[0-9A-F-]+\})$') { continue }
+    $key = "HKLM:\SOFTWARE\Microsoft\CTF\TIP\$($Matches[2])\LanguageProfile\0x0000$($Matches[1])\$($Matches[3])"
+    $name = (Get-ItemProperty $key -ErrorAction SilentlyContinue).Description
+    if (!$name) { $name = $language.LocalizedName }
+    [pscustomobject]@{ id = $tip; name = $name; language = $language.LanguageTag }
+  }
+})
+$location = @(foreach ($root in 'HKLM', 'HKCU') {
+  (Get-ItemProperty "${root}:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location" -ErrorAction SilentlyContinue).Value
+}) | Where-Object { $_ }
+$ads = (Get-ItemProperty 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\AdvertisingInfo' -ErrorAction SilentlyContinue).Enabled
+$fullName = try { (Get-LocalUser $env:USERNAME).FullName } catch { $null }
 $auto = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\tzautoupdate' -ErrorAction SilentlyContinue
 [pscustomobject]@{
   timeZone = [System.TimeZoneInfo]::Local.Id
   automatic = $auto.Start -eq 3
-  languages = @(Get-WinUserLanguageList | ForEach-Object { $_.LanguageTag })
+  languages = @($languages | ForEach-Object { $_.LanguageTag })
   region = (Get-ItemProperty 'HKCU:\Control Panel\International').LocaleName
   edition = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').EditionID
   browsers = $browsers
+  location = if ($location) { $location -notcontains 'Deny' } else { $null }
+  computerName = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName').ComputerName
+  owners = @($fullName, $env:USERNAME | Where-Object { $_ })
+  inputMethods = $inputMethods
+  ads = if ($null -ne $ads) { $ads -ne 0 } else { $null }
 } | ConvertTo-Json -Depth 4 -Compress
 ''';
 
@@ -384,6 +552,35 @@ foreach ($language in $current) {
 }
 Set-WinUserLanguageList $list -Force
 Set-Culture $env:MYNTRA_LANGUAGE
+''';
+
+  /// A desktop app is listed by its path, which names it, and carries an answer
+  /// of its own only once it was asked about.
+  static const _locationAppsScript = r'''
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$store = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location'
+$titles = @{}
+try {
+  foreach ($app in Get-StartApps) { $titles[($app.AppID -split '!')[0]] = $app.Name }
+} catch {}
+$apps = @(
+  foreach ($key in Get-ChildItem $store -ErrorAction SilentlyContinue) {
+    if ($key.PSChildName -eq 'NonPackaged' -or $key.GetValue('Value') -ne 'Allow') { continue }
+    $title = $titles[$key.PSChildName]
+    if ($title) { $title } else { ($key.PSChildName -split '_')[0] }
+  }
+  $desktop = Get-Item "$store\NonPackaged" -ErrorAction SilentlyContinue
+  if ($desktop -and $desktop.GetValue('Value') -eq 'Allow') {
+    foreach ($key in Get-ChildItem "$store\NonPackaged") {
+      if ($key.GetValue('Value') -eq 'Deny') { continue }
+      $path = $key.PSChildName.Replace('#', '\')
+      $title = (Get-Item -LiteralPath $path -ErrorAction SilentlyContinue).VersionInfo.FileDescription
+      if ($title) { $title } else { [System.IO.Path]::GetFileNameWithoutExtension($path) }
+    }
+  }
+)
+[pscustomobject]@{ apps = @($apps | Sort-Object -Unique) } | ConvertTo-Json -Compress
 ''';
 
   static Future<ProcessResult> _runPowerShell(
@@ -440,9 +637,8 @@ Set-Culture $env:MYNTRA_LANGUAGE
     return result == 0 ? out.toDartString() : null;
   });
 
-  @override
-  Future<SystemIdentity> read() async {
-    final result = await run(_readScript, const {});
+  Future<Map<String, dynamic>> _ask(String script) async {
+    final result = await run(script, const {});
     if (result.exitCode != 0) {
       throw ProcessException(
         'powershell',
@@ -451,7 +647,12 @@ Set-Culture $env:MYNTRA_LANGUAGE
         result.exitCode,
       );
     }
-    final json = jsonDecode(result.stdout.toString()) as Map<String, dynamic>;
+    return jsonDecode(result.stdout.toString()) as Map<String, dynamic>;
+  }
+
+  @override
+  Future<SystemIdentity> read() async {
+    final json = await _ask(_readScript);
     final browsers = <Browser>[];
     _settingsQueries.clear();
     for (final entry in json['browsers'] as List? ?? const []) {
@@ -485,6 +686,14 @@ Set-Culture $env:MYNTRA_LANGUAGE
         'CoreCountrySpecific' => 'CN',
         _ => null,
       },
+      isLocationOn: json['location'] as bool?,
+      computerName: json['computerName'] as String?,
+      ownerNames: [
+        for (final name in json['owners'] as List? ?? const [])
+          if (name is String) name,
+      ],
+      inputMethods: inputMethodsOf(json['inputMethods']),
+      hasPersonalizedAds: json['ads'] as bool?,
     );
   }
 
@@ -498,16 +707,20 @@ Set-Culture $env:MYNTRA_LANGUAGE
     if (windowsZone == null) {
       throw ProcessException('tzutil', [zone], 'unknown time zone');
     }
-    final result = await runTool('tzutil', ['/s', windowsZone]);
+    await _use('tzutil', ['/s', windowsZone]);
+    return SystemChange.done;
+  }
+
+  Future<void> _use(String tool, List<String> arguments) async {
+    final result = await runTool(tool, arguments);
     if (result.exitCode != 0) {
       throw ProcessException(
-        'tzutil',
-        [windowsZone],
+        tool,
+        arguments,
         result.stderr.toString().trim(),
         result.exitCode,
       );
     }
-    return SystemChange.done;
   }
 
   @override
@@ -538,4 +751,62 @@ Set-Culture $env:MYNTRA_LANGUAGE
     );
     return SystemChange.handedOver;
   }
+
+  @override
+  bool isComputerName(String name) => isWindowsComputerName(name);
+
+  @override
+  Future<String> plainComputerName() async => freshWindowsComputerName();
+
+  @override
+  Future<SystemChange> setComputerName(
+    String name, {
+    required String prompt,
+  }) async {
+    if (!isComputerName(name)) throw ArgumentError.value(name, 'name');
+    final elevate = runAsAdministrator ?? windows?.runasAndWait;
+    final code = await elevate?.call(
+      concordPowerShellPath(Platform.environment['SystemRoot']),
+      '-NoProfile -NonInteractive -Command '
+      '"\$ErrorActionPreference = \'Stop\'; '
+      'Rename-Computer -NewName \'$name\' -Force"',
+    );
+    if (code == null) return SystemChange.declined;
+    if (code != 0) {
+      throw ProcessException('Rename-Computer', [name], '', code);
+    }
+    return SystemChange.doneAfterRestart;
+  }
+
+  @override
+  Future<SystemChange> turnOffPersonalizedAds() async {
+    await _use('reg', [
+      'add',
+      r'HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\AdvertisingInfo',
+      '/v',
+      'Enabled',
+      '/t',
+      'REG_DWORD',
+      '/d',
+      '0',
+      '/f',
+    ]);
+    return SystemChange.done;
+  }
+
+  @override
+  bool get locksLocationApps => false;
+
+  @override
+  Future<List<String>?> locationApps({required String prompt}) async {
+    final json = await _ask(_locationAppsScript);
+    return [
+      for (final name in json['apps'] as List? ?? const [])
+        if (name is String) name,
+    ];
+  }
+
+  @override
+  Future<void> openLocationSettings() =>
+      openSettings(Uri.parse('ms-settings:privacy-location'));
 }

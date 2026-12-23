@@ -154,7 +154,8 @@ options, because the service does not report the options it was started with.
 
 Each path watches its own provider, so a single setting can take more than one of them:
 
-- `mixedPort`: update moves the Core's listener; under the VPN system proxy, the restart notice follows.
+- `mixedPort`: update moves the Core's listener; under the VPN system proxy, the restart notice follows. Behind
+  Concord's TUN it goes as 0 until `NetworkProps.localPort` or `systemProxy` is on.
 - TUN switch and stack: update rebuilds the desktop TUN. On Android the update reaches no TUN, and the restart notice
   carries the stack.
 - MTU, congestion control and routes: Android's rows take the restart path; on desktop they are TUN overrides, applied

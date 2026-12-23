@@ -1,19 +1,29 @@
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/core/controller.dart';
+import 'package:fl_clash/core/desktop/concord_service.dart';
+import 'package:fl_clash/core/desktop/lifecycle.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
+import 'package:fl_clash/providers/core.dart';
 import 'package:fl_clash/providers/database.dart';
+import 'package:fl_clash/providers/state.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/views/config/general.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
 
+import '../core/desktop/fake_concord_helper.dart';
+import '../core/desktop/fakes.dart';
 import '../helpers/test_app.dart';
 import '../helpers/test_profiles.dart';
 
 import 'package:prism_ui/prism_ui.dart';
+
+class _Lifecycle extends Mock implements DesktopCoreLifecycleController {}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -100,6 +110,69 @@ void main() {
     expect(config().generalOverrideKeys, isEmpty);
     expect(config().tcpConcurrent, defaultClashConfig.tcpConcurrent);
     expect(find.text(l.tcpConcurrent), findsNothing);
+  });
+
+  group('the local port', () {
+    void guard() {
+      final lifecycle = _Lifecycle();
+      when(() => lifecycle.crashEvents).thenAnswer((_) => const Stream.empty());
+      final core = CoreController.scoped(
+        ConcordService.test(
+          lifecycle,
+          FakeDesktopCoreTransport.connected(),
+          guard: FakeConcordHelper().client,
+        ),
+      );
+      container.dispose();
+      container = ProviderContainer(
+        overrides: [
+          profilesProvider.overrideWith(TestProfiles.new),
+          coreHandlerProvider.overrideWithValue(core),
+        ],
+      );
+      globalState.container = container;
+      container.read(viewSizeProvider.notifier).value = const Size(1000, 3000);
+    }
+
+    testWidgets('has no switch where nothing else takes the traffic', (
+      tester,
+    ) async {
+      await pumpGeneralView(tester);
+      final l = currentAppLocalizations;
+      expect(find.text(l.localPort), findsNothing);
+      expect(find.text(l.port), findsOneWidget);
+      expect(container.read(updateParamsProvider).mixedPort, defaultMixedPort);
+    });
+
+    testWidgets('is closed until it is turned on', (tester) async {
+      guard();
+      await pumpGeneralView(tester);
+      final l = currentAppLocalizations;
+      expect(find.text(l.port), findsNothing);
+      expect(container.read(updateParamsProvider).mixedPort, 0);
+
+      await tester.tap(find.text(l.localPort));
+      await tester.pumpAndSettle();
+      expect(container.read(networkSettingProvider).localPort, isTrue);
+      expect(find.text(l.port), findsOneWidget);
+      expect(container.read(updateParamsProvider).mixedPort, defaultMixedPort);
+    });
+
+    testWidgets('stays open for the system proxy', (tester) async {
+      guard();
+      container
+          .read(networkSettingProvider.notifier)
+          .update((state) => state.copyWith(systemProxy: true));
+      await pumpGeneralView(tester);
+      final l = currentAppLocalizations;
+      expect(find.text(l.localPortSystemProxy), findsOneWidget);
+      expect(find.text(l.port), findsOneWidget);
+
+      await tester.tap(find.text(l.localPort));
+      await tester.pumpAndSettle();
+      expect(container.read(networkSettingProvider).localPort, isFalse);
+      expect(container.read(updateParamsProvider).mixedPort, defaultMixedPort);
+    });
   });
 
   testWidgets('keeps the external controller off this page', (tester) async {

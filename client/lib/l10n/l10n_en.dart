@@ -1762,6 +1762,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mixedPort => 'Mixed port';
 
   @override
+  String get localPort => 'Local proxy port';
+
+  @override
+  String get localPortDesc =>
+      'The local proxy port stays closed unless you turn it on. Only apps where you type in a proxy address need it.';
+
+  @override
+  String get localPortSystemProxy => 'In use by the system proxy';
+
+  @override
+  String get localPortClosed =>
+      'The local proxy port is closed. You can open it in General settings.';
+
+  @override
   String get socksPort => 'SOCKS port';
 
   @override
@@ -9054,6 +9068,80 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get fingerprintChineseLanguageTip =>
       'Chinese is in the language list, and “Match everything” leaves it there. Remove it in the system settings.';
+
+  @override
+  String get fingerprintGroupPrivacy => 'Privacy';
+
+  @override
+  String get fingerprintLocation => 'Location';
+
+  @override
+  String get fingerprintLocationTip =>
+      'Sites and apps you allowed can read where you really are, whichever node you use. Turned off, it also stops Find My and leaving Myntra off by Wi-Fi name.';
+
+  @override
+  String get fingerprintLocationApps => 'Apps with access';
+
+  @override
+  String get fingerprintLocationAppsNone => 'No app has access.';
+
+  @override
+  String get fingerprintLocationAppsRefused =>
+      'The system did not give the list out. Look it up in its settings.';
+
+  @override
+  String get fingerprintLocationAdminPrompt =>
+      'Myntra needs an administrator password to see which apps can use the location.';
+
+  @override
+  String get fingerprintOpenSettings => 'System settings';
+
+  @override
+  String get fingerprintComputerName => 'Computer name';
+
+  @override
+  String get fingerprintComputerNameTip =>
+      'It holds your name. Devices on the same network and every program installed here can see it.';
+
+  @override
+  String get fingerprintComputerNameInvalid =>
+      'Use a short name of English letters and digits.';
+
+  @override
+  String get fingerprintComputerNameAdminPrompt =>
+      'Myntra needs an administrator password to change the computer name.';
+
+  @override
+  String get fingerprintRename => 'Rename';
+
+  @override
+  String get fingerprintChangedAfterRestart =>
+      'Changed. It takes effect after a restart.';
+
+  @override
+  String get fingerprintInputMethod => 'Input method';
+
+  @override
+  String get fingerprintChineseInputTip =>
+      'This types Chinese. No site can read this, but every program installed here can.';
+
+  @override
+  String get fingerprintOnlineInputTip =>
+      'High risk: it goes online to suggest words, so what you type can reach the company that makes it. The input method that comes with the system is safer.';
+
+  @override
+  String get fingerprintAdTracking => 'Personalized ads';
+
+  @override
+  String get fingerprintAdTrackingTip =>
+      'The system lets ads be picked by what it knows about you. Turned off, there are as many ads, but not chosen for you.';
+
+  @override
+  String get fingerprintInterfaceLanguage => 'Menu language';
+
+  @override
+  String get fingerprintInterfaceLanguageTip =>
+      'Sites can tell the language of the browser’s menus by the way it writes dates. Change it in the browser’s own settings.';
 
   @override
   String get youAreHere => 'You are here';

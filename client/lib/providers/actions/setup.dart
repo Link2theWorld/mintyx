@@ -332,7 +332,7 @@ class SetupAction extends _$SetupAction {
       if (applied &&
           _core.isConcord &&
           _isCurrent(request) &&
-          _core.concordMixedPort != null) {
+          _core.concordRunning) {
         _setLocalRunning(true);
       }
       return applied;
@@ -415,11 +415,11 @@ class SetupAction extends _$SetupAction {
   Future<void> _setListening(bool running) async {
     if (_core.isConcord) {
       await setCoreRunning(running);
-      if (running && _core.concordMixedPort == null) {
+      if (running && !_core.concordRunning) {
         await setCoreRunning(false);
         throw const CoreMethodException(
           code: 'concord_service_fault',
-          message: 'Concord has no running mixed listener',
+          message: 'Concord did not start running',
         );
       }
       return;
@@ -1100,8 +1100,13 @@ class SetupAction extends _$SetupAction {
         ref.read(authorizedTunEnableProvider) ==
         TunAuthorizationState.authorized;
     if (_core.isConcord) {
+      final tunnels = coreForcesTun && authorized;
       return patchConfig.copyWith(
-        tun: patchConfig.tun.copyWith(enable: coreForcesTun && authorized),
+        tun: patchConfig.tun.copyWith(enable: tunnels),
+        // Without the tunnel, the port is the only way in.
+        mixedPort: tunnels && ref.read(localPortClosedProvider)
+            ? 0
+            : patchConfig.mixedPort,
         allowLan: false,
         port: 0,
         socksPort: 0,
@@ -1367,7 +1372,7 @@ class SetupAction extends _$SetupAction {
             throw MessageException(error.message);
           }
         } catch (e, s) {
-          if (_core.isConcord && _core.concordMixedPort == null) {
+          if (_core.isConcord && !_core.concordRunning) {
             if (_core.concordStopped) _setLocalRunning(false);
             ref.read(groupsProvider.notifier).value = [];
           }

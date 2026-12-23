@@ -647,6 +647,11 @@ Concord has no block of its own, so on Windows and macOS its edition's Helper ke
 - `lockConcordNetwork` is `lockdownRaw` for Concord: it overrides the profile's TUN and DNS, turns IPv6 off and drops
   the keys that open another way in or out.
 - Without a ready Helper the edition stays a local proxy and Home does not claim protection.
+- A guarded run leaves the mixed port closed (`localPortClosedProvider`), so no program finds a proxy here. The local
+  port switch or the system proxy opens it, live. Without the TUN it is the only way in, so
+  `SetupAction._effectivePatchConfig` keeps it open then. Whether a run is up is `ConcordService.running`, never the
+  port. The app's own requests take an open port, else the ordinary way while the block reads `protected`
+  (`ConcordService.tunnelsTraffic`), and otherwise fail in `FlClashHttpOverrides` rather than go out directly.
 - The macOS Helper answers only the app it was installed from, by the program the kernel names for the caller, as the
   standard edition's Core does; the Windows Helper checks the caller's image the same way. Known gap: a program of that
   account that can rewrite the app or load code into it still gets in. Closing that takes a Developer ID signature the
@@ -851,7 +856,8 @@ country of the outbound IP. `lib/providers/fingerprint.dart` gathers four source
 
 - The exit is `outboundIpProbeProvider`'s answer for `routedOutbound`, with `ipQuality` and `ipLocation`. Without one
   every value still shows, unjudged. `ExitExpectation` compares clocks rather than zone names.
-- `SystemIdentityHost` reads and changes the time zone, language and default browser, each only when the person asks.
+- `SystemIdentityHost` reads and changes the time zone, language, default browser, computer name and personalized ads,
+  each only when the person asks.
   The macOS time zone goes through the administrator dialog; Windows lets no program pick the browser, so that change
   opens its settings page and answers `SystemChange.handedOver`. Safe mode declines every change in
   `SystemIdentityState`.
@@ -880,6 +886,15 @@ country of the outbound IP. `lib/providers/fingerprint.dart` gathers four source
   request. `BrowserQuirk` is found by the page itself (known pixels and samples read back, functions that are no longer
   native) and by comparing its answer with the request headers. `outerWidth` is 0 in a tab just opened in the background,
   so it proves nothing. The sales country is the Mac's `region-info`, or Windows' `CoreCountrySpecific` edition.
+
+- The privacy group is judged by itself, connected or not, and never moved by the match button. A setting the system does
+  not tell (`null`) has no tile. The location is only shown, with a way to the system's settings and the list of apps
+  let in. macOS keeps that list in `/var/db/locationd/clients.plist`, readable by an administrator alone, and its public
+  API speaks for the asking app only, so the list costs a password there and is read on request; `parseLocationClients`
+  reads it. Windows lists it in the registry's `ConsentStore`. A Windows computer name is the one stored for the next
+  start, so the tile shows a new name before the restart that applies it. A Chinese input method is a notice, and one
+  that looks words up on its maker's servers (`isOnlineInputMethod`) a risk. `browserInterface` is the locale the page's
+  `Intl` writes dates in, which is that of the browser's menus and not of `navigator.languages`.
 
 The page never alters what a browser reports: it detects, and changes only settings of the system.
 
@@ -2034,8 +2049,9 @@ managed by `lib/providers/panel.dart`). Each server uses one of two transports (
   loopback, supporting bracketed IPv6), and speaks HTTP/1.1 with `Authorization: Bearer <token>` directly over the
   channel via a Dio `HttpClientAdapter` without binding a local listening port. One SSH connection is reused per server
   with coalesced connect, a 60-second idle disconnect, and a single reconnect on stale failure. Outbound SSH sockets
-  consult `request.proxyFor`: when the tunnel is active they dial through mihomo's mixed port via HTTP `CONNECT` (with
-  Basic proxy auth when configured), and otherwise use the system route — there is no direct bypass. "Open in browser"
+  consult `request.proxyFor`: when the tunnel is active they dial through the mixed port via HTTP `CONNECT` (with
+  Basic proxy auth when configured) or, where Concord keeps that closed, through its TUN, and otherwise use the system
+  route — there is no direct bypass. "Open in browser"
   for an SSH server starts a temporary `127.0.0.1`-only TCP forward closed on idle, server close, and application exit
   (`closeAllPanelBrowserForwards` in `SystemAction.cleanupExitResources`). Visitor subscription import reads
   `GET /api/settings` (`subscriptionBaseUrl`): if it gives a public base URL it imports a normal URL profile; otherwise

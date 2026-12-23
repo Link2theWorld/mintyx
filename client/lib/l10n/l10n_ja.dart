@@ -1723,6 +1723,19 @@ class AppLocalizationsJa extends AppLocalizations {
   String get mixedPort => 'Mixedポート';
 
   @override
+  String get localPort => 'ローカルプロキシポート';
+
+  @override
+  String get localPortDesc =>
+      'ローカルプロキシポートは通常閉じています。ほかのアプリにプロキシのアドレスを手入力するときだけオンにしてください。';
+
+  @override
+  String get localPortSystemProxy => 'システムプロキシが使用中です';
+
+  @override
+  String get localPortClosed => 'ローカルプロキシポートは閉じています。「一般」設定で開けます。';
+
+  @override
   String get socksPort => 'SOCKSポート';
 
   @override
@@ -8564,6 +8577,78 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get fingerprintChineseLanguageTip =>
       '言語リストに中国語があり、「ワンタップで合わせる」でも残ります。システム設定で削除してください。';
+
+  @override
+  String get fingerprintGroupPrivacy => 'プライバシー';
+
+  @override
+  String get fingerprintLocation => '位置情報';
+
+  @override
+  String get fingerprintLocationTip =>
+      '許可したサイトやアプリは、どのノードを使っていても実際の現在地を読み取れます。オフにすると、「探す」と Wi-Fi 名による除外も使えなくなります。';
+
+  @override
+  String get fingerprintLocationApps => '許可したアプリ';
+
+  @override
+  String get fingerprintLocationAppsNone => '許可したアプリはありません。';
+
+  @override
+  String get fingerprintLocationAppsRefused =>
+      '一覧を取得できませんでした。システムの設定で確認してください。';
+
+  @override
+  String get fingerprintLocationAdminPrompt =>
+      '位置情報を使えるアプリを確認するには、管理者のパスワードが必要です。';
+
+  @override
+  String get fingerprintOpenSettings => 'システムの設定';
+
+  @override
+  String get fingerprintComputerName => 'コンピューター名';
+
+  @override
+  String get fingerprintComputerNameTip =>
+      'あなたの名前が入っています。同じネットワークの機器と、このコンピューターのすべてのアプリから見えます。';
+
+  @override
+  String get fingerprintComputerNameInvalid => '短い半角英数字の名前にしてください。';
+
+  @override
+  String get fingerprintComputerNameAdminPrompt =>
+      'コンピューター名を変更するには、管理者のパスワードが必要です。';
+
+  @override
+  String get fingerprintRename => '名前を変更';
+
+  @override
+  String get fingerprintChangedAfterRestart => '変更しました。再起動後に反映されます。';
+
+  @override
+  String get fingerprintInputMethod => '入力方式';
+
+  @override
+  String get fingerprintChineseInputTip =>
+      '中国語の入力方式です。サイトからは読み取れませんが、このコンピューターのアプリからは読み取れます。';
+
+  @override
+  String get fingerprintOnlineInputTip =>
+      '高リスク：変換候補を出すために通信するため、入力した内容が開発元に送られることがあります。システム標準の入力方式のほうが安全です。';
+
+  @override
+  String get fingerprintAdTracking => 'パーソナライズ広告';
+
+  @override
+  String get fingerprintAdTrackingTip =>
+      'システムがあなたの情報をもとに広告を選びます。オフにしても広告の数は変わりませんが、あなたに合わせて選ばれなくなります。';
+
+  @override
+  String get fingerprintInterfaceLanguage => '表示言語';
+
+  @override
+  String get fingerprintInterfaceLanguageTip =>
+      'サイトは日付の書き方からブラウザの表示言語を読み取れます。ブラウザの設定で変えてください。';
 
   @override
   String get youAreHere => '現在地';

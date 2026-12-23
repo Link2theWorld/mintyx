@@ -1763,6 +1763,20 @@ class AppLocalizationsRu extends AppLocalizations {
   String get mixedPort => 'Смешанный порт';
 
   @override
+  String get localPort => 'Локальный порт прокси';
+
+  @override
+  String get localPortDesc =>
+      'Локальный порт прокси по умолчанию закрыт. Он нужен только приложениям, в которых вы вручную указываете адрес прокси.';
+
+  @override
+  String get localPortSystemProxy => 'Используется системным прокси';
+
+  @override
+  String get localPortClosed =>
+      'Локальный порт прокси закрыт. Его можно открыть в настройках «Общие».';
+
+  @override
   String get socksPort => 'Порт SOCKS';
 
   @override
@@ -9047,6 +9061,81 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get fingerprintChineseLanguageTip =>
       'В списке языков есть китайский, и кнопка «Подстроить» его не убирает. Удалите его в настройках системы.';
+
+  @override
+  String get fingerprintGroupPrivacy => 'Конфиденциальность';
+
+  @override
+  String get fingerprintLocation => 'Геолокация';
+
+  @override
+  String get fingerprintLocationTip =>
+      'Сайты и приложения, которым вы разрешили доступ, видят ваше настоящее местоположение через любой узел. Если выключить геолокацию, перестанут работать и «Локатор», и исключение сетей по имени Wi-Fi.';
+
+  @override
+  String get fingerprintLocationApps => 'Приложения с доступом';
+
+  @override
+  String get fingerprintLocationAppsNone =>
+      'Ни у одного приложения нет доступа.';
+
+  @override
+  String get fingerprintLocationAppsRefused =>
+      'Система не выдала список. Посмотрите его в её настройках.';
+
+  @override
+  String get fingerprintLocationAdminPrompt =>
+      'Чтобы узнать, каким приложениям доступна геолокация, Myntra нужен пароль администратора.';
+
+  @override
+  String get fingerprintOpenSettings => 'Настройки системы';
+
+  @override
+  String get fingerprintComputerName => 'Имя компьютера';
+
+  @override
+  String get fingerprintComputerNameTip =>
+      'В нём есть ваше имя. Его видят устройства в той же сети и все установленные здесь программы.';
+
+  @override
+  String get fingerprintComputerNameInvalid =>
+      'Возьмите короткое имя из латинских букв и цифр.';
+
+  @override
+  String get fingerprintComputerNameAdminPrompt =>
+      'Чтобы изменить имя компьютера, Myntra нужен пароль администратора.';
+
+  @override
+  String get fingerprintRename => 'Переименовать';
+
+  @override
+  String get fingerprintChangedAfterRestart =>
+      'Изменено. Вступит в силу после перезагрузки.';
+
+  @override
+  String get fingerprintInputMethod => 'Метод ввода';
+
+  @override
+  String get fingerprintChineseInputTip =>
+      'Он для китайского языка. Сайты этого не видят, но видят все установленные здесь программы.';
+
+  @override
+  String get fingerprintOnlineInputTip =>
+      'Высокий риск: он подбирает слова через интернет, и набранный текст может попасть к его разработчику. Встроенный в систему способ ввода безопаснее.';
+
+  @override
+  String get fingerprintAdTracking => 'Персональная реклама';
+
+  @override
+  String get fingerprintAdTrackingTip =>
+      'Система подбирает рекламу по данным о вас. Если выключить, рекламы не станет меньше, но она не будет подобрана под вас.';
+
+  @override
+  String get fingerprintInterfaceLanguage => 'Язык интерфейса';
+
+  @override
+  String get fingerprintInterfaceLanguageTip =>
+      'Сайты узнают язык меню браузера по записи дат. Смените его в настройках браузера.';
 
   @override
   String get youAreHere => 'Вы здесь';

@@ -1723,6 +1723,19 @@ class AppLocalizationsKo extends AppLocalizations {
   String get mixedPort => '혼합 포트';
 
   @override
+  String get localPort => '로컬 프록시 포트';
+
+  @override
+  String get localPortDesc =>
+      '로컬 프록시 포트는 기본적으로 닫혀 있습니다. 다른 앱에 프록시 주소를 직접 입력할 때만 켜세요.';
+
+  @override
+  String get localPortSystemProxy => '시스템 프록시가 사용 중입니다';
+
+  @override
+  String get localPortClosed => '로컬 프록시 포트가 닫혀 있습니다. ‘일반’ 설정에서 열 수 있습니다.';
+
+  @override
   String get socksPort => 'SOCKS 포트';
 
   @override
@@ -8654,6 +8667,78 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get fingerprintChineseLanguageTip =>
       '언어 목록에 중국어가 있으며 ‘한 번에 맞추기’로도 지워지지 않습니다. 시스템 설정에서 삭제하세요.';
+
+  @override
+  String get fingerprintGroupPrivacy => '개인정보';
+
+  @override
+  String get fingerprintLocation => '위치';
+
+  @override
+  String get fingerprintLocationTip =>
+      '허용한 사이트와 앱은 어떤 노드를 쓰든 실제 위치를 읽을 수 있습니다. 끄면 ‘나의 찾기’와 Wi-Fi 이름으로 제외하는 기능도 작동하지 않습니다.';
+
+  @override
+  String get fingerprintLocationApps => '허용된 앱';
+
+  @override
+  String get fingerprintLocationAppsNone => '허용된 앱이 없습니다.';
+
+  @override
+  String get fingerprintLocationAppsRefused =>
+      '시스템이 목록을 보여 주지 않았습니다. 시스템 설정에서 확인하세요.';
+
+  @override
+  String get fingerprintLocationAdminPrompt =>
+      '위치를 사용할 수 있는 앱을 확인하려면 관리자 암호가 필요합니다.';
+
+  @override
+  String get fingerprintOpenSettings => '시스템 설정';
+
+  @override
+  String get fingerprintComputerName => '컴퓨터 이름';
+
+  @override
+  String get fingerprintComputerNameTip =>
+      '사용자의 이름이 들어 있습니다. 같은 네트워크의 기기와 이 컴퓨터에 설치된 모든 프로그램이 볼 수 있습니다.';
+
+  @override
+  String get fingerprintComputerNameInvalid => '짧은 영문자와 숫자로 된 이름을 사용하세요.';
+
+  @override
+  String get fingerprintComputerNameAdminPrompt =>
+      '컴퓨터 이름을 변경하려면 관리자 암호가 필요합니다.';
+
+  @override
+  String get fingerprintRename => '이름 변경';
+
+  @override
+  String get fingerprintChangedAfterRestart => '변경했습니다. 다시 시작하면 적용됩니다.';
+
+  @override
+  String get fingerprintInputMethod => '입력기';
+
+  @override
+  String get fingerprintChineseInputTip =>
+      '중국어 입력기입니다. 사이트는 읽을 수 없지만 이 컴퓨터에 설치된 프로그램은 모두 읽을 수 있습니다.';
+
+  @override
+  String get fingerprintOnlineInputTip =>
+      '고위험: 단어를 추천하려고 인터넷에 연결하므로 입력한 내용이 제조사로 전송될 수 있습니다. 시스템 기본 입력기가 더 안전합니다.';
+
+  @override
+  String get fingerprintAdTracking => '맞춤형 광고';
+
+  @override
+  String get fingerprintAdTrackingTip =>
+      '시스템이 사용자 정보를 바탕으로 광고를 고릅니다. 꺼도 광고 수는 줄지 않지만 맞춤으로 고르지는 않습니다.';
+
+  @override
+  String get fingerprintInterfaceLanguage => '인터페이스 언어';
+
+  @override
+  String get fingerprintInterfaceLanguageTip =>
+      '사이트는 날짜 표기 방식으로 브라우저 메뉴의 언어를 알아낼 수 있습니다. 브라우저 설정에서 바꾸세요.';
 
   @override
   String get youAreHere => '현재 위치';

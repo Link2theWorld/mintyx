@@ -3378,6 +3378,30 @@ abstract class AppLocalizations {
   /// **'Mixed port'**
   String get mixedPort;
 
+  /// No description provided for @localPort.
+  ///
+  /// In en, this message translates to:
+  /// **'Local proxy port'**
+  String get localPort;
+
+  /// No description provided for @localPortDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'The local proxy port stays closed unless you turn it on. Only apps where you type in a proxy address need it.'**
+  String get localPortDesc;
+
+  /// No description provided for @localPortSystemProxy.
+  ///
+  /// In en, this message translates to:
+  /// **'In use by the system proxy'**
+  String get localPortSystemProxy;
+
+  /// No description provided for @localPortClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'The local proxy port is closed. You can open it in General settings.'**
+  String get localPortClosed;
+
   /// No description provided for @socksPort.
   ///
   /// In en, this message translates to:
@@ -15274,6 +15298,132 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Chinese is in the language list, and “Match everything” leaves it there. Remove it in the system settings.'**
   String get fingerprintChineseLanguageTip;
+
+  /// No description provided for @fingerprintGroupPrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy'**
+  String get fingerprintGroupPrivacy;
+
+  /// No description provided for @fingerprintLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'Location'**
+  String get fingerprintLocation;
+
+  /// No description provided for @fingerprintLocationTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Sites and apps you allowed can read where you really are, whichever node you use. Turned off, it also stops Find My and leaving Myntra off by Wi-Fi name.'**
+  String get fingerprintLocationTip;
+
+  /// No description provided for @fingerprintLocationApps.
+  ///
+  /// In en, this message translates to:
+  /// **'Apps with access'**
+  String get fingerprintLocationApps;
+
+  /// No description provided for @fingerprintLocationAppsNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No app has access.'**
+  String get fingerprintLocationAppsNone;
+
+  /// No description provided for @fingerprintLocationAppsRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'The system did not give the list out. Look it up in its settings.'**
+  String get fingerprintLocationAppsRefused;
+
+  /// No description provided for @fingerprintLocationAdminPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Myntra needs an administrator password to see which apps can use the location.'**
+  String get fingerprintLocationAdminPrompt;
+
+  /// No description provided for @fingerprintOpenSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'System settings'**
+  String get fingerprintOpenSettings;
+
+  /// No description provided for @fingerprintComputerName.
+  ///
+  /// In en, this message translates to:
+  /// **'Computer name'**
+  String get fingerprintComputerName;
+
+  /// No description provided for @fingerprintComputerNameTip.
+  ///
+  /// In en, this message translates to:
+  /// **'It holds your name. Devices on the same network and every program installed here can see it.'**
+  String get fingerprintComputerNameTip;
+
+  /// No description provided for @fingerprintComputerNameInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a short name of English letters and digits.'**
+  String get fingerprintComputerNameInvalid;
+
+  /// No description provided for @fingerprintComputerNameAdminPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Myntra needs an administrator password to change the computer name.'**
+  String get fingerprintComputerNameAdminPrompt;
+
+  /// No description provided for @fingerprintRename.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename'**
+  String get fingerprintRename;
+
+  /// No description provided for @fingerprintChangedAfterRestart.
+  ///
+  /// In en, this message translates to:
+  /// **'Changed. It takes effect after a restart.'**
+  String get fingerprintChangedAfterRestart;
+
+  /// No description provided for @fingerprintInputMethod.
+  ///
+  /// In en, this message translates to:
+  /// **'Input method'**
+  String get fingerprintInputMethod;
+
+  /// No description provided for @fingerprintChineseInputTip.
+  ///
+  /// In en, this message translates to:
+  /// **'This types Chinese. No site can read this, but every program installed here can.'**
+  String get fingerprintChineseInputTip;
+
+  /// No description provided for @fingerprintOnlineInputTip.
+  ///
+  /// In en, this message translates to:
+  /// **'High risk: it goes online to suggest words, so what you type can reach the company that makes it. The input method that comes with the system is safer.'**
+  String get fingerprintOnlineInputTip;
+
+  /// No description provided for @fingerprintAdTracking.
+  ///
+  /// In en, this message translates to:
+  /// **'Personalized ads'**
+  String get fingerprintAdTracking;
+
+  /// No description provided for @fingerprintAdTrackingTip.
+  ///
+  /// In en, this message translates to:
+  /// **'The system lets ads be picked by what it knows about you. Turned off, there are as many ads, but not chosen for you.'**
+  String get fingerprintAdTrackingTip;
+
+  /// No description provided for @fingerprintInterfaceLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Menu language'**
+  String get fingerprintInterfaceLanguage;
+
+  /// No description provided for @fingerprintInterfaceLanguageTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Sites can tell the language of the browser’s menus by the way it writes dates. Change it in the browser’s own settings.'**
+  String get fingerprintInterfaceLanguageTip;
 
   /// No description provided for @youAreHere.
   ///

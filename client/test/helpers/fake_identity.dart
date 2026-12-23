@@ -20,6 +20,8 @@ class FakeIdentityHost implements SystemIdentityHost {
   Exception? failure;
   var reads = 0;
   final changes = <String>[];
+  List<String>? apps = const [];
+  Exception? appsFailure;
 
   @override
   Future<SystemIdentity> read() async {
@@ -39,11 +41,39 @@ class FakeIdentityHost implements SystemIdentityHost {
   Future<SystemChange> setBrowser(Browser browser) =>
       _change('browser ${browser.name}', browser: browser);
 
+  @override
+  bool isComputerName(String name) => name.isNotEmpty && !name.contains("'");
+
+  @override
+  Future<String> plainComputerName() async => 'MacBook Pro';
+
+  @override
+  Future<SystemChange> setComputerName(String name, {required String prompt}) =>
+      _change('computer name $name', computerName: name);
+
+  @override
+  Future<SystemChange> turnOffPersonalizedAds() =>
+      _change('ads off', hasPersonalizedAds: false);
+
+  @override
+  bool locksLocationApps = true;
+
+  @override
+  Future<List<String>?> locationApps({required String prompt}) async {
+    if (appsFailure case final failure?) throw failure;
+    return apps;
+  }
+
+  @override
+  Future<void> openLocationSettings() async => changes.add('settings');
+
   Future<SystemChange> _change(
     String note, {
     String? timeZone,
     String? language,
     Browser? browser,
+    String? computerName,
+    bool? hasPersonalizedAds,
   }) async {
     changes.add(note);
     if (failure case final failure?) throw failure;
@@ -56,6 +86,11 @@ class FakeIdentityHost implements SystemIdentityHost {
         browsers: identity.browsers,
         browserId: browser?.id ?? identity.browserId,
         salesCountry: identity.salesCountry,
+        isLocationOn: identity.isLocationOn,
+        computerName: computerName ?? identity.computerName,
+        ownerNames: identity.ownerNames,
+        inputMethods: identity.inputMethods,
+        hasPersonalizedAds: hasPersonalizedAds ?? identity.hasPersonalizedAds,
       );
     }
     return answer;

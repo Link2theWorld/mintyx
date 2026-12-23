@@ -33,6 +33,7 @@ class BrowserFingerprint {
   const BrowserFingerprint({
     this.userAgent,
     this.languages = const [],
+    this.interfaceLanguage,
     this.timeZone,
     this.screen,
     this.cores,
@@ -84,6 +85,7 @@ class BrowserFingerprint {
     return BrowserFingerprint(
       userAgent: userAgent,
       languages: languages,
+      interfaceLanguage: text('interfaceLanguage'),
       platform: text('platform'),
       macFonts: number('macFonts')?.toInt() ?? 0,
       windowsFonts: number('windowsFonts')?.toInt() ?? 0,
@@ -127,6 +129,10 @@ class BrowserFingerprint {
 
   final String? userAgent;
   final List<String> languages;
+
+  /// The one dates are written in, which is that of the menus and not of the
+  /// list a site is asked in.
+  final String? interfaceLanguage;
   final String? timeZone;
   final String? screen;
   final int? cores;
@@ -517,6 +523,7 @@ const webRtc = () => new Promise((resolve) => {
   const answer = {
     userAgent: navigator.userAgent,
     languages: [...navigator.languages],
+    interfaceLanguage: Intl.DateTimeFormat().resolvedOptions().locale,
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     screen: screen.width + '\u00d7' + screen.height + ' @' + ratio + 'x',
     cores: navigator.hardwareConcurrency,

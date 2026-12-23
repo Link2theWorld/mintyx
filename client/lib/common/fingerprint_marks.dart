@@ -8,6 +8,12 @@ enum FingerprintMark {
 
   /// Not what an untouched browser on a real computer answers.
   altered,
+
+  /// Holds the name of the person at the computer.
+  named,
+
+  /// Hands what is typed to its maker.
+  online,
 }
 
 const _chineseZones = {

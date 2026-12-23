@@ -1,3 +1,7 @@
+// Runs on its own: the paths of the edition are set once per process.
+@TestOn('vm')
+library;
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';

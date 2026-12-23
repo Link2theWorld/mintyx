@@ -40,11 +40,13 @@ class FlClashHttpOverrides extends HttpOverrides {
   static String findProxyForReader(ProviderReader read, Uri url) {
     final core = read(coreHandlerProvider);
     if (core.isConcord) {
-      final port = core.concordMixedPort;
-      if (!read(isStartProvider) || read(suspendProvider) || port == null) {
-        throw HttpException('Concord is not ready to route traffic', uri: url);
+      if (read(isStartProvider) && !read(suspendProvider)) {
+        if (core.concordMixedPort case final port?) {
+          return _proxyForPort(read, '127.0.0.1', port);
+        }
+        if (core.concordTunnelsTraffic) return 'DIRECT';
       }
-      return _proxyForPort(read, '127.0.0.1', port);
+      throw HttpException('Concord is not ready to route traffic', uri: url);
     }
     if ([localhost].contains(url.host)) {
       return 'DIRECT';

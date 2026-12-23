@@ -1781,6 +1781,20 @@ class AppLocalizationsEs extends AppLocalizations {
   String get mixedPort => 'Puerto mixto';
 
   @override
+  String get localPort => 'Puerto de proxy local';
+
+  @override
+  String get localPortDesc =>
+      'El puerto de proxy local está cerrado de forma predeterminada. Solo lo necesitan las apps en las que escribes una dirección de proxy.';
+
+  @override
+  String get localPortSystemProxy => 'Lo está usando el proxy del sistema';
+
+  @override
+  String get localPortClosed =>
+      'El puerto de proxy local está cerrado. Puedes abrirlo en los ajustes de General.';
+
+  @override
   String get socksPort => 'Puerto SOCKS';
 
   @override
@@ -9149,6 +9163,80 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get fingerprintChineseLanguageTip =>
       'El chino está en la lista de idiomas y «Igualar todo» no lo quita. Elimínalo en los ajustes del sistema.';
+
+  @override
+  String get fingerprintGroupPrivacy => 'Privacidad';
+
+  @override
+  String get fingerprintLocation => 'Ubicación';
+
+  @override
+  String get fingerprintLocationTip =>
+      'Los sitios y apps que autorizaste pueden leer dónde estás de verdad, uses el nodo que uses. Si la desactivas, tampoco funcionarán Buscar ni la exclusión por nombre de Wi-Fi.';
+
+  @override
+  String get fingerprintLocationApps => 'Apps con acceso';
+
+  @override
+  String get fingerprintLocationAppsNone => 'Ninguna app tiene acceso.';
+
+  @override
+  String get fingerprintLocationAppsRefused =>
+      'El sistema no entregó la lista. Consúltala en sus ajustes.';
+
+  @override
+  String get fingerprintLocationAdminPrompt =>
+      'Myntra necesita una contraseña de administrador para ver qué apps usan la ubicación.';
+
+  @override
+  String get fingerprintOpenSettings => 'Ajustes del sistema';
+
+  @override
+  String get fingerprintComputerName => 'Nombre del equipo';
+
+  @override
+  String get fingerprintComputerNameTip =>
+      'Contiene tu nombre. Lo ven los dispositivos de la misma red y todos los programas instalados aquí.';
+
+  @override
+  String get fingerprintComputerNameInvalid =>
+      'Usa un nombre corto, con letras sin acentos y números.';
+
+  @override
+  String get fingerprintComputerNameAdminPrompt =>
+      'Myntra necesita una contraseña de administrador para cambiar el nombre del equipo.';
+
+  @override
+  String get fingerprintRename => 'Cambiar nombre';
+
+  @override
+  String get fingerprintChangedAfterRestart =>
+      'Cambiado. Se aplicará al reiniciar.';
+
+  @override
+  String get fingerprintInputMethod => 'Método de entrada';
+
+  @override
+  String get fingerprintChineseInputTip =>
+      'Sirve para escribir en chino. Ningún sitio puede leerlo, pero sí todos los programas instalados aquí.';
+
+  @override
+  String get fingerprintOnlineInputTip =>
+      'Riesgo alto: se conecta para sugerir palabras, así que lo que escribes puede llegar a la empresa que lo hace. El método de entrada del sistema es más seguro.';
+
+  @override
+  String get fingerprintAdTracking => 'Anuncios personalizados';
+
+  @override
+  String get fingerprintAdTrackingTip =>
+      'El sistema permite elegir anuncios según lo que sabe de ti. Si lo desactivas verás los mismos, pero no elegidos para ti.';
+
+  @override
+  String get fingerprintInterfaceLanguage => 'Idioma de los menús';
+
+  @override
+  String get fingerprintInterfaceLanguageTip =>
+      'Los sitios deducen el idioma de los menús del navegador por cómo escribe las fechas. Cámbialo en sus propios ajustes.';
 
   @override
   String get youAreHere => 'Estás aquí';

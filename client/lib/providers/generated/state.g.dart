@@ -8,6 +8,54 @@ part of '../state.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
+/// The tunnel takes every app by itself, so Concord opens the local port only
+/// for what was set to use it.
+
+@ProviderFor(localPortClosed)
+final localPortClosedProvider = LocalPortClosedProvider._();
+
+/// The tunnel takes every app by itself, so Concord opens the local port only
+/// for what was set to use it.
+
+final class LocalPortClosedProvider
+    extends $FunctionalProvider<bool, bool, bool>
+    with $Provider<bool> {
+  /// The tunnel takes every app by itself, so Concord opens the local port only
+  /// for what was set to use it.
+  LocalPortClosedProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'localPortClosedProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$localPortClosedHash();
+
+  @$internal
+  @override
+  $ProviderElement<bool> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  bool create(Ref ref) {
+    return localPortClosed(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(bool value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<bool>(value),
+    );
+  }
+}
+
+String _$localPortClosedHash() => r'40a95881bc631d478412ac951d79938304a2c27e';
 
 @ProviderFor(updateParams)
 final updateParamsProvider = UpdateParamsProvider._();
@@ -48,7 +96,7 @@ final class UpdateParamsProvider
   }
 }
 
-String _$updateParamsHash() => r'1613b6a3bfcd12d659c60d1fa8289ea257d662b4';
+String _$updateParamsHash() => r'a2c1f7bb5acf4ac1ec8559fb43493a884fbfe1cb';
 
 @ProviderFor(coreOptions)
 final coreOptionsProvider = CoreOptionsProvider._();
