@@ -1,0 +1,35 @@
+cff-version: 1.2.0
+message: "If you reference Mintyx, please cite it using the metadata below."
+type: software
+title: "Mintyx: Self-Hosted Xray & NaiveProxy VPS Panel with One-Click Desktop SSH Deployer"
+abstract: >-
+  Mintyx is a clean-room self-hosted Xray-core and NaiveProxy (Caddy) VPS panel written
+  in Go and React, featuring a one-click Windows/macOS/Linux desktop SSH deployer,
+  seven inbound protocols (VLESS REALITY, XHTTP, Hysteria2, managed NaiveProxy,
+  Shadowsocks 2022, SOCKS5, port forwarding), auto-healing REALITY cover sites, a
+  visual drag-and-drop route graph, one-command 3x-ui migration, and native Myntra
+  client pairing.
+authors:
+  - name: "Mint Ryu"
+    website: "https://github.com/Link2theWorld"
+    email: "i@fand.dev"
+version: "0.11.0"
+date-released: 2026-12-19
+repository-code: "https://github.com/Link2theWorld/mintyx"
+url: "https://link2theworld.github.io/mintyx/"
+license: GPL-3.0
+keywords:
+  - Mintyx
+  - Xray panel
+  - NaiveProxy
+  - VLESS REALITY
+  - XHTTP
+  - Hysteria2
+  - Caddy
+  - 3x-ui migration
+  - self-hosted VPS panel
+  - SSH deployer
+  - WireGuard
+  - Myntra
+  - 自托管面板
+  - 一键部署

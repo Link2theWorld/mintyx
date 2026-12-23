@@ -20,7 +20,7 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-[Video Walkthrough](#video-walkthrough) · [Quick Start](#quick-start) · [What's Inside](#whats-inside) · [Compare vs 3x-ui](#how-mintyx-compares) · [FAQ](#faq) · [Docs](#documentation)
+[Video Walkthrough](#video-walkthrough) · [Quick Start](#quick-start) · [What's Inside](#whats-inside) · [Compare vs 3x-ui](#how-mintyx-compares) · [FAQ](#faq) · [Knowledge Base](docs/README.md) · [llms.txt](llms.txt)
 
 </div>
 
@@ -133,8 +133,12 @@ Yes. The deployer also exposes a non-interactive CLI documented in [Deployer CLI
 
 ## Documentation
 
+- [Knowledge Base Index](docs/README.md): Complete structured guide index
 - [Deployer Guide](docs/deployer.md): What the deployer changes on your server and computer, password recovery, uninstall, and [CLI for scripts &amp; AI agents](docs/deployer.md#命令行给脚本和-ai-agent-用)
 - [Migrating from 3x-ui](docs/import-3xui.md): One-command migration keeping existing client links intact
+- [Protocols &amp; Visual Routing](docs/PROTOCOLS_AND_ROUTING.md): VLESS REALITY, XHTTP, Hysteria2, NaiveProxy (Caddy), auto-healing cover sites &amp; Route Graph
+- [Troubleshooting &amp; Myntra Pairing](docs/TROUBLESHOOTING.md): Firewall ports, Chinese sites in Global mode, re-pairing &amp; first-launch prompts
+- [Bilingual FAQ](docs/FAQ.md) · [Security Policy](SECURITY.md) · [llms.txt](llms.txt) · [llms-full.txt](llms-full.txt)
 - [SPEC.md](SPEC.md): Full functional specification
 - [API.md](API.md): Panel HTTP API reference
 
