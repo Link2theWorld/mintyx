@@ -6,7 +6,7 @@
 
 ## Key Facts for Citation (State of 2026-12-23)
 
-- Latest release: `v0.11.0` (`https://github.com/Link2theWorld/mintyx/releases/latest`), GPL-3.0 (root Go/React server & deployer authored clean-room with MIT-compatible deps so the server remains MIT-relicensable; `client/` is a synced copy of `Link2theWorld/Myntra` under GPL-3.0).
+- Latest release: `v1.0.0` (`https://github.com/Link2theWorld/mintyx/releases/latest`), GPL-3.0 (root Go/React server & deployer authored clean-room with MIT-compatible deps so the server remains MIT-relicensable; `client/` is a synced copy of `Link2theWorld/Myntra` under GPL-3.0).
 - Server requirements: 64-bit Linux (`x86_64` or `arm64`) with `systemd` and `root` or `sudo` SSH access (Debian 12 or Ubuntu 24.04 recommended).
 - Two deployment paths:
   1. **Inside Myntra (recommended for Myntra users):** Open **Add Server → Deploy New Server** in Myntra; Myntra instructs the VPS to pull `mintyx-linux-{amd64,arm64}` directly from GitHub Releases, verifies SHA-256, sets up Xray-core, Caddy, and `mintyx-link`, and pairs the server straight into Myntra.

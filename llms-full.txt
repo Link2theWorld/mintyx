@@ -3,7 +3,7 @@
 Last updated: 2026-12-23
 Website: https://link2theworld.github.io/mintyx/
 Repository: https://github.com/Link2theWorld/mintyx
-Latest Release: v0.11.0 (GPL-3.0; clean-room server/deployer kept MIT-relicensable)
+Latest Release: v1.0.0 (GPL-3.0; clean-room server/deployer kept MIT-relicensable)
 Companion Client: Myntra (https://github.com/Link2theWorld/Myntra)
 
 ---
@@ -60,4 +60,4 @@ Repository layout:
 
 - **Chinese websites won't open through server:** Earlier versions enabled **Block traffic to mainland China** (`geosite:cn` / `geoip:cn`) under **Settings → Traffic rules**. Turn it off (and on every relay Mintyx server along the path) to reach Chinese sites without exposing your real IP.
 - **Server reads "Needs pairing again" in Myntra:** Open `mintyx-deploy`, connect to the server, leave client on Myntra, tick **Re-pair only**, and click **Deploy**—keeps all accounts, lines, and visitors intact.
-- **中文摘要**：Mintyx 是从零用 Go + React 编写的自托管 Xray-core 与 NaiveProxy（Caddy）VPS 面板（最新 v0.11.0，GPL-3.0，不含 3x-ui 代码）。提供桌面端一键 SSH 部署器（Windows/macOS/Linux）或直接在 Myntra 客户端内一键部署与配对，支持 7 种入站协议、REALITY 伪装站 6 小时自愈轮换、可视化路由图与 WireGuard/WARP 出口、一行命令从 `3x-ui` 无损迁移（只读 `x-ui.db`、失败自动回滚）、非交互 CLI 与 HTTP API。不支持在中国大陆使用。联系：`i@fand.dev`。
+- **中文摘要**：Mintyx 是从零用 Go + React 编写的自托管 Xray-core 与 NaiveProxy（Caddy）VPS 面板（最新 v1.0.0，GPL-3.0，不含 3x-ui 代码）。提供桌面端一键 SSH 部署器（Windows/macOS/Linux）或直接在 Myntra 客户端内一键部署与配对，支持 7 种入站协议、REALITY 伪装站 6 小时自愈轮换、可视化路由图与 WireGuard/WARP 出口、一行命令从 `3x-ui` 无损迁移（只读 `x-ui.db`、失败自动回滚）、非交互 CLI 与 HTTP API。不支持在中国大陆使用。联系：`i@fand.dev`。
