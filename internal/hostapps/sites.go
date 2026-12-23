@@ -500,7 +500,7 @@ func (m *Manager) siteFits(ctx context.Context, server string, conf webConfig, o
 	}
 
 	var has []sitePort
-	if old != nil {
+	if old != nil && len(old.Ports) > 0 { // one edited by hand may listen on a socket alone
 		has = portsFor(old.Ports[0], old.HTTPS)
 	}
 	app, _ := find(server)

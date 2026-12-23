@@ -54,14 +54,14 @@ func TestVnstatVersion2(t *testing.T) {
 {"name":"eth0","alias":"","created":{"date":{"year":2026,"month":12,"day":23},"timestamp":1798039925},"updated":{"date":{"year":2026,"month":12,"day":23},"time":{"hour":7,"minute":40},"timestamp":1798040400},"traffic":{"total":{"rx":6553858,"tx":72617},
 "fiveminute":[{"id":2,"date":{"year":2026,"month":12,"day":23},"time":{"hour":7,"minute":30},"rx":6155436,"tx":69846}],
 "hour":[`+hour(12, 22, 7, 9, 9)+`,`+hour(12, 22, 8, 1, 2)+`,`+hour(12, 23, 7, 3, 4)+`],
-"day":[{"id":1,"date":{"year":2026,"month":11,"day":23},"rx":9,"tx":9},{"id":2,"date":{"year":2026,"month":11,"day":24},"rx":3,"tx":4},{"id":3,"date":{"year":2026,"month":12,"day":23},"rx":6553858,"tx":72617}],
+"day":[{"id":1,"date":{"year":2026,"month":11,"day":22},"rx":9,"tx":9},{"id":2,"date":{"year":2026,"month":11,"day":23},"rx":3,"tx":4},{"id":3,"date":{"year":2026,"month":12,"day":23},"rx":6553858,"tx":72617}],
 "month":[{"id":1,"date":{"year":2025,"month":12},"rx":9,"tx":9},{"id":2,"date":{"year":2026,"month":1},"rx":5,"tx":6},{"id":3,"date":{"year":2026,"month":12},"rx":6553858,"tx":72617}],
 "year":[{"id":1,"date":{"year":2026},"rx":6553858,"tx":72617}],"top":[]}}]}`)
 	want := []TrafficInterface{
 		{
 			Name: "eth0", RX: 6553858, TX: 72617,
 			Hours:  []TrafficSlot{{at(12, 22, 8), 1, 2}, {at(12, 23, 7), 3, 4}},
-			Days:   []TrafficSlot{{at(11, 24, 0), 3, 4}, {at(12, 23, 0), 6553858, 72617}},
+			Days:   []TrafficSlot{{at(11, 23, 0), 3, 4}, {at(12, 23, 0), 6553858, 72617}},
 			Months: []TrafficSlot{{at(1, 1, 0), 5, 6}, {at(12, 1, 0), 6553858, 72617}},
 		},
 		{Name: "docker0", Hours: []TrafficSlot{}, Days: []TrafficSlot{}, Months: []TrafficSlot{}},

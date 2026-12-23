@@ -4,6 +4,7 @@ package hostfiles
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -155,6 +156,20 @@ func TestList(t *testing.T) {
 	h.want(err, fs.ErrNotExist)
 }
 
+// Some disks keep times JSON has no way to write, and one such file must not hide its folder.
+func TestListGivesTimesJSONCanWrite(t *testing.T) {
+	for at, want := range map[time.Time]int{
+		time.Unix(999999999999, 0):  9999,
+		time.Unix(-999999999999, 0): 0,
+		time.Unix(1777622400, 0):    2026,
+	} {
+		got := jsonTime(at)
+		if text, err := json.Marshal(got); err != nil || got.Year() != want {
+			t.Errorf("%v -> %v, %s, %v", at, got, text, err)
+		}
+	}
+}
+
 func TestListStopsAtTheLimit(t *testing.T) {
 	h := newHost(t)
 	for i := range MaxEntries + 1 {
@@ -241,6 +256,29 @@ func TestText(t *testing.T) {
 	h.want(err, fs.ErrNotExist)
 	_, err = h.Open("/srv/pipe")
 	h.want(err, hostapps.ErrState)
+}
+
+// /proc/kmsg is a regular file that has nothing to say until the kernel does.
+func TestReadSmallDoesNotWaitForMore(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close()
+	done := make(chan error, 1)
+	go func() {
+		_, err := readSmall(r)
+		done <- classify(err)
+	}()
+	select {
+	case err := <-done:
+		if !errors.Is(err, hostapps.ErrState) {
+			t.Errorf("err = %v", err)
+		}
+	case <-time.After(3 * smallWait):
+		t.Fatal("still waiting")
+	}
 }
 
 func TestSave(t *testing.T) {

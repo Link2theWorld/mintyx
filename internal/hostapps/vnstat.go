@@ -16,7 +16,7 @@ import (
 type TrafficInterface struct {
 	Name   string
 	RX, TX uint64
-	// The last 24 hours, 30 days and 12 months, oldest first; one without traffic may be missing.
+	// The last 24 hours, 31 days and 12 months, oldest first; one without traffic may be missing.
 	Hours, Days, Months []TrafficSlot
 }
 
@@ -142,7 +142,7 @@ func parseVnstat(data []byte, now time.Time) ([]TrafficInterface, error) {
 		out = append(out, TrafficInterface{
 			Name: cmp.Or(i.Name, i.ID), RX: t.Total.RX * unit, TX: t.Total.TX * unit,
 			Hours:  slots(append(t.Hour, t.Hours...), now.Add(-24*time.Hour), hour),
-			Days:   slots(append(t.Day, t.Days...), midnight(now.Month(), now.Day()-30), date),
+			Days:   slots(append(t.Day, t.Days...), midnight(now.Month(), now.Day()-31), date),
 			Months: slots(append(t.Month, t.Months...), midnight(now.Month()-12, 1), date),
 		})
 	}

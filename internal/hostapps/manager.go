@@ -686,9 +686,8 @@ func runCommand(ctx context.Context, name string, args ...string) ([]byte, error
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
-	cmd := exec.CommandContext(ctx, path, args...)
-	cmd.Env = commandEnv()
-	return cmd.CombinedOutput()
+	out, err := command(ctx, path, args...).CombinedOutput()
+	return out, ended(err)
 }
 
 // lookPath finds name on commandPath. A name with a slash is a path and is taken as it is.

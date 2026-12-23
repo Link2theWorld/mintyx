@@ -51,6 +51,8 @@ type iperf3Waiting struct {
 	port  int
 	until time.Time
 	stop  context.CancelFunc
+	// over is closed once iPerf3 is told to stop or has ended: it takes no test any more.
+	over <-chan struct{}
 	// done is closed once iPerf3 is gone and its port is shut again; err is then why it ended early.
 	done chan struct{}
 	err  error
@@ -131,7 +133,12 @@ func (s *Server) listenIperf3(r *http.Request) (*iperf3Waiting, error) {
 	s.iperf3.starting.Lock()
 	defer s.iperf3.starting.Unlock()
 	if l := s.iperf3.current(); l != nil {
-		return l, nil
+		select {
+		case <-l.over:
+			<-l.done
+		default:
+			return l, nil
+		}
 	}
 	if err := s.apps.Iperf3Ready(r.Context()); err != nil {
 		return nil, err
@@ -145,11 +152,11 @@ func (s *Server) listenIperf3(r *http.Request) (*iperf3Waiting, error) {
 		return nil, err
 	}
 	ctx, stop := context.WithTimeout(s.life, iperf3Listen)
-	l := &iperf3Waiting{port: port, until: s.now().Add(iperf3Listen), stop: stop, done: make(chan struct{})}
+	l := &iperf3Waiting{port: port, until: s.now().Add(iperf3Listen), stop: stop, over: ctx.Done(), done: make(chan struct{})}
 	s.iperf3.set(l)
 	go func() {
-		defer stop()
 		l.err = s.apps.ServeIperf3(ctx, port)
+		stop()
 		s.settleIperf3()
 		s.iperf3.set(nil)
 		close(l.done)
@@ -186,10 +193,10 @@ func (s *Server) iperf3Port(ctx context.Context) (int, error) {
 
 // openIperf3 lets port in when the host runs ufw or firewalld and keeps it out.
 func (s *Server) openIperf3(port int) error {
-	ctx, cancel := context.WithTimeout(context.Background(), iperf3FirewallWait)
-	defer cancel()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), iperf3FirewallWait)
+	defer cancel()
 	// The setting has room for one rule.
 	if err := s.closeIperf3(ctx); err != nil {
 		return err
@@ -249,10 +256,10 @@ func (s *Server) settleIperf3() {
 }
 
 func (s *Server) tryCloseIperf3() bool {
-	ctx, cancel := context.WithTimeout(context.Background(), iperf3FirewallWait)
-	defer cancel()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), iperf3FirewallWait)
+	defer cancel()
 	if err := s.closeIperf3(ctx); err != nil {
 		s.log.Error("panel: shut the port of a speed test", "err", err)
 		return false

@@ -166,6 +166,72 @@ func TestOpenAndClosePorts(t *testing.T) {
 	}
 }
 
+// A client that goes away while the server looks for SSH's ports must not leave them unfound.
+func TestClosePortAfterTheClientLeft(t *testing.T) {
+	ctx, leave := context.WithCancel(t.Context())
+	f, c, _ := networkFixture(t, func(cfg *Config) {
+		cfg.SSHPorts = func(ctx context.Context) []int {
+			leave()
+			if ctx.Err() != nil {
+				return []int{22} // what hostcheck says when nothing answers
+			}
+			return []int{2222}
+		}
+	})
+	f.fw.set(hostfw.UFW, hostfw.Rule{Port: 2222, Proto: "tcp"})
+	w := f.do("DELETE", "/api/host/firewall/tcp/2222", nil, withCookie(c), func(r *http.Request) { *r = *r.WithContext(ctx) })
+	if got := f.fw.took(); w.Code != http.StatusConflict || len(got) != 0 {
+		t.Fatalf("status = %d, firewall calls = %q", w.Code, got)
+	}
+}
+
+// timedFirewall notes how long each look at it may take.
+type timedFirewall struct {
+	*fakeFirewall
+	left []time.Duration
+}
+
+func (f *timedFirewall) note(ctx context.Context) {
+	at, _ := ctx.Deadline()
+	f.left = append(f.left, time.Until(at))
+}
+
+func (f *timedFirewall) Look(ctx context.Context) hostfw.Snapshot {
+	f.note(ctx)
+	return f.fakeFirewall.Look(ctx)
+}
+
+func (f *timedFirewall) List(ctx context.Context) (hostfw.Backend, []hostfw.Opening) {
+	f.note(ctx)
+	return f.fakeFirewall.List(ctx)
+}
+
+// Waiting for another change to finish is not the firewall's fault: with that taken off its time,
+// one that is on would look as if none were.
+func TestFirewallTimeStartsWithItsTurn(t *testing.T) {
+	const turn = 500 * time.Millisecond
+	f, c, _ := networkFixture(t, nil)
+	f.fw.set(hostfw.UFW)
+	fw := &timedFirewall{fakeFirewall: f.fw}
+	f.srv.fw = fw
+	for name, tc := range map[string]struct {
+		do   func()
+		wait time.Duration
+	}{
+		"open":       {func() { f.do("POST", "/api/host/firewall", map[string]any{"port": 1, "proto": "tcp"}, withCookie(c)) }, firewallWait},
+		"close":      {func() { f.do("DELETE", "/api/host/firewall/tcp/1", nil, withCookie(c)) }, firewallWait},
+		"speed test": {func() { _ = f.srv.openIperf3(20000) }, iperf3FirewallWait},
+	} {
+		fw.left = nil
+		f.srv.mu.Lock()
+		time.AfterFunc(turn, f.srv.mu.Unlock)
+		tc.do()
+		if len(fw.left) == 0 || fw.left[0] < tc.wait-turn/2 {
+			t.Errorf("%s: time left = %v of %v", name, fw.left, tc.wait)
+		}
+	}
+}
+
 // The port of a line that is switched off can be closed; switching the line on opens it again,
 // and it is then the panel's to take back.
 func TestClosePortOfALineSwitchedOff(t *testing.T) {

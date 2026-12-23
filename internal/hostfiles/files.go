@@ -38,6 +38,8 @@ const (
 	maxPath   = 4096
 	tmpPrefix = ".mintyx-"
 	mountInfo = "/proc/self/mountinfo"
+	// smallWait is how long a read waits for a file that has nothing to say yet, such as /proc/kmsg.
+	smallWait = 2 * time.Second
 )
 
 // Kinds of an entry.
@@ -145,7 +147,7 @@ func (f *Files) List(p string) (entries []Entry, more bool, err error) {
 		if err != nil {
 			continue // gone since the directory was read
 		}
-		e := Entry{Name: Escape(d.Name()), Kind: kindOf(fi.Mode()), Mode: modeText(fi.Mode()), ModifiedAt: fi.ModTime().UTC()}
+		e := Entry{Name: Escape(d.Name()), Kind: kindOf(fi.Mode()), Mode: modeText(fi.Mode()), ModifiedAt: jsonTime(fi.ModTime())}
 		if uid, _, ok := fileOwner(fi); ok {
 			if e.Owner = owners[uid]; e.Owner == "" {
 				e.Owner = strconv.Itoa(uid)
@@ -175,6 +177,17 @@ func (f *Files) List(p string) (entries []Entry, more bool, err error) {
 		return strings.Compare(a.Name, b.Name)
 	})
 	return entries, more, nil
+}
+
+// jsonTime keeps a file's time within the years JSON can write; tmpfs and btrfs keep any.
+func jsonTime(t time.Time) time.Time {
+	switch t = t.UTC(); {
+	case t.Year() > 9999:
+		return time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC)
+	case t.Year() < 0:
+		return time.Date(0, 1, 1, 0, 0, 0, 0, time.UTC)
+	}
+	return t
 }
 
 // Free is how many more bytes fit on the disk the directory p is on; ok is false when the system
@@ -274,8 +287,12 @@ func (f *Files) Text(p string) (text, revision string, err error) {
 
 // readSmall reads a file of at most MaxText. The size the file reports is no guide: the kernel's
 // files say 0.
-func readSmall(r io.Reader) ([]byte, error) {
-	data, err := io.ReadAll(io.LimitReader(r, MaxText+1))
+func readSmall(file *os.File) ([]byte, error) {
+	// A file that has a size is there to be read, however slow its disk.
+	if fi, err := file.Stat(); err == nil && fi.Size() == 0 {
+		_ = file.SetReadDeadline(time.Now().Add(smallWait)) // refused by files that never keep a reader waiting
+	}
+	data, err := io.ReadAll(io.LimitReader(file, MaxText+1))
 	if err == nil && len(data) > MaxText {
 		err = hostapps.ErrState
 	}
@@ -762,7 +779,8 @@ func classify(err error) error {
 	case is(syscall.EPERM, syscall.EACCES, syscall.EROFS):
 		return ErrDenied
 	// The last ones are what the kernel's files answer to a plain read.
-	case is(syscall.ELOOP, syscall.EBUSY, syscall.EINVAL, syscall.EIO, syscall.EAGAIN, syscall.ENXIO, syscall.ENODEV):
+	case errors.Is(err, os.ErrDeadlineExceeded),
+		is(syscall.ELOOP, syscall.EBUSY, syscall.EINVAL, syscall.EIO, syscall.EAGAIN, syscall.ENXIO, syscall.ENODEV):
 		return hostapps.ErrState
 	}
 	return err

@@ -607,6 +607,16 @@ func TestSitePortTaken(t *testing.T) {
 	wantSiteConflict(t, err, "port", "port 80/tcp is in use by nginx (nginx.service)")
 }
 
+// A file of the panel's that someone moved to a socket by hand has no port of its own any more.
+func TestUpdateSiteWithoutAPort(t *testing.T) {
+	h, m := newSiteHost(t)
+	h.put("/etc/nginx/conf.d/mintyx-a.example.com-80.conf", "server {\n\tlisten unix:/run/a.sock;\n\tserver_name a.example.com;\n}\n")
+	got, err := m.UpdateSite(context.Background(), "nginx", "a.example.com-80", proxyTo("a.example.com", 80), free)
+	if err != nil || !slices.Equal(got.Ports, []int{80}) {
+		t.Errorf("site = %+v, %v", got, err)
+	}
+}
+
 func TestSiteDirectories(t *testing.T) {
 	for dir, want := range map[string]bool{
 		"/srv": true, "/srv/blog": true, "/var/www": true, "/var/www/html": true, "/home/kira/site": true, "/opt/app/dist": true, "/usr/share/nginx/html": true, "/data/www": true,

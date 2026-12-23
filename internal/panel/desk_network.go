@@ -212,10 +212,10 @@ func (s *Server) openPort(w http.ResponseWriter, r *http.Request) {
 		s.writeFail(w, invalid("proto", `proto must be "tcp", "udp" or "" for both`))
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), firewallWait)
-	defer cancel()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), firewallWait)
+	defer cancel()
 	backend, open := s.fw.List(ctx)
 	if backend == hostfw.None {
 		s.writeFail(w, conflict("state", "neither ufw nor firewalld is on"))
@@ -262,10 +262,10 @@ func (s *Server) closePort(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, codeNotFound, "not found", "")
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), firewallWait)
-	defer cancel()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), firewallWait)
+	defer cancel()
 	same := func(o hostfw.Opening) bool { return o.From == from && o.To == to && o.Proto == proto }
 	find := func() (hostfw.Backend, hostfw.Opening, bool) {
 		backend, open := s.fw.List(ctx)
@@ -288,7 +288,8 @@ func (s *Server) closePort(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, codeNotFound, "not found", "")
 		return
 	}
-	uses, err := s.portUses(r)
+	// Not cut short with the request: SSH's port has to be found before anything is shut.
+	uses, err := s.portUses(r.WithContext(ctx))
 	if err != nil {
 		s.writeFail(w, err)
 		return

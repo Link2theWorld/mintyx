@@ -117,6 +117,26 @@ func TestIperf3ListenEndsWithItsTest(t *testing.T) {
 	}
 }
 
+// Once its test is over an iPerf3 takes no other, though its port has yet to be shut.
+func TestIperf3ListenAgainWhileThePortIsBeingShut(t *testing.T) {
+	f, i, c := iperf3Fixture(t)
+	f.fw.set(hostfw.UFW)
+	expectStatus(t, f.do("POST", "/api/iperf3/listen", nil, withCookie(c)), http.StatusOK)
+	f.srv.mu.Lock() // the firewall waits for its turn
+	close(i.over)
+	for i.running() != 0 {
+		time.Sleep(time.Millisecond)
+	}
+	i.mu.Lock()
+	i.over = make(chan struct{})
+	i.mu.Unlock()
+	time.AfterFunc(50*time.Millisecond, f.srv.mu.Unlock)
+	expectStatus(t, f.do("POST", "/api/iperf3/listen", nil, withCookie(c)), http.StatusOK)
+	if i.running() != 1 {
+		t.Fatal("answered with one that is over")
+	}
+}
+
 // Only what the panel opened is shut: a port that was open already stays.
 func TestIperf3ListenWithoutARuleOfItsOwn(t *testing.T) {
 	f, _, c := iperf3Fixture(t)
