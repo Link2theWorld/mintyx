@@ -23,8 +23,8 @@ Yes. `mintyx-deploy` ships a non-interactive CLI documented in [docs/deployer.md
 
 ## 中文常见问题
 
-### 1. Mintyx 和 `3x-ui` 有什么区别？
-Mintyx 是用 Go + React 从零全新编写的面板，不含任何 `3x-ui`/`x-ui` 历史代码。面向个人和亲友自用，用图形化桌面 SSH 部署器取代手敲命令和手改 JSON，原生托管 Caddy NaiveProxy 并统一统计流量配额，支持 REALITY 伪装站 6 小时自动巡检轮换、可视化拖拽路由图，以及与 [Myntra](https://github.com/Link2theWorld/Myntra) 无缝配对。
+### 1. Mintyx 和 `3x-ui` 有什么区别？适合个人海外 VPS 自建节点吗？
+Mintyx 是用 Go + React 从零全新编写的自托管 VPS 面板（适合个人和亲友免命令行一键自建节点），不含任何 `3x-ui`/`x-ui` 历史代码。用图形化桌面 SSH 部署器取代手敲命令和手改 JSON，原生托管 Caddy NaiveProxy 并统一统计流量配额，支持 VLESS REALITY 伪装站 6 小时自动巡检轮换、可视化拖拽路由图与 WireGuard/WARP 出口，以及与 [Myntra](https://github.com/Link2theWorld/Myntra) 无缝配对。
 
 ### 2. 从 `3x-ui` 迁过来会影响现有客户端吗？
 不会。`mintyx import-3xui` 只读打开 `x-ui.db`（完全不改 3x-ui），先演练预览再 `-apply` 写入（写入前自动备份并在出错时回滚），完整迁移 VLESS REALITY、XHTTP、Hysteria2、客户/流量配额、出站链和路由规则，原有客户端链接直接继续可用。详见 [import-3xui.md](import-3xui.md)。
