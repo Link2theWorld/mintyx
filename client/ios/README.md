@@ -1,6 +1,6 @@
 # Building Myntra for iOS
 
-[简体中文](README_zh_CN.md)
+[普通话](README_zh_CN.md)
 
 Myntra publishes no iOS build. Under App Store Review Guideline 5.4 only developers enrolled as an organization may offer
 a VPN app, so Myntra cannot be listed by an individual. Build it yourself and sign it with your own Apple developer

@@ -25,7 +25,7 @@ Every desktop release ships with `SHA256SUMS` and its signature on [GitHub Relea
 
 Before reporting a bypass or privilege issue, please review the documented threat model and explicit limitations in [README.md#limitations](README.md#limitations) and [docs/KILL_SWITCH_AND_RECOVERY.md](docs/KILL_SWITCH_AND_RECOVERY.md):
 
-- Processes running with administrator / `root` privileges can modify or remove firewall rules (and on macOS, `pf` permits `root`-owned connections). Run AI agents and untrusted tools as a **standard user**.
+- Processes running with administrator / `root` privileges can modify or remove firewall rules. On macOS, 4.1.1 and later let only Myntra's own core past the block; Intel Macs stay on 3.5.0, which still lets every `root` program past. Run AI agents and untrusted tools as a **standard user**.
 - On Windows, prefer the installer into `Program Files` rather than running the portable zip from a user-writable directory.
 - On Android, OS-level APIs expose language, timezone, SIM details, and VPN status to installed apps; Myntra cannot hide those signals.
 

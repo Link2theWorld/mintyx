@@ -1,6 +1,6 @@
 # Project Context
 
-FlClash is a multi-platform proxy client based on ClashMeta (mihomo), built with Flutter. It supports Android, Windows, macOS, and Linux, drawing its own components in the `prism_ui` package: a color system of its own with Apple's Human Interface interaction conventions.
+Myntra is a multi-platform proxy client based on ClashMeta (mihomo), built with Flutter. It supports Android, Windows, macOS, and Linux, drawing its own components in the `prism_ui` package: a color system of its own with Apple's Human Interface interaction conventions.
 
 ## Version Notes
 
@@ -25,10 +25,9 @@ FlClash is a multi-platform proxy client based on ClashMeta (mihomo), built with
 ## Forked Dependencies
 
 One `pubspec.yaml` dependency is pinned to a fork by commit SHA. The fork lives
-under `chen08209`, the same account that owns this repository, so it is
-maintained in-house rather than tracked from a third party: advancing a pin is a
-local decision, and there is no external maintainer to wait on for the patch
-itself. What the fork still waits on is the *upstream* fix that would let the pin
+under `chen08209`, the author of FlClash, which Myntra grew out of, not under the
+account that owns this repository: moving the pin between its commits is a local
+decision, while a new patch goes through that account or a fork of our own. What the fork still waits on is the *upstream* fix that would let the pin
 be dropped entirely, recorded below.
 
 Each entry records what the fork changes and what has to be true before it can go
@@ -58,7 +57,7 @@ and the Core applies the merge.
 
 The `code_forge` fork (`chen08209/code_forge`) is frozen: its Dart code now lives
 in the in-repo `plugins/code_forge` package and its Rust code in the `editor/`
-module of `plugins/rust_api`, both trimmed to what FlClash uses.
+module of `plugins/rust_api`, both trimmed to what Myntra uses.
 `plugins/code_forge/README.md` records what was kept and what was removed;
 upstream's MIT notice stays in `plugins/code_forge/LICENSE`.
 

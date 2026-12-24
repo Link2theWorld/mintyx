@@ -1,8 +1,11 @@
 blank_issues_enabled: false
 contact_links:
-  - name: 使用交流 / Questions and discussion
-    url: https://t.me/+G-veVtwBOl4wODc1
-    about: 用法、订阅和节点的问题，在 Telegram 群里交流 / Usage, subscription and node questions go to the Telegram group
+  - name: 功能建议 / Feature ideas
+    url: https://github.com/Link2theWorld/Myntra/discussions/categories/%E5%8A%9F%E8%83%BD%E5%BB%BA%E8%AE%AE-ideas
+    about: 想要新功能，到讨论区提，也可以给别人的建议投票 / Suggest a feature in Discussions, or vote for one already there
+  - name: 使用问答 / Questions
+    url: https://github.com/Link2theWorld/Myntra/discussions/categories/%E4%BD%BF%E7%94%A8%E9%97%AE%E7%AD%94-q-a
+    about: 不会用、设置不好，到讨论区问 / Stuck using or setting up Myntra? Ask in Discussions
   - name: 安全问题 / Security
     url: https://github.com/Link2theWorld/Myntra/security/advisories/new
     about: 私下报告漏洞，不要在公开 issue 里写细节 / Report a vulnerability privately; keep its details out of public issues

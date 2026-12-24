@@ -11088,4 +11088,89 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get fingerprintRootUnplacedTip => 'No indica de qué país es.';
+
+  @override
+  String get aiTalks => 'En marcha';
+
+  @override
+  String aiTalkCount(int count) {
+    return '$count';
+  }
+
+  @override
+  String get aiLevelCalm => 'Normal';
+
+  @override
+  String get aiLevelBusy => 'Bastantes';
+
+  @override
+  String get aiLevelDanger => 'Peligro';
+
+  @override
+  String aiSubtasks(int count) {
+    return 'Subtareas: $count';
+  }
+
+  @override
+  String aiTalkRange(int from, int to) {
+    return '$from–$to';
+  }
+
+  @override
+  String aiTalksFrom(int count) {
+    return '$count o más';
+  }
+
+  @override
+  String get aiLimits => 'Ajustar los límites';
+
+  @override
+  String aiLimitUpTo(Object level) {
+    return '$level, hasta';
+  }
+
+  @override
+  String get aiAwayWork => 'Siguió sin ti';
+
+  @override
+  String aiHours(int count) {
+    return '$count h';
+  }
+
+  @override
+  String get aiManyAccounts => 'Varias cuentas del mismo servicio';
+
+  @override
+  String aiAccountCount(int count) {
+    return '$count';
+  }
+
+  @override
+  String get aiBehind => 'Solicitudes en segundo plano';
+
+  @override
+  String get aiBehindWindow => 'Últimos 10 minutos';
+
+  @override
+  String get aiBehindNone => 'Ningún otro programa conectado';
+
+  @override
+  String aiCallCount(int count) {
+    return '≈$count';
+  }
+
+  @override
+  String get aiCallRelay => 'Peligro: reenvía tu sesión';
+
+  @override
+  String get aiCallQuota => 'Consulta tu cuota restante';
+
+  @override
+  String get aiCallCoding => 'App de programación';
+
+  @override
+  String get aiCallScript => 'Enviado por un script';
+
+  @override
+  String get aiCallOther => 'Otra aplicación';
 }

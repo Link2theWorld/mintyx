@@ -1,4 +1,6 @@
-# OS-Level Kill Switch, LAN Allowlist & Offline Recovery Guide
+# Kill Switch, LAN Allowlist and Recovery
+
+While Myntra is connected, the system firewall blocks traffic that does not go through the tunnel. If the core crashes, the computer stays offline. If it is still offline after Myntra was removed, go to [section 3](#3-recovering-internet-access-after-removing-myntra).
 
 Web version: <https://link2theworld.github.io/Myntra/kill-switch/>
 
@@ -9,7 +11,7 @@ Web version: <https://link2theworld.github.io/Myntra/kill-switch/>
 | OS | Firewall Engine | Scope & Persistence |
 |---|---|---|
 | **Windows 10/11** | Windows Filtering Platform (**WFP**) via privileged `MyntraHelperService` | Holds from boot until Myntra takes over; survives core crashes; covers WSL 2 via VirtioProxy policy + Hyper-V firewall guard |
-| **macOS 12+** | **pf** (Packet Filter) | Holds from boot and survives core crashes; requires admin account and running from `/Applications` (not directly from the `.dmg`). Note: `root`-owned traffic is permitted because the core runs as `root` |
+| **macOS 12+** | **pf** (Packet Filter) | Holds from boot and survives core crashes; requires admin account and running from `/Applications` (not directly from the `.dmg`). Since 4.1.1, only Myntra's own core gets past the block. Intel Macs stay on 3.5.0, which still lets every `root` program past |
 | **Linux (Concord 3.5.0)** | **nftables** (`inet myntra_killswitch` table) + `systemd` bootguard | Covers host traffic plus forwarded container and VM traffic on the host; briefly cleared if `firewall-cmd --reload` / `nft flush ruleset` runs until Helper re-applies |
 | **Android 7.0+** | OS VPN Settings (no app firewall) | Enable **Always-on VPN** and **Block connections without VPN** (Android 8.0+) under Settings → General → Kill switch |
 | **iOS 15+** | None | iOS provides no firewall API to apps; no kill switch and no Strict Mode |
@@ -29,6 +31,7 @@ To allow specific local devices, add them under **Settings › General → LAN a
 - Add specific device IPs/CIDRs (avoid allowlisting your router unless necessary, since UPnP/NAT-PMP can expose your public IP to local apps).
 - **Screen casting, AirPlay & mDNS/SSDP discovery:** add `224.0.0.251` and `239.255.255.250`.
 - **AirDrop (macOS):** add `fe80::/10`.
+- **File sharing and remote login into a Mac (4.1.1 and later):** add the devices that connect to it.
 
 ---
 

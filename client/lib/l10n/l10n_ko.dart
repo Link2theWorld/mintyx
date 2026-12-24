@@ -10458,4 +10458,89 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get fingerprintRootUnplacedTip => '어느 나라의 것인지 알 수 없습니다.';
+
+  @override
+  String get aiTalks => '진행 중인 대화';
+
+  @override
+  String aiTalkCount(int count) {
+    return '$count개';
+  }
+
+  @override
+  String get aiLevelCalm => '정상';
+
+  @override
+  String get aiLevelBusy => '조금 많음';
+
+  @override
+  String get aiLevelDanger => '위험';
+
+  @override
+  String aiSubtasks(int count) {
+    return '하위 작업 $count';
+  }
+
+  @override
+  String aiTalkRange(int from, int to) {
+    return '$from–$to개';
+  }
+
+  @override
+  String aiTalksFrom(int count) {
+    return '$count개 이상';
+  }
+
+  @override
+  String get aiLimits => '숫자 조정';
+
+  @override
+  String aiLimitUpTo(Object level) {
+    return '$level 최대';
+  }
+
+  @override
+  String get aiAwayWork => '자리를 비운 동안에도 실행';
+
+  @override
+  String aiHours(int count) {
+    return '$count시간';
+  }
+
+  @override
+  String get aiManyAccounts => '한 회사에 여러 계정';
+
+  @override
+  String aiAccountCount(int count) {
+    return '$count개';
+  }
+
+  @override
+  String get aiBehind => '백그라운드 요청';
+
+  @override
+  String get aiBehindWindow => '최근 10분';
+
+  @override
+  String get aiBehindNone => '연결한 다른 앱이 없음';
+
+  @override
+  String aiCallCount(int count) {
+    return '약 $count회';
+  }
+
+  @override
+  String get aiCallRelay => '위험: 로그인을 넘겨 씀';
+
+  @override
+  String get aiCallQuota => '로그인으로 남은 한도 확인';
+
+  @override
+  String get aiCallCoding => '코딩 앱의 요청';
+
+  @override
+  String get aiCallScript => '프로그램이 직접 보낸 요청';
+
+  @override
+  String get aiCallOther => '다른 앱의 요청';
 }

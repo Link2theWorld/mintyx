@@ -11010,4 +11010,101 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get fingerprintRootUnplacedTip =>
       'It doesn’t tell which country it comes from.';
+
+  @override
+  String get aiTalks => 'At work';
+
+  @override
+  String aiTalkCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count chats',
+      one: '1 chat',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get aiLevelCalm => 'Normal';
+
+  @override
+  String get aiLevelBusy => 'A lot';
+
+  @override
+  String get aiLevelDanger => 'Danger';
+
+  @override
+  String aiSubtasks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count subtasks',
+      one: '1 subtask',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String aiTalkRange(int from, int to) {
+    return '$from–$to';
+  }
+
+  @override
+  String aiTalksFrom(int count) {
+    return '$count or more';
+  }
+
+  @override
+  String get aiLimits => 'Adjust the numbers';
+
+  @override
+  String aiLimitUpTo(Object level) {
+    return '$level, up to';
+  }
+
+  @override
+  String get aiAwayWork => 'Kept running while you were away';
+
+  @override
+  String aiHours(int count) {
+    return '$count h';
+  }
+
+  @override
+  String get aiManyAccounts => 'Several accounts with one vendor';
+
+  @override
+  String aiAccountCount(int count) {
+    return '$count';
+  }
+
+  @override
+  String get aiBehind => 'Background requests';
+
+  @override
+  String get aiBehindWindow => 'Last 10 minutes';
+
+  @override
+  String get aiBehindNone => 'No other program has connected';
+
+  @override
+  String aiCallCount(int count) {
+    return '~$count×';
+  }
+
+  @override
+  String get aiCallRelay => 'Danger: passes your sign-in on';
+
+  @override
+  String get aiCallQuota => 'Checks your remaining quota';
+
+  @override
+  String get aiCallCoding => 'Coding app';
+
+  @override
+  String get aiCallScript => 'Sent by a script';
+
+  @override
+  String get aiCallOther => 'Another app';
 }

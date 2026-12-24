@@ -1,6 +1,6 @@
 # Myntra for Android
 
-[简体中文](README_zh_CN.md)
+[普通话](README_zh_CN.md)
 
 > [!WARNING]
 > **Using AI apps such as Claude or ChatGPT on an Android phone is not recommended. It may get your account banned or

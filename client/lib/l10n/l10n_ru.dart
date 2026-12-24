@@ -10996,4 +10996,89 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get fingerprintRootUnplacedTip => 'Не видно, из какой он страны.';
+
+  @override
+  String get aiTalks => 'Идут диалоги';
+
+  @override
+  String aiTalkCount(int count) {
+    return '$count';
+  }
+
+  @override
+  String get aiLevelCalm => 'Нормально';
+
+  @override
+  String get aiLevelBusy => 'Многовато';
+
+  @override
+  String get aiLevelDanger => 'Опасно';
+
+  @override
+  String aiSubtasks(int count) {
+    return 'Подзадачи: $count';
+  }
+
+  @override
+  String aiTalkRange(int from, int to) {
+    return '$from–$to';
+  }
+
+  @override
+  String aiTalksFrom(int count) {
+    return '$count и больше';
+  }
+
+  @override
+  String get aiLimits => 'Настроить числа';
+
+  @override
+  String aiLimitUpTo(Object level) {
+    return '$level, не больше';
+  }
+
+  @override
+  String get aiAwayWork => 'Работало без вас';
+
+  @override
+  String aiHours(int count) {
+    return '$count ч';
+  }
+
+  @override
+  String get aiManyAccounts => 'Несколько аккаунтов у одного сервиса';
+
+  @override
+  String aiAccountCount(int count) {
+    return '$count';
+  }
+
+  @override
+  String get aiBehind => 'Фоновые запросы';
+
+  @override
+  String get aiBehindWindow => 'За 10 минут';
+
+  @override
+  String get aiBehindNone => 'Другие программы не подключались';
+
+  @override
+  String aiCallCount(int count) {
+    return '≈$count';
+  }
+
+  @override
+  String get aiCallRelay => 'Опасно: передаёт ваш вход';
+
+  @override
+  String get aiCallQuota => 'Проверяет остаток лимита';
+
+  @override
+  String get aiCallCoding => 'Среда разработки';
+
+  @override
+  String get aiCallScript => 'Запросы из скрипта';
+
+  @override
+  String get aiCallOther => 'Другая программа';
 }

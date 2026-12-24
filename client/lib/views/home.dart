@@ -11,6 +11,7 @@ import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/providers/routed_probe.dart';
 import 'package:fl_clash/providers/server_places.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
+import 'package:fl_clash/views/ai_activity/capsule.dart';
 import 'package:fl_clash/views/ai_notice.dart';
 import 'package:fl_clash/views/home_dock.dart';
 import 'package:fl_clash/views/home_map.dart';
@@ -95,6 +96,7 @@ class _HomeViewState extends ConsumerState<HomeView>
             Scaffold(
               backgroundColor: colors.clearAt(saturation),
               title: appLocalizations.dashboard,
+              statusActions: const [AiActivityCapsule()],
               iconActions: [
                 IconButtonData(
                   glyph: AppGlyphs.info,

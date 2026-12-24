@@ -11096,4 +11096,89 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get fingerprintRootUnplacedTip =>
       'Rien n’indique de quel pays il vient.';
+
+  @override
+  String get aiTalks => 'En cours';
+
+  @override
+  String aiTalkCount(int count) {
+    return '$count';
+  }
+
+  @override
+  String get aiLevelCalm => 'Normal';
+
+  @override
+  String get aiLevelBusy => 'Beaucoup';
+
+  @override
+  String get aiLevelDanger => 'Danger';
+
+  @override
+  String aiSubtasks(int count) {
+    return 'Sous-tâches : $count';
+  }
+
+  @override
+  String aiTalkRange(int from, int to) {
+    return '$from–$to';
+  }
+
+  @override
+  String aiTalksFrom(int count) {
+    return '$count ou plus';
+  }
+
+  @override
+  String get aiLimits => 'Ajuster les seuils';
+
+  @override
+  String aiLimitUpTo(Object level) {
+    return '$level, jusqu’à';
+  }
+
+  @override
+  String get aiAwayWork => 'Actif en votre absence';
+
+  @override
+  String aiHours(int count) {
+    return '$count h';
+  }
+
+  @override
+  String get aiManyAccounts => 'Plusieurs comptes, même service';
+
+  @override
+  String aiAccountCount(int count) {
+    return '$count';
+  }
+
+  @override
+  String get aiBehind => 'Requêtes en arrière-plan';
+
+  @override
+  String get aiBehindWindow => '10 dernières minutes';
+
+  @override
+  String get aiBehindNone => 'Aucun autre programme connecté';
+
+  @override
+  String aiCallCount(int count) {
+    return '≈ $count';
+  }
+
+  @override
+  String get aiCallRelay => 'Danger : réutilise votre connexion';
+
+  @override
+  String get aiCallQuota => 'Consulte votre quota restant';
+
+  @override
+  String get aiCallCoding => 'Outil de développement';
+
+  @override
+  String get aiCallScript => 'Envoyé par un script';
+
+  @override
+  String get aiCallOther => 'Autre application';
 }

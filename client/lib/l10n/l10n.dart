@@ -18406,6 +18406,144 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'It doesn’t tell which country it comes from.'**
   String get fingerprintRootUnplacedTip;
+
+  /// No description provided for @aiTalks.
+  ///
+  /// In en, this message translates to:
+  /// **'At work'**
+  String get aiTalks;
+
+  /// No description provided for @aiTalkCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 chat} other{{count} chats}}'**
+  String aiTalkCount(int count);
+
+  /// No description provided for @aiLevelCalm.
+  ///
+  /// In en, this message translates to:
+  /// **'Normal'**
+  String get aiLevelCalm;
+
+  /// No description provided for @aiLevelBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'A lot'**
+  String get aiLevelBusy;
+
+  /// No description provided for @aiLevelDanger.
+  ///
+  /// In en, this message translates to:
+  /// **'Danger'**
+  String get aiLevelDanger;
+
+  /// No description provided for @aiSubtasks.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 subtask} other{{count} subtasks}}'**
+  String aiSubtasks(int count);
+
+  /// No description provided for @aiTalkRange.
+  ///
+  /// In en, this message translates to:
+  /// **'{from}–{to}'**
+  String aiTalkRange(int from, int to);
+
+  /// No description provided for @aiTalksFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} or more'**
+  String aiTalksFrom(int count);
+
+  /// No description provided for @aiLimits.
+  ///
+  /// In en, this message translates to:
+  /// **'Adjust the numbers'**
+  String get aiLimits;
+
+  /// No description provided for @aiLimitUpTo.
+  ///
+  /// In en, this message translates to:
+  /// **'{level}, up to'**
+  String aiLimitUpTo(Object level);
+
+  /// No description provided for @aiAwayWork.
+  ///
+  /// In en, this message translates to:
+  /// **'Kept running while you were away'**
+  String get aiAwayWork;
+
+  /// No description provided for @aiHours.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} h'**
+  String aiHours(int count);
+
+  /// No description provided for @aiManyAccounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Several accounts with one vendor'**
+  String get aiManyAccounts;
+
+  /// No description provided for @aiAccountCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count}'**
+  String aiAccountCount(int count);
+
+  /// No description provided for @aiBehind.
+  ///
+  /// In en, this message translates to:
+  /// **'Background requests'**
+  String get aiBehind;
+
+  /// No description provided for @aiBehindWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'Last 10 minutes'**
+  String get aiBehindWindow;
+
+  /// No description provided for @aiBehindNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No other program has connected'**
+  String get aiBehindNone;
+
+  /// No description provided for @aiCallCount.
+  ///
+  /// In en, this message translates to:
+  /// **'~{count}×'**
+  String aiCallCount(int count);
+
+  /// No description provided for @aiCallRelay.
+  ///
+  /// In en, this message translates to:
+  /// **'Danger: passes your sign-in on'**
+  String get aiCallRelay;
+
+  /// No description provided for @aiCallQuota.
+  ///
+  /// In en, this message translates to:
+  /// **'Checks your remaining quota'**
+  String get aiCallQuota;
+
+  /// No description provided for @aiCallCoding.
+  ///
+  /// In en, this message translates to:
+  /// **'Coding app'**
+  String get aiCallCoding;
+
+  /// No description provided for @aiCallScript.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent by a script'**
+  String get aiCallScript;
+
+  /// No description provided for @aiCallOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Another app'**
+  String get aiCallOther;
 }
 
 class _AppLocalizationsDelegate

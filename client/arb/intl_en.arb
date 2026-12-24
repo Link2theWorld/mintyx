@@ -5020,5 +5020,80 @@
     }
   },
   "fingerprintRootLocalTip": "From {country}, as a local would have.",
-  "fingerprintRootUnplacedTip": "It doesn’t tell which country it comes from."
+  "fingerprintRootUnplacedTip": "It doesn’t tell which country it comes from.",
+  "aiTalks": "At work",
+  "aiTalkCount": "{count, plural, =1{1 chat} other{{count} chats}}",
+  "@aiTalkCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "aiLevelCalm": "Normal",
+  "aiLevelBusy": "A lot",
+  "aiLevelDanger": "Danger",
+  "aiSubtasks": "{count, plural, =1{1 subtask} other{{count} subtasks}}",
+  "@aiSubtasks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "aiTalkRange": "{from}–{to}",
+  "@aiTalkRange": {
+    "placeholders": {
+      "from": {
+        "type": "int"
+      },
+      "to": {
+        "type": "int"
+      }
+    }
+  },
+  "aiTalksFrom": "{count} or more",
+  "@aiTalksFrom": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "aiLimits": "Adjust the numbers",
+  "aiLimitUpTo": "{level}, up to",
+  "aiAwayWork": "Kept running while you were away",
+  "aiHours": "{count} h",
+  "@aiHours": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "aiManyAccounts": "Several accounts with one vendor",
+  "aiAccountCount": "{count}",
+  "@aiAccountCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "aiBehind": "Background requests",
+  "aiBehindWindow": "Last 10 minutes",
+  "aiBehindNone": "No other program has connected",
+  "aiCallCount": "~{count}×",
+  "@aiCallCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "aiCallRelay": "Danger: passes your sign-in on",
+  "aiCallQuota": "Checks your remaining quota",
+  "aiCallCoding": "Coding app",
+  "aiCallScript": "Sent by a script",
+  "aiCallOther": "Another app"
 }

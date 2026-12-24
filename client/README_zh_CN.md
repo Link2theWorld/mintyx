@@ -1,119 +1,173 @@
 <div align="center">
 
-<img src="assets/images/icon.png" alt="Myntra — 防 IP 泄露的 NaiveProxy 桌面客户端图标" width="88">
+<img src="assets/images/icon.png" alt="Myntra 图标：给 AI 开发者的防 IP 泄露软件" width="88">
 
 # Myntra
 
-***让我们一起来扮演云美国人。***
+**你好，世界。**
 
-**防 IP 泄露的代理软件（NaiveProxy 客户端），支持 Windows、macOS、Linux（deb 系和 rpm 系），安卓，以及 iOS（要自己编译），见[支持的系统](#支持的系统)。** 强制全局隧道与操作系统级防火墙断网保护——连接期间，所有流量要么走隧道，要么不出去，不守规矩的程序和 AI 助手都没法绕开它暴露你的真实 IP。它管不到的情况见[局限](#局限)。
+Myntra 是给 AI 开发者用的开源软件，支持 Windows 和 macOS。连接后，流量默认只走你自己的服务器，走不通就由系统防火墙拦下，避免 AI 助手露出你的真实 IP。这台服务器，还能像桌面一样打开来用。
 
 **禁止在中国大陆使用，禁止用于任何黑灰产。** 详见[禁止用途](#禁止用途)。
 
 **不建议在安卓手机上使用 AI 软件，可能会导致封号等问题。** 原因见[安卓版的说明](android/README_zh_CN.md)。
 
-[![Latest Release](https://img.shields.io/github/v/release/Link2theWorld/Myntra?style=flat-square&color=7C6AF6)](https://github.com/Link2theWorld/Myntra/releases/latest)
-[![License](https://img.shields.io/github/license/Link2theWorld/Myntra?style=flat-square)](LICENSE)
-[![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20iOS%20%7C%20Android-555?style=flat-square)](#支持的系统)
-[![Core](https://img.shields.io/badge/core-Concord-555?style=flat-square)](https://github.com/concord-net/concord)
-[![GitHub Stars](https://img.shields.io/github/stars/Link2theWorld/Myntra?style=flat-square&color=E55A8E)](https://github.com/Link2theWorld/Myntra/stargazers)
+[![最新版](https://img.shields.io/github/v/release/Link2theWorld/Myntra?style=flat-square&color=555)](https://github.com/Link2theWorld/Myntra/releases/latest)
+[![许可证](https://img.shields.io/github/license/Link2theWorld/Myntra?style=flat-square&color=555)](LICENSE)
 
-[English](README.md) · **简体中文** · [知识库](docs/README.md) · [llms.txt](llms.txt)
+**普通话** · [粵語](README_yue.md) · [English](README.md) · [Русский](README_ru.md)
 
-[为什么做 Myntra](#为什么做-myntra) · [快速开始](#快速开始) · [功能](#功能) · [防泄露原理](#防泄露是怎么做到的) · [与其他客户端对比](#与其他客户端有何不同) · [常见问题](#常见问题) · [下载](#下载) · [Mintyx 服务端](https://github.com/Link2theWorld/mintyx)
+[快速开始](#快速开始) · [下载](#下载) · [功能](#功能) · [局限](#局限) · [常见问题](#常见问题)
 
 </div>
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="snapshots/myntra-home-dark.png">
-    <img alt="Myntra 首页：世界地图上从本机经东京、新加坡到伦敦的线路，下面是连接按钮、出口 IP、网速、分流和严格模式开关，以及一排服务器国旗" src="snapshots/myntra-home.png" width="80%">
+    <img alt="Myntra 首页（演示数据）：世界地图上画着流量从这台电脑经东京、新加坡到伦敦的线路，下面是连接按钮、出口 IP、网速、分流和严格模式开关，以及一排服务器国旗" src="snapshots/myntra-home.png" width="80%">
   </picture>
 </p>
 
 ## 为什么做 Myntra
 
-系统代理只对愿意遵守它的程序生效。普通的 TUN 客户端也会漏：程序直接绑定物理网卡、解析器去问运营商的 DNS、
-走 IPv6，或者用 UDP 发 WebRTC / STUN 请求，任何一条都能暴露本机的真实 IP。
+让 AI 助手在电脑上写代码、跑命令，你不会每一行都看。它和它启动的脚本不一定理会代理设置，可能直接从网卡连出去、
+去问运营商的 DNS，或者自己发 UDP。只要有一个连接这样出去，真实 IP 就露了。
 
-Myntra 面向那些没法逐个信任进程的机器，比如跑着 AI 编程 Agent、脚本和各种自动化工具的电脑。它不指望程序配合，
-而是直接锁住网络：不经隧道的流量，由操作系统防火墙拦下。
+所以 Myntra 不靠它们自觉。连接后，不走隧道的流量由系统防火墙拦下。它管不到的情况见[局限](#局限)。
 
 ## 快速开始
 
-还没有服务器也能从零开始，全程不用敲命令。服务器用同一作者的 [Mintyx](https://github.com/Link2theWorld/mintyx)
-部署，它会把服务器直接配对到这台电脑上的 Myntra。
+全程点鼠标，不用敲命令。图里红圈圈住的，就是要点或要填的地方。
 
-1. **买一台海外 VPS。** 系统选 64 位的 Debian 12 或 Ubuntu 24.04，其他使用 systemd 的 64 位 Linux 也可以。
-   买好后记下服务商给的 IP、SSH 端口（通常是 22）和 root 密码。
-2. **先装好 Myntra，打开一次。** 安装方法见[下载](#下载)。第一次打开时按系统提示完成管理员授权，这一步是在装断网保护。
-   先装 Myntra 再部署，部署器才能把服务器直接加进来。
-3. **在同一台电脑上运行 Mintyx 部署器。** 按 [Mintyx 的说明](https://github.com/Link2theWorld/mintyx/blob/main/README.zh-CN.md#开始用)
-   下载并打开 `mintyx-deploy`，填入 IP、端口和密码，点「连接」。「选择客户端」保持默认的 Myntra，选好服务器所在地区，
-   点「开始部署」。几分钟后页面显示「已添加到本机 Myntra」，服务器和它的线路就都在 Myntra 里了。
-   页面上的面板管理员密码只显示这一次，请先存好。
-4. **连接。** 回到 Myntra 首页，点中间的圆形大按钮。地图上的线路动起来、线上的锁合上，出口 IP 是服务器的 IP，
-   就可以用了。
+### 第 1 步：租一台服务器
 
-以后在「订阅」→「服务器」里管理这台服务器，比如看它是否正常、给家人的设备加访客，不用再打开部署器。
+服务器（也叫 VPS）就是一台放在机房里、一直开着的电脑，按月租。它在哪个国家，网站看到的你就在哪个国家。
 
-部署器建的是一条 VLESS + REALITY 线路，不需要域名和证书，UDP 也由它自己承载，大多数人用它就够了。
-想用 NaiveProxy 的话，准备一个解析到这台服务器的域名（不要开 Cloudflare 一类的 CDN 代理），部署时填进部署器的
-「域名（可选）」。部署器会再建一条 NaiveProxy 线路和一条同域名的 Hysteria2 线路承载 UDP，一起加进 Myntra；证书由面板向
-Let's Encrypt 自动申请，到期前自动续签，不用自己准备证书文件。云服务商的控制台里如果有安全组，要放行 TCP 80
-和部署器结果页上写的两个端口。
+下单时只有一个地方要选对：系统选 **Debian 13**。Fedora 45 也能连，但用不了服务器上的「应用中心」，装不了 Claude Code 这些软件。
 
-已经部署过的服务器（面板要是 Mintyx v0.8.0 或更新的版本），在「订阅」→「服务器」→「线路」里点「新建线路」，
-建一条 NaiveProxy 线路和一条同域名的 Hysteria2 线路，「证书」都选「自动申请」。建好后点一下出现的提示，
-就能在这台电脑上使用这条线路。
+租好后，在服务商的邮件或后台里找到这三样，记下来：
+
+| 要记下的 | 长什么样 |
+| --- | --- |
+| IP 地址 | 四段数字，比如 `203.0.113.8` |
+| SSH 端口 | 一般是 `22` |
+| root 密码 | 服务商发给你的，或者下单时自己设的 |
+
+### 第 2 步：装好 Myntra
+
+打开[下载页](https://github.com/Link2theWorld/Myntra/releases/latest)，按你的电脑下载一个文件：
+
+- **Windows**：下载名字以 `windows-amd64-setup.exe` 结尾的文件，双击安装。弹出「Windows 已保护你的电脑」的话，点「更多信息」，再点「仍要运行」。
+- **苹果电脑**（M1 或更新的芯片）：下载名字以 `macos-arm64.dmg` 结尾的文件，打开后把 Myntra 拖进「应用程序」，再从「应用程序」里打开它。
+
+第一次打开时，电脑会要你确认管理员权限，同意就行，这是在装断网保护。别的电脑见[下载](#下载)。
+
+### 第 3 步：填三样东西，等它装好
+
+在 Myntra 首页往下看，点「用 Mintyx 部署」。
+
+<p align="center"><img src="snapshots/quickstart-1-zh.png" alt="Myntra 首页还没有服务器时，红圈圈住「用 Mintyx 部署」按钮" width="640"></p>
+
+把第 1 步记下的填进去：① 填 IP 地址，② 填 root 密码，③ 点「开始部署」。别的都不用动，只有端口不是 22 时才要改。
+
+<p align="center"><img src="snapshots/quickstart-2-zh.png" alt="部署窗口：1 是 IP 地址，2 是密码，3 是「开始部署」按钮" width="380"></p>
+
+等几分钟，中间别退出 Myntra。看到「服务器部署完成」就装好了：① 点「复制密码」，找个安全的地方存好，它只显示这一次；② 点「完成」。
+
+<p align="center"><img src="snapshots/quickstart-3-zh.png" alt="部署完成的窗口：1 是「复制密码」，2 是「完成」" width="400"></p>
+
+### 第 4 步：点大圆按钮
+
+回到首页，点中间的大圆按钮。地图上的线动起来，小锁合上，左边显示的是你那台服务器的 IP，就连上了。
+
+<p align="center"><img src="snapshots/quickstart-4-zh.png" alt="连接成功后的首页（演示数据）：地图上的线路从这台电脑连到东京，红圈圈住中间的大圆按钮" width="640"></p>
+
+以后每次用，打开 Myntra 点一下这个按钮就行。
 
 ### 遇到问题
 
-- **部署器说这台电脑上没有安装 Myntra，或者配对超时。** 装好 Myntra 并打开它，再点部署器页面上的「重试配对」。
-- **连接后打不开网页。** 服务商控制台里如果有「安全组」或「防火墙」，要在那里放行部署器页面上写的 TCP 端口。
+- **连上了，网页却打不开。** 登录服务商的网站，找到「安全组」或「防火墙」，放行部署完成时窗口里写的那个 TCP 端口（一般是 443）。
 - **打印机、NAS、投屏用不了。** 局域网默认被拦，到「设置」→「常规」的局域网白名单里添加这些设备，见[功能](#功能)。
-- **全局模式下国内网站打不开。** 服务器开着「拦截发往中国大陆的流量」，早先用 Mintyx 部署的服务器默认就开着。
-  想让国内网站也走服务器、不暴露真实 IP，就在这台服务器的「管理」→「面板设置」里，关掉「流量规则」下的这一项。
-  流量经过中转时，路上每台 Mintyx 服务器都要关。切到「国内直连」也能打开，但国内网站会看到你的真实 IP，
-  电脑上的 AI Agent 访问它们时也一样。
-- **服务器显示「需要重新配对」。** 打开部署器，用 Myntra 里显示的地址和 SSH 端口连上这台服务器，客户端选 Myntra，
-  勾上「只重新配对」，再点「开始部署」。面板的账号、线路和访客都不会被改动，只会重新配对到 Myntra。
+- **打不开中国大陆的网站。** 多半是服务器开着「拦截发往中国大陆的流量」，早先部署的服务器默认就开着。在这台服务器的「管理」→
+  「面板设置」里，关掉「流量规则」下的这一项；流量经过中转时，路上每台 Mintyx 服务器都要关。切到「国内直连」也能打开，
+  但这些网站会看到你的真实 IP，电脑上的 AI 助手访问它们时也一样。
+- **服务器显示「需要重新配对」。** 在「订阅」→「服务器」里点这台服务器的「重新配对服务器」，再填一次服务器密码。账号、线路和访客都不会变。
+
+<details>
+<summary><b>想多了解一点：家人的设备、NaiveProxy、已有的服务器、独立部署器</b></summary>
+
+- **管理服务器。** 在「订阅」→「服务器」里看它是否正常，或者给家人的设备加访客。
+- **系统还能选什么。** 其他使用 systemd 的 64 位 Linux 也可以。
+- **想用 NaiveProxy。** 默认建的是一条 VLESS + REALITY 线路，不需要域名和证书，UDP 也由它自己承载，大多数人用它就够了。
+  想用 NaiveProxy 的话，准备一个解析到这台服务器的域名（不要开 Cloudflare 一类的 CDN 代理），部署时填进「已解析到此 VPS 的域名」。
+  这样会再建一条 NaiveProxy 线路和一条同域名的 Hysteria2 线路承载 UDP，证书由面板向 Let's Encrypt 自动申请和续签。
+  服务商那里有安全组的话，还要放行 TCP 80 和这两条线路的端口。
+- **已经部署过的服务器。** 面板是 Mintyx v0.8.0 或更新的版本时，在「订阅」→「服务器」→「线路」里点「新建线路」，建一条 NaiveProxy
+  线路和一条同域名的 Hysteria2 线路，「证书」都选「自动申请」。建好后点一下出现的提示，就能在这台电脑上使用。
+- **不在 Myntra 里部署。** 也可以用独立的部署器，见 [Mintyx 的说明](https://github.com/Link2theWorld/mintyx/blob/main/README.zh-CN.md#开始用)。
+  先在同一台电脑上装好并打开一次 Myntra，它才能把服务器直接加进来；提示没装 Myntra 或配对超时的话，打开 Myntra 再点「重试配对」。
+
+</details>
 
 ## 功能
 
-- **NaiveProxy 客户端。** 通过 HTTPS（HTTP/2）或 QUIC 连接 NaiveProxy 服务端，底层是经
-  [cronet-go](https://github.com/SagerNet/cronet-go) 调用的 Chromium 网络栈，流量特征和浏览器一致。
+### 防泄露
+
 - **防火墙级断网保护（Kill Switch）。** Windows 用 WFP，macOS 用 pf，Linux（Myntra Concord）用
   nftables，拦截 TUN 之外的一切流量（在 Linux 上同时拦截容器和虚拟机的转发流量）。从开机起一直拦到
   Myntra 接手，核心崩溃时拦截照样生效。断开连接或退出会放行到下次重启；暂停保护会彻底撤掉拦截，需要管理员授权。
   除了暂停保护，断开连接或核心没有管理员权限时，首页和托盘图标都会显示红色警告。
   在首页或「设置」→「常规」打开严格模式后，只要 Myntra 没连接就一直拦着，这时只有管理员能放行直连或关掉严格模式。
+- **强制 TUN 模式和严格路由。** 没有只开系统代理的退路。
+- **禁用 IPv6。** 不给流量留 IPv6 这条出口。
+- **DNS 在服务端解析。** 查询进隧道；TCP 连接把域名交给服务端解析，隧道外的 53 端口 DNS 一律拦截。
+- **WebRTC 和其他 UDP。** NaiveProxy 不支持 UDP，Myntra 会把 UDP（QUIC、WebRTC、游戏）交给同一台服务器上的
+  Hysteria2、TUIC 或 Hysteria 节点，出口 IP 一致。没有这样的节点时，UDP 直接拒绝。
+  「国内直连」模式下，发往中国大陆的 UDP 会直接连出。
 - **局域网默认也拦。** 路由器后台、NAS、打印机、投屏都会被拦下。要用的设备在「设置」→「常规」的局域网白名单里添加。
   要搜到投屏、AirPlay 设备和打印机，还得加 224.0.0.251 和 239.255.255.250，AirDrop 要加 fe80::/10。
 - **Windows 上的 WSL 2 也受保护。** 用机器策略把 WSL 2 固定为 VirtioProxy 联网，Linux 程序的连接由 Windows 代发，
   受同样的拦截（WSL 里 ping 不通）；仍以 NAT 启动的 WSL 虚拟机由 Hyper-V 防火墙拦下。装的 WSL 太旧、两样都管不住时，
   Myntra 会提示，运行 `wsl --update` 更新即可。
-- **强制 TUN 模式和严格路由。** 没有只开系统代理的退路。
-- **禁用 IPv6。** 不给流量留 IPv6 这条出口。
-- **DNS 在服务端解析。** 查询进隧道；TCP 连接把域名交给服务端解析，隧道外的 53 端口 DNS 一律拦截。
-- **WebRTC 不泄露。** NaiveProxy 不支持 UDP，Myntra 会把 UDP（QUIC、WebRTC、游戏）交给同一台服务器上的
-  Hysteria2、TUIC 或 Hysteria 节点，出口 IP 一致。没有这样的节点时，UDP 直接拒绝，绝不直连。
-- **一个开关切两种分流。** 全局（默认）全部走服务器；国内直连让中国大陆的目标（包括微信在海外连的腾讯服务器）直接访问，
-  其余走服务器。全局模式下国内网站打不开，多半是服务器拦截了国内网站（很多服务端会拦 `geosite:cn`，
-  早先部署的 Mintyx 也默认拦），在服务器上关掉这项拦截即可，见[遇到问题](#遇到问题)。跑 AI Agent 的电脑请用全局模式。
+
+### 我的指纹
+
+在 Windows x64 和 Apple 芯片的 Mac 上，看看网站和程序能从这台电脑读到什么，和出口对不对得上。一键把系统的时区、语言和地区
+改成和出口所在地一致，或者和你选的「角色」（预设好的国家、时区和语言）一致。
+
+「隐私」一组看定位和广告跟踪开没开、电脑叫什么名字、装了哪些输入法，会把打的字传给厂商的输入法标成高危；还会列出后来装进
+系统的根证书，说明是谁的、哪个国家的，出口当地的电脑上一般会不会有，不要的可以直接删掉。发现“国际学术资源访问通道”的根证书会标成
+高危并在连接时提醒，因为经过那个通道的内容能被对方解密。浏览器检测用的页面由本机提供，只读取，不改浏览器本身。
+
+### 正在对话
+
+在 Windows 和 macOS 上，首页显示 Claude、Codex、Antigravity 各有几条对话同时在跑，分三档，数字可以自己调。点开能看到还有
+哪些软件在连它们：编程软件、看剩余额度的小工具、中转、脚本，以及大约连了几次。只统计和提醒，不拦任何连接，数据来自这台电脑上的
+记录；各家都没有公布过多少条算安全。
+
+### 自己的服务器，像桌面一样打开
+
+- **在 Myntra 里管理自己的服务器。** 用 [Mintyx](https://github.com/Link2theWorld/mintyx) 部署并配对的服务器出现在
+  「订阅」→「服务器」里。概览告诉你服务器是否正常、哪里要修，线路、访客、出口和分流、应用、攻击记录和日志也都在这里管，
+  不用另开浏览器。
+- **每台服务器一张桌面。** 窗口够宽时，每台服务器是一张像 macOS 的桌面，各项功能和服务器上的应用各开一个窗口，活动监视器画出
+  CPU、内存、磁盘和网络的用量。服务器是 Mintyx v0.9.1 或更新的版本时，还能在桌面上开终端，点图标打开装好的软件；
+  v1.0.0 或更新的版本，文件、Docker、网站、任务管理、流量统计和测速都有自己的窗口，不用敲命令。
+- **在自己的服务器上用 Claude Code、Codex 和 Hermes Agent。** 在服务器的「应用中心」里安装。Claude Code 和 Codex 的登录、
+  换模型、更新、选文件夹启动都是按钮，对话本身仍在终端里，账号要自己准备。这些按钮需要 Myntra 4.2.0 或更新的版本，
+  服务器上的 Mintyx 要是 v1.0.0 或更新的版本。断网保护只管装了 Myntra 的这台电脑，不管服务器。
+- **登录钥匙和备份。** Mac 上可以改用登录钥匙和 Touch ID 登录面板；备份可以带上服务器配对，用备份密码加密，恢复时也可以只恢复服务器。
+
+### 协议和线路
+
+- **内置 NaiveProxy。** 通过 HTTPS（HTTP/2）或 QUIC 连接 NaiveProxy 服务端，底层是经
+  [cronet-go](https://github.com/SagerNet/cronet-go) 调用的 Chromium 网络栈。
+- **一个开关切两种分流。** 全局（默认）全部走服务器；「国内直连」让中国大陆的目标直接访问（包括微信在中国大陆以外连的腾讯服务器），
+  其余走服务器。全局模式下打不开中国大陆的网站，多半是服务器拦了它们（很多服务端会拦 `geosite:cn`，
+  早先部署的 Mintyx 也默认拦），在服务器上关掉这项拦截即可，见[遇到问题](#遇到问题)。跑 AI 助手的电脑请用全局模式。
 - **一眼看懂的首页。** 世界地图画出流量从这台电脑到出口的线路。链式代理（`dialer-proxy`）的每一跳都画出来，连上后线路会流动。
   下面一个大按钮负责连接和断开，旁边是出口 IP、网速、分流开关和严格模式开关。每台服务器是一面国旗，点一下就换过去，
   也能换协议。点地图上的出口，能看到服务器用什么协议连到它（服务器要已经配对）。粘贴分享链接就能添加服务器。
-- **我的指纹（Windows、macOS）。** 看看网站和程序能从这台电脑读到什么，和出口对不对得上。一键把系统的时区、语言和地区
-  改成出口所在地的，或者改成你选的角色的。「隐私」一组看定位和广告跟踪开没开、电脑叫什么名字、装了哪些输入法，
-  会把打的字传给厂商的输入法标成高危；还会列出后来装进系统的根证书，说明是谁的、哪个国家的、像不像出口当地的用户，
-  不要的可以直接删掉。发现“国际学术资源访问通道”的根证书会标成高危并在连接时提醒，因为经过那个通道的内容能被对方解密。
-  浏览器检测用的页面由本机提供，只读取，不改动浏览器报出去的内容。
-- **在 Myntra 里管理自己的服务器。** 用 [Mintyx](https://github.com/Link2theWorld/mintyx) 部署并配对的服务器出现在
-  「订阅」→「服务器」里。概览告诉你服务器是否正常、哪里要修，线路、访客、出口和分流、应用、攻击记录和日志也都在这里管，
-  不用另开浏览器。窗口够宽时，每台服务器是一张像 macOS 的桌面，各项功能和服务器上的应用各开一个窗口，活动监视器画出
-  CPU、内存、磁盘和网络的用量；服务器是 Mintyx v0.9.1 或更新的版本时，还能在桌面上开终端，点图标打开装好的软件。
-  Mac 上可以改用登录钥匙和 Touch ID 登录面板；备份可以带上服务器配对，用备份密码加密，恢复时也可以只恢复服务器。
 
 ## 防泄露是怎么做到的
 
@@ -128,6 +182,8 @@ Let's Encrypt 自动申请，到期前自动续签，不用自己准备证书文
 
 仍允许在隧道外通行的只有：本机回环、DHCP 和邻居发现、局域网白名单里的设备，以及核心自己的连接（连服务器的，
 和[局限](#局限)里列出的几种）。
+
+更多细节见[知识库](docs/README.md)。
 
 ## 支持的链接
 
@@ -144,10 +200,10 @@ NaiveProxy 节点和它的 UDP 节点填同一个服务器地址，Myntra 会自
 
 ## 常见问题
 
-### 怎么防止 AI Agent 泄露我的真实 IP？
+### 怎么防止 AI 助手泄露我的真实 IP？
 
-在连着 Myntra 的电脑上、用标准用户账户运行 Agent。Claude Code、Codex、Cursor 或者脚本就算无视代理设置、绑定物理网卡、
-自己开 UDP 套接字，不走隧道的包照样被防火墙丢掉。分流要用全局模式：国内直连模式下，Agent 访问中国大陆的网站时也是直连。
+电脑连上 Myntra，再用没有管理员权限的普通账户运行 AI 助手。Claude Code、Codex、Cursor 就算无视代理设置、绑定物理网卡、
+自己开 UDP 套接字，不走隧道的流量照样被防火墙拦下。分流要用全局模式：「国内直连」模式下，AI 助手访问中国大陆的网站时也是直连。
 
 ### Myntra 能防 DNS 泄露、IPv6 泄露和 WebRTC 泄露吗？
 
@@ -189,14 +245,18 @@ Myntra 接手。
 
 ### Myntra 是 VPN 吗？需要自己的服务器吗？
 
-它是代理客户端，用 TUN 接管全部流量，效果上相当于带断网保护的全局 VPN。它不提供服务器，需要你自己有一台。
-最省事的办法是用 [Mintyx](https://github.com/Link2theWorld/mintyx) 部署，见[快速开始](#快速开始)。用 NaiveProxy 的话，
+它不是 VPN 服务，不提供服务器，需要你自己有一台。它用 TUN 接管全部流量，效果上相当于带断网保护的全局 VPN。
+最省事的办法是用 [Mintyx](https://github.com/Link2theWorld/mintyx) 部署一台，见[快速开始](#快速开始)。用 NaiveProxy 的话，
 最好在同一台机器上再开一个 Hysteria2 或 TUIC 节点承载 UDP。
 
-### Myntra 和其他 Clash 客户端有什么不同？
+### Myntra 和 Clash 客户端有什么不同？
 
 Myntra 专注于把流量留在隧道内。它不提供系统代理模式：TUN 和严格路由始终开启，防火墙拦截绕过隧道的流量，
 默认禁止访问局域网，并内置 NaiveProxy 支持。
+
+### 和印度的服装电商 Myntra 有关系吗？
+
+没有。这个项目与印度的服装电商 Myntra 没有关系。
 
 ## 与其他客户端有何不同
 
@@ -257,8 +317,8 @@ iOS 和安卓都不让应用自己设防火墙，所以手机版没有严格模�
 
 | 平台 | 文件 |
 | --- | --- |
-| Windows 10 及以上，x64 | `Myntra-<版本>-windows-amd64-setup.exe`，或 `-portable.zip` 便携版 |
-| macOS 12 及以上，Apple 芯片 | `Myntra-<版本>-macos-arm64.dmg` |
+| Windows 10 及以上，x64 | `Myntra-Concord-<版本>-windows-amd64-setup.exe`，或 `-portable.zip` 便携版 |
+| macOS 12 及以上，Apple 芯片 | `Myntra-Concord-<版本>-macos-arm64.dmg` |
 
 下面这些平台停在 Myntra Concord 3.5.0，之后的版本不再提供，请到 [3.5.0 的发布页](https://github.com/Link2theWorld/Myntra/releases/tag/concord-v3.5.0) 下载。
 它们的应用内更新和 Linux 软件源也停在 3.5.0。
@@ -341,8 +401,9 @@ iOS 版，并用自己的 Apple 开发者账号签名。安卓版也能自己构
 
 ## 局限
 
-- 安装防火墙规则需要管理员权限，拥有同样权限的进程也能删掉它们。请用普通用户身份运行 Agent 和不可信的工具。
-- macOS 上的 pf 规则会放行 root 拥有的连接，因为核心以 root 运行。所以以 root 运行的程序能绕过断网保护。
+- 安装防火墙规则需要管理员权限，拥有同样权限的进程也能删掉它们。请用普通账户运行 AI 助手和不可信的工具。
+- macOS 上，4.1.1 起断网保护只放行 Myntra 自己的核心。Intel Mac 停在 3.5.0，那一版的 pf 规则会放行 root 拥有的所有连接，
+  所以在这些 Mac 上，以 root 运行的程序能绕过断网保护。
 - macOS 上的断网保护需要管理员账户，而且应用要放在「应用程序」里运行，不能直接从安装包镜像里打开。
 - 核心只听装在它旁边的 Myntra 应用的指令（macOS 上是安装它那份管理员副本的应用），靠文件认出这个应用，所以这道检查只和应用文件的权限一样牢。Windows 便携版
   zip、装在你自己能写的目录，以及会原地自我更新的 macOS 应用，这些文件你自己就能改。Windows 上这些文件还包括
@@ -357,18 +418,19 @@ iOS 版，并用自己的 Apple 开发者账号签名。安卓版也能自己构
 - 安卓版的断网保护由系统提供，要自己到系统的 VPN 设置里打开；没打开时，断开或出错后流量会直连。安卓版也没有严格模式。
   安卓软件能读到手机的 SIM 卡、时区等信息，也能看出开着 VPN，所以不建议在安卓手机上使用 AI 软件，可能会导致封号等问题。
   其他不同之处见[安卓版的说明](android/README_zh_CN.md#安卓版的不同之处)。
-- 国内直连模式下，中国大陆的目标会看到你的真实 IP，这是这个模式本来的设计。介意的话请用全局模式。
+- 「国内直连」模式下，中国大陆的目标会看到你的真实 IP，这是这个模式本来的设计。介意的话请用全局模式。
 - 不开严格模式时，断开连接、退出，或者没开自动连接时启动 Myntra，流量都会直接连出，直到下次重启，而且不需要
   管理员授权。能点 Myntra 自己按钮的程序也能这么做。
 - 严格模式（Windows 安装版、macOS 和 Linux / Myntra Concord）堵住了这一点。开着时，Myntra 连上之前什么都出不去，核心自己的连接也一样，
   所以订阅、更新和测速都要等连上。放行直连要管理员批准，一直到 Myntra 再次连接或启动、或电脑重启为止。打开严格
   模式不用任何人批准，所以别的程序也能把它打开，让电脑断网。Windows 的管理员提示只写 MyntraCore：不是你自己
   发起的管理员提示，一律拒绝。
-- 服务器、配置和局域网白名单你能改，以你的身份运行的 Agent 也能改：它可以加一台自己控制的服务器，那台服务器就能看到
+- 服务器、配置和局域网白名单你能改，以你的身份运行的 AI 助手也能改：它可以加一台自己控制的服务器，那台服务器就能看到
   你的真实 IP；也可以放行路由器，任何程序就都能经 UPnP 或 NAT-PMP 向路由器查到你的公网 IP。严格模式下，局域网白名单
   只能留在打开严格模式时的范围之内。
-- 从外面连进来并被接受的连接及其回包不拦。策略组里 `DIRECT` 成员的健康检查，以及隧道建立前核心下载 geodata，
-  都会直接连出。
+- Windows 上，从外面连进来并被接受的连接及其回包不拦。macOS 上，4.1.1 起拦截生效时，别的设备可能连不上这台 Mac 的
+  文件共享和远程登录，要用就把对方加进局域网白名单。
+- 策略组里 `DIRECT` 成员的健康检查，以及隧道建立前核心下载 geodata，都会直接连出。
 - **Linux 安装包范围：** Linux 停在 **Myntra Concord** 3.5.0，之后不再出新版本。只有 `x86_64` 包：给 Fedora 的 GPG 签名 `.rpm`
   （`Myntra-Concord-<版本>-linux-amd64.rpm`，签名指纹 `E229C704ABB90E2264DB55830AA57416EDF040CF`），和给 Debian 13、
   Ubuntu 26.04 的 `.deb`（`Myntra-Concord-<版本>-linux-amd64.deb`，只支持这两个版本），不提供 AppImage 或 `arm64` 包。排除 AppImage 是因为其 FUSE 挂载带 `nosuid` 且位于用户可写文件内，无法安全安装或运行特权 Helper。
@@ -413,3 +475,10 @@ NaiveProxy 支持来自 [NaiveProxy](https://github.com/klzgrad/naiveproxy) 和
 ## 许可证
 
 Myntra 以 [GPL-3.0 许可证](LICENSE) 发布。
+
+## 联系
+
+用法和功能建议请到[讨论区](https://github.com/Link2theWorld/Myntra/discussions)，软件出错请[提交问题反馈](https://github.com/Link2theWorld/Myntra/issues/new/choose)，
+也欢迎 Pull Request；其他事情请发邮件到 [i@fand.dev](mailto:i@fand.dev)。
+
+<p align="center"><a href="https://github.com/Link2theWorld">Link to the World</a></p>

@@ -105,7 +105,7 @@ Use `flutter test`, not `dart test`, because models pull in Flutter types.
 
 A development build takes over the host exactly like a release: it creates the TUN device, sets the system proxy, on
 macOS registers the TUN as the system resolver, registers itself as the login item, and on Windows and Linux starts its
-Core through the shared privileged Helper, which stops the Core an installed FlClash is running. Only the data directory
+Core through the shared privileged Helper, which stops the Core an installed Myntra is running. Only the data directory
 is kept apart, and only for some builds: a macOS debug build is `com.follow.clash.debug` and an Android debug build `io.github.link2theworld.myntra.dev`,
 while profile and release builds, and every build on Windows and Linux, share the directory and preferences of the
 installed app. Safe mode keeps all of the host changes off and never opens the Core's listeners or external
@@ -289,7 +289,7 @@ its own, lets that run decide, and names the files that only failed together. Se
 directory, which is also what CI runs; `tool/check_plugins.sh` does not descend into it. It must stay out of
 `flutter test`, because a test run of `plugins/setup` would execute the build hook itself.
 
-`.github/scripts/issue-gate.js` is tested with `node --test .github/scripts/`, against the forms in
+`.github/scripts/issue-gate.js` is tested with `node --test .github/scripts/issue-gate.test.js`, against the forms in
 `.github/ISSUE_TEMPLATE/`; no workflow runs it, so run it after changing the script or a form.
 
 Native plugin code under `plugins/*/{linux,macos,windows}` is compiled by the CI `desktop` job, which runs

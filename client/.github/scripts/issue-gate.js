@@ -8,13 +8,12 @@ const NEEDS_INFO = 'needs-info';
 const MARKER = '<!-- issue-gate -->';
 const CLOSE_AFTER_DAYS = 7;
 const LOCK_AFTER_DAYS = 30;
-const UNRELEASED_COMMIT_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const EXEMPT = ['OWNER', 'MEMBER', 'COLLABORATOR'];
 const EMPTY = '_No response_';
 const GATE_SINCE = '2026-11-20';
-// The tags .github/workflows/build.yaml publishes: vX.Y.Z, and a prerelease vX.Y.Z-pre.N with a rebuild +M.
-const RELEASE = /^v?(\d+)\.(\d+)\.(\d+)(?:-pre\.(\d+)(?:\+(\d+))?)?$/;
+// Desktop (concord-vX.Y.Z) and Android (android-vX.Y.Z) number their releases separately, so none is held to be the latest.
+const VERSION = /\d+\.\d+\.\d+|\b[0-9a-f]{7,40}\b/;
 
 function unquote(text) {
   const trimmed = text.trim();
@@ -114,53 +113,14 @@ function titleProblems(form, title) {
   return [`标题：在 ${prefix} 后面用一句话写清问题 / Title: add a one-line summary after ${prefix}`];
 }
 
-// Ordered as compared: a release ranks above each of its prereleases.
-function releaseOf(value) {
-  const match = value.match(RELEASE);
-  if (!match) return null;
-  const [major, minor, patch, pre, rebuild] = match.slice(1);
-  return [major, minor, patch, pre ?? Infinity, rebuild ?? 0].map(Number);
+function versionProblems(value) {
+  if (VERSION.test(value)) return [];
+  return [
+    '版本：填“设置 → 关于”里的版本号，如 4.2.0。/ Version: give the version from Settings → About, such as 4.2.0.',
+  ];
 }
 
-function olderThan(a, b) {
-  const index = a.findIndex((part, i) => part !== b[i]);
-  return index >= 0 && a[index] < b[index];
-}
-
-// A version must be the latest release or newer; a commit must be on main and no older than the latest release, or
-// than UNRELEASED_COMMIT_DAYS while there is no release.
-async function versionProblems(github, repo, value) {
-  let latest = null;
-  try {
-    latest = (await github.rest.repos.getLatestRelease(repo)).data;
-  } catch (error) {
-    if (error.status !== 404) throw error;
-  }
-  const tag = latest ? ` ${latest.tag_name}` : '';
-  const wanted =
-    `版本：填“工具 → 关于”里的版本号，并在最新版${tag}或更新的版本上复现。/ ` +
-    `Version: give the version from Tools → About, reproduced on the latest release${tag} or newer.`;
-  const release = releaseOf(value);
-  if (release) {
-    const newest = latest && releaseOf(latest.tag_name);
-    return newest && olderThan(release, newest) ? [wanted] : [];
-  }
-  if (!/^[0-9a-f]{40}$/.test(value)) return [wanted];
-  let commit;
-  try {
-    const compare = await github.rest.repos.compareCommitsWithBasehead({ ...repo, basehead: `${value}...main` });
-    if (!['ahead', 'identical'].includes(compare.data.status)) return [wanted];
-    commit = compare.data.base_commit;
-  } catch (error) {
-    if (error.status === 404 || error.status === 422) return [wanted];
-    throw error;
-  }
-  const committed = Date.parse(commit.commit.committer.date);
-  const since = latest ? Date.parse(latest.published_at) : Date.now() - UNRELEASED_COMMIT_DAYS * DAY_MS;
-  return committed >= since ? [] : [wanted];
-}
-
-async function problemsOf(github, repo, issue, forms) {
+function problemsOf(issue, forms) {
   const labels = issue.labels.map((label) => (typeof label === 'string' ? label : label.name));
   const found = sections(issue.body);
   const form = matchForm(forms, labels, found);
@@ -168,7 +128,7 @@ async function problemsOf(github, repo, issue, forms) {
   const problems = [...titleProblems(form, issue.title), ...formProblems(form, found)];
   const version = form.fields.find((field) => field.id === 'version');
   const value = version && found.get(version.heading);
-  if (value && value !== EMPTY) problems.push(...(await versionProblems(github, repo, value)));
+  if (value && value !== EMPTY) problems.push(...versionProblems(value));
   return problems;
 }
 
@@ -192,7 +152,7 @@ async function check({ github, context, root }) {
   if (issue.pull_request || issue.state !== 'open' || EXEMPT.includes(issue.author_association)) return;
   if (issue.created_at < GATE_SINCE) return;
   const repo = context.repo;
-  const problems = await problemsOf(github, repo, issue, loadForms(root));
+  const problems = problemsOf(issue, loadForms(root));
   const labelled = issue.labels.some((label) => label.name === NEEDS_INFO);
   const comments = await github.paginate(github.rest.issues.listComments, { ...repo, issue_number: issue.number });
   const mine = comments.find((comment) => comment.user.type === 'Bot' && comment.body.startsWith(MARKER));

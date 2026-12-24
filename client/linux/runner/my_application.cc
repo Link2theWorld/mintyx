@@ -12,7 +12,7 @@
 #ifdef MYNTRA_CONCORD_DESKTOP
 constexpr const char* kApplicationTitle = "Myntra Concord";
 #else
-constexpr const char* kApplicationTitle = "FlClash";
+constexpr const char* kApplicationTitle = "Myntra";
 #endif
 
 struct _MyApplication {

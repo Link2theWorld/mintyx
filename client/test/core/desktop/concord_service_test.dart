@@ -486,11 +486,7 @@ rules: [MATCH,REJECT]
       'document': true,
     });
     await service.updateConfig(
-      _update.copyWith(
-        mode: Mode.direct,
-        findProcessMode: FindProcessMode.always,
-        logLevel: LogLevel.warning,
-      ),
+      _update.copyWith(mode: Mode.direct, logLevel: LogLevel.warning),
     );
     expect(params('config.patch'), isNot(contains('mode')));
     final applied = loadPlainYaml(

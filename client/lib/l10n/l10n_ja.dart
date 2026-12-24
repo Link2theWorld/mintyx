@@ -10325,4 +10325,89 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get fingerprintRootUnplacedTip => 'どの国のものかは分かりません。';
+
+  @override
+  String get aiTalks => '進行中の会話';
+
+  @override
+  String aiTalkCount(int count) {
+    return '$count 件';
+  }
+
+  @override
+  String get aiLevelCalm => '正常';
+
+  @override
+  String get aiLevelBusy => 'やや多い';
+
+  @override
+  String get aiLevelDanger => '危険';
+
+  @override
+  String aiSubtasks(int count) {
+    return 'サブタスク $count';
+  }
+
+  @override
+  String aiTalkRange(int from, int to) {
+    return '$from–$to 件';
+  }
+
+  @override
+  String aiTalksFrom(int count) {
+    return '$count 件以上';
+  }
+
+  @override
+  String get aiLimits => '数を調整';
+
+  @override
+  String aiLimitUpTo(Object level) {
+    return '$levelの上限';
+  }
+
+  @override
+  String get aiAwayWork => '離席中も動作';
+
+  @override
+  String aiHours(int count) {
+    return '$count 時間';
+  }
+
+  @override
+  String get aiManyAccounts => '同じ会社の複数アカウント';
+
+  @override
+  String aiAccountCount(int count) {
+    return '$count 個';
+  }
+
+  @override
+  String get aiBehind => 'バックグラウンドの通信';
+
+  @override
+  String get aiBehindWindow => '直近 10 分';
+
+  @override
+  String get aiBehindNone => 'ほかのアプリの接続はありません';
+
+  @override
+  String aiCallCount(int count) {
+    return '約 $count 回';
+  }
+
+  @override
+  String get aiCallRelay => '危険：ログインを転用';
+
+  @override
+  String get aiCallQuota => 'ログインで残量を確認';
+
+  @override
+  String get aiCallCoding => '開発アプリの通信';
+
+  @override
+  String get aiCallScript => 'プログラムからの通信';
+
+  @override
+  String get aiCallOther => 'ほかのアプリの通信';
 }

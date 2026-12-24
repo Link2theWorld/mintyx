@@ -121,7 +121,7 @@ it on Android, where the seccomp policy kills the process for `settimeofday`.
 
 TUN is the exception to covering the raw struct. The network settings own only `Tun.coreJson` (`enable`, `device`,
 `stack`, and `auto-route` always on), spread last over the profile's section and patched again on every
-`updateConfig`, so `TunOverrideKey` offers only keys outside it that work in FlClash's TUN. Its keys exist app-wide
+`updateConfig`, so `TunOverrideKey` offers only keys outside it that work in Myntra's TUN. Its keys exist app-wide
 (`PatchClashConfig.tunOverride` with `tunOverrideKeys`, listed in the network page's TUN section as `OverrideEntry`
 rows and added from its last row, as a custom group's options are) for every profile, and per custom profile, whose own keys `ProfileOverrides.overAppTun` lays over the app-wide ones. MTU,
 congestion control, strict route and the route lists are such keys on desktop, so a profile's own values apply unless
@@ -165,7 +165,7 @@ Safe mode clears these extra inbounds and iptables, closes DNS listening and dis
 local overrides. The editor omits disabled alternate controllers and keeps listener completion.
 
 An open external controller always has a secret, because mihomo serves a controller with an empty one to every local
-user and, through CORS, to any page the user visits. `PatchClashConfig.secret` is that secret and it belongs to FlClash,
+user and, through CORS, to any page the user visits. `PatchClashConfig.secret` is that secret and it belongs to Myntra,
 as the address does: the task writes it over whatever the profile carries, and `UpdateParams.secret` hands the same value
 to a running Core, which restarts the controller when it changes. `ensureControllerSecret` keeps the pair consistent
 (an open controller gets a generated secret, a closed one drops it, so every opening rotates it) and runs where a
@@ -219,7 +219,7 @@ the check there does not hold against a same-account program, wherever the app i
 block or loosen strict mode; the app asks for an administrator through `osascript` instead. What no per-connection check
 closes is code running inside the app itself (injection, a debugger, the app driven by its arguments or its window),
 which a process of the same account can bring about on Windows, where nothing shields `Myntra.exe` from its own account.
-An account check cannot tell that from FlClash, so it remains a user-to-root or user-to-SYSTEM path, not a complete
+An account check cannot tell that from Myntra, so it remains a user-to-root or user-to-SYSTEM path, not a complete
 security fix. Linux has no host check. An open external controller is inside the same boundary: its secret is stored
 under the account, and `/upgrade` stays mounted (it fetches fixed MetaCubeX release URLs, not caller-chosen code).
 mihomo's `IsSafePath` does not hold the privileged Core's file access to the home directory against the account that
@@ -621,7 +621,7 @@ Quick Settings, notification, revoke, and Always-on VPN paths converge on the sa
   last command was a stop (on-demand suspension stops the service while `isStartProvider` stays true), and
   `AndroidManager` answers the rest with `setRunning(false)`. The report is read on the platform thread, where the
   commands arrive, so the revision and the intent it carries describe the same instant.
-- Android may create an Always-on `VpnService` through `onStartCommand()` without FlClash's bound-service path. The service
+- Android may create an Always-on `VpnService` through `onStartCommand()` without Myntra's bound-service path. The service
   sends the explicit, permission-protected `VPN_START_REQUESTED` broadcast to `ServiceBroadcastReceiver`, which routes it to
   `ServiceState.handleStartAction()` so Core/configuration and the normal binding are restored before TUN is treated as
   ready.
@@ -728,7 +728,7 @@ Dialer-loop events come from the fork's `component/proxydialer/patch.go`. mihomo
 back to its own proxy until the stack overflows, so a dial that asks the same `dialer-proxy` for an address it is
 already dialing through it fails with `ErrDialerLoop`. `core/hooks.go` reports each looping name at most once every
 three seconds as a priority event, which the app shows as an error notice whether or not logs are captured. The custom
-profile pages flag only the loops FlClash can follow on its own, through a group's own list or an `include-all-proxies`
+profile pages flag only the loops Myntra can follow on its own, through a group's own list or an `include-all-proxies`
 that no filter, exclude filter or exclude type narrows; what filters and providers pick, including provider proxies
 that carry their own `dialer-proxy`, is left to this guard.
 
@@ -916,18 +916,39 @@ country of the outbound IP. `lib/providers/fingerprint.dart` gathers four source
 
 The page never alters what a browser reports: it detects, and changes only settings of the system.
 
+## Conversations At Work
+
+`aiActivityStateProvider` (desktop) counts the conversations Claude, Codex and Antigravity have at work and the requests
+other programs send those vendors. `AiActivityCapsule` on Home and `lib/views/ai_activity/` show both. It only counts and
+warns: it holds back no connection, asks no vendor anything and opens no file that keeps a sign-in.
+
+- `AiMachineReader` (`lib/common/ai_talks.dart`) goes by the state each program writes down, since a long command leaves
+  a log untouched for minutes: `status` in Claude's `sessions/<pid>.json` while that process lives, the last turn marker
+  in a Codex rollout, `status` in Antigravity's `conversation_summaries.db`. A file date decides only where there is no
+  state. The turn marker is searched for at the ends of a rollout, and nothing else of it is kept. Subagents are counted
+  apart and raise no level. Orca and T3 Code keep their own copies of these folders, so a conversation is told by its id.
+- A vendor uses one host for models and quota alike, so `aiSoftwareOf` (`lib/common/ai_software.dart`) tells what a
+  request is for by the program that sends it. A program nobody listed still shows, under its own name. A vendor's own
+  programs and browsers do not, so a tool that asks for the quota through `claude` or `codex` cannot be told apart.
+- `AiCallMeter` sees connections, not requests: a new connection is one, and so is each upload on it after a silence.
+  The figure is a lower bound, worded as "about".
+- The count needs the sending program's name, and Concord's `strict` lookup finds one only for a rule that names a
+  program, which no app-routed profile has. `concordSettings` therefore always asks for `always`, and the desktop shows
+  no switch for it.
+- `AwayWork` counts the time something ran while nobody touched the computer. A gap between two looks is sleep, not work.
+
 ## UI Layer
 
 The UI comes in two layers, plus the app's own widgets:
 
-- `prism_ui`, a path dependency on the submodule `plugins/prism_ui` (repository `chen08209/prism_ui`), is the UI library; `prism_ui/lib/` paths in these docs are in that submodule: the components and design tokens that know nothing of FlClash. Shapes,
+- `prism_ui`, a path dependency on the submodule `plugins/prism_ui` (repository `chen08209/prism_ui`), is the UI library; `prism_ui/lib/` paths in these docs are in that submodule: the components and design tokens that know nothing of Myntra. Shapes,
   surfaces, motion, colors, the scaffold's layout (`PrismScaffold`, `ScaffoldBar`, `AppBar`), sheets, popups, list rows and groups, buttons, glass, and the glyph engine with the few
   glyphs the components draw themselves (`Glyphs`). It ships no app assets and names nothing from the app; its own
   shader goes with it as `packages/prism_ui/shaders/liquid_glass.frag`. A change to it lands and publishes there
   first, then this app moves its version constraint. Its `pubspec.yaml`
   is the boundary: it cannot import `package:fl_clash`, Riverpod, or
   anything else it does not declare.
-- `lib/ui/` is what FlClash adds on top: the app's glyphs (`AppGlyphs`), the fonts it bundles (`FontFamily`,
+- `lib/ui/` is what Myntra adds on top: the app's glyphs (`AppGlyphs`), the fonts it bundles (`FontFamily`,
   `toJetBrainsMono`), the illustrations of its empty pages (`NullStatusIllustration`), the delay colors,
   `ProfileIdProvider`, and the page chrome built on the package's slots: `Scaffold` in `ui/scaffold/` (search, sort
   mode, keywords, action folding, form sheet foot) and `ListItem` (rows that open a page, menu or dialog). Its barrel `ui/ui.dart` re-exports `prism_ui`, and `ui/icons/icons.dart` re-exports the
@@ -2004,7 +2025,7 @@ timeout back into `UpdatingKeys`, and do not widen the disconnect reset to every
 
 ## Safe Mode
 
-`--dart-define=SAFE_MODE=true` builds a FlClash that never changes the host network, so a development build can run
+`--dart-define=SAFE_MODE=true` builds a Myntra that never changes the host network, so a development build can run
 next to an installed one. It is a compile-time constant with two faces: `safeModeBuild` in `lib/common/constant.dart`
 for the process-wide handles that exist before the provider container, and `safeModeProvider` in
 `lib/providers/app.dart` for everything reached through Riverpod, which is also what tests override. Settings are never
@@ -2395,7 +2416,7 @@ NDK version stands in for the hook's cache.
 
 - `setup`: build-time harness for Go core artifacts and the Rust helper, driven by a Dart build hook; no runtime Dart API.
 - `rust_api`: runtime Flutter Rust Bridge FFI package built through Native Assets. See below.
-- `window`: desktop window control for Linux, macOS and Windows. Written for FlClash; replaced the
+- `window`: desktop window control for Linux, macOS and Windows. Written for Myntra; replaced the
   `window_manager` fork. See below.
 - `code_forge`: the text editor behind `EditorPage`, derived from upstream `code_forge`. See below.
 
@@ -2455,7 +2476,7 @@ folding, caret, gutter and pointer code sit in `lib/code_forge/code_area/` part 
   the fold, and a caret put there any other way opens it.
 - The controller reaches the mounted editor only through the `CodeForgeView` it attaches, which the editor's state
   implements by forwarding to its renderer.
-- FlClash supplies the suggestion popup, context menu and scrollbar; the package has no built-in versions of them.
+- Myntra supplies the suggestion popup, context menu and scrollbar; the package has no built-in versions of them.
   It also passes the vertical scroll controller, `sheetScrollController`, so the editor in a sheet grows and closes
   the sheet as a list does.
 - `Rope` keeps its length and line count between its own `insert` and `delete`, which every edit goes through, so
@@ -2689,7 +2710,7 @@ UTF-8 bytes rather than a `String` so that decoding them stays off the UI isolat
   shutdown kills the process before the Dart exit path runs. The package installer and uninstaller kill the app and
   then run `FlClash.exe --clear-stale-proxy`, the installer once the new files are in place; the runner loads
   `rust_api.dll` and calls its exported `flclash_clear_stale_proxy` before any engine starts, which turns off only a
-  proxy or `/flclash.pac` URL still set to FlClash's `127.0.0.1:<port>` with nothing listening on that port. In the app
+  proxy or `/flclash.pac` URL still set to Myntra's `127.0.0.1:<port>` with nothing listening on that port. In the app
   `SystemProxyQueue` (`lib/common/proxy.dart`) sets the system proxy when the Core starts with it on, and stops it on
   a stop or exit only when this run set it, since a stop also clears a proxy, PAC or auto-detect setting someone else
   made. Nothing is stored, so a launch leaves alone the proxy a crashed run left.

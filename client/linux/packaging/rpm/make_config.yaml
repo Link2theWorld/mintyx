@@ -1,7 +1,7 @@
-display_name: FlClash
+display_name: Myntra
 
-packager: chen08209
-packagerEmail: chen08209@gmail.com
+packager: Link2theWorld
+packagerEmail: i@fand.dev
 license: Other
 
 priority: optional
@@ -36,12 +36,12 @@ supported_mime_type:
   - x-scheme-handler/flclash
 
 keywords:
-  - FlClash
+  - Myntra
   - Clash
   - ClashMeta
   - Proxy
 
-generic_name: FlClash
+generic_name: Myntra
 
 group: Applications/Internet
 

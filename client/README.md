@@ -1,101 +1,137 @@
 <div align="center">
 
-<img src="assets/images/icon.png" alt="Myntra — Leak-Proof NaiveProxy Client for Windows, macOS, Linux, iOS and Android" width="88">
+<img src="assets/images/icon.png" alt="Myntra icon: IP leak protection for AI coding agents" width="88">
 
-# Myntra — Leak-Proof NaiveProxy Client
+# Myntra
 
-***Every packet through the veil, or none at all.***
+**The world wrote back.**
 
-**A leak-proof NaiveProxy client for Windows, macOS, Linux (deb- and rpm-based), Android and iOS (build it yourself); see [Supported systems](#supported-systems).** While connected, forced TUN strict routing and an OS-level WFP/pf/nftables firewall kill switch ensure every connection leaves through the tunnel or not at all—so neither a misbehaving app nor an AI agent can expose your real IP. [Limitations](#limitations) lists what it does not cover.
+Myntra is a free, open-source app for Windows and macOS that helps keep AI coding agents from leaking your real IP address. While it's connected, traffic goes through your own server by default, or the system firewall blocks it. You can also open that server like a desktop.
 
 **Use in mainland China and any fraud or abuse are prohibited.** See [Prohibited use](#prohibited-use).
 
-**Using AI apps on an Android phone is not recommended: your account may be banned.** See why in the
-[Android notes](android/README.md).
+**Using AI apps on an Android phone is not recommended: your account may be banned.** See the [Android notes](android/README.md).
 
-[![Latest Release](https://img.shields.io/github/v/release/Link2theWorld/Myntra?style=flat-square&color=7C6AF6)](https://github.com/Link2theWorld/Myntra/releases/latest)
-[![License](https://img.shields.io/github/license/Link2theWorld/Myntra?style=flat-square)](LICENSE)
-[![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20iOS%20%7C%20Android-555?style=flat-square)](#supported-systems)
-[![Core](https://img.shields.io/badge/core-Concord-555?style=flat-square)](https://github.com/concord-net/concord)
-[![GitHub Stars](https://img.shields.io/github/stars/Link2theWorld/Myntra?style=flat-square&color=E55A8E)](https://github.com/Link2theWorld/Myntra/stargazers)
+[![Latest release](https://img.shields.io/github/v/release/Link2theWorld/Myntra?style=flat-square&color=555)](https://github.com/Link2theWorld/Myntra/releases/latest)
+[![License](https://img.shields.io/github/license/Link2theWorld/Myntra?style=flat-square&color=555)](LICENSE)
 
-**English** · [简体中文](README_zh_CN.md)
+[普通话](README_zh_CN.md) · [粵語](README_yue.md) · **English** · [Русский](README_ru.md)
 
-[Why Myntra](#why-myntra) · [Quick start](#quick-start) · [Features](#features) · [Leak Protection](#how-the-leak-protection-works) · [Compare](#how-myntra-compares) · [FAQ](#faq) · [Knowledge Base](docs/README.md) · [llms.txt](llms.txt) · [Download](#download) · [Mintyx Server](https://github.com/Link2theWorld/mintyx)
+[Quick start](#quick-start) · [Download](#download) · [Features](#features) · [Limitations](#limitations) · [FAQ](#faq)
 
 </div>
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="snapshots/myntra-home-dark.png">
-    <img alt="Myntra home screen: a world map with the route from this computer through Tokyo and Singapore to London, above the connect button, exit IP, speed, routing and strict mode switches, and a row of server flags" src="snapshots/myntra-home.png" width="80%">
+    <img alt="Myntra's home screen with demo data: a world map shows the route traffic takes from this computer through Tokyo and Singapore to London. Below it are the connect button, exit IP, speed, routing and strict mode switches, and a row of server flags" src="snapshots/myntra-home.png" width="80%">
   </picture>
 </p>
 
 ## Why Myntra
 
-A system proxy only covers the programs that choose to honor it, and an ordinary TUN client still lets traffic slip
-past its rules: an app that binds the physical network adapter, a resolver that asks the ISP's DNS server, IPv6, or a
-WebRTC/STUN request over UDP. Any one of them reveals the machine's real IP address.
+You let an AI agent write code and run commands on your computer, and you don't read every line it runs. It may ignore
+your proxy settings, and so may any script it starts. Either one can bind your network adapter directly, query your
+ISP's DNS server, or send UDP outside the proxy. One connection like that is enough to expose your real IP address.
 
-Myntra is built for machines where you cannot vouch for every process, such as those running AI coding agents,
-scripts and other automated tools. It locks the network down rather than asking programs to cooperate: what does not
-go through the tunnel is blocked by the operating system's firewall.
+So Myntra doesn't count on programs to behave. While it's connected, whatever doesn't go through the tunnel is blocked
+by the operating system's firewall. [Limitations](#limitations) lists what it can't cover.
 
 ## Quick start
 
-You can start with no server and never type a command. The server comes from
-[Mintyx](https://github.com/Link2theWorld/mintyx), by the same author, whose deployer pairs it straight into Myntra on
-this computer.
+It is all clicking, with no commands to type. The red circles in the pictures mark what to click or fill in.
 
-1. **Rent a VPS abroad.** Pick 64-bit Debian 12 or Ubuntu 24.04; any other 64-bit Linux with systemd works too. Note
-   the IP address, SSH port (usually 22) and root password your provider gives you.
-2. **Install Myntra first and open it once.** See [Download](#download). On first launch, approve the administrator
-   prompt: it installs the kill switch. Myntra has to be there before you deploy, so the deployer can add the server
-   to it.
-3. **Run the Mintyx deployer on the same computer.** Download and open `mintyx-deploy` as
-   [Mintyx's quick start](https://github.com/Link2theWorld/mintyx#quick-start) describes, enter the IP, port and
-   password, and click **Connect**. Leave **Choose a client** on Myntra, pick the server's region and click
-   **Deploy**. A few minutes later the page reads **Added to Myntra on this computer**: the server and its line are in
-   Myntra. The panel's admin password is shown only this once, so save it.
-4. **Connect.** Back in Myntra, click the big round button on the home page. When the route on the map starts to flow,
-   the lock on it is closed and the exit IP is your server's, you are done.
+### Step 1: Rent a server
 
-From then on, manage the server in **Profiles › Servers**, for example to see whether it is healthy or to add a
-visitor for a family member's device. You do not need the deployer again.
+A server (also called a VPS) is a computer in a data center that stays on all the time, rented by the month. Websites
+see you in whichever country it is in.
 
-The deployer sets up one VLESS + REALITY line. It needs no domain or certificate and carries UDP itself, which is
-enough for most people. For NaiveProxy, have a domain that points at the server (not behind a CDN proxy such as
-Cloudflare's) and enter it under **Domain (optional)** when you deploy. The deployer then also makes a NaiveProxy line
-and a Hysteria2 line on the same domain to carry UDP, and adds both to Myntra. The panel gets their certificate from
-Let's Encrypt and renews it before it expires, so you need no certificate files. If your provider's console has a
-security group, allow TCP 80 there along with the two ports the deployer's result page names.
+One choice matters when you order: pick **Debian 13** as the system. Fedora 45 connects too, but the server's App Center
+does not work on it, so you could not install Claude Code and the like there.
 
-For a server you deployed before (its panel must be Mintyx v0.8.0 or later), open **Profiles › Servers › Lines**, click
-**Add line**, and add a NaiveProxy line and a Hysteria2 line on the same domain, each with **Certificate** set to **Get
-automatically**. Tap the banner that appears once a line is made to use it on this computer.
+Then find these three things in the provider's email or console and write them down:
+
+| Write down | What it looks like |
+| --- | --- |
+| IP address | Four numbers, such as `203.0.113.8` |
+| SSH port | Usually `22` |
+| root password | Sent by the provider, or the one you set when ordering |
+
+### Step 2: Install Myntra
+
+Open the [download page](https://github.com/Link2theWorld/Myntra/releases/latest) and get the one file for your computer:
+
+- **Windows**: the file ending in `windows-amd64-setup.exe`. Double-click it to install. If "Windows protected your PC"
+  appears, click **More info**, then **Run anyway**.
+- **Mac** (M1 or newer): the file ending in `macos-arm64.dmg`. Open it, drag Myntra into Applications, then open Myntra
+  from Applications.
+
+On first launch your computer asks for administrator approval. Allow it: this installs the kill switch. For any other
+computer, see [Download](#download).
+
+### Step 3: Fill in three things and let it install
+
+On Myntra's home page, scroll down and click **Deploy with Mintyx**.
+
+<p align="center"><img src="snapshots/quickstart-1-en.png" alt="Myntra's home page with no server yet, the Deploy with Mintyx button circled in red" width="640"></p>
+
+Enter what you wrote down in step 1: ① the IP address, ② the root password, then ③ click **Deploy**. Leave the rest
+alone; change the port only if yours is not 22.
+
+<p align="center"><img src="snapshots/quickstart-2-en.png" alt="The deploy window: 1 is the IP address, 2 is the password, 3 is the Deploy button" width="380"></p>
+
+Wait a few minutes and keep Myntra open. When it says **Server deployed**, it is ready: ① click **Copy password** and
+keep it somewhere safe, as it is shown only this once; ② click **Done**.
+
+<p align="center"><img src="snapshots/quickstart-3-en.png" alt="The finished window: 1 is Copy password, 2 is Done" width="400"></p>
+
+### Step 4: Click the big round button
+
+Back on the home page, click the big round button in the middle. When the line on the map starts to move, the little lock
+is closed and the IP on the left is your server's, you are connected.
+
+<p align="center"><img src="snapshots/quickstart-4-en.png" alt="The home page once connected, with demo data: a line on the map runs from this computer to Tokyo, and the big round button is circled in red" width="640"></p>
+
+From then on, just open Myntra and click that button.
 
 ### Troubleshooting
 
-- **The deployer says Myntra is not installed, or pairing timed out.** Install and open Myntra, then click
-  **Try pairing again** on the deployer's page.
-- **Websites will not load once connected.** If your provider's console has a "security group" or "firewall", allow
-  the TCP port the deployer's page names there too.
+- **Connected, but websites will not load.** On your provider's website, find the "security group" or "firewall" and allow
+  the TCP port shown in the window when the deployment finished (usually 443).
 - **Printers, NAS or screen casting stopped working.** The LAN is blocked by default; add those devices to the LAN
   allowlist in Settings › General, as [Features](#features) explains.
-- **Chinese websites will not open in Global mode.** The server has **Block traffic to mainland China** on, as servers
-  deployed with earlier versions of Mintyx do by default. To reach Chinese websites through the server without
-  revealing your real IP, open that server's **Manage › Panel settings** and turn it off under **Traffic rules**; if
-  traffic passes through a relay, turn it off on every Mintyx server along the way. **China direct** opens them too,
+- **Chinese websites will not open.** The server probably has **Block traffic to mainland China** on, as servers deployed
+  with earlier versions do by default. In that server's **Manage › Panel settings**, turn it off under **Traffic rules**;
+  if traffic passes through a relay, turn it off on every Mintyx server along the way. **China direct** opens them too,
   but those sites then see your real IP, including when an AI agent on this computer visits them.
-- **A server reads Needs pairing again.** Open the deployer, connect to that server with the address and SSH port
-  Myntra shows, leave the client on Myntra, tick **Re-pair only** and click **Deploy**. The panel keeps its accounts,
-  lines and visitors; it is only paired with Myntra again.
+- **A server reads Needs pairing again.** In **Profiles › Servers**, click **Re-pair server** on it and enter the server's
+  password once more. Its accounts, lines and visitors stay as they are.
+
+<details>
+<summary><b>More: family devices, NaiveProxy, servers you already have, the standalone deployer</b></summary>
+
+- **Managing the server.** **Profiles › Servers** shows whether it is healthy and lets you add a visitor for a family
+  member's device.
+- **Other systems.** Any other 64-bit Linux with systemd works too.
+- **NaiveProxy.** By default you get one VLESS + REALITY line. It needs no domain or certificate and carries UDP itself,
+  which is enough for most people. For NaiveProxy, have a domain that points at the server (not behind a CDN proxy such as
+  Cloudflare's) and enter it under **Domain pointing to this VPS** when you deploy. That adds a NaiveProxy line and a
+  Hysteria2 line on the same domain to carry UDP, and the panel gets and renews their certificate from Let's Encrypt. If
+  your provider has a security group, also allow TCP 80 and the ports of these two lines.
+- **Servers you deployed before.** With a panel on Mintyx v0.8.0 or later, open **Profiles › Servers › Lines**, click
+  **Add line**, and add a NaiveProxy line and a Hysteria2 line on the same domain, each with **Certificate** set to **Get
+  automatically**. Tap the banner that appears once a line is made to use it on this computer.
+- **Deploying outside Myntra.** There is also a standalone deployer; see
+  [Mintyx's quick start](https://github.com/Link2theWorld/mintyx#quick-start). Install Myntra on the same computer and
+  open it once first, so the deployer can add the server to it. If it says Myntra is not installed or pairing timed out,
+  open Myntra and click **Try pairing again**.
+
+</details>
 
 ## Features
 
-- **NaiveProxy client.** Connects to a NaiveProxy server over HTTPS (HTTP/2) or QUIC, using Chromium's network stack
-  through [cronet-go](https://github.com/SagerNet/cronet-go), so the traffic looks like a browser's.
+### Leak protection
+
 - **Kill switch at the firewall.** Windows Filtering Platform on Windows, pf on macOS, and nftables on Linux
   (Myntra Concord) block everything outside the TUN (including forwarded container and VM traffic on Linux). The block
   holds from boot until Myntra takes over and stays in place if the core crashes. Disconnecting or
@@ -103,19 +139,59 @@ automatically**. Tap the banner that appears once a line is made to use it on th
   Only a pause goes unflagged: disconnected, or with a core that has no administrator rights, the home page and the
   tray icon show a red warning. Strict mode, on the home page and in Settings › General, keeps the block whenever Myntra is not connected; then only an administrator can
   let traffic out directly or turn strict mode off.
+- **TUN always on, strict route forced.** There is no system-proxy-only mode to fall back to.
+- **IPv6 blocked.** No IPv6 path exists for traffic to escape by.
+- **DNS resolved on the server side.** Lookups go into the tunnel; TCP connections hand the domain to the server, and
+  plain DNS on port 53 outside the tunnel is blocked.
+- **WebRTC and other UDP.** NaiveProxy cannot carry UDP, so Myntra sends UDP (QUIC, WebRTC, games) through a
+  Hysteria2, TUIC or Hysteria node on the same server, sharing one exit IP. Without such a node, UDP is refused. In
+  China direct mode, UDP to mainland-China destinations goes straight out.
 - **Local network blocked by default.** The router's admin page, NAS, printers and screen casting are blocked too.
   Add the devices you use to the LAN allowlist in Settings › General. Finding screen casting targets, AirPlay devices
   and printers also needs 224.0.0.251 and 239.255.255.250, and AirDrop needs fe80::/10.
 - **WSL 2 covered on Windows.** A machine policy pins WSL 2 to VirtioProxy networking, so Linux programs connect
   through Windows and meet the same block (ping does not work inside WSL), and the Hyper-V firewall holds back WSL
   guests that still come up in NAT. Myntra warns when the installed WSL is too old for either; run `wsl --update`.
-- **TUN always on, strict route forced.** There is no system-proxy-only mode to fall back to.
-- **IPv6 blocked.** No IPv6 path exists for traffic to escape by.
-- **DNS resolved on the server side.** Lookups go into the tunnel; TCP connections hand the domain to the server, and
-  plain DNS on port 53 outside the tunnel is blocked.
-- **No WebRTC leak.** NaiveProxy cannot carry UDP, so Myntra sends UDP (QUIC, WebRTC, games) through a Hysteria2,
-  TUIC or Hysteria node on the same server, sharing one exit IP. Without such a node, UDP is refused, never sent
-  directly.
+
+### My Fingerprint
+
+On Windows x64 and Apple silicon Macs, see what sites and programs can read from this computer and whether it fits the
+exit. One button sets the system time zone, language and region to those of the exit, or of a persona you pick (a preset
+country, time zone and language).
+
+A privacy group shows whether location and ad tracking are on, what the computer is called and which input methods it
+has; one that sends what you type to its maker is marked as high risk. It also lists root certificates added to this
+computer, says whose they are and whether a computer in the exit's country would normally have them, removes one on request, and warns
+you when the certificate of China's academic access channel is there, since that channel can decrypt what goes through
+it. The browser check opens a page served by this computer; it only reads and does not alter the browser.
+
+### Conversations at work
+
+On Windows and macOS, the home page shows how many conversations Claude, Codex and Antigravity are running at once, in
+three levels whose numbers you can change. A page behind it lists the other programs that connect to them, such as
+coding apps, quota monitors, relays and scripts, with about how often. It only counts and warns, and reads the programs'
+own records on this computer; no vendor publishes a number that is safe.
+
+### Your server, opened like a desktop
+
+- **Your own servers, managed in Myntra.** Servers deployed and paired with [Mintyx](https://github.com/Link2theWorld/mintyx)
+  appear in Profiles › Servers. The overview says whether a server is fine and what needs fixing, and its lines,
+  visitors, exits and routing, apps, attack records and logs are managed there too, with no browser.
+- **A desktop for each server.** On a wide window each server is a desktop like macOS, where each function and each of
+  the server's apps opens in its own window and Activity Monitor charts CPU, memory, disk and network use. On Mintyx
+  v0.9.1 or later the desktop also opens terminals and starts installed software from its icon. On Mintyx v1.0.0 or
+  later, files, Docker, websites, processes, traffic and speed tests each have a window, with no commands to type.
+- **Claude Code, Codex and Hermes Agent on your server.** Install them from the server's App Center. Claude Code and
+  Codex have buttons to sign in, change the model, update and choose the folder to start in; the conversation itself
+  stays in the terminal, and you bring your own account. The buttons need Myntra 4.2.0 or later, and Mintyx
+  v1.0.0 or later on the server. The kill switch protects the computer Myntra runs on, not the server.
+- **Login keys and backups.** On a Mac, sign in to panels with a login key and Touch ID; backups can carry the server
+  pairings, sealed with a backup password, and a restore can bring back the servers alone.
+
+### Protocols and routing
+
+- **NaiveProxy built in.** Myntra connects to a NaiveProxy server over HTTPS (HTTP/2) or QUIC, using Chromium's network
+  stack through [cronet-go](https://github.com/SagerNet/cronet-go).
 - **Two routing modes behind one switch.** Global (the default) sends everything to the server; China direct lets
   mainland-China destinations, and the overseas Tencent servers WeChat uses abroad, go straight out and sends the rest
   to the server. If Chinese websites will not open in Global mode, your server is probably blocking them (many servers
@@ -126,21 +202,6 @@ automatically**. Tap the banner that appears once a line is made to use it on th
   disconnects, beside the exit IP, the speed, and the switches for routing and strict mode. Each server is a flag: press
   one to move there or to change its protocol. Press the exit on the map to see which protocol its server uses to reach
   it, once that server is paired. Add a server by pasting a share link.
-- **My Fingerprint (Windows and macOS).** See what sites and programs can read from this computer and whether it fits
-  the exit. One button sets the system time zone, language and region to those of the exit, or of a persona you pick.
-  A privacy group shows whether location and ad tracking are on, what the computer is called and which input methods it
-  has; one that sends what you type to its maker is marked as high risk. It also lists root certificates added to this
-  computer, says whose they are and whether they fit a local of the exit's country, removes one on request, and warns
-  you when the certificate of China's academic access channel is there, since that channel can decrypt what goes through
-  it. The browser check opens a page served by this computer; it reads what the browser reports and never changes it.
-- **Your own servers, managed in Myntra.** Servers deployed and paired with [Mintyx](https://github.com/Link2theWorld/mintyx)
-  appear in Profiles › Servers. The overview says whether a server is fine and what needs fixing, and its lines,
-  visitors, exits and routing, apps, attack records and logs are managed there too, with no browser. On a wide
-  window each server is a desktop like macOS, where each function and each of the server's apps opens in its own
-  window and Activity Monitor charts CPU, memory, disk and network use; on Mintyx v0.9.1 or later the desktop also
-  opens terminals and starts installed software from its icon. On a Mac, sign in to panels with a login key and
-  Touch ID; backups can carry the server pairings, sealed with a backup password, and a restore can bring back the
-  servers alone.
 
 ## How the leak protection works
 
@@ -156,11 +217,13 @@ automatically**. Tap the banner that appears once a line is made to use it on th
 What may still leave outside the tunnel: loopback, DHCP and neighbour discovery, the devices on your LAN allowlist,
 and the core's own connections, to your server and the few listed under [Limitations](#limitations).
 
+The [knowledge base](docs/README.md) goes into more detail.
+
 ## How Myntra compares
 
 | Capability | Myntra | Standard Clash clients | Typical commercial VPN |
 | --- | --- | --- | --- |
-| **Bypass-proof firewall kill switch** | OS-level WFP (Windows), pf (macOS) &amp; nftables (Linux), survives core crash &amp; boot | Usually TUN routing only; apps can bind physical NIC | App-managed, varies by vendor |
+| **Firewall kill switch** | OS-level WFP (Windows), pf (macOS) &amp; nftables (Linux), survives core crash &amp; boot | Usually TUN routing only; apps can bind physical NIC | App-managed, varies by vendor |
 | **NaiveProxy (Chromium stack)** | Built-in via `cronet-go` (HTTP/2 &amp; QUIC) | Usually not built in | Rarely supported |
 | **UDP / WebRTC protection** | Paired same-host Hysteria2 / TUIC node, or hard-refused | Depends on proxy &amp; user rules | VPN tunnel only |
 | **WSL 2 coverage (Windows)** | VirtioProxy policy + Hyper-V firewall guard | Often leaks over NAT | Often requires manual config |
@@ -182,7 +245,7 @@ Give the NaiveProxy node and its UDP node the same server address and Myntra pai
 
 ## FAQ
 
-### How do I stop an AI agent from leaking my real IP?
+### How do I stop an AI agent from leaking my real IP address?
 
 Run the agent on a computer where Myntra is connected, under a standard user account. Claude Code, Codex, Cursor or a
 script can ignore proxy settings, bind the physical adapter or open its own UDP sockets, and the firewall still drops
@@ -234,15 +297,19 @@ While Myntra is still installed, turning strict mode off in its settings is all 
 
 ### Is Myntra a VPN? Do I need my own server?
 
-It is a proxy client that captures all traffic in a TUN, so it covers the whole computer the way a VPN with a kill
-switch does. It brings no servers, so you need one of your own. The easiest way is to deploy one with
+It is not a VPN service: it brings no servers, so you need one of your own. It captures all traffic in a TUN, so it
+covers the whole computer the way a VPN with a kill switch does. The easiest way to set up a server is to deploy it with
 [Mintyx](https://github.com/Link2theWorld/mintyx), as [Quick start](#quick-start) shows. For NaiveProxy, add a
 Hysteria2 or TUIC node on the same host to carry UDP.
 
-### How is Myntra different from other Clash clients?
+### How is Myntra different from Clash clients?
 
 Myntra is built to keep traffic inside the tunnel. It has no system-proxy mode: TUN and strict routing stay on, the
 firewall blocks traffic that escapes the tunnel, and LAN access is blocked by default. NaiveProxy is built in.
+
+### Is this related to Myntra, the fashion store?
+
+No. Myntra (this project) is not affiliated with Myntra, the fashion store in India.
 
 ## Prohibited use
 
@@ -302,8 +369,8 @@ Get the latest build from [GitHub Releases](https://github.com/Link2theWorld/Myn
 
 | Platform | File |
 | --- | --- |
-| Windows 10 and later, x64 | `Myntra-<version>-windows-amd64-setup.exe`, or the `-portable.zip` |
-| macOS 12 and later, Apple silicon | `Myntra-<version>-macos-arm64.dmg` |
+| Windows 10 and later, x64 | `Myntra-Concord-<version>-windows-amd64-setup.exe`, or the `-portable.zip` |
+| macOS 12 and later, Apple silicon | `Myntra-Concord-<version>-macos-arm64.dmg` |
 
 The platforms below stay on Myntra Concord 3.5.0 and get no later releases; download them from the
 [3.5.0 release page](https://github.com/Link2theWorld/Myntra/releases/tag/concord-v3.5.0). Their in-app updates and the Linux package repositories stay on 3.5.0 too.
@@ -397,8 +464,8 @@ building the Android app.
 
 - The firewall rules need administrator rights to install, and a process with the same rights can remove them. Run
   agents and untrusted tools as a standard user.
-- On macOS the pf rules let connections owned by root pass, because the core runs as root. A program running as root
-  can therefore bypass the kill switch.
+- On macOS, version 4.1.1 and later let out only Myntra's own core. Intel Macs stay on 3.5.0, whose pf rules let every
+  connection owned by root pass, so on those Macs a program running as root can bypass the kill switch.
 - On macOS the kill switch needs an administrator account and the app in Applications, not run from its disk image.
 - The core takes commands only from the Myntra app installed beside it, or on macOS the app its administrator copy
   was installed from, which it recognises by its file, so that check is only as strong as the permissions on the app's
@@ -431,8 +498,11 @@ building the Android app.
 - Servers, profiles and the LAN allowlist are yours to edit, so an agent running as you can edit them too: it can add
   a server it controls, which then sees your real IP, or allow your router, which tells any program your public IP
   over UPnP or NAT-PMP. Strict mode keeps the LAN allowlist to the networks it was turned on with.
-- Connections accepted from outside, and their replies, are not blocked. Health checks of a group's `DIRECT` members,
-  and geodata downloads the core makes before the tunnel is up, go out directly.
+- On Windows, connections accepted from outside, and their replies, are not blocked. On macOS, since 4.1.1, other
+  devices may be unable to reach file sharing or remote login on the Mac while the block is on, unless they are on the
+  LAN allowlist.
+- Health checks of a group's `DIRECT` members, and geodata downloads the core makes before the tunnel is up, go out
+  directly.
 - **Linux packaging scope:** Linux stays on **Myntra Concord** 3.5.0 and gets no later releases. It ships for `x86_64` only: a GPG-signed `.rpm`
   for Fedora (`Myntra-Concord-<version>-linux-amd64.rpm`, signing fingerprint `E229C704ABB90E2264DB55830AA57416EDF040CF`)
   and a `.deb` for Debian 13 and Ubuntu 26.04 only (`Myntra-Concord-<version>-linux-amd64.deb`); AppImage and `arm64`
@@ -490,6 +560,8 @@ Myntra is released under the [GPL-3.0 license](LICENSE).
 
 ## 联系 · Contact
 
-问题和建议请提 [Issue](https://github.com/Link2theWorld/Myntra/issues)，也欢迎 Pull Request；其他事情请发邮件到 [i@fand.dev](mailto:i@fand.dev)。
+用法和功能建议请到[讨论区](https://github.com/Link2theWorld/Myntra/discussions)，软件出错请提 [Issue](https://github.com/Link2theWorld/Myntra/issues/new/choose)，也欢迎 Pull Request；其他事情请发邮件到 [i@fand.dev](mailto:i@fand.dev)。
 
-Questions and suggestions: open an [issue](https://github.com/Link2theWorld/Myntra/issues); pull requests are welcome. Anything else: [i@fand.dev](mailto:i@fand.dev).
+Questions and feature ideas: [Discussions](https://github.com/Link2theWorld/Myntra/discussions). Bugs: open an [issue](https://github.com/Link2theWorld/Myntra/issues/new/choose). Pull requests are welcome. Anything else: [i@fand.dev](mailto:i@fand.dev).
+
+<p align="center"><a href="https://github.com/Link2theWorld">Link to the World</a></p>

@@ -10151,4 +10151,89 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get fingerprintRootUnplacedTip => '看不出是哪个国家的。';
+
+  @override
+  String get aiTalks => '正在对话';
+
+  @override
+  String aiTalkCount(int count) {
+    return '$count 条';
+  }
+
+  @override
+  String get aiLevelCalm => '正常';
+
+  @override
+  String get aiLevelBusy => '有点多';
+
+  @override
+  String get aiLevelDanger => '危险';
+
+  @override
+  String aiSubtasks(int count) {
+    return '子任务 $count';
+  }
+
+  @override
+  String aiTalkRange(int from, int to) {
+    return '$from–$to 条';
+  }
+
+  @override
+  String aiTalksFrom(int count) {
+    return '$count 条以上';
+  }
+
+  @override
+  String get aiLimits => '调整数字';
+
+  @override
+  String aiLimitUpTo(Object level) {
+    return '$level：最多';
+  }
+
+  @override
+  String get aiAwayWork => '你不在时还在跑';
+
+  @override
+  String aiHours(int count) {
+    return '$count 小时';
+  }
+
+  @override
+  String get aiManyAccounts => '同一家挂了多个账号';
+
+  @override
+  String aiAccountCount(int count) {
+    return '$count 个';
+  }
+
+  @override
+  String get aiBehind => '后台请求';
+
+  @override
+  String get aiBehindWindow => '最近 10 分钟';
+
+  @override
+  String get aiBehindNone => '没有别的软件在连';
+
+  @override
+  String aiCallCount(int count) {
+    return '约 $count 次';
+  }
+
+  @override
+  String get aiCallRelay => '危险：拿你的登录去转发';
+
+  @override
+  String get aiCallQuota => '用你的登录查剩余额度';
+
+  @override
+  String get aiCallCoding => '编程软件发的请求';
+
+  @override
+  String get aiCallScript => '程序直接发的请求';
+
+  @override
+  String get aiCallOther => '其他软件发的请求';
 }

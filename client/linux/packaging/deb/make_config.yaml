@@ -1,8 +1,8 @@
-display_name: FlClash
+display_name: Myntra
 package_name: FlClash
 maintainer:
-  name: chen08209
-  email: chen08209@gmail.com
+  name: Link2theWorld
+  email: i@fand.dev
 
 priority: optional
 section: x11
@@ -27,12 +27,12 @@ supported_mime_type:
   - x-scheme-handler/flclash
 
 keywords:
-  - FlClash
+  - Myntra
   - Clash
   - ClashMeta
   - Proxy
 
-generic_name: FlClash
+generic_name: Myntra
 
 categories:
   - Network

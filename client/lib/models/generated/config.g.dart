@@ -92,6 +92,8 @@ _AppSettingProps _$AppSettingPropsFromJson(
         ),
       ) ??
       const {},
+  aiCalmTalks: (json['aiCalmTalks'] as num?)?.toInt() ?? 3,
+  aiBusyTalks: (json['aiBusyTalks'] as num?)?.toInt() ?? 5,
   fingerprintPersona: $enumDecodeNullable(
     _$FingerprintPersonaEnumMap,
     json['fingerprintPersona'],
@@ -136,6 +138,8 @@ Map<String, dynamic> _$AppSettingPropsToJson(_AppSettingProps instance) =>
       'serviceOrder': instance.serviceOrder,
       'disabledServices': instance.disabledServices,
       'tableColumnWidths': instance.tableColumnWidths,
+      'aiCalmTalks': instance.aiCalmTalks,
+      'aiBusyTalks': instance.aiBusyTalks,
       'fingerprintPersona':
           _$FingerprintPersonaEnumMap[instance.fingerprintPersona],
     };

@@ -310,6 +310,10 @@ abstract class AppSettingProps with _$AppSettingProps {
     @Default([]) List<String> disabledServices,
     @Default({}) Map<String, Map<String, double>> tableColumnWidths,
 
+    /// The most AI conversations at once that count as calm, then as busy.
+    @Default(3) int aiCalmTalks,
+    @Default(5) int aiBusyTalks,
+
     /// Null compares with the exit instead.
     @JsonKey(unknownEnumValue: JsonKey.nullForUndefinedEnumValue)
     FingerprintPersona? fingerprintPersona,

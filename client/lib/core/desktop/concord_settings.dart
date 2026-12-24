@@ -15,7 +15,9 @@ extension ConcordSettings on UpdateParams {
       if (!patch) ('tun', 'tun', {'enable': tun.enable && savedProfile}),
       ('mixed-port', 'mixedPort', mixedPort),
       ('allow-lan', 'allowLan', allowLan),
-      ('find-process-mode', 'findProcessMode', findProcessMode.name),
+      // Strict mode looks a program up only for a rule that names one, and the
+      // rules an app-routed profile gets name none.
+      ('find-process-mode', 'findProcessMode', FindProcessMode.always.name),
       if (!patch) ('mode', 'mode', _routing(savedProfile).name),
       ('log-level', 'logLevel', logLevel.name),
       ('ipv6', 'ipv6', ipv6),
