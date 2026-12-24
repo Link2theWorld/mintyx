@@ -174,7 +174,7 @@ build/caddy-naive/build.sh --check
 
 ## Feedback &amp; Contact
 
-Found a bug or want to propose a feature? Open an [Issue](https://github.com/Link2theWorld/mintyx/issues) or submit a Pull Request. For everything else, email [i@fand.dev](mailto:i@fand.dev).
+Found a bug or want to propose a feature? Open an [Issue](https://github.com/Link2theWorld/mintyx/issues) or submit a Pull Request. To ask how something works or talk ideas over, use the [Discussions](https://github.com/Link2theWorld/Myntra/discussions) shared with Myntra. For everything else, email [i@fand.dev](mailto:i@fand.dev).
 
 ## License
 

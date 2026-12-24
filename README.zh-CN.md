@@ -171,6 +171,7 @@ build/caddy-naive/build.sh --check
 ## 反馈与联系
 
 遇到问题或想要新功能，请在 [Issues](https://github.com/Link2theWorld/mintyx/issues) 提出；欢迎提 Pull Request。
+不会用、想聊聊想法，可以到和 Myntra 共用的[讨论区](https://github.com/Link2theWorld/Myntra/discussions)。
 其他事情可以发邮件到 [i@fand.dev](mailto:i@fand.dev)。
 
 ## 许可证
