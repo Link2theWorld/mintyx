@@ -88,7 +88,7 @@ For Myntra, install and open it once on the same computer before you deploy, so 
 
 If a server reads **Needs pairing again** in Myntra, connect to it in the deployer with the address and SSH port Myntra shows, leave the client on Myntra, tick **Re-pair only** and click **Deploy**. Its visitors and lines stay as they are; the server is only paired with Myntra again. See [Deployer Guide](docs/deployer.md#重新配对到-myntra).
 
-**Server requirements**: 64-bit Linux (`x86_64` or `arm64`) with `systemd`, accessible via `root` or a `sudo`-capable user. When renting a VPS, Debian 12 or Ubuntu 24.04 is the easiest pick.
+**Server requirements**: 64-bit Linux (`x86_64` or `arm64`) with `systemd`, accessible via `root` or a `sudo`-capable user. When renting a VPS, Debian 13 or Fedora 45 is the easiest pick.
 
 ## What's Inside
 

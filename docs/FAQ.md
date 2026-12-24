@@ -11,7 +11,7 @@ Mintyx is written completely from scratch in Go and React with zero code or data
 Yes. `mintyx import-3xui` reads `/etc/x-ui/x-ui.db` in read-only mode (never modifying 3x-ui), previews changes before applying, backs up `mintyx.db`, and imports VLESS REALITY, VLESS XHTTP, Hysteria2, TCP dokodemo-door tunnels, clients, quotas, outbounds, and routing rules so existing client share links keep working. See [import-3xui.md](import-3xui.md).
 
 ### What server OS does Mintyx require?
-Any 64-bit Linux VPS (`x86_64` or `arm64`) running `systemd` with `root` or `sudo` SSH access. Debian 12 or Ubuntu 24.04 is the simplest choice.
+Any 64-bit Linux VPS (`x86_64` or `arm64`) running `systemd` with `root` or `sudo` SSH access. Debian 13 or Fedora 45 is the simplest choice.
 
 ### Do I need a domain name to use Mintyx?
 Not for VLESS + REALITY—the deployer sets up a working VLESS + REALITY line automatically with no domain or certificate files. Provide a domain pointing directly at your VPS (not behind a CDN proxy) only if you want automatic Let's Encrypt **NaiveProxy + Hysteria2** lines.

@@ -88,7 +88,7 @@ Windows 上双击 exe；macOS 上双击解压 zip，再双击 `mintyx-deploy`。
 
 Myntra 里的服务器显示“需要重新配对”时，用部署器连上这台服务器（地址和 SSH 端口填 Myntra 里显示的那两项），客户端选 Myntra，勾上“只重新配对”，点“开始部署”。访客和线路保持原样，只把服务器重新配对到 Myntra，见[部署器说明](docs/deployer.md#重新配对到-myntra)。
 
-服务器要求：使用 systemd 的 64 位 Linux（x86_64 或 arm64），用 root 或能 sudo 的用户登录。买 VPS 时系统选 Debian 12 或 Ubuntu 24.04 最省心。
+服务器要求：使用 systemd 的 64 位 Linux（x86_64 或 arm64），用 root 或能 sudo 的用户登录。买 VPS 时系统选 Debian 13 或 Fedora 45 最省心。
 
 ## 面板里有什么
 
