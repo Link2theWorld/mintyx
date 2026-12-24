@@ -23,7 +23,7 @@ Repository layout:
 
 ## 2. Deployment & Server Requirements
 
-- Target VPS: 64-bit Linux (`x86_64` or `arm64`) with `systemd` and `root` or `sudo` SSH access (Debian 13 or Fedora 45 recommended).
+- Target VPS: 64-bit Linux (`x86_64` or `arm64`) with `systemd` and `root` or `sudo` SSH access (Debian 13 recommended; the Apps page needs a system that uses apt, so it does not work on Fedora).
 - Option A — Inside Myntra (recommended for Myntra users): Open **Add Server → Deploy New Server**, enter VPS IP, SSH port, credentials, region, and optional domain (pointing directly to the VPS with no CDN proxy). Myntra pulls `mintyx-linux-{amd64,arm64}` directly from GitHub Releases, checks SHA-256, installs Xray-core, Caddy, and `mintyx-link`, and pairs straight into Myntra.
 - Option B — Standalone `mintyx-deploy` (Windows `.exe`, macOS `.zip`, Linux `.tar.gz`) or standalone server binary (`mintyx-linux-amd64` / `mintyx-linux-arm64`) from `https://github.com/Link2theWorld/mintyx/releases`. Also includes a non-interactive CLI (`docs/deployer.md`) and full HTTP API (`API.md`) for scripts and AI agents.
 - Cloud firewall / security groups: Allow the TCP port reported on the result page; when deploying with a domain for NaiveProxy + Hysteria2, also allow TCP 80 (Let's Encrypt) and the Hysteria2 UDP port.
