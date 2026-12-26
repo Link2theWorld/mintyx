@@ -130,6 +130,19 @@ class DNSHijackingItem extends ConsumerWidget {
   }
 }
 
+class KillSwitchItem extends ConsumerWidget {
+  const KillSwitchItem({super.key});
+
+  @override
+  Widget build(BuildContext context, ref) {
+    return _vpnToggle(
+      title: (l) => l.systemLockdown,
+      select: (state) => state.killSwitch,
+      update: (state, value) => state.copyWith(killSwitch: value),
+    );
+  }
+}
+
 class TunStackItem extends ConsumerWidget {
   const TunStackItem({super.key});
 

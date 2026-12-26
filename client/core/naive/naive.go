@@ -27,6 +27,9 @@ import (
 	sN "github.com/sagernet/sing/common/network"
 )
 
+// Built says whether this core can dial a naive node.
+const Built = true
+
 type Naive struct {
 	*outbound.Base
 	option    *Option

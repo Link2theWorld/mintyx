@@ -30,7 +30,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get profile => '프로필';
 
   @override
-  String get profiles => '프로필';
+  String get profiles => '서버';
 
   @override
   String get tools => '설정';
@@ -103,9 +103,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get expireTime => '만료 시간';
-
-  @override
-  String get nullProfileDesc => '프로필을 추가하여 시작하세요';
 
   @override
   String get settings => '설정';
@@ -317,7 +314,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get sendFromPhoneConfirmTitle => '휴대폰에서 받은 링크를 가져올까요?';
 
   @override
-  String get shareQrcodeTip => '다른 기기의 Myntra로 스캔하면 이 프로필을 가져올 수 있습니다.';
+  String get shareQrcodeTip => '다른 기기의 Myntra로 스캔하면 같은 서버를 추가할 수 있습니다.';
 
   @override
   String get qrcodeTooLongTip => '이 링크는 너무 길어 QR 코드로 만들 수 없습니다. 링크 복사를 사용하세요.';
@@ -327,7 +324,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String createProfileFromUrlTip(Object url) {
-    return '$url에서 프로필을 만드시겠습니까?';
+    return '$url을(를) 내 서버에 추가할까요?';
   }
 
   @override
@@ -913,7 +910,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get loose => '넓게';
 
   @override
-  String get profilesSort => '프로필 정렬';
+  String get profilesSort => '정렬';
 
   @override
   String get start => '시작';
@@ -1186,7 +1183,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get disclaimerLimitsContent =>
-      '킬 스위치와 지문 확인은 실제 IP 주소가 노출될 가능성을 줄여 줍니다. 그러나 익명성, 사이트나 서비스 또는 다른 사람이 사용자를 알아보지 못하는 것, 계정이 정지되지 않는 것을 보장하지는 않습니다.\n\n예를 들어 다음과 같은 경우에는 보호할 수 없습니다.\n• 관리자 권한이 있는 프로그램은 킬 스위치를 해제할 수 있습니다.\n• 중국 직결 모드에서는 직접 연결되는 사이트와 앱이 실제 IP 주소를 볼 수 있습니다.\n• 엄격 모드가 꺼져 있으면 연결을 끊거나 종료한 뒤 트래픽이 직접 나갑니다.\n• iOS 버전에는 킬 스위치와 엄격 모드가 없습니다. Android 버전에는 엄격 모드가 없으며, 킬 스위치는 시스템 설정에서 직접 켜야 합니다.\n• Android 휴대전화의 앱은 언어, 시간대, SIM 정보를 읽을 수 있고 VPN이 켜져 있는지도 알 수 있습니다. 계정이 정지될 수 있으므로 Android 휴대전화에서 AI 앱을 사용하는 것은 권장하지 않습니다.\n\n신원이 드러나면 신변이 위험해질 수 있는 경우 본 소프트웨어에만 의존하지 마세요.';
+      '킬 스위치와 지문 확인은 실제 IP 주소가 노출될 가능성을 줄여 줍니다. 그러나 익명성, 사이트나 서비스 또는 다른 사람이 사용자를 알아보지 못하는 것, 계정이 정지되지 않는 것을 보장하지는 않습니다.\n\n예를 들어 다음과 같은 경우에는 보호할 수 없습니다.\n• 관리자 권한이 있는 프로그램은 킬 스위치를 해제할 수 있습니다.\n• 중국 직결 모드에서는 직접 연결되는 사이트와 앱이 실제 IP 주소를 볼 수 있습니다.\n• 엄격 모드가 꺼져 있으면 연결을 끊거나 종료한 뒤 트래픽이 직접 나갑니다.\n• iOS 버전에는 엄격 모드가 없으며, 킬 스위치는 로컬 네트워크, 통화, 푸시 알림을 막지 않습니다. Android 버전에는 엄격 모드가 없으며, 킬 스위치는 시스템 설정에서 직접 켜야 합니다.\n• Android 휴대전화의 앱은 언어, 시간대, SIM 정보를 읽을 수 있고 VPN이 켜져 있는지도 알 수 있습니다. 계정이 정지될 수 있으므로 Android 휴대전화에서 AI 앱을 사용하는 것은 권장하지 않습니다.\n\n신원이 드러나면 신변이 위험해질 수 있는 경우 본 소프트웨어에만 의존하지 마세요.';
 
   @override
   String get disclaimerSystemTitle => '컴퓨터에 적용되는 변경';
@@ -2170,7 +2167,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get restorePanelPairingsSkip => '건너뛰기';
 
   @override
-  String get addProfile => '프로필 추가';
+  String get addProfile => '서버 추가';
 
   @override
   String get delayTest => '지연 테스트';
@@ -2767,7 +2764,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get retry => '다시 시도';
 
   @override
-  String get invalidProfileQrcode => '이 QR 코드에는 프로필 링크가 없습니다';
+  String get invalidProfileQrcode => '이 QR 코드에는 서버 링크가 없습니다';
 
   @override
   String get dnsQueries => 'DNS 쿼리';
@@ -4673,7 +4670,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get homeTipServers =>
-      '공유 링크를 붙여 넣어 서버를 추가하거나 「프로필」에서 구독을 가져오세요. 탭하면 전환됩니다.';
+      '링크를 붙여 넣어 서버를 추가하세요. 다른 방법은 「서버」 페이지에 있습니다. 탭하면 전환됩니다.';
 
   @override
   String get homeTipNext => '다음';
@@ -4848,9 +4845,6 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get panelRestoreUnreadable =>
       '이 백업의 서버 연결 정보 중 일부를 읽을 수 없어 복원하지 않았습니다.';
-
-  @override
-  String get xrayRunning => 'Xray 실행 중';
 
   @override
   String get xrayStopped => 'Xray 중지됨';
@@ -5085,15 +5079,15 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String get importAsProfile => '프로필로 가져오기';
+  String get importAsProfile => '내 서버에 추가';
 
   @override
   String importVisitorTip(String name) {
-    return '$name의 구독을 프로필에 추가할까요?';
+    return '$name의 링크를 내 서버에 추가할까요?';
   }
 
   @override
-  String get profileAlreadyAdded => '이미 프로필에 있습니다';
+  String get profileAlreadyAdded => '이미 내 서버에 있습니다';
 
   @override
   String get visitorQuotaReached => '한도 초과';
@@ -6028,7 +6022,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String panelVisitorDeleteProfilesTip(String names) {
-    return '이 기기의 프로필에서 “$names”도 삭제할까요? 이 방문자의 키를 사용했기 때문에 더 이상 연결할 수 없습니다.';
+    return '이 기기의 서버에서 “$names”도 삭제할까요? 이 방문자의 키를 사용했기 때문에 더 이상 연결할 수 없습니다.';
   }
 
   @override
@@ -7931,7 +7925,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String panelVisitorDeleteProfilesTipMany(String names) {
-    return '이 기기의 프로필에서 $names도 삭제할까요? 이 방문자의 키를 사용했기 때문에 더 이상 연결할 수 없습니다.';
+    return '이 기기의 서버에서 $names도 삭제할까요? 이 방문자의 키를 사용했기 때문에 더 이상 연결할 수 없습니다.';
   }
 
   @override
@@ -10479,6 +10473,10 @@ class AppLocalizationsKo extends AppLocalizations {
       'Android의 VPN 설정에서 Myntra의 ‘연결 유지 VPN’과 ‘VPN 없는 연결 차단’을 켜세요. 터널이 끊겨도 트래픽이 직접 나가지 않습니다.';
 
   @override
+  String get tunnelLockdownDesc =>
+      '터널이 끊기면 다시 연결될 때까지 트래픽을 막고, 직접 연결로 내보내지 않습니다. 로컬 네트워크, 통화, 푸시 알림은 영향을 받지 않습니다.';
+
+  @override
   String get openVpnSettings => 'VPN 설정 열기';
 
   @override
@@ -10700,7 +10698,7 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String get usageSeeRequests => '요청 보기';
+  String get usageSeeRequests => '연결 기록 보기';
 
   @override
   String get usageClear => '기록 지우기';
@@ -10725,4 +10723,58 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get requestsOngoing => '진행 중';
+
+  @override
+  String get trafficAmount => '사용량';
+
+  @override
+  String get trafficLog => '연결 기록';
+
+  @override
+  String get serversInUse => '접속에 사용';
+
+  @override
+  String get serversManaged => '내가 관리';
+
+  @override
+  String get addServerFirst => '첫 서버를 추가하세요';
+
+  @override
+  String get addServerHaveLink => '링크가 있어요';
+
+  @override
+  String get addServerHaveLinkHint => '제공업체나 친구에게 받은 링크를 붙여 넣기만 하면 됩니다';
+
+  @override
+  String get addServerOwn => '직접 만들기';
+
+  @override
+  String get addServerOwnHint => '먼저 클라우드 서버를 빌려야 합니다';
+
+  @override
+  String get addServerPaste => '링크 붙여 넣기';
+
+  @override
+  String get addServerPasteHint => '구독 링크 또는 공유 링크';
+
+  @override
+  String get addServerScan => 'QR 코드 스캔';
+
+  @override
+  String get addServerScanHint => '받은 코드에 카메라를 맞추세요';
+
+  @override
+  String get addServerScanImage => 'QR 코드 이미지 선택';
+
+  @override
+  String get addServerMore => '다른 방법';
+
+  @override
+  String get addServerFile => '파일 선택';
+
+  @override
+  String get addServerManual => '직접 입력';
+
+  @override
+  String get addServerPanel => '기존 Mintyx 패널 연결';
 }

@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"core/naive"
+
 	"github.com/metacubex/mihomo/adapter/outboundgroup"
 	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/constant/features"
@@ -45,6 +47,9 @@ func TestCompiledOutTypesFollowTheBuildTags(t *testing.T) {
 	}
 	if got := slices.Contains(compiledOutTypes, "zerotier"); got != features.NoZeroTier {
 		t.Errorf("zerotier left out = %v, want %v under no_zerotier", got, features.NoZeroTier)
+	}
+	if got := slices.Contains(compiledOutTypes, "naive"); got == naive.Built {
+		t.Errorf("naive left out = %v, want %v", got, !naive.Built)
 	}
 	if compiledOutFakeTCP != features.NoFakeTCP {
 		t.Errorf("faketcp left out = %v, want %v under no_fake_tcp", compiledOutFakeTCP, features.NoFakeTCP)
@@ -119,6 +124,28 @@ rules:
 				t.Errorf("UDP is carried by %s, want no carrier", carrier.Name())
 			}
 		})
+	}
+}
+
+// The phones' cores carry no Chromium stack.
+func TestLoadKeepsTheOtherNodesBesideANaiveOne(t *testing.T) {
+	withCompiledOut(t, "naive")
+	routeThroughProfile(t, `
+mode: global
+proxies:
+  - {name: Tokyo Naive, type: naive, server: 192.0.2.1, port: 443, username: a, password: b}
+  - {name: Tokyo HY2, type: hysteria2, server: 192.0.2.1, port: 443, password: b}
+  - {name: Osaka, type: http, server: 192.0.2.2, port: 443}
+proxy-groups:
+  - {name: Proxy, type: select, proxies: [Tokyo Naive, Tokyo HY2, Osaka]}
+rules:
+  - MATCH,Proxy
+`, nil)
+
+	for _, name := range []string{lockdownGroup, "Proxy"} {
+		if got := memberNames(t, name); !slices.Equal(got, []string{"Tokyo HY2", "Osaka"}) {
+			t.Errorf("%s holds %v, want the nodes this core can dial", name, got)
+		}
 	}
 }
 

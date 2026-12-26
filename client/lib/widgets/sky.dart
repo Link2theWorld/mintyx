@@ -233,6 +233,30 @@ class SkyCard extends StatelessWidget {
   }
 }
 
+/// Draws the cards and rows of [child] in the sky's own colors.
+class SkyTheme extends StatelessWidget {
+  const SkyTheme({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = SkyColors.of(context);
+    final theme = Theme.of(context);
+    return Theme(
+      data: theme.copyWith(
+        colorScheme: theme.colorScheme.copyWith(
+          surfaceBright: colors.paper,
+          surfaceContainer: colors.paper,
+          onSurface: colors.ink,
+          onSurfaceVariant: colors.inkMuted,
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
 /// The one ink capsule a screen is for.
 class SkyButton extends StatelessWidget {
   const SkyButton({

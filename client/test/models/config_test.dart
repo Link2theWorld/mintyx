@@ -319,6 +319,7 @@ void main() {
       expect(props.enable, true);
       expect(props.systemProxy, true);
       expect(props.ipv6, false);
+      expect(props.killSwitch, true);
       expect(props.dnsHijacking, false);
       expect(props.accessControlProps.enable, false);
     });
@@ -337,12 +338,14 @@ void main() {
         enable: false,
         systemProxy: false,
         ipv6: true,
+        killSwitch: false,
         accessControlProps: accessControl,
       );
       final restored = roundTrip(() => props.toJson(), VpnProps.fromJson);
       expect(restored.enable, false);
       expect(restored.systemProxy, false);
       expect(restored.ipv6, true);
+      expect(restored.killSwitch, false);
     });
   });
 

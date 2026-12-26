@@ -4,15 +4,21 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/panel_overview.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/providers/node_exits.dart';
 import 'package:fl_clash/providers/panel.dart';
 import 'package:fl_clash/providers/panel_admin.dart';
 import 'package:fl_clash/providers/panel_overview.dart';
+import 'package:fl_clash/providers/server_places.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
+import 'package:fl_clash/views/home_route.dart' show placeCountry;
+import 'package:fl_clash/views/home_servers.dart' show FlagDisc;
+import 'package:fl_clash/views/node_region.dart';
 import 'package:fl_clash/views/profiles/add_panel_server.dart';
 import 'package:fl_clash/views/profiles/panel/all_visitors.dart';
 import 'package:fl_clash/views/profiles/panel/common.dart';
 import 'package:fl_clash/views/profiles/panel_server.dart';
+import 'package:fl_clash/views/profiles/profiles.dart' show serverDiscSize;
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -127,7 +133,7 @@ class _PanelServersHeader extends ConsumerWidget {
       if (attention > 0) appLocalizations.panelServersNeedAttention(attention),
     ].join(' · ');
     return ListHeader(
-      title: appLocalizations.panelServers,
+      title: appLocalizations.serversManaged,
       caption: caption.isEmpty ? null : caption,
       actions: [
         IconButtonData(
@@ -229,13 +235,24 @@ class PanelServerItem extends ConsumerWidget {
         for (final note in warnings) TextSpan(text: '$note · ', style: warning),
         TextSpan(
           text: [
-            appLocalizations.xrayRunning,
             appLocalizations.panelLinesCount(status.lineCount),
             appLocalizations.panelVisitorsCount(status.clientCount),
             status.total.traffic.show,
           ].join(' · '),
         ),
       ],
+    );
+  }
+
+  String? _countryOfHost(WidgetRef ref) {
+    final places = ref.watch(serverPlacesProvider);
+    return ref.watch(
+      nodeExitsProvider.select((exits) {
+        for (final place in places) {
+          if (place.host == server.host) return placeCountry(place, exits);
+        }
+        return null;
+      }),
     );
   }
 
@@ -256,6 +273,11 @@ class PanelServerItem extends ConsumerWidget {
         onPressed: () => openPanelServer(context, server),
         child: ListItem(
           minTileHeight: minHeight,
+          leading: FlagDisc(
+            country: countryInName(server.name) ?? _countryOfHost(ref),
+            glyph: AppGlyphs.dns,
+            size: serverDiscSize,
+          ),
           title: Text(
             server.name,
             maxLines: 1,

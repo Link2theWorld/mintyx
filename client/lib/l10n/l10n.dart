@@ -153,7 +153,7 @@ abstract class AppLocalizations {
   /// No description provided for @profiles.
   ///
   /// In en, this message translates to:
-  /// **'Profiles'**
+  /// **'Servers'**
   String get profiles;
 
   /// No description provided for @tools.
@@ -299,12 +299,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Expiration time'**
   String get expireTime;
-
-  /// No description provided for @nullProfileDesc.
-  ///
-  /// In en, this message translates to:
-  /// **'Add a profile to get started'**
-  String get nullProfileDesc;
 
   /// No description provided for @settings.
   ///
@@ -723,7 +717,7 @@ abstract class AppLocalizations {
   /// No description provided for @shareQrcodeTip.
   ///
   /// In en, this message translates to:
-  /// **'Scan with Myntra on another device to import this profile.'**
+  /// **'Scan with Myntra on another device to add the same server.'**
   String get shareQrcodeTip;
 
   /// No description provided for @qrcodeTooLongTip.
@@ -741,7 +735,7 @@ abstract class AppLocalizations {
   /// No description provided for @createProfileFromUrlTip.
   ///
   /// In en, this message translates to:
-  /// **'Do you want to create a profile from {url}?'**
+  /// **'Add {url} to your servers?'**
   String createProfileFromUrlTip(Object url);
 
   /// No description provided for @create.
@@ -1863,7 +1857,7 @@ abstract class AppLocalizations {
   /// No description provided for @profilesSort.
   ///
   /// In en, this message translates to:
-  /// **'Sort profiles'**
+  /// **'Sort'**
   String get profilesSort;
 
   /// No description provided for @start.
@@ -2391,7 +2385,7 @@ abstract class AppLocalizations {
   /// No description provided for @disclaimerLimitsContent.
   ///
   /// In en, this message translates to:
-  /// **'The kill switch and the fingerprint check lower the chance of exposing your real IP address. They do not guarantee that you are anonymous, that sites, services, or other people cannot recognize you, or that your accounts will not be banned.\n\nSome things are beyond its reach, for example:\n• A program with administrator rights can remove the kill switch.\n• In China direct mode, sites and apps that are reached directly see your real IP address.\n• Unless strict mode is on, traffic goes out directly after you disconnect or quit.\n• The iOS version has no kill switch or strict mode. The Android version has no strict mode, and its kill switch is one you turn on in the system settings.\n• On an Android phone, apps can read the language, time zone, and SIM details and can tell that a VPN is on. Using AI apps there is not recommended: your account may be banned.\n\nIf being identified would put you in danger, do not rely on the Software alone.'**
+  /// **'The kill switch and the fingerprint check lower the chance of exposing your real IP address. They do not guarantee that you are anonymous, that sites, services, or other people cannot recognize you, or that your accounts will not be banned.\n\nSome things are beyond its reach, for example:\n• A program with administrator rights can remove the kill switch.\n• In China direct mode, sites and apps that are reached directly see your real IP address.\n• Unless strict mode is on, traffic goes out directly after you disconnect or quit.\n• The iOS version has no strict mode, and its kill switch lets the local network, calls and push notifications through. The Android version has no strict mode, and its kill switch is one you turn on in the system settings.\n• On an Android phone, apps can read the language, time zone, and SIM details and can tell that a VPN is on. Using AI apps there is not recommended: your account may be banned.\n\nIf being identified would put you in danger, do not rely on the Software alone.'**
   String get disclaimerLimitsContent;
 
   /// No description provided for @disclaimerSystemTitle.
@@ -4089,7 +4083,7 @@ abstract class AppLocalizations {
   /// No description provided for @addProfile.
   ///
   /// In en, this message translates to:
-  /// **'Add profile'**
+  /// **'Add server'**
   String get addProfile;
 
   /// No description provided for @delayTest.
@@ -5181,7 +5175,7 @@ abstract class AppLocalizations {
   /// No description provided for @invalidProfileQrcode.
   ///
   /// In en, this message translates to:
-  /// **'This QR code doesn\'t contain a profile link'**
+  /// **'This QR code holds no server link'**
   String get invalidProfileQrcode;
 
   /// No description provided for @dnsQueries.
@@ -8391,7 +8385,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeTipServers.
   ///
   /// In en, this message translates to:
-  /// **'Paste a share link to add a server, or import a subscription in Profiles. Tap a server to switch to it.'**
+  /// **'Paste a link to add a server. There are more ways on the Servers page. Tap a server to switch to it.'**
   String get homeTipServers;
 
   /// No description provided for @homeTipNext.
@@ -8693,12 +8687,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Part of the server pairings in this backup could not be read and was left out.'**
   String get panelRestoreUnreadable;
-
-  /// No description provided for @xrayRunning.
-  ///
-  /// In en, this message translates to:
-  /// **'Xray running'**
-  String get xrayRunning;
 
   /// No description provided for @xrayStopped.
   ///
@@ -9075,19 +9063,19 @@ abstract class AppLocalizations {
   /// No description provided for @importAsProfile.
   ///
   /// In en, this message translates to:
-  /// **'Import as profile'**
+  /// **'Add to my servers'**
   String get importAsProfile;
 
   /// No description provided for @importVisitorTip.
   ///
   /// In en, this message translates to:
-  /// **'Add {name}\'s subscription to your profiles?'**
+  /// **'Add {name}\'s link to your servers?'**
   String importVisitorTip(String name);
 
   /// No description provided for @profileAlreadyAdded.
   ///
   /// In en, this message translates to:
-  /// **'Already in your profiles'**
+  /// **'Already in your servers'**
   String get profileAlreadyAdded;
 
   /// No description provided for @visitorQuotaReached.
@@ -10671,7 +10659,7 @@ abstract class AppLocalizations {
   /// No description provided for @panelVisitorDeleteProfilesTip.
   ///
   /// In en, this message translates to:
-  /// **'Also delete “{names}” from this device\'s profiles? It used this visitor\'s keys and can no longer connect.'**
+  /// **'Also delete “{names}” from this device\'s servers? It used this visitor\'s keys and can no longer connect.'**
   String panelVisitorDeleteProfilesTip(String names);
 
   /// No description provided for @panelVisitorRotateDoneHere.
@@ -13977,7 +13965,7 @@ abstract class AppLocalizations {
   /// No description provided for @panelVisitorDeleteProfilesTipMany.
   ///
   /// In en, this message translates to:
-  /// **'Also delete {names} from this device\'s profiles? They used this visitor\'s keys and can no longer connect.'**
+  /// **'Also delete {names} from this device\'s servers? They used this visitor\'s keys and can no longer connect.'**
   String panelVisitorDeleteProfilesTipMany(String names);
 
   /// No description provided for @panelQuotedName.
@@ -18455,6 +18443,12 @@ abstract class AppLocalizations {
   /// **'In Android’s VPN settings, turn on “Always-on VPN” and “Block connections without VPN” for Myntra. Traffic then can’t go out directly while the tunnel is down.'**
   String get systemLockdownDesc;
 
+  /// No description provided for @tunnelLockdownDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'If the tunnel is lost, traffic is held back while it reconnects, and never goes out directly. The local network, calls and push notifications are not affected.'**
+  String get tunnelLockdownDesc;
+
   /// No description provided for @openVpnSettings.
   ///
   /// In en, this message translates to:
@@ -18830,7 +18824,7 @@ abstract class AppLocalizations {
   /// No description provided for @usageSeeRequests.
   ///
   /// In en, this message translates to:
-  /// **'See requests'**
+  /// **'See network log'**
   String get usageSeeRequests;
 
   /// No description provided for @usageClear.
@@ -18880,6 +18874,114 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'In progress'**
   String get requestsOngoing;
+
+  /// No description provided for @trafficAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Usage'**
+  String get trafficAmount;
+
+  /// No description provided for @trafficLog.
+  ///
+  /// In en, this message translates to:
+  /// **'Network log'**
+  String get trafficLog;
+
+  /// No description provided for @serversInUse.
+  ///
+  /// In en, this message translates to:
+  /// **'For going online'**
+  String get serversInUse;
+
+  /// No description provided for @serversManaged.
+  ///
+  /// In en, this message translates to:
+  /// **'Managed by me'**
+  String get serversManaged;
+
+  /// No description provided for @addServerFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Add your first server'**
+  String get addServerFirst;
+
+  /// No description provided for @addServerHaveLink.
+  ///
+  /// In en, this message translates to:
+  /// **'I have a link'**
+  String get addServerHaveLink;
+
+  /// No description provided for @addServerHaveLinkHint.
+  ///
+  /// In en, this message translates to:
+  /// **'From a provider or a friend. Paste it and go.'**
+  String get addServerHaveLinkHint;
+
+  /// No description provided for @addServerOwn.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up my own'**
+  String get addServerOwn;
+
+  /// No description provided for @addServerOwnHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs a rented cloud server'**
+  String get addServerOwnHint;
+
+  /// No description provided for @addServerPaste.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste link'**
+  String get addServerPaste;
+
+  /// No description provided for @addServerPasteHint.
+  ///
+  /// In en, this message translates to:
+  /// **'A subscription or share link from your provider'**
+  String get addServerPasteHint;
+
+  /// No description provided for @addServerScan.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan QR code'**
+  String get addServerScan;
+
+  /// No description provided for @addServerScanHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Point the camera at the code you were given'**
+  String get addServerScanHint;
+
+  /// No description provided for @addServerScanImage.
+  ///
+  /// In en, this message translates to:
+  /// **'QR code from an image'**
+  String get addServerScanImage;
+
+  /// No description provided for @addServerMore.
+  ///
+  /// In en, this message translates to:
+  /// **'More ways'**
+  String get addServerMore;
+
+  /// No description provided for @addServerFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a file'**
+  String get addServerFile;
+
+  /// No description provided for @addServerManual.
+  ///
+  /// In en, this message translates to:
+  /// **'Fill in by hand'**
+  String get addServerManual;
+
+  /// No description provided for @addServerPanel.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect an existing Mintyx panel'**
+  String get addServerPanel;
 }
 
 class _AppLocalizationsDelegate

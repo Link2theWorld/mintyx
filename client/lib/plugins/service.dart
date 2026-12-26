@@ -191,9 +191,16 @@ class Service {
     return DateTime.fromMillisecondsSinceEpoch(ms);
   }
 
-  /// Whether Android itself blocks traffic outside the tunnel.
-  Future<bool> isLockdown() async {
-    return await methodChannel.invokeMethod<bool>('isLockdown') ?? false;
+  /// What the system itself does about traffic outside the tunnel. iOS also
+  /// tells `blocked`, while it brings back a tunnel that was lost.
+  Future<GuardState> systemGuardState() async {
+    if (system.isIOS) {
+      final state = await methodChannel.invokeMethod<String>('guardState');
+      return GuardState.values.asNameMap()[state] ?? GuardState.off;
+    }
+    return await methodChannel.invokeMethod<bool>('isLockdown') ?? false
+        ? GuardState.protected
+        : GuardState.off;
   }
 
   bool get hasListeners {

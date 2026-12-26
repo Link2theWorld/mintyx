@@ -94,6 +94,10 @@ final class ServicePlugin: NSObject, FlutterPlugin {
             tunnel.whenLoaded { [self] in
                 result(tunnel.runTime)
             }
+        case "guardState":
+            tunnel.whenLoaded { [self] in
+                result(tunnel.guardState.rawValue)
+            }
         case "syncState":
             guard let state = call.arguments as? String else {
                 result("Invalid shared state")
@@ -140,6 +144,15 @@ final class ServicePlugin: NSObject, FlutterPlugin {
     }
 }
 
+private extension NETunnelProviderSession {
+    /// To deliver a message to a stopped tunnel, iOS launches its process for
+    /// that alone, and then loses track of the next start: traffic stays held
+    /// although the tunnel is up.
+    var takesMessages: Bool {
+        status == .connected
+    }
+}
+
 /// Sends a Core call to the tunnel's Core while the tunnel is up, and to the
 /// app's own Core otherwise.
 final class CoreRouter {
@@ -150,7 +163,7 @@ final class CoreRouter {
         get {
             lock.lock()
             defer { lock.unlock() }
-            return current
+            return current?.takesMessages == true ? current : nil
         }
         set {
             lock.lock()
@@ -252,11 +265,18 @@ final class EventPump {
 
     func stop(detaching session: NETunnelProviderSession?) {
         generation += 1
-        try? session?.sendProviderMessage(TunnelMessage.detach.encode()) { _ in }
+        guard let session, session.takesMessages else {
+            return
+        }
+        try? session.sendProviderMessage(TunnelMessage.detach.encode()) { _ in }
     }
 
     private func poll(_ session: NETunnelProviderSession, _ current: Int) {
         guard current == generation else {
+            return
+        }
+        guard session.takesMessages else {
+            retry(session, current)
             return
         }
         do {

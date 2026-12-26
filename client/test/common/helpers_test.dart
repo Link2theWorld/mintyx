@@ -198,7 +198,7 @@ void main() {
     test('scales with width', () {
       expect(getProfilesColumns(300), 1);
       expect(getProfilesColumns(700), 2);
-      expect(getProfilesColumns(960), 3);
+      expect(getProfilesColumns(1020), 3);
     });
 
     test('caps at three columns', () {
@@ -207,8 +207,8 @@ void main() {
     });
 
     test('spacing costs a column at the breakpoint', () {
-      expect(getProfilesColumns(600), 2);
-      expect(getProfilesColumns(600, spacing: 14), 1);
+      expect(getProfilesColumns(680), 2);
+      expect(getProfilesColumns(680, spacing: 14), 1);
     });
 
     test('fits two padded cards, not three, near 900 dp', () {

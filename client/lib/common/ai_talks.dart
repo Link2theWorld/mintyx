@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:math' show max, min;
 
 import 'package:fl_clash/common/ai_callers.dart';
 import 'package:fl_clash/core/desktop/process_probe.dart';
@@ -46,7 +47,7 @@ const _accountsKept = Duration(days: 7);
 
 /// Longer than any line Codex writes after a turn ends.
 const _codexTail = 256 * 1024;
-const _codexHead = 4 * 1024;
+const _codexBlock = 4 * 1024;
 
 class AiMachineReader {
   AiMachineReader({
@@ -185,23 +186,25 @@ class AiMachineReader {
     return found ? (talks: talks, subtasks: subtasks) : null;
   }
 
-  /// Null once the last turn is over, else whether another conversation
-  /// started this one.
+  /// Null when no turn is open, else whether another conversation started it.
   bool? _isCodexTurnOpen(String path) {
     RandomAccessFile? file;
     try {
       file = File(path).openSync();
       final length = file.lengthSync();
-      final from = length > _codexTail ? length - _codexTail : 0;
-      file.setPositionSync(from);
-      final tail = latin1.decode(file.readSync(length - from));
-      final started = tail.lastIndexOf('"type":"task_started"');
-      if (tail.lastIndexOf('"type":"task_complete"') > started ||
-          tail.lastIndexOf('"type":"turn_aborted"') > started) {
-        return null;
+      final start = max(0, length - _codexBlock);
+      var tail = _readRange(file, start, length);
+      var open = _lastTurnOpen(tail);
+      if (open == null && start > 0) {
+        final from = max(0, length - _codexTail);
+        // Rejoin split markers before assuming a turn started outside the tail.
+        tail = _readRange(file, from, start) + tail;
+        open = _lastTurnOpen(tail);
       }
-      file.setPositionSync(0);
-      final head = latin1.decode(file.readSync(_codexHead));
+      if (open == false || (open == null && length <= _codexTail)) return null;
+      final head = tail.length == length
+          ? tail.substring(0, min(length, _codexBlock))
+          : _readRange(file, 0, _codexBlock);
       final source = _threadSource.firstMatch(head)?.group(1);
       return source != null
           ? source != 'user'
@@ -211,6 +214,20 @@ class AiMachineReader {
     } finally {
       file?.closeSync();
     }
+  }
+
+  static String _readRange(RandomAccessFile file, int start, int end) {
+    file.setPositionSync(start);
+    return latin1.decode(file.readSync(end - start));
+  }
+
+  static final _turnEvent = RegExp(
+    '"type":"(task_started|task_complete|turn_aborted)"',
+  );
+
+  static bool? _lastTurnOpen(String text) {
+    final marker = _turnEvent.allMatches(text).lastOrNull;
+    return marker == null ? null : marker[1] == 'task_started';
   }
 
   static final _threadSource = RegExp('"thread_source":"([a-z_]+)"');

@@ -37,6 +37,15 @@ iOS lib mode reuses the Android Dart path (`CoreLib`, `Service`, `AndroidManager
 - `hostOwnsTun` in `core/lockdown.go` covers Android and iOS: the host hands the Core its TUN, so the Core builds no TUN
   of its own and engages no kill switch. On Android `CoreLib.getGuardStatus` reports `protected` for a run the system
   holds under **Block connections without VPN**, which only a running `VpnService` can read (API 29 and later).
+- The iOS kill switch is `includeAllNetworks` plus an on-demand rule, both set by `TunnelController` from
+  `VpnProps.killSwitch`. The rule goes on only after a run has connected and off before the app stops the tunnel, or iOS
+  would start it again at once. In between, a lost tunnel leaves the run going and `ServicePlugin` reports `blocked`
+  until iOS has brought it back. Under it the `system` and `mixed` stacks do not work, so the tunnel uses `gvisor`.
+- Two things open that kill switch, both seen on a device. iOS lets traffic out for a second or two after a start that
+  reports a failure, so the extension retries inside `startTunnel` and reports one only for a start with nothing held
+  yet (`TunnelStart.reportsFailure`). And a provider message sent to a stopped tunnel launches its process for that
+  message alone, after which iOS mistakes the next connected run for a disconnected one and holds all traffic:
+  messages go only to a session whose status is `.connected`.
 - Dart's data directory is the App Group container so the tunnel reads the same profiles and providers. The SQLite
   database and the app Core's `cache.db` stay app-private: iOS kills a suspended app holding a lock on a file in a
   shared container, and the tunnel's Core holds the shared `cache.db`.

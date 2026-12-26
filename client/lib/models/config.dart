@@ -400,6 +400,9 @@ abstract class VpnProps with _$VpnProps {
     @Default(true) bool systemProxy,
     @Default(false) bool ipv6,
     @Default(false) bool dnsHijacking,
+
+    /// iOS only: Android and the desktops guard traffic by other means.
+    @Default(true) bool killSwitch,
     @Default(defaultAccessControlProps) AccessControlProps accessControlProps,
   }) = _VpnProps;
 

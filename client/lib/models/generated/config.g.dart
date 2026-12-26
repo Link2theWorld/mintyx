@@ -273,6 +273,7 @@ _VpnProps _$VpnPropsFromJson(Map<String, dynamic> json) => _VpnProps(
   systemProxy: json['systemProxy'] as bool? ?? true,
   ipv6: json['ipv6'] as bool? ?? false,
   dnsHijacking: json['dnsHijacking'] as bool? ?? false,
+  killSwitch: json['killSwitch'] as bool? ?? true,
   accessControlProps: json['accessControlProps'] == null
       ? defaultAccessControlProps
       : AccessControlProps.fromJson(
@@ -285,6 +286,7 @@ Map<String, dynamic> _$VpnPropsToJson(_VpnProps instance) => <String, dynamic>{
   'systemProxy': instance.systemProxy,
   'ipv6': instance.ipv6,
   'dnsHijacking': instance.dnsHijacking,
+  'killSwitch': instance.killSwitch,
   'accessControlProps': instance.accessControlProps,
 };
 

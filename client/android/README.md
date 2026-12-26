@@ -97,6 +97,7 @@ takes a few minutes. To update, pull, build again and install over the old versi
 
 - It runs the mihomo core, not the desktop's Concord. UDP is handled as on the desktop: it goes to a Hysteria2 or similar
   node on the same server, and is rejected when there is none.
+- The core has no NaiveProxy built in. The NaiveProxy nodes of a subscription are skipped and the rest work as usual.
 - There is no strict mode or My fingerprint page, and servers cannot be managed from the phone.
 - There is no LAN allowlist: LAN devices are reached directly while the kill switch is off, and none of them while it is
   on.

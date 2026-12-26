@@ -127,16 +127,25 @@ void main() {
     } catch (_) {}
   });
 
-  testWidgets('offers the QR code, file and link entries', (tester) async {
+  Future<void> openMore(WidgetTester tester) async {
+    await tester.tap(find.text(currentAppLocalizations.addServerMore));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('leads with the link and keeps the rare ways under one entry', (
+    tester,
+  ) async {
     final container = _containerFor(tester);
 
     await _openMenu(tester, container);
 
     final l10n = currentAppLocalizations;
-    expect(find.text(l10n.qrcode), findsOne);
-    expect(find.text(l10n.file), findsOne);
-    expect(find.text(l10n.link), findsOne);
-    expect(find.text(l10n.customProfile), findsNothing);
+    expect(find.text(l10n.addServerPaste), findsOne);
+    expect(find.text(l10n.addServerScanImage), findsOne);
+    expect(find.text(l10n.addServerFile), findsNothing);
+    await openMore(tester);
+    expect(find.text(l10n.addServerFile), findsOne);
+    expect(find.text(l10n.addServerManual), findsNothing);
     expect(tester.takeException(), null);
   });
 
@@ -145,20 +154,22 @@ void main() {
   ) async {
     final container = _containerFor(tester, concord: true);
     await _openMenu(tester, container);
+    final l10n = currentAppLocalizations;
     expect(
-      find.text(currentAppLocalizations.serviceUnavailable),
+      find.text(l10n.serviceUnavailable),
       Platform.isWindows || Platform.isLinux ? findsOneWidget : findsNothing,
     );
-    expect(find.text(currentAppLocalizations.file), findsOneWidget);
-    expect(find.text(currentAppLocalizations.link), findsOneWidget);
-    expect(find.text(currentAppLocalizations.customProfile), findsOneWidget);
+    expect(find.text(l10n.addServerPaste), findsOneWidget);
+    await openMore(tester);
+    expect(find.text(l10n.addServerFile), findsOneWidget);
+    expect(find.text(l10n.addServerManual), findsOneWidget);
   });
 
   testWidgets('the link entry opens the add-server sheet', (tester) async {
     final container = _containerFor(tester);
 
     await _openMenu(tester, container);
-    await tester.tap(find.text(currentAppLocalizations.link));
+    await tester.tap(find.text(currentAppLocalizations.addServerPaste));
     await tester.pumpAndSettle();
 
     expect(find.byType(AddServerForm), findsOne);
@@ -174,7 +185,8 @@ void main() {
     final container = _containerFor(tester);
 
     await _openMenu(tester, container);
-    await tester.tap(find.text(currentAppLocalizations.file));
+    await openMore(tester);
+    await tester.tap(find.text(currentAppLocalizations.addServerFile));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Could not read selected profile'), findsOne);

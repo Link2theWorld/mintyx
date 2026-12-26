@@ -104,13 +104,13 @@ From then on, just open Myntra and click that button.
   with earlier versions do by default. In that server's **Manage › Panel settings**, turn it off under **Traffic rules**;
   if traffic passes through a relay, turn it off on every Mintyx server along the way. **China direct** opens them too,
   but those sites then see your real IP, including when an AI agent on this computer visits them.
-- **A server reads Needs pairing again.** In **Profiles › Servers**, click **Re-pair server** on it and enter the server's
+- **A server reads Needs pairing again.** On the **Servers** page, under **Managed by me**, click **Re-pair server** on it and enter the server's
   password once more. Its accounts, lines and visitors stay as they are.
 
 <details>
 <summary><b>More: family devices, NaiveProxy, servers you already have, the standalone deployer</b></summary>
 
-- **Managing the server.** **Profiles › Servers** shows whether it is healthy and lets you add a visitor for a family
+- **Managing the server.** **Managed by me** on the **Servers** page shows whether it is healthy and lets you add a visitor for a family
   member's device.
 - **Other systems.** Any other 64-bit Linux with systemd works too.
 - **NaiveProxy.** By default you get one VLESS + REALITY line. It needs no domain or certificate and carries UDP itself,
@@ -118,7 +118,7 @@ From then on, just open Myntra and click that button.
   Cloudflare's) and enter it under **Domain pointing to this VPS** when you deploy. That adds a NaiveProxy line and a
   Hysteria2 line on the same domain to carry UDP, and the panel gets and renews their certificate from Let's Encrypt. If
   your provider has a security group, also allow TCP 80 and the ports of these two lines.
-- **Servers you deployed before.** With a panel on Mintyx v0.8.0 or later, open **Profiles › Servers › Lines**, click
+- **Servers you deployed before.** With a panel on Mintyx v0.8.0 or later, open the server from the **Servers** page, go to **Lines**, click
   **Add line**, and add a NaiveProxy line and a Hysteria2 line on the same domain, each with **Certificate** set to **Get
   automatically**. Tap the banner that appears once a line is made to use it on this computer.
 - **Deploying outside Myntra.** There is also a standalone deployer; see
@@ -172,10 +172,21 @@ three levels whose numbers you can change. A page behind it lists the other prog
 coding apps, quota monitors, relays and scripts, with about how often. It only counts and warns, and reads the programs'
 own records on this computer; no vendor publishes a number that is safe.
 
+### Traffic and the network log
+
+In the desktop app, click the speeds on the home page or open **Settings › Traffic**. Since 4.4.3, and on one page since
+4.4.4.
+
+- **Usage.** Charts a day, week, month or year, and lists what each app, server and site used. Pick an app to see
+  only the servers and sites it went to. Nothing is recorded until you choose **Start counting**. The record stays on this
+  computer, is left out of backups and can be cleared at any time. Hourly detail is kept for 35 days, then merged into days.
+- **Network log.** Shows which app sent each request, the site it went to and the server it used. Filter by app, server or
+  state, or search for a domain. Only the latest 2000 since Myntra was opened are kept, and none are written to disk.
+
 ### Your server, opened like a desktop
 
 - **Your own servers, managed in Myntra.** Servers deployed and paired with [Mintyx](https://github.com/Link2theWorld/mintyx)
-  appear in Profiles › Servers. The overview says whether a server is fine and what needs fixing, and its lines,
+  appear on the Servers page, under Managed by me. The overview says whether a server is fine and what needs fixing, and its lines,
   visitors, exits and routing, apps, attack records and logs are managed there too, with no browser.
 - **A desktop for each server.** On a wide window each server is a desktop like macOS, where each function and each of
   the server's apps opens in its own window and Activity Monitor charts CPU, memory, disk and network use. On Mintyx
@@ -232,7 +243,8 @@ The [knowledge base](docs/README.md) goes into more detail.
 
 ## Supported links
 
-Add servers by pasting share links in the add sheet, or import a subscription from the Profiles page.
+Click **+** on the home page and paste a subscription or share link. QR codes, files and the other ways are on the Servers
+page.
 
 ```text
 naive+https://user:password@example.com:443#Tokyo
@@ -403,8 +415,9 @@ does not limit any right GPL-3.0 grants you.
 | iOS | iOS 15 and later, iPhone and iPad | No download: build and sign it on a Mac with your own Apple developer account, as [ios/README.md](ios/README.md) explains | Rebuild from source yourself |
 | Android | Android 7.0 and later | `.apk` (arm64) from the [Android releases](https://github.com/Link2theWorld/Myntra/releases?q=android); see [android/README.md](android/README.md). **AI apps are not recommended on Android phones: your account may be banned** | Updated, with version numbers of its own |
 
-iOS and Android let no app set up a firewall of its own, so the phone apps have no strict mode. There is no kill switch
-on iOS, and on Android you turn it on in the system settings; see [Limitations](#limitations).
+iOS and Android let no app set up a firewall of its own, so the phone apps have no strict mode. The kill switch comes from
+the system: on iOS it is on from the start, and on Android you turn it on in the system settings; see
+[Limitations](#limitations).
 
 ### Get a release
 
@@ -476,7 +489,7 @@ carries a `SHA256SUMS` file and its signature.
 
 - **iOS:** there is no download, because the App Store lists VPN apps only from organizations. To use Myntra on an
   iPhone or iPad, build and sign it yourself with a Mac and a paid Apple developer account, as
-  [ios/README.md](ios/README.md) explains. The iOS app has no kill switch; see [Limitations](#limitations).
+  [ios/README.md](ios/README.md) explains. Disconnect Myntra before you install a newer build.
 - **Android:** download the `.apk` from the [Android releases](https://github.com/Link2theWorld/Myntra/releases?q=android),
   open it on the phone, then turn on the kill switch in the system settings, as
   [android/README.md](android/README.md) explains. Using AI apps such as Claude or ChatGPT on an Android phone is not
@@ -522,8 +535,9 @@ building the Android app.
   Program Files, the check sees which program is asking, not what code runs inside it, so a program running as you can
   still run its own code inside Myntra and command the core, which has administrator rights, from there. On macOS no
   install location makes the check hold against a program running as you.
-- iOS gives apps no firewall, so the iOS app has no kill switch and no strict mode: traffic goes through the tunnel
-  while connected and straight out while disconnected. [The iOS notes](ios/README.md#how-ios-differs) list the other
+- iOS gives apps no firewall, so the iOS app has no strict mode, and its kill switch relies on iOS itself: a lost tunnel
+  comes back by itself, and traffic is held back until then. The local network, calls and push notifications go around
+  it, and once you disconnect, traffic goes straight out. [The iOS notes](ios/README.md#how-ios-differs) list the other
   differences.
 - On Android the kill switch comes from the system, and you turn it on in Android's VPN settings. While it is off,
   traffic goes out directly after a disconnect or a failure. There is no strict mode either. Android apps can read the

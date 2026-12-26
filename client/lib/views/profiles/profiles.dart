@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/common/mintyx.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/panel.dart';
@@ -11,6 +10,8 @@ import 'package:fl_clash/providers/panel_overview.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
+import 'package:fl_clash/views/home_servers.dart' show FlagDisc;
+import 'package:fl_clash/views/node_region.dart';
 import 'package:fl_clash/views/profiles/custom/custom.dart';
 import 'package:fl_clash/views/profiles/extend/extend.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -20,8 +21,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'add.dart';
 import 'edit.dart';
+import 'first_server.dart';
 import 'panel_servers.dart';
 import 'preview.dart';
+
+const serverDiscSize = 40.0;
 
 double get _profileItemHeight {
   final measure = globalState.measure;
@@ -144,46 +148,15 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
                     ),
                   ),
                 ],
-          body: NullStatusSwitcher(
-            isEmpty: isEmpty,
-            nullStatus: NullStatus(
-              label: appLocalizations.nullTip(appLocalizations.profiles),
-              description: supportsPanels
-                  ? appLocalizations.mintyxDeployHint
-                  : appLocalizations.nullProfileDesc,
-              illustration: NullStatusIllustration.profile,
-              action: Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  if (supportsPanels)
-                    TonalButton(
-                      size: TonalButtonSize.bar,
-                      glyph: AppGlyphs.openExternal,
-                      label: appLocalizations.mintyxDeploy,
-                      onPressed: () =>
-                          openMintyxQuickStart(appLocalizations.localeName),
-                    ),
-                  AddProfileMenu(
-                    builder: (open) => TonalButton(
-                      size: TonalButtonSize.bar,
-                      glyph: AppGlyphs.addCircle,
-                      label: appLocalizations.addProfile,
-                      onPressed: open,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            child: _ProfilesGrid(
-              profiles: state.profiles,
-              currentProfileId: state.currentProfileId,
-              spacing: spacing,
-              revealsSelected: !picker,
-              showsServers: hasServers,
-            ),
-          ),
+          body: isEmpty
+              ? const FirstServer()
+              : _ProfilesGrid(
+                  profiles: state.profiles,
+                  currentProfileId: state.currentProfileId,
+                  spacing: spacing,
+                  revealsSelected: !picker,
+                  showsServers: hasServers,
+                ),
         );
         if (picker) {
           return scaffold;
@@ -191,7 +164,7 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
         return Stack(
           children: [
             const Positioned.fill(child: SkyBackdrop()),
-            scaffold,
+            SkyTheme(child: scaffold),
           ],
         );
       },
@@ -240,6 +213,14 @@ class _ProfilesGridState extends ConsumerState<_ProfilesGrid> {
     super.dispose();
   }
 
+  /// One kind of server alone needs no telling apart.
+  bool get _showsHeader => widget.showsServers && widget.profiles.isNotEmpty;
+
+  double get _headerHeight => _showsHeader
+      ? globalState.measure.textHeight(ListTextScope.of(context).header) +
+            listHeaderPaddingOf(context).bottom
+      : 0;
+
   double get _horizontalPadding => context.listInsets.margin;
 
   EdgeInsets get _padding => EdgeInsets.only(
@@ -269,7 +250,7 @@ class _ProfilesGridState extends ConsumerState<_ProfilesGrid> {
     }
     final height = _profileItemHeight;
     final row = index ~/ _columnsFor(width);
-    final atTop = row * (height + widget.spacing);
+    final atTop = _headerHeight + row * (height + widget.spacing);
     final atBottom = atTop + _padding.vertical + height - viewport;
     if (pixels >= atBottom && pixels <= atTop) {
       return null;
@@ -286,6 +267,7 @@ class _ProfilesGridState extends ConsumerState<_ProfilesGrid> {
     final rows = (widget.profiles.length / _columnsFor(size.width)).ceil();
     final extent =
         _padding.vertical +
+        _headerHeight +
         rows * _profileItemHeight +
         math.max(0, rows - 1) * widget.spacing;
     return _revealOffset(
@@ -325,10 +307,21 @@ class _ProfilesGridState extends ConsumerState<_ProfilesGrid> {
           key: profilesStoreKey,
           controller: _controller,
           slivers: [
+            if (_showsHeader)
+              SliverPadding(
+                padding: padding.copyWith(bottom: 0),
+                sliver: SliverToBoxAdapter(
+                  child: ListHeader(
+                    title: context.appLocalizations.serversInUse,
+                    atTop: true,
+                  ),
+                ),
+              ),
             SliverPadding(
-              padding: widget.showsServers
-                  ? padding.copyWith(bottom: 0)
-                  : padding,
+              padding: padding.copyWith(
+                top: _showsHeader ? 0 : null,
+                bottom: widget.showsServers ? 0 : null,
+              ),
               sliver: SliverGrid.builder(
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: columns,
@@ -396,7 +389,7 @@ class ProfileItem extends ConsumerWidget {
       title: appLocalizations.tip,
       message: TextSpan(
         text: users.isEmpty
-            ? appLocalizations.deleteTip(appLocalizations.profile)
+            ? appLocalizations.deleteTip(appLocalizations.server)
             : appLocalizations.providerInUse(
                 profile.realLabel,
                 users.map((item) => item.realLabel).join(', '),
@@ -442,8 +435,8 @@ class ProfileItem extends ConsumerWidget {
     }
     final appLocalizations = context.appLocalizations;
     return switch (profile.type) {
-      ProfileType.url => appLocalizations.remote,
-      ProfileType.file => appLocalizations.local,
+      ProfileType.url => appLocalizations.link,
+      ProfileType.file => appLocalizations.file,
       ProfileType.custom => appLocalizations.custom,
     };
   }
@@ -621,6 +614,15 @@ class ProfileItem extends ConsumerWidget {
         child: ListItem(
           key: Key(profile.id.toString()),
           minTileHeight: _profileItemHeight,
+          leading: FlagDisc(
+            country: countryInName(profile.realLabel),
+            glyph: switch (profile.type) {
+              ProfileType.url => AppGlyphs.link,
+              ProfileType.file => AppGlyphs.profiles,
+              ProfileType.custom => AppGlyphs.edit,
+            },
+            size: serverDiscSize,
+          ),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             spacing: 8,

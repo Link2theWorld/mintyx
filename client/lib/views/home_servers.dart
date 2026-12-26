@@ -454,9 +454,17 @@ void _openMenu(
 }
 
 class FlagDisc extends StatelessWidget {
-  const FlagDisc({super.key, required this.country, required this.size});
+  const FlagDisc({
+    super.key,
+    required this.country,
+    this.glyph = AppGlyphs.proxies,
+    required this.size,
+  });
 
   final String? country;
+
+  /// Stands in where no country is known.
+  final Glyph glyph;
   final double size;
 
   @override
@@ -480,7 +488,7 @@ class FlagDisc extends StatelessWidget {
         child: country == null
             ? Center(
                 child: GlyphIcon(
-                  AppGlyphs.proxies,
+                  glyph,
                   size: size * 0.47,
                   color: colors.inkMuted,
                 ),

@@ -1,18 +1,21 @@
 import 'dart:convert';
 
 import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/common/mintyx.dart';
 import 'package:fl_clash/common/panel.dart';
 import 'package:fl_clash/common/panel_client.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/panel.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
+import 'package:fl_clash/views/add_server.dart';
+import 'package:fl_clash/views/profiles/deploy_panel_server.dart';
+import 'package:fl_clash/views/profiles/first_server.dart';
 import 'package:fl_clash/views/profiles/panel/destinations.dart';
 import 'package:fl_clash/views/profiles/panel/visitors_detail.dart';
 import 'package:fl_clash/views/profiles/panel_server.dart';
 import 'package:fl_clash/views/profiles/profiles.dart';
 import 'package:fl_clash/widgets/widgets.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -104,7 +107,7 @@ void main() {
     return container;
   }
 
-  testWidgets('each panel shows Xray, its lines, visitors and traffic, or '
+  testWidgets('each panel shows its lines, visitors and traffic, or '
       'why it cannot be reached', (tester) async {
     panels.failures[_osaka.name] = const PanelException(
       status: 500,
@@ -113,13 +116,13 @@ void main() {
     await pumpProfiles(tester, profiles: [Profile.normal(label: 'mine')]);
     final l = currentAppLocalizations;
 
-    expect(find.text(l.panelServers), findsOneWidget);
+    expect(find.text(l.serversInUse), findsOneWidget);
+    expect(find.text(l.serversManaged), findsOneWidget);
     expect(find.text('mine'), findsOneWidget);
     expect(find.text('Tokyo'), findsOneWidget);
     expect(
       find.textContaining(
-        '${l.xrayRunning} · ${l.panelLinesCount(2)} · '
-        '${l.panelVisitorsCount(5)} · ',
+        '${l.panelLinesCount(2)} · ${l.panelVisitorsCount(5)} · ',
       ),
       findsOneWidget,
     );
@@ -135,8 +138,9 @@ void main() {
   ) async {
     await pumpProfiles(tester, servers: const [_tokyo]);
 
-    expect(find.byType(NullStatus), findsNothing);
+    expect(find.byType(FirstServer), findsNothing);
     expect(find.text('Tokyo'), findsOneWidget);
+    expect(find.text(currentAppLocalizations.serversInUse), findsNothing);
   });
 
   testWidgets('without panels the section is not shown', (tester) async {
@@ -146,7 +150,9 @@ void main() {
       servers: const [],
     );
 
-    expect(find.text(currentAppLocalizations.panelServers), findsNothing);
+    final l = currentAppLocalizations;
+    expect(find.text(l.serversInUse), findsNothing);
+    expect(find.text(l.serversManaged), findsNothing);
   });
 
   testWidgets('a panel opens its lines and visitors, each with a switch', (
@@ -310,22 +316,28 @@ void main() {
     expect(visitorLoads(), loads + 3);
   });
 
-  testWidgets('empty profiles screen on desktop leads with deploying a server '
-      'with Mintyx', (tester) async {
-    final opened = <Uri>[];
-    final launch = launchMintyxGuide;
-    launchMintyxGuide = (uri) async {
-      opened.add(uri);
-      return true;
-    };
-    addTearDown(() => launchMintyxGuide = launch);
+  testWidgets('with no server, asks for a link or sets one up', (tester) async {
     await pumpProfiles(tester, profiles: const [], servers: const []);
     final l = currentAppLocalizations;
 
-    expect(find.text(l.mintyxDeployHint), findsOneWidget);
-    expect(find.text(l.addProfile), findsOneWidget);
-    await tester.tap(find.text(l.mintyxDeploy));
-    expect(opened, [mintyxQuickStart('en')]);
+    expect(find.text(l.addServerFirst), findsOneWidget);
+    await tester.tap(find.text(l.addServerHaveLink));
+    await tester.pumpAndSettle();
+    expect(find.byType(AddServerForm), findsOneWidget);
+    Navigator.of(tester.element(find.byType(AddServerForm))).pop();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text(l.addServerMore));
+    await tester.pumpAndSettle();
+    expect(find.text(l.addServerFile), findsOneWidget);
+    expect(find.text(l.addServerPanel), findsOneWidget);
+    expect(find.text(l.addServerPaste), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text(l.addServerOwn));
+    await tester.pumpAndSettle();
+    expect(find.byType(DeployPanelServerSheet), findsOneWidget);
   });
 
   testWidgets('an SSH server runs lines and visitors over the tunnel, hides '

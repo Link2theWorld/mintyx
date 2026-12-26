@@ -30,7 +30,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get profile => 'Profil';
 
   @override
-  String get profiles => 'Profils';
+  String get profiles => 'Serveurs';
 
   @override
   String get tools => 'Réglages';
@@ -103,9 +103,6 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get expireTime => 'Date d’expiration';
-
-  @override
-  String get nullProfileDesc => 'Ajoutez un profil pour commencer';
 
   @override
   String get settings => 'Paramètres';
@@ -328,7 +325,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get shareQrcodeTip =>
-      'Scannez avec Myntra sur un autre appareil pour importer ce profil.';
+      'Scannez avec Myntra sur un autre appareil pour ajouter le même serveur.';
 
   @override
   String get qrcodeTooLongTip =>
@@ -339,7 +336,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String createProfileFromUrlTip(Object url) {
-    return 'Créer un profil à partir de $url ?';
+    return 'Ajouter $url à vos serveurs ?';
   }
 
   @override
@@ -952,7 +949,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get loose => 'Aérée';
 
   @override
-  String get profilesSort => 'Trier les profils';
+  String get profilesSort => 'Trier';
 
   @override
   String get start => 'Démarrer';
@@ -1237,7 +1234,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get disclaimerLimitsContent =>
-      'La coupure réseau et la vérification de l’empreinte réduisent le risque d’exposer votre adresse IP réelle. Elles ne garantissent ni que vous soyez anonyme, ni que les sites, les services ou d’autres personnes ne puissent pas vous reconnaître, ni que vos comptes ne soient pas bannis.\n\nCertains cas lui échappent, par exemple :\n• Un programme disposant des droits d’administrateur peut retirer la coupure réseau.\n• En mode « Chine en direct », les sites et les applications joints directement voient votre adresse IP réelle.\n• Si le mode strict est désactivé, le trafic sort directement après une déconnexion ou la fermeture du Logiciel.\n• La version iOS n’a ni coupure réseau ni mode strict. La version Android n’a pas de mode strict, et c’est à vous d’activer sa coupure réseau dans les réglages du système.\n• Sur un téléphone Android, les applications peuvent lire la langue, le fuseau horaire et les informations de la carte SIM, et savoir qu’un VPN est actif. Il est déconseillé d’y utiliser des applications d’IA : votre compte pourrait être banni.\n\nSi être identifié vous met en danger, ne comptez pas uniquement sur le Logiciel.';
+      'La coupure réseau et la vérification de l’empreinte réduisent le risque d’exposer votre adresse IP réelle. Elles ne garantissent ni que vous soyez anonyme, ni que les sites, les services ou d’autres personnes ne puissent pas vous reconnaître, ni que vos comptes ne soient pas bannis.\n\nCertains cas lui échappent, par exemple :\n• Un programme disposant des droits d’administrateur peut retirer la coupure réseau.\n• En mode « Chine en direct », les sites et les applications joints directement voient votre adresse IP réelle.\n• Si le mode strict est désactivé, le trafic sort directement après une déconnexion ou la fermeture du Logiciel.\n• La version iOS n’a pas de mode strict, et sa coupure réseau laisse passer le réseau local, les appels et les notifications push. La version Android n’a pas de mode strict, et c’est à vous d’activer sa coupure réseau dans les réglages du système.\n• Sur un téléphone Android, les applications peuvent lire la langue, le fuseau horaire et les informations de la carte SIM, et savoir qu’un VPN est actif. Il est déconseillé d’y utiliser des applications d’IA : votre compte pourrait être banni.\n\nSi être identifié vous met en danger, ne comptez pas uniquement sur le Logiciel.';
 
   @override
   String get disclaimerSystemTitle => 'Modifications apportées à l’ordinateur';
@@ -2256,7 +2253,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get restorePanelPairingsSkip => 'Passer';
 
   @override
-  String get addProfile => 'Ajouter un profil';
+  String get addProfile => 'Ajouter un serveur';
 
   @override
   String get delayTest => 'Test de délai';
@@ -2890,7 +2887,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get invalidProfileQrcode =>
-      'Ce code QR ne contient pas de lien de profil';
+      'Ce code QR ne contient pas de lien de serveur';
 
   @override
   String get dnsQueries => 'Requêtes DNS';
@@ -4912,7 +4909,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get homeTipServers =>
-      'Collez un lien de partage pour ajouter un serveur, ou importez un abonnement dans Profils. Touchez un serveur pour basculer.';
+      'Collez un lien pour ajouter un serveur. D’autres méthodes se trouvent dans la page Serveurs. Touchez un serveur pour basculer.';
 
   @override
   String get homeTipNext => 'Suivant';
@@ -5132,9 +5129,6 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get panelRestoreUnreadable =>
       'Une partie du jumelage des serveurs de cette sauvegarde n\'a pas pu être lue et a été ignorée.';
-
-  @override
-  String get xrayRunning => 'Xray en marche';
 
   @override
   String get xrayStopped => 'Xray arrêté';
@@ -5420,15 +5414,15 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String get importAsProfile => 'Importer comme profil';
+  String get importAsProfile => 'Ajouter à mes serveurs';
 
   @override
   String importVisitorTip(String name) {
-    return 'Ajouter l\'abonnement de $name à vos profils ?';
+    return 'Ajouter le lien de $name à vos serveurs ?';
   }
 
   @override
-  String get profileAlreadyAdded => 'Déjà dans vos profils';
+  String get profileAlreadyAdded => 'Déjà dans vos serveurs';
 
   @override
   String get visitorQuotaReached => 'Quota atteint';
@@ -6400,7 +6394,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String panelVisitorDeleteProfilesTip(String names) {
-    return 'Supprimer aussi « $names » des profils de cet appareil ? Il utilisait les clés de ce visiteur et ne peut plus se connecter.';
+    return 'Supprimer aussi « $names » des serveurs de cet appareil ? Il utilisait les clés de ce visiteur et ne peut plus se connecter.';
   }
 
   @override
@@ -8415,7 +8409,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String panelVisitorDeleteProfilesTipMany(String names) {
-    return 'Supprimer aussi $names des profils de cet appareil ? Ils utilisaient les clés de ce visiteur et ne peuvent plus se connecter.';
+    return 'Supprimer aussi $names des serveurs de cet appareil ? Ils utilisaient les clés de ce visiteur et ne peuvent plus se connecter.';
   }
 
   @override
@@ -11131,6 +11125,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Dans les réglages VPN d’Android, activez « VPN permanent » et « Bloquer les connexions sans VPN » pour Myntra. Le trafic ne sortira alors plus directement quand le tunnel est coupé.';
 
   @override
+  String get tunnelLockdownDesc =>
+      'Si le tunnel est perdu, le trafic est retenu pendant la reconnexion et ne sort jamais directement. Le réseau local, les appels et les notifications push ne sont pas concernés.';
+
+  @override
   String get openVpnSettings => 'Ouvrir les réglages VPN';
 
   @override
@@ -11357,7 +11355,7 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String get usageSeeRequests => 'Voir les requêtes';
+  String get usageSeeRequests => 'Voir le journal réseau';
 
   @override
   String get usageClear => 'Effacer le relevé';
@@ -11384,4 +11382,59 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get requestsOngoing => 'En cours';
+
+  @override
+  String get trafficAmount => 'Consommation';
+
+  @override
+  String get trafficLog => 'Journal réseau';
+
+  @override
+  String get serversInUse => 'Pour se connecter';
+
+  @override
+  String get serversManaged => 'Gérés par moi';
+
+  @override
+  String get addServerFirst => 'Ajoutez votre premier serveur';
+
+  @override
+  String get addServerHaveLink => 'J’ai un lien';
+
+  @override
+  String get addServerHaveLinkHint =>
+      'D’un fournisseur ou d’un ami. Collez-le, c’est prêt.';
+
+  @override
+  String get addServerOwn => 'Créer le mien';
+
+  @override
+  String get addServerOwnHint => 'Il faut d’abord louer un serveur cloud';
+
+  @override
+  String get addServerPaste => 'Coller un lien';
+
+  @override
+  String get addServerPasteHint => 'Lien d’abonnement ou de partage';
+
+  @override
+  String get addServerScan => 'Scanner un code QR';
+
+  @override
+  String get addServerScanHint => 'Visez le code que l’on vous a donné';
+
+  @override
+  String get addServerScanImage => 'QR depuis une image';
+
+  @override
+  String get addServerMore => 'Autres méthodes';
+
+  @override
+  String get addServerFile => 'Choisir un fichier';
+
+  @override
+  String get addServerManual => 'Saisir à la main';
+
+  @override
+  String get addServerPanel => 'Connecter un panneau Mintyx existant';
 }

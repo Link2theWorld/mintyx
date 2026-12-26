@@ -6,7 +6,7 @@
   "dashboard": "Home",
   "proxies": "Proxies",
   "profile": "Profile",
-  "profiles": "Profiles",
+  "profiles": "Servers",
   "tools": "Settings",
   "logs": "Logs",
   "resources": "Resources",
@@ -31,7 +31,6 @@
   "usedTraffic": "Used traffic",
   "totalTraffic": "Total traffic",
   "expireTime": "Expiration time",
-  "nullProfileDesc": "Add a profile to get started",
   "settings": "Settings",
   "language": "Language",
   "defaultText": "Default",
@@ -101,10 +100,10 @@
   "send": "Send",
   "sendFromPhonePageSent": "Sent. Confirm the import on the other device.",
   "sendFromPhoneConfirmTitle": "Import the link from your phone?",
-  "shareQrcodeTip": "Scan with Myntra on another device to import this profile.",
+  "shareQrcodeTip": "Scan with Myntra on another device to add the same server.",
   "qrcodeTooLongTip": "This link is too long for a QR code. Use Copy link instead.",
   "submit": "Submit",
-  "createProfileFromUrlTip": "Do you want to create a profile from {url}?",
+  "createProfileFromUrlTip": "Add {url} to your servers?",
   "create": "Create",
   "pleaseUploadValidQrcode": "Please upload a valid QR code",
   "blacklistMode": "Blacklist mode",
@@ -340,7 +339,7 @@
   "standard": "Standard",
   "ultra": "Ultra",
   "loose": "Loose",
-  "profilesSort": "Sort profiles",
+  "profilesSort": "Sort",
   "start": "Start",
   "runTime": "Run time",
   "stop": "Stop",
@@ -428,7 +427,7 @@
   "disclaimerResponsibilityTitle": "Your responsibility",
   "disclaimerResponsibilityContent": "Before using the Software, make sure it is lawful in your country or region, and follow the law there. You bear the legal responsibility for what you do with it and for what follows.\n\nYou choose and add the servers, subscriptions, nodes, configurations, rules, and scripts. Most of them come from third parties. The developers do not review them or guarantee that they are lawful, accurate, safe, or reliable. Your traffic passes through the server you choose, and whoever runs it may see which sites you visit, so use only servers you trust.\n\nAny data leak, financial loss, account ban, or other loss caused by third-party content or services is to be settled between you and the third party. The developers bear no responsibility for it.",
   "disclaimerLimitsTitle": "What it cannot protect you from",
-  "disclaimerLimitsContent": "The kill switch and the fingerprint check lower the chance of exposing your real IP address. They do not guarantee that you are anonymous, that sites, services, or other people cannot recognize you, or that your accounts will not be banned.\n\nSome things are beyond its reach, for example:\n• A program with administrator rights can remove the kill switch.\n• In China direct mode, sites and apps that are reached directly see your real IP address.\n• Unless strict mode is on, traffic goes out directly after you disconnect or quit.\n• The iOS version has no kill switch or strict mode. The Android version has no strict mode, and its kill switch is one you turn on in the system settings.\n• On an Android phone, apps can read the language, time zone, and SIM details and can tell that a VPN is on. Using AI apps there is not recommended: your account may be banned.\n\nIf being identified would put you in danger, do not rely on the Software alone.",
+  "disclaimerLimitsContent": "The kill switch and the fingerprint check lower the chance of exposing your real IP address. They do not guarantee that you are anonymous, that sites, services, or other people cannot recognize you, or that your accounts will not be banned.\n\nSome things are beyond its reach, for example:\n• A program with administrator rights can remove the kill switch.\n• In China direct mode, sites and apps that are reached directly see your real IP address.\n• Unless strict mode is on, traffic goes out directly after you disconnect or quit.\n• The iOS version has no strict mode, and its kill switch lets the local network, calls and push notifications through. The Android version has no strict mode, and its kill switch is one you turn on in the system settings.\n• On an Android phone, apps can read the language, time zone, and SIM details and can tell that a VPN is on. Using AI apps there is not recommended: your account may be banned.\n\nIf being identified would put you in danger, do not rely on the Software alone.",
   "disclaimerSystemTitle": "Changes to your computer",
   "disclaimerSystemContent": "The desktop versions need administrator rights and change the system's network and firewall settings. When you act in My fingerprint, they also change the time zone, language, region, computer name, and ad settings. These changes apply to the whole computer.\n\nWhile the kill switch or strict mode is in effect, the computer may have no internet access. Before uninstalling, turn strict mode off, then uninstall the way your system normally does; otherwise the computer may stay offline. The project page on GitHub explains how to repair it.\n\nWhen you manage a server in the Software, what you do takes effect on that server right away. Back up anything important yourself.",
   "disclaimerWarrantyTitle": "No warranty, limited liability",
@@ -736,7 +735,7 @@
   "backupPasswordWrong": "Wrong backup password",
   "restorePanelPairingsDesc": "This backup holds server pairings sealed with a password. Enter it to restore them, or skip to restore the server list only; those servers then need pairing again.",
   "restorePanelPairingsSkip": "Skip",
-  "addProfile": "Add profile",
+  "addProfile": "Add server",
   "delayTest": "Delay test",
   "proxyGroupEmpty": "Proxy group is empty",
   "confirmExitWindow": "Are you sure you want to exit the current window?",
@@ -936,7 +935,7 @@
   "cameraPermissionDesc": "Allow camera access in system settings to scan QR codes, or choose a QR code image from the album.",
   "cameraUnavailable": "Camera unavailable",
   "retry": "Retry",
-  "invalidProfileQrcode": "This QR code doesn't contain a profile link",
+  "invalidProfileQrcode": "This QR code holds no server link",
   "dnsQueries": "DNS queries",
   "recordType": "Record type",
   "answers": "Answers",
@@ -1683,7 +1682,7 @@
     }
   },
   "homeTipRouting": "Global: all traffic is forced through the proxy.\nChina direct: local apps use your local network, such as WeChat, KakaoTalk, Naver, VK and Yandex in Russia, Rubika and Digikala in Iran; everything else goes through the proxy.",
-  "homeTipServers": "Paste a share link to add a server, or import a subscription in Profiles. Tap a server to switch to it.",
+  "homeTipServers": "Paste a link to add a server. There are more ways on the Servers page. Tap a server to switch to it.",
   "homeTipNext": "Next",
   "homeTipSkip": "Skip",
   "homeTipDone": "Got it",
@@ -1816,7 +1815,6 @@
   },
   "panelRestoreNewer": "The servers in this backup come from a newer version of Myntra and were not restored. Update Myntra, then restore again.",
   "panelRestoreUnreadable": "Part of the server pairings in this backup could not be read and was left out.",
-  "xrayRunning": "Xray running",
   "xrayStopped": "Xray stopped",
   "panelXrayRestartingOften": "Xray keeps restarting",
   "panelServerLinesIssue": "{verdict}: {lines}",
@@ -2041,8 +2039,8 @@
       }
     }
   },
-  "importAsProfile": "Import as profile",
-  "importVisitorTip": "Add {name}'s subscription to your profiles?",
+  "importAsProfile": "Add to my servers",
+  "importVisitorTip": "Add {name}'s link to your servers?",
   "@importVisitorTip": {
     "placeholders": {
       "name": {
@@ -2050,7 +2048,7 @@
       }
     }
   },
-  "profileAlreadyAdded": "Already in your profiles",
+  "profileAlreadyAdded": "Already in your servers",
   "visitorQuotaReached": "Over quota",
   "visitorExpired": "Expired",
   "panelUsage": "{used} of {quota}",
@@ -2615,7 +2613,7 @@
     }
   },
   "panelVisitorAppsGuide": "Where to download and how to import: read the guide",
-  "panelVisitorDeleteProfilesTip": "Also delete “{names}” from this device's profiles? It used this visitor's keys and can no longer connect.",
+  "panelVisitorDeleteProfilesTip": "Also delete “{names}” from this device's servers? It used this visitor's keys and can no longer connect.",
   "@panelVisitorDeleteProfilesTip": {
     "placeholders": {
       "names": {
@@ -3598,7 +3596,7 @@
   "panelAccountPlainHttpWarning": "Plain HTTP: the password and the signed-in session travel unencrypted. Pair the panel over HTTPS or SSH instead.",
   "panelVisitorSavedHere": "Saved, and this device's profile now uses the new settings",
   "panelVisitorSavedStale": "Saved, but this device's profile still has the old settings: update it",
-  "panelVisitorDeleteProfilesTipMany": "Also delete {names} from this device's profiles? They used this visitor's keys and can no longer connect.",
+  "panelVisitorDeleteProfilesTipMany": "Also delete {names} from this device's servers? They used this visitor's keys and can no longer connect.",
   "@panelVisitorDeleteProfilesTipMany": {
     "placeholders": {
       "names": {
@@ -5033,6 +5031,7 @@
   "systemLockdown": "Kill switch",
   "systemLockdownOff": "Kill switch is off",
   "systemLockdownDesc": "In Android’s VPN settings, turn on “Always-on VPN” and “Block connections without VPN” for Myntra. Traffic then can’t go out directly while the tunnel is down.",
+  "tunnelLockdownDesc": "If the tunnel is lost, traffic is held back while it reconnects, and never goes out directly. The local network, calls and push notifications are not affected.",
   "openVpnSettings": "Open VPN settings",
   "aiOnAndroid": "AI apps are not recommended on Android phones: your account may be banned",
   "aiOnAndroidDesc": "Using AI apps such as Claude or ChatGPT on an Android phone is not recommended. It may get your account banned or cause other problems.\n\nAndroid apps can read the phone’s language, time zone, and SIM carrier and country, and can tell that a VPN is on. Myntra can’t change or hide any of this. When it doesn’t match the exit IP, your account may be restricted or banned.\n\nUse AI apps on a computer instead.",
@@ -5157,7 +5156,7 @@
   "usageWaiting": "Counting. Check back in a while.",
   "usageAll": "All {count}",
   "usageTop": "Top {count}",
-  "usageSeeRequests": "See requests",
+  "usageSeeRequests": "See network log",
   "usageClear": "Clear record",
   "usageClearTip": "Everything counted on this computer is deleted for good.",
   "usagePrevious": "Earlier",
@@ -5165,5 +5164,23 @@
   "requestsAllSoftware": "All apps",
   "requestsAllServers": "All servers",
   "requestsEmpty": "Open any site or app and its requests show up here.",
-  "requestsOngoing": "In progress"
+  "requestsOngoing": "In progress",
+  "trafficAmount": "Usage",
+  "trafficLog": "Network log",
+  "serversInUse": "For going online",
+  "serversManaged": "Managed by me",
+  "addServerFirst": "Add your first server",
+  "addServerHaveLink": "I have a link",
+  "addServerHaveLinkHint": "From a provider or a friend. Paste it and go.",
+  "addServerOwn": "Set up my own",
+  "addServerOwnHint": "Needs a rented cloud server",
+  "addServerPaste": "Paste link",
+  "addServerPasteHint": "A subscription or share link from your provider",
+  "addServerScan": "Scan QR code",
+  "addServerScanHint": "Point the camera at the code you were given",
+  "addServerScanImage": "QR code from an image",
+  "addServerMore": "More ways",
+  "addServerFile": "Choose a file",
+  "addServerManual": "Fill in by hand",
+  "addServerPanel": "Connect an existing Mintyx panel"
 }

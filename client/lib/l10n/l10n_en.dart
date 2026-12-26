@@ -30,7 +30,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profile => 'Profile';
 
   @override
-  String get profiles => 'Profiles';
+  String get profiles => 'Servers';
 
   @override
   String get tools => 'Settings';
@@ -103,9 +103,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get expireTime => 'Expiration time';
-
-  @override
-  String get nullProfileDesc => 'Add a profile to get started';
 
   @override
   String get settings => 'Settings';
@@ -324,7 +321,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get shareQrcodeTip =>
-      'Scan with Myntra on another device to import this profile.';
+      'Scan with Myntra on another device to add the same server.';
 
   @override
   String get qrcodeTooLongTip =>
@@ -335,7 +332,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String createProfileFromUrlTip(Object url) {
-    return 'Do you want to create a profile from $url?';
+    return 'Add $url to your servers?';
   }
 
   @override
@@ -941,7 +938,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get loose => 'Loose';
 
   @override
-  String get profilesSort => 'Sort profiles';
+  String get profilesSort => 'Sort';
 
   @override
   String get start => 'Start';
@@ -1222,7 +1219,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get disclaimerLimitsContent =>
-      'The kill switch and the fingerprint check lower the chance of exposing your real IP address. They do not guarantee that you are anonymous, that sites, services, or other people cannot recognize you, or that your accounts will not be banned.\n\nSome things are beyond its reach, for example:\n• A program with administrator rights can remove the kill switch.\n• In China direct mode, sites and apps that are reached directly see your real IP address.\n• Unless strict mode is on, traffic goes out directly after you disconnect or quit.\n• The iOS version has no kill switch or strict mode. The Android version has no strict mode, and its kill switch is one you turn on in the system settings.\n• On an Android phone, apps can read the language, time zone, and SIM details and can tell that a VPN is on. Using AI apps there is not recommended: your account may be banned.\n\nIf being identified would put you in danger, do not rely on the Software alone.';
+      'The kill switch and the fingerprint check lower the chance of exposing your real IP address. They do not guarantee that you are anonymous, that sites, services, or other people cannot recognize you, or that your accounts will not be banned.\n\nSome things are beyond its reach, for example:\n• A program with administrator rights can remove the kill switch.\n• In China direct mode, sites and apps that are reached directly see your real IP address.\n• Unless strict mode is on, traffic goes out directly after you disconnect or quit.\n• The iOS version has no strict mode, and its kill switch lets the local network, calls and push notifications through. The Android version has no strict mode, and its kill switch is one you turn on in the system settings.\n• On an Android phone, apps can read the language, time zone, and SIM details and can tell that a VPN is on. Using AI apps there is not recommended: your account may be banned.\n\nIf being identified would put you in danger, do not rely on the Software alone.';
 
   @override
   String get disclaimerSystemTitle => 'Changes to your computer';
@@ -2230,7 +2227,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get restorePanelPairingsSkip => 'Skip';
 
   @override
-  String get addProfile => 'Add profile';
+  String get addProfile => 'Add server';
 
   @override
   String get delayTest => 'Delay test';
@@ -2848,8 +2845,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get retry => 'Retry';
 
   @override
-  String get invalidProfileQrcode =>
-      'This QR code doesn\'t contain a profile link';
+  String get invalidProfileQrcode => 'This QR code holds no server link';
 
   @override
   String get dnsQueries => 'DNS queries';
@@ -4850,7 +4846,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get homeTipServers =>
-      'Paste a share link to add a server, or import a subscription in Profiles. Tap a server to switch to it.';
+      'Paste a link to add a server. There are more ways on the Servers page. Tap a server to switch to it.';
 
   @override
   String get homeTipNext => 'Next';
@@ -5068,9 +5064,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get panelRestoreUnreadable =>
       'Part of the server pairings in this backup could not be read and was left out.';
-
-  @override
-  String get xrayRunning => 'Xray running';
 
   @override
   String get xrayStopped => 'Xray stopped';
@@ -5355,15 +5348,15 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get importAsProfile => 'Import as profile';
+  String get importAsProfile => 'Add to my servers';
 
   @override
   String importVisitorTip(String name) {
-    return 'Add $name\'s subscription to your profiles?';
+    return 'Add $name\'s link to your servers?';
   }
 
   @override
-  String get profileAlreadyAdded => 'Already in your profiles';
+  String get profileAlreadyAdded => 'Already in your servers';
 
   @override
   String get visitorQuotaReached => 'Over quota';
@@ -6328,7 +6321,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String panelVisitorDeleteProfilesTip(String names) {
-    return 'Also delete “$names” from this device\'s profiles? It used this visitor\'s keys and can no longer connect.';
+    return 'Also delete “$names” from this device\'s servers? It used this visitor\'s keys and can no longer connect.';
   }
 
   @override
@@ -8318,7 +8311,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String panelVisitorDeleteProfilesTipMany(String names) {
-    return 'Also delete $names from this device\'s profiles? They used this visitor\'s keys and can no longer connect.';
+    return 'Also delete $names from this device\'s servers? They used this visitor\'s keys and can no longer connect.';
   }
 
   @override
@@ -11045,6 +11038,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'In Android’s VPN settings, turn on “Always-on VPN” and “Block connections without VPN” for Myntra. Traffic then can’t go out directly while the tunnel is down.';
 
   @override
+  String get tunnelLockdownDesc =>
+      'If the tunnel is lost, traffic is held back while it reconnects, and never goes out directly. The local network, calls and push notifications are not affected.';
+
+  @override
   String get openVpnSettings => 'Open VPN settings';
 
   @override
@@ -11280,7 +11277,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get usageSeeRequests => 'See requests';
+  String get usageSeeRequests => 'See network log';
 
   @override
   String get usageClear => 'Clear record';
@@ -11307,4 +11304,60 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get requestsOngoing => 'In progress';
+
+  @override
+  String get trafficAmount => 'Usage';
+
+  @override
+  String get trafficLog => 'Network log';
+
+  @override
+  String get serversInUse => 'For going online';
+
+  @override
+  String get serversManaged => 'Managed by me';
+
+  @override
+  String get addServerFirst => 'Add your first server';
+
+  @override
+  String get addServerHaveLink => 'I have a link';
+
+  @override
+  String get addServerHaveLinkHint =>
+      'From a provider or a friend. Paste it and go.';
+
+  @override
+  String get addServerOwn => 'Set up my own';
+
+  @override
+  String get addServerOwnHint => 'Needs a rented cloud server';
+
+  @override
+  String get addServerPaste => 'Paste link';
+
+  @override
+  String get addServerPasteHint =>
+      'A subscription or share link from your provider';
+
+  @override
+  String get addServerScan => 'Scan QR code';
+
+  @override
+  String get addServerScanHint => 'Point the camera at the code you were given';
+
+  @override
+  String get addServerScanImage => 'QR code from an image';
+
+  @override
+  String get addServerMore => 'More ways';
+
+  @override
+  String get addServerFile => 'Choose a file';
+
+  @override
+  String get addServerManual => 'Fill in by hand';
+
+  @override
+  String get addServerPanel => 'Connect an existing Mintyx panel';
 }

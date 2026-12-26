@@ -46,11 +46,20 @@ void main() {
         expect(labelsFor(mode, capturing: capturing), [
           PageLabel.dashboard,
           PageLabel.profiles,
-          if (system.isDesktop) ...[PageLabel.usage, PageLabel.requests],
           if (system.isMacOS || system.isWindows) PageLabel.fingerprint,
           PageLabel.tools,
         ]);
       }
+    }
+  });
+
+  test('traffic opens from the tools list, on a computer alone', () {
+    for (final mode in NavigationItemMode.values) {
+      expect(
+        labelsFor(mode).contains(PageLabel.usage),
+        system.isDesktop && mode == NavigationItemMode.moreFull,
+        reason: '$mode',
+      );
     }
   });
 

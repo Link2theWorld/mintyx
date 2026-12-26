@@ -501,7 +501,9 @@ void main() {
 
     expect(_isRed(tester, 'Tokyo'), isFalse);
     expect(
-      find.textContaining('${l.panelHostDiskLow('/')} · ${l.xrayRunning} · '),
+      find.textContaining(
+        '${l.panelHostDiskLow('/')} · ${l.panelLinesCount(2)} · ',
+      ),
       findsOneWidget,
     );
     expect(_colorOf(tester, l.panelHostDiskLow('/')), colorScheme.warning);

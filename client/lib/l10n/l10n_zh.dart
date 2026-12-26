@@ -30,7 +30,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get profile => '配置';
 
   @override
-  String get profiles => '订阅';
+  String get profiles => '服务器';
 
   @override
   String get tools => '设置';
@@ -103,9 +103,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get expireTime => '到期时间';
-
-  @override
-  String get nullProfileDesc => '添加一个配置文件后即可开始使用';
 
   @override
   String get settings => '设置';
@@ -316,7 +313,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sendFromPhoneConfirmTitle => '导入手机发来的链接？';
 
   @override
-  String get shareQrcodeTip => '在另一台设备上用 Myntra 扫码即可导入此配置。';
+  String get shareQrcodeTip => '在另一台设备上用 Myntra 扫码，就能添加同一台服务器。';
 
   @override
   String get qrcodeTooLongTip => '链接过长，无法生成二维码，请改用“复制链接”。';
@@ -326,7 +323,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String createProfileFromUrlTip(Object url) {
-    return '是否要通过 $url 创建配置？';
+    return '把 $url 添加到你的服务器？';
   }
 
   @override
@@ -909,7 +906,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get loose => '宽松';
 
   @override
-  String get profilesSort => '配置排序';
+  String get profilesSort => '排序';
 
   @override
   String get start => '启动';
@@ -1178,7 +1175,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get disclaimerLimitsContent =>
-      '断网保护和指纹检测能减少真实 IP 暴露的机会，但不能保证你匿名，不能保证网站、服务商或其他人认不出你，也不能保证你的账号不被封。\n\n有些情况它管不到，例如：\n• 有管理员权限的程序可以撤掉断网保护。\n• 国内直连模式下，直接连接的网站和应用会看到你的真实 IP。\n• 没有打开严格模式时，断开连接或退出之后，流量会直接连出。\n• iOS 版没有断网保护和严格模式。安卓版没有严格模式，断网保护要你自己到系统设置里打开。\n• 安卓手机上的软件能读到语言、时区和 SIM 卡信息，也能看出开着 VPN。不建议在安卓手机上使用 AI 软件，可能会被封号。\n\n如果身份暴露会危及你的人身安全，请不要只依靠本软件。';
+      '断网保护和指纹检测能减少真实 IP 暴露的机会，但不能保证你匿名，不能保证网站、服务商或其他人认不出你，也不能保证你的账号不被封。\n\n有些情况它管不到，例如：\n• 有管理员权限的程序可以撤掉断网保护。\n• 国内直连模式下，直接连接的网站和应用会看到你的真实 IP。\n• 没有打开严格模式时，断开连接或退出之后，流量会直接连出。\n• iOS 版没有严格模式，断网保护不拦局域网、电话和推送通知。安卓版没有严格模式，断网保护要你自己到系统设置里打开。\n• 安卓手机上的软件能读到语言、时区和 SIM 卡信息，也能看出开着 VPN。不建议在安卓手机上使用 AI 软件，可能会被封号。\n\n如果身份暴露会危及你的人身安全，请不要只依靠本软件。';
 
   @override
   String get disclaimerSystemTitle => '对电脑的改动';
@@ -2100,7 +2097,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get restorePanelPairingsSkip => '跳过';
 
   @override
-  String get addProfile => '添加配置';
+  String get addProfile => '添加服务器';
 
   @override
   String get delayTest => '延迟测试';
@@ -2688,7 +2685,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get retry => '重试';
 
   @override
-  String get invalidProfileQrcode => '该二维码不包含配置文件链接';
+  String get invalidProfileQrcode => '这个二维码里没有服务器链接';
 
   @override
   String get dnsQueries => 'DNS查询';
@@ -4530,7 +4527,7 @@ class AppLocalizationsZh extends AppLocalizations {
       '全局：所有流量都强制走代理。\n国内直连：本地应用走你本地的网络，比如微信、KakaoTalk、Naver，俄罗斯的 VK、Yandex，伊朗的 Rubika、Digikala；其他的都走代理。';
 
   @override
-  String get homeTipServers => '粘贴分享链接添加服务器，或者在「订阅」里导入订阅。点一下就切换。';
+  String get homeTipServers => '粘贴链接就能添加服务器，更多办法在「服务器」页。点一下就切换。';
 
   @override
   String get homeTipNext => '下一条';
@@ -4702,9 +4699,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get panelRestoreUnreadable => '这份备份里的服务器配对有一部分读不出来，没有恢复。';
-
-  @override
-  String get xrayRunning => 'Xray 运行中';
 
   @override
   String get xrayStopped => 'Xray 已停止';
@@ -4937,15 +4931,15 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get importAsProfile => '导入为订阅';
+  String get importAsProfile => '添加到我的服务器';
 
   @override
   String importVisitorTip(String name) {
-    return '把 $name 的订阅添加到订阅列表？';
+    return '把 $name 的链接添加到你的服务器？';
   }
 
   @override
-  String get profileAlreadyAdded => '已在订阅列表中';
+  String get profileAlreadyAdded => '已在你的服务器里';
 
   @override
   String get visitorQuotaReached => '流量已用尽';
@@ -5858,7 +5852,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String panelVisitorDeleteProfilesTip(String names) {
-    return '同时删除本机订阅里的「$names」？它用的是这个访客的密钥，已经连不上了。';
+    return '同时从「服务器」页删除「$names」？它用的是这个访客的密钥，已经连不上了。';
   }
 
   @override
@@ -7705,7 +7699,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String panelVisitorDeleteProfilesTipMany(String names) {
-    return '同时删除本机订阅里的$names？它们用的是这个访客的密钥，已经连不上了。';
+    return '同时从「服务器」页删除$names？它们用的是这个访客的密钥，已经连不上了。';
   }
 
   @override
@@ -10169,6 +10163,9 @@ class AppLocalizationsZh extends AppLocalizations {
       '在系统的 VPN 设置里，给 Myntra 打开「始终开启的 VPN」和「屏蔽未使用 VPN 的所有连接」。这样隧道断开时，流量不会直连。';
 
   @override
+  String get tunnelLockdownDesc => '隧道意外断开时，会先断网再自动重连，流量不会直连。局域网、电话和推送通知不受影响。';
+
+  @override
   String get openVpnSettings => '打开系统 VPN 设置';
 
   @override
@@ -10389,7 +10386,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get usageSeeRequests => '看请求';
+  String get usageSeeRequests => '看联网记录';
 
   @override
   String get usageClear => '清空记录';
@@ -10410,8 +10407,62 @@ class AppLocalizationsZh extends AppLocalizations {
   String get requestsAllServers => '全部服务器';
 
   @override
-  String get requestsEmpty => '打开任意网页或软件，它的请求就会出现在这里。';
+  String get requestsEmpty => '打开任意网页或软件，联网记录就会出现在这里。';
 
   @override
   String get requestsOngoing => '进行中';
+
+  @override
+  String get trafficAmount => '用量';
+
+  @override
+  String get trafficLog => '联网记录';
+
+  @override
+  String get serversInUse => '上网用的';
+
+  @override
+  String get serversManaged => '我管理的';
+
+  @override
+  String get addServerFirst => '先添加一台服务器';
+
+  @override
+  String get addServerHaveLink => '我有链接';
+
+  @override
+  String get addServerHaveLinkHint => '服务商或朋友给的，粘贴就能用';
+
+  @override
+  String get addServerOwn => '自己搭一台';
+
+  @override
+  String get addServerOwnHint => '需要先租一台云服务器';
+
+  @override
+  String get addServerPaste => '粘贴链接';
+
+  @override
+  String get addServerPasteHint => '服务商给的订阅链接或分享链接';
+
+  @override
+  String get addServerScan => '扫二维码';
+
+  @override
+  String get addServerScanHint => '对准服务商或朋友给的二维码';
+
+  @override
+  String get addServerScanImage => '选二维码图片';
+
+  @override
+  String get addServerMore => '更多方式';
+
+  @override
+  String get addServerFile => '选文件';
+
+  @override
+  String get addServerManual => '手动填写';
+
+  @override
+  String get addServerPanel => '连接已有的 Mintyx 面板';
 }

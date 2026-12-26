@@ -149,10 +149,10 @@ void main() {
     setUpProfiles([]);
     await pumpCard(tester);
 
-    expect(find.text('Add profile'), findsOneWidget);
+    expect(find.text('Add server'), findsOneWidget);
 
     await pumpDesktopCard(tester);
-    expect(find.text('Add profile'), findsOneWidget);
+    expect(find.text('Add server'), findsOneWidget);
     expect(find.byTooltip('Switch profile'), findsNothing);
   });
 

@@ -30,7 +30,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get profile => 'Профиль';
 
   @override
-  String get profiles => 'Профили';
+  String get profiles => 'Серверы';
 
   @override
   String get tools => 'Настройки';
@@ -103,9 +103,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get expireTime => 'Срок действия';
-
-  @override
-  String get nullProfileDesc => 'Добавьте профиль, чтобы начать';
 
   @override
   String get settings => 'Настройки';
@@ -326,7 +323,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get shareQrcodeTip =>
-      'Отсканируйте в Myntra на другом устройстве, чтобы импортировать этот профиль.';
+      'Отсканируйте в Myntra на другом устройстве, чтобы добавить тот же сервер.';
 
   @override
   String get qrcodeTooLongTip =>
@@ -337,7 +334,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String createProfileFromUrlTip(Object url) {
-    return 'Создать профиль по ссылке $url?';
+    return 'Добавить $url к вашим серверам?';
   }
 
   @override
@@ -941,7 +938,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get loose => 'Свободный';
 
   @override
-  String get profilesSort => 'Сортировка профилей';
+  String get profilesSort => 'Сортировка';
 
   @override
   String get start => 'Старт';
@@ -1223,7 +1220,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get disclaimerLimitsContent =>
-      'Аварийное отключение и проверка отпечатка снижают риск раскрытия вашего настоящего IP-адреса. Они не гарантируют, что вы анонимны, что сайты, сервисы или другие люди вас не узнают и что ваши аккаунты не заблокируют.\n\nНекоторые случаи ей неподвластны, например:\n• Программа с правами администратора может снять аварийное отключение.\n• В режиме «Китай напрямую» сайты и приложения, к которым вы подключаетесь напрямую, видят ваш настоящий IP-адрес.\n• Если строгий режим выключен, после отключения или выхода трафик идёт напрямую.\n• В версии для iOS нет аварийного отключения и строгого режима. В версии для Android нет строгого режима, а аварийное отключение вы включаете сами в настройках системы.\n• Приложения на телефоне Android могут узнать язык, часовой пояс и данные SIM-карты и видят, что VPN включён. Пользоваться там приложениями с ИИ не рекомендуется: ваш аккаунт могут заблокировать.\n\nЕсли раскрытие личности угрожает вашей безопасности, не полагайтесь только на Программу.';
+      'Аварийное отключение и проверка отпечатка снижают риск раскрытия вашего настоящего IP-адреса. Они не гарантируют, что вы анонимны, что сайты, сервисы или другие люди вас не узнают и что ваши аккаунты не заблокируют.\n\nНекоторые случаи ей неподвластны, например:\n• Программа с правами администратора может снять аварийное отключение.\n• В режиме «Китай напрямую» сайты и приложения, к которым вы подключаетесь напрямую, видят ваш настоящий IP-адрес.\n• Если строгий режим выключен, после отключения или выхода трафик идёт напрямую.\n• В версии для iOS нет строгого режима, а аварийное отключение не блокирует локальную сеть, звонки и push-уведомления. В версии для Android нет строгого режима, а аварийное отключение вы включаете сами в настройках системы.\n• Приложения на телефоне Android могут узнать язык, часовой пояс и данные SIM-карты и видят, что VPN включён. Пользоваться там приложениями с ИИ не рекомендуется: ваш аккаунт могут заблокировать.\n\nЕсли раскрытие личности угрожает вашей безопасности, не полагайтесь только на Программу.';
 
   @override
   String get disclaimerSystemTitle => 'Изменения на компьютере';
@@ -2231,7 +2228,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get restorePanelPairingsSkip => 'Пропустить';
 
   @override
-  String get addProfile => 'Добавить профиль';
+  String get addProfile => 'Добавить сервер';
 
   @override
   String get delayTest => 'Тест задержки';
@@ -2863,8 +2860,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get retry => 'Повторить';
 
   @override
-  String get invalidProfileQrcode =>
-      'Этот QR-код не содержит ссылку на профиль';
+  String get invalidProfileQrcode => 'В этом QR-коде нет ссылки на сервер';
 
   @override
   String get dnsQueries => 'DNS-запросы';
@@ -4860,7 +4856,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get homeTipServers =>
-      'Вставьте ссылку, чтобы добавить сервер, или импортируйте подписку в разделе «Профили». Нажмите на сервер, чтобы переключиться.';
+      'Вставьте ссылку, чтобы добавить сервер. Другие способы — на странице «Серверы». Нажмите на сервер, чтобы переключиться.';
 
   @override
   String get homeTipNext => 'Далее';
@@ -5095,9 +5091,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get panelRestoreUnreadable =>
       'Часть сопряжения серверов в этой резервной копии не удалось прочитать, и она не была восстановлена.';
-
-  @override
-  String get xrayRunning => 'Xray работает';
 
   @override
   String get xrayStopped => 'Xray остановлен';
@@ -5348,15 +5341,15 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get importAsProfile => 'Импортировать как профиль';
+  String get importAsProfile => 'Добавить к моим серверам';
 
   @override
   String importVisitorTip(String name) {
-    return 'Добавить подписку $name в профили?';
+    return 'Добавить ссылку $name к вашим серверам?';
   }
 
   @override
-  String get profileAlreadyAdded => 'Уже есть в профилях';
+  String get profileAlreadyAdded => 'Уже есть в ваших серверах';
 
   @override
   String get visitorQuotaReached => 'Лимит исчерпан';
@@ -6323,7 +6316,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String panelVisitorDeleteProfilesTip(String names) {
-    return 'Удалить и профиль «$names» на этом устройстве? Он использовал ключи этого посетителя и больше не сможет подключиться.';
+    return 'Удалить и сервер «$names» на этом устройстве? Он использовал ключи этого посетителя и больше не сможет подключиться.';
   }
 
   @override
@@ -8317,7 +8310,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String panelVisitorDeleteProfilesTipMany(String names) {
-    return 'Удалить и профили $names на этом устройстве? Они использовали ключи этого посетителя и больше не смогут подключиться.';
+    return 'Удалить и серверы $names на этом устройстве? Они использовали ключи этого посетителя и больше не смогут подключиться.';
   }
 
   @override
@@ -11036,6 +11029,10 @@ class AppLocalizationsRu extends AppLocalizations {
       'В настройках VPN Android включите для Myntra «Постоянная VPN» и «Блокировать соединения без VPN». Тогда при обрыве туннеля трафик не пойдёт напрямую.';
 
   @override
+  String get tunnelLockdownDesc =>
+      'Если туннель пропал, трафик задерживается до переподключения и не идёт напрямую. Локальная сеть, звонки и push-уведомления продолжают работать.';
+
+  @override
   String get openVpnSettings => 'Открыть настройки VPN';
 
   @override
@@ -11258,7 +11255,7 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get usageSeeRequests => 'Показать запросы';
+  String get usageSeeRequests => 'Показать журнал сети';
 
   @override
   String get usageClear => 'Стереть запись';
@@ -11285,4 +11282,59 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get requestsOngoing => 'Активные';
+
+  @override
+  String get trafficAmount => 'Расход';
+
+  @override
+  String get trafficLog => 'Журнал сети';
+
+  @override
+  String get serversInUse => 'Для выхода в сеть';
+
+  @override
+  String get serversManaged => 'Под моим управлением';
+
+  @override
+  String get addServerFirst => 'Добавьте первый сервер';
+
+  @override
+  String get addServerHaveLink => 'У меня есть ссылка';
+
+  @override
+  String get addServerHaveLinkHint =>
+      'От провайдера или друга. Вставьте — и готово.';
+
+  @override
+  String get addServerOwn => 'Настроить свой';
+
+  @override
+  String get addServerOwnHint => 'Сначала нужно арендовать облачный сервер';
+
+  @override
+  String get addServerPaste => 'Вставить ссылку';
+
+  @override
+  String get addServerPasteHint => 'Ссылка на подписку или общий доступ';
+
+  @override
+  String get addServerScan => 'Сканировать QR-код';
+
+  @override
+  String get addServerScanHint => 'Наведите камеру на полученный код';
+
+  @override
+  String get addServerScanImage => 'QR-код из картинки';
+
+  @override
+  String get addServerMore => 'Другие способы';
+
+  @override
+  String get addServerFile => 'Выбрать файл';
+
+  @override
+  String get addServerManual => 'Заполнить вручную';
+
+  @override
+  String get addServerPanel => 'Подключить существующую панель Mintyx';
 }

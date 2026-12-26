@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:drift/native.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/mintyx.dart';
 import 'package:fl_clash/common/service_probe.dart' show routedOutbound;
@@ -12,6 +13,7 @@ import 'package:fl_clash/core/desktop/lifecycle.dart';
 import 'package:fl_clash/core/desktop/model.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/core/lib.dart';
+import 'package:fl_clash/database/usage.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/node_exits.dart';
@@ -27,6 +29,7 @@ import 'package:fl_clash/views/home_map.dart';
 import 'package:fl_clash/views/home_servers.dart';
 import 'package:fl_clash/views/home_tips.dart';
 import 'package:fl_clash/views/server_quota.dart';
+import 'package:fl_clash/views/usage/traffic.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
@@ -413,6 +416,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(copied, '203.0.113.8');
   });
+
+  testWidgets('a press on the speeds tells where the traffic went', (
+    tester,
+  ) async {
+    usageDatabase = UsageDatabase(NativeDatabase.memory());
+    addTearDown(usageDatabase.close);
+    _useTallView(tester);
+    await tester.pumpWidget(_app(core: core));
+    await tester.pump();
+    await tester.pump();
+
+    await tester.tap(find.byTooltip(currentAppLocalizations.traffic));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(TrafficView), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  }, skip: !system.isDesktop);
 
   testWidgets('disconnected, the card shows neither exit nor speed', (
     tester,

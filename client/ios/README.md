@@ -58,11 +58,17 @@ itself on iOS: pull and build again for a new version.
 
 - While connected, the core runs in the packet tunnel extension and reads the profile and settings the app saved to the
   App Group. While disconnected, the app runs its own copy of the core.
-- iOS gives apps no firewall, so there is no kill switch or strict mode. Traffic leaves through the tunnel while it is
-  connected and directly while it is not.
+- iOS gives apps no firewall, so there is no strict mode, and the kill switch relies on iOS itself. It is on from the
+  start, under **Settings → General → Protection**. While it is on, traffic can only leave through the tunnel, and a tunnel
+  that is lost reconnects by itself with traffic held back until then. The local network, calls and other carrier
+  services, and push notifications go around it. Once you disconnect, traffic goes straight out.
+- Disconnect Myntra before you install a newer build or delete the app. iOS can otherwise keep the whole device offline
+  while the app is replaced. If that happens, restart the iPhone or iPad.
 - Every app goes through the tunnel: iOS has per-app VPN only on managed devices, so access control and bypass are not
   offered. Wi-Fi based auto-connect is not offered either.
 - iOS ends a packet tunnel that uses more than about 50 MB of memory. Very large rule sets or many proxy providers can
   hit that limit.
+- The iOS core has no NaiveProxy built in. The NaiveProxy nodes of a subscription are skipped and the rest work as
+  usual.
 - No app can install a root certificate on iOS. HTTPS MITM needs you to install the CA profile and turn on full trust
   for it under **Settings → General → About → Certificate Trust Settings**.

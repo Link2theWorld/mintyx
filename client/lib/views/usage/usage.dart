@@ -14,21 +14,29 @@ import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'bar.dart';
 import 'chart.dart';
 import 'lists.dart';
 import 'marks.dart';
 
 const _gap = 16.0;
-const _pageWidth = 1120.0;
 
 /// Narrower than this a list no longer holds its names.
 const _listWidth = 300.0;
-const _periodsWidth = 340.0;
 
 /// What was used by day, week, month or year, and what of it by each software,
 /// server and site.
 class UsageView extends ConsumerStatefulWidget {
-  const UsageView({super.key});
+  const UsageView({
+    super.key,
+    required this.segments,
+    required this.onRequests,
+  });
+
+  final Widget segments;
+
+  /// Shows the log, narrowed to what this page is narrowed to.
+  final VoidCallback onRequests;
 
   @override
   ConsumerState<UsageView> createState() => _UsageViewState();
@@ -102,7 +110,7 @@ class _UsageViewState extends ConsumerState<UsageView>
 
   void _showRequests() {
     ref.read(requestsFilterProvider.notifier).show(_filter);
-    ref.read(currentPageLabelProvider.notifier).toPage(PageLabel.requests);
+    widget.onRequests();
   }
 
   bool _hasEarlier(UsageRange range, int? firstDay) =>
@@ -125,72 +133,92 @@ class _UsageViewState extends ConsumerState<UsageView>
     return Stack(
       children: [
         const Positioned.fill(child: SkyBackdrop()),
-        Scaffold(
-          backgroundColor: SkyColors.of(context).clear,
-          title: l.trafficUsage,
-          searchState: hasAny
-              ? AppBarSearchState(
-                  onSearch: (query) => setState(() => _search = query),
-                )
-              : null,
-          menuItems: [
-            if (records)
-              PopupMenuItem(
-                glyph: AppGlyphs.stop,
-                label: l.usageStop,
-                onPressed: () => _record(false),
-              )
-            else
-              PopupMenuItem(
-                glyph: AppGlyphs.play,
-                label: l.usageStart,
-                onPressed: () => _record(true),
-              ),
-            if (hasAny)
-              PopupMenuItem(
-                glyph: AppGlyphs.clearAll,
-                label: l.usageClear,
-                danger: true,
-                onPressed: _clear,
-              ),
-          ],
-          body: WidthBuilder(
-            builder: (context, width) {
-              final side = math.max(20.0, (width - _pageWidth) / 2);
-              return SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(
-                  side,
-                  context.contentTopPadding,
-                  side,
-                  24 + context.bottomInset,
+        WidthBuilder(
+          builder: (context, width) {
+            final side = math.max(20.0, (width - trafficPageWidth) / 2);
+            return Scaffold(
+              backgroundColor: SkyColors.of(context).clear,
+              title: l.traffic,
+              searchState: hasAny
+                  ? AppBarSearchState(
+                      onSearch: (query) => setState(() => _search = query),
+                    )
+                  : null,
+              menuItems: [
+                if (records)
+                  PopupMenuItem(
+                    glyph: AppGlyphs.stop,
+                    label: l.usageStop,
+                    onPressed: () => _record(false),
+                  )
+                else
+                  PopupMenuItem(
+                    glyph: AppGlyphs.play,
+                    label: l.usageStart,
+                    onPressed: () => _record(true),
+                  ),
+                if (hasAny)
+                  PopupMenuItem(
+                    glyph: AppGlyphs.clearAll,
+                    label: l.usageClear,
+                    danger: true,
+                    onPressed: _clear,
+                  ),
+              ],
+              header: Padding(
+                padding: EdgeInsets.fromLTRB(side, 4, side, 10),
+                child: TrafficBar(
+                  segments: widget.segments,
+                  own: hasAny
+                      ? SkySegmented<UsagePeriod>(
+                          values: UsagePeriod.values,
+                          selected: period,
+                          labelOf: (period) => switch (period) {
+                            UsagePeriod.day => l.usageDay,
+                            UsagePeriod.week => l.usageWeek,
+                            UsagePeriod.month => l.usageMonth,
+                            UsagePeriod.year => l.usageYear,
+                          },
+                          onChanged: _setPeriod,
+                        )
+                      : null,
                 ),
-                child: report == null
-                    ? const SizedBox.shrink()
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: _gap,
-                        children: [
-                          if (!records)
-                            _Intro(
-                              isPaused: hasAny,
-                              onStart: () => _record(true),
-                            ),
-                          if (hasAny)
-                            ..._content(report, width - side * 2)
-                          else if (records)
-                            const _Waiting(),
-                        ],
-                      ),
-              );
-            },
-          ),
+              ),
+              body: Builder(
+                builder: (context) => SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(
+                    side,
+                    context.contentTopPadding,
+                    side,
+                    24 + context.bottomInset,
+                  ),
+                  child: report == null
+                      ? const SizedBox.shrink()
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: _gap,
+                          children: [
+                            if (!records)
+                              _Intro(
+                                isPaused: hasAny,
+                                onStart: () => _record(true),
+                              ),
+                            if (hasAny)
+                              ..._content(report, width - side * 2)
+                            else if (records)
+                              const _Waiting(),
+                          ],
+                        ),
+                ),
+              ),
+            );
+          },
         ),
       ],
     );
   }
 
   List<Widget> _content(UsageReport report, double width) {
-    final l = context.appLocalizations;
     final earlier = _hasEarlier(report.range, report.firstDay);
     final shown = [
       for (final dimension in UsageDimension.values)
@@ -199,23 +227,6 @@ class _UsageViewState extends ConsumerState<UsageView>
           dimension,
     ];
     return [
-      Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: _periodsWidth),
-          child: SkySegmented<UsagePeriod>(
-            values: UsagePeriod.values,
-            selected: report.range.period,
-            labelOf: (period) => switch (period) {
-              UsagePeriod.day => l.usageDay,
-              UsagePeriod.week => l.usageWeek,
-              UsagePeriod.month => l.usageMonth,
-              UsagePeriod.year => l.usageYear,
-            },
-            onChanged: _setPeriod,
-          ),
-        ),
-      ),
       if (!_filter.isEmpty)
         _Filters(
           filter: _filter,

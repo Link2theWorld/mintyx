@@ -197,10 +197,8 @@ class CoreLib extends CoreHandlerInterface {
   @override
   Future<GuardStatus> getGuardStatus() async {
     final status = await super.getGuardStatus();
-    return system.isAndroid &&
-            status.state == GuardState.off &&
-            await _service!.isLockdown()
-        ? status.copyWith(state: GuardState.protected)
+    return status.state == GuardState.off
+        ? status.copyWith(state: await _service!.systemGuardState())
         : status;
   }
 

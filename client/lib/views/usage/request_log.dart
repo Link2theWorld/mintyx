@@ -19,9 +19,9 @@ import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'bar.dart';
 import 'marks.dart';
 
-const _pageWidth = 860.0;
 const _choicesPace = Duration(seconds: 1);
 
 typedef _Software = ({String name, String path});
@@ -29,8 +29,13 @@ typedef _Software = ({String name, String path});
 /// Every request since the app opened, newest first, narrowed by a tap on a
 /// software or a server.
 class RequestLogView extends ConsumerStatefulWidget {
-  const RequestLogView({super.key, @visibleForTesting this.connectionsReader});
+  const RequestLogView({
+    super.key,
+    required this.segments,
+    @visibleForTesting this.connectionsReader,
+  });
 
+  final Widget segments;
   final Future<List<TrackerInfo>> Function()? connectionsReader;
 
   @override
@@ -236,10 +241,10 @@ class _RequestLogViewState extends ConsumerState<RequestLogView>
           WidthBuilder(
             builder: (context, width) {
               final margin = context.listInsets.margin;
-              final side = math.max(margin, (width - _pageWidth) / 2);
+              final side = math.max(margin, (width - trafficPageWidth) / 2);
               return Scaffold(
                 backgroundColor: SkyColors.of(context).clear,
-                title: l.requests,
+                title: l.traffic,
                 searchState: AppBarSearchState(
                   onSearch: (query) {
                     _query = query;
@@ -256,7 +261,7 @@ class _RequestLogViewState extends ConsumerState<RequestLogView>
                 header: _buildHeader(l, side),
                 body: Padding(
                   padding: EdgeInsets.symmetric(horizontal: side - margin),
-                  child: _SkyList(
+                  child: SkyTheme(
                     child: ListenableBuilder(
                       listenable: _rows,
                       builder: (context, _) => _buildList(l),
@@ -281,39 +286,38 @@ class _RequestLogViewState extends ConsumerState<RequestLogView>
         children: [
           Padding(
             padding: EdgeInsets.symmetric(horizontal: side),
-            child: Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 280),
-                  child: SkySegmented<ConnectionStatus>(
-                    values: ConnectionStatus.values,
-                    selected: _status,
-                    labelOf: (status) => status == ConnectionStatus.active
-                        ? l.requestsOngoing
-                        : status.label,
-                    onChanged: (status) => setState(() {
-                      _status = status;
-                      _showWhere();
-                    }),
-                  ),
-                ),
-                if (filter.site case final site?)
-                  UsageChip(
-                    mark: UsageMark(
-                      dimension: UsageDimension.site,
-                      name: site,
-                      size: UsageChip.markSize,
-                    ),
-                    label: usageNameOf(l, UsageDimension.site, site),
-                    selected: true,
-                    onRemoved: () => _narrow(UsageDimension.site, null),
-                  ),
-              ],
+            child: TrafficBar(
+              segments: widget.segments,
+              own: SkySegmented<ConnectionStatus>(
+                values: ConnectionStatus.values,
+                selected: _status,
+                labelOf: (status) => status == ConnectionStatus.active
+                    ? l.requestsOngoing
+                    : status.label,
+                onChanged: (status) => setState(() {
+                  _status = status;
+                  _showWhere();
+                }),
+              ),
             ),
           ),
+          if (filter.site case final site?)
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: side),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: UsageChip(
+                  mark: UsageMark(
+                    dimension: UsageDimension.site,
+                    name: site,
+                    size: UsageChip.markSize,
+                  ),
+                  label: usageNameOf(l, UsageDimension.site, site),
+                  selected: true,
+                  onRemoved: () => _narrow(UsageDimension.site, null),
+                ),
+              ),
+            ),
           if (_software.isNotEmpty)
             _choices(
               side: side,
@@ -395,30 +399,6 @@ class _RequestLogViewState extends ConsumerState<RequestLogView>
     ),
     addAutomaticKeepAlives: false,
   );
-}
-
-/// Draws the cards of a list in the sky's own colors.
-class _SkyList extends StatelessWidget {
-  const _SkyList({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = SkyColors.of(context);
-    final theme = Theme.of(context);
-    return Theme(
-      data: theme.copyWith(
-        colorScheme: theme.colorScheme.copyWith(
-          surfaceBright: colors.paper,
-          surfaceContainer: colors.paper,
-          onSurface: colors.ink,
-          onSurfaceVariant: colors.inkMuted,
-        ),
-      ),
-      child: child,
-    );
-  }
 }
 
 /// Which software asked for which site, and over which server.

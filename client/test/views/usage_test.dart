@@ -14,7 +14,7 @@ import 'package:fl_clash/views/usage/chart.dart';
 import 'package:fl_clash/views/usage/lists.dart';
 import 'package:fl_clash/views/usage/marks.dart';
 import 'package:fl_clash/views/usage/request_log.dart';
-import 'package:fl_clash/views/usage/usage.dart';
+import 'package:fl_clash/views/usage/traffic.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -156,7 +156,7 @@ void main() {
     );
 
     testWidgets('keeps nothing until asked to', (tester) async {
-      await pump(tester, const UsageView(), records: false);
+      await pump(tester, const TrafficView(), records: false);
       expect(find.byType(UsageChart), findsNothing);
       await tap(tester, find.text('Start counting'));
       expect(container.read(appSettingProvider).recordsUsage, isTrue);
@@ -165,7 +165,7 @@ void main() {
 
     testWidgets('narrows by a tap, also the requests page', (tester) async {
       await count(tester);
-      await pump(tester, const UsageView());
+      await pump(tester, const TrafficView());
       expect(find.text('4 KB', findRichText: true), findsOneWidget);
       expect(find.byType(UsageListCard), findsNWidgets(3));
 
@@ -174,12 +174,14 @@ void main() {
       expect(line('curl'), findsOneWidget);
       expect(line('Chrome'), findsNothing);
 
-      await tap(tester, chip('See requests'));
+      await tap(tester, chip('See network log'));
       expect(
         container.read(requestsFilterProvider),
         const UsageFilter(server: 'Tokyo'),
       );
-      expect(container.read(currentPageLabelProvider), PageLabel.requests);
+      expect(find.byType(RequestLogView), findsOneWidget);
+      expect(chip('Tokyo'), findsOneWidget);
+      await tap(tester, find.text('Usage'));
 
       await tap(tester, chip('Tokyo'));
       expect(line('Chrome'), findsOneWidget);
@@ -187,7 +189,7 @@ void main() {
 
     testWidgets('a bar tells its own part of the day', (tester) async {
       await count(tester);
-      await pump(tester, const UsageView());
+      await pump(tester, const TrafficView());
       await tap(tester, find.text('Day'));
       final chart = tester.widget<UsageChart>(find.byType(UsageChart));
       expect(chart.bars[4].total, 3072);
@@ -200,7 +202,7 @@ void main() {
 
     testWidgets('clears after asking', (tester) async {
       await count(tester);
-      await pump(tester, const UsageView(), records: false);
+      await pump(tester, const TrafficView(), records: false);
       expect(
         find.text('Not counting now. This is what was kept before.'),
         findsOneWidget,
@@ -216,8 +218,13 @@ void main() {
   });
 
   group('requests', () {
-    Future<void> open(WidgetTester tester) =>
-        pump(tester, RequestLogView(connectionsReader: () async => const []));
+    Future<void> open(WidgetTester tester) => pump(
+      tester,
+      RequestLogView(
+        segments: const SizedBox(),
+        connectionsReader: () async => const [],
+      ),
+    );
 
     void expectShown(List<String> hosts) {
       for (final host in ['a.example.com', 'example.com', 'other.com']) {

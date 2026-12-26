@@ -53,6 +53,12 @@ struct TunnelState {
     }
 }
 
+/// Options the app starts the tunnel with.
+enum TunnelStart {
+    /// Set while no kill switch holds the device yet, so a failure may end the start.
+    static let reportsFailure = "reportsFailure"
+}
+
 struct VpnOptions: Decodable {
     let port: Int
     let ipv6: Bool
@@ -63,6 +69,7 @@ struct VpnOptions: Decodable {
     let routeAddress: [String]?
     let mtu: Int?
     let congestionController: String?
+    let killSwitch: Bool?
 }
 
 enum TunnelStateError: LocalizedError {

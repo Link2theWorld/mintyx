@@ -14,6 +14,7 @@ import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/home_protection.dart';
 import 'package:fl_clash/views/home_route.dart';
 import 'package:fl_clash/views/home_servers.dart';
+import 'package:fl_clash/views/usage/traffic.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -391,9 +392,12 @@ class _ExitLine extends ConsumerWidget {
   }
 }
 
-/// What the place in use carries right now, down first.
+/// What the place in use carries right now, down first. A press tells where it
+/// went, on a computer, which alone keeps that.
 class _Speeds extends ConsumerWidget {
   const _Speeds();
+
+  static const _height = 38.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -413,14 +417,46 @@ class _Speeds extends ConsumerWidget {
         return (down, up);
       }),
     );
+    final rates = Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 16,
+      children: [
+        _rate(context, AppGlyphs.arrowDown, down),
+        _rate(context, AppGlyphs.arrowUp, up),
+      ],
+    );
+    if (!system.isDesktop) return RepaintBoundary(child: rates);
+    final colors = SkyColors.of(context);
     return RepaintBoundary(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 16,
-        children: [
-          _rate(context, AppGlyphs.arrowDown, down),
-          _rate(context, AppGlyphs.arrowUp, up),
-        ],
+      child: Tooltip(
+        message: context.appLocalizations.traffic,
+        child: SizedBox(
+          height: _height,
+          child: PressSurface(
+            fill: colors.card,
+            shape: AppShape.full,
+            look: PressLook.tint,
+            side: BorderSide(color: colors.cardEdge),
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            onPressed: () => unawaited(
+              BaseNavigator.push<void>(context, const TrafficView()),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 8,
+              children: [
+                Flexible(
+                  child: FittedBox(fit: BoxFit.scaleDown, child: rates),
+                ),
+                GlyphIcon(
+                  AppGlyphs.chevronForward,
+                  size: 14,
+                  color: colors.inkMuted,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

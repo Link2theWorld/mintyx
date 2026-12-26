@@ -5,6 +5,8 @@ import (
 	"maps"
 	"slices"
 
+	"core/naive"
+
 	"github.com/metacubex/mihomo/config"
 	"github.com/metacubex/mihomo/constant/features"
 	"github.com/metacubex/mihomo/log"
@@ -17,6 +19,9 @@ var compiledOutTypes = func() (types []string) {
 	}
 	if features.NoZeroTier {
 		types = append(types, "zerotier")
+	}
+	if !naive.Built {
+		types = append(types, "naive")
 	}
 	return types
 }()

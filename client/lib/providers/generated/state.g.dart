@@ -751,7 +751,7 @@ final class VpnOptionsProvider
   }
 }
 
-String _$vpnOptionsHash() => r'22e069cc23fe316b5dcb8f019a8c3b1159b1f3c9';
+String _$vpnOptionsHash() => r'dc2d150f07107fffa4bca8bf1a27b70950f018c2';
 
 @ProviderFor(AccessControlState)
 final accessControlStateProvider = AccessControlStateProvider._();

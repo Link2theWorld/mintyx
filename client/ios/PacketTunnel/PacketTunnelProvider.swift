@@ -8,12 +8,39 @@ import NetworkExtension
 final class PacketTunnelProvider: NEPacketTunnelProvider {
     /// iOS ends a packet tunnel past about 50 MiB; the Go heap gets less so its GC runs first.
     private static let memoryLimit: Int64 = 36 << 20
+    private static let retryDelay: TimeInterval = 3
 
     private let events = EventQueue()
+    private let starts = DispatchQueue(label: "PacketTunnel.start")
+    private var isStopped = false
     private var pathMonitor: NWPathMonitor?
 
     override func startTunnel(options: [String: NSObject]?, completionHandler: @escaping (Error?) -> Void) {
         MobileLimitMemory(Self.memoryLimit)
+        starts.sync { isStopped = false }
+        let retries = protocolConfiguration.includeAllNetworks && options?[TunnelStart.reportsFailure] == nil
+        start(retries: retries, completionHandler)
+    }
+
+    /// Told of a failed start, iOS lets traffic past the kill switch until it
+    /// starts the tunnel again, so such a start goes on trying instead.
+    private func start(retries: Bool, _ completionHandler: @escaping (Error?) -> Void) {
+        startCore { [weak self] error in
+            guard let self, let error, retries else {
+                completionHandler(error)
+                return
+            }
+            NSLog("Myntra: unable to start the tunnel, trying again: \(error)")
+            self.starts.asyncAfter(deadline: .now() + Self.retryDelay) { [weak self] in
+                guard let self, !self.isStopped else {
+                    return
+                }
+                self.start(retries: true, completionHandler)
+            }
+        }
+    }
+
+    private func startCore(_ completionHandler: @escaping (Error?) -> Void) {
         let state: TunnelState
         let initParams: String
         do {
@@ -50,6 +77,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     override func stopTunnel(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {
+        starts.sync { isStopped = true }
         pathMonitor?.cancel()
         pathMonitor = nil
         events.detach()
@@ -74,6 +102,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     private func connect(_ settings: TunnelSettings, _ completionHandler: @escaping (Error?) -> Void) {
+        let stack = usableStack(settings.options.stack)
         setTunnelNetworkSettings(settings.network()) { [weak self] error in
             if let error {
                 completionHandler(error)
@@ -81,7 +110,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             }
             let fd = MobileTunnelFileDescriptor()
             guard fd >= 0,
-                  MobileStartTun(fd, settings.options.stack, settings.address, settings.coreDns, settings.coreOptions)
+                  MobileStartTun(fd, stack, settings.address, settings.coreDns, settings.coreOptions)
             else {
                 completionHandler(PacketTunnelError.tun)
                 return
@@ -89,6 +118,13 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             self?.watchNetwork()
             completionHandler(nil)
         }
+    }
+
+    /// The system stack takes connections on the tunnel's own interface, which
+    /// iOS no longer delivers to it under the kill switch.
+    private func usableStack(_ chosen: String) -> String {
+        let usesSystem = ["system", "mixed"].contains(chosen)
+        return protocolConfiguration.includeAllNetworks && usesSystem ? "gvisor" : chosen
     }
 
     private func watchNetwork() {

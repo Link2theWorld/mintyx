@@ -68,36 +68,44 @@ For Windows x64 and Macs with Apple silicon, since 4.3.0.
 - It points out conversations still running over an hour after you left, and several accounts of one vendor signed in through other tools.
 - It only counts and warns, and blocks nothing. The counts come from records those programs keep on this computer. No vendor publishes a number that is safe, and Myntra can't tell you one.
 
-## 5. Your server, as a desktop
+## 5. Traffic and the network log
+
+For Windows x64, Macs with Apple silicon and Linux, since 4.4.3, and on one page since 4.4.4. Click the speeds on the home page or open **Settings › Traffic**. Not in the phone apps.
+
+- **Usage** charts a day, week, month or year, and lists what each app, server and site used. Pick an app to see only its servers and sites.
+- It is off by default: nothing is recorded until you choose **Start counting**. The record stays on this computer, is left out of backups and can be cleared at any time. Hourly detail is kept for 35 days, then merged into days that keep their 300 largest sites.
+- **Network log** shows the app, site and server of each request, filtered by app, server or state, or searched by domain. Only the latest 2000 since Myntra was opened are kept, in memory and not on disk.
+
+## 6. Your server, as a desktop
 
 For Windows and macOS. What came with 4.2.0 needs Windows x64 or a Mac with Apple silicon.
 
-- Deploy: rent a 64-bit Linux VPS, then choose **Add server › Deploy with Mintyx** in Myntra. The standalone `mintyx-deploy` works too. Paired servers appear in **Profiles › Servers**.
+- Deploy: rent a 64-bit Linux VPS, then choose **Add server › Deploy with Mintyx** in Myntra. The standalone `mintyx-deploy` works too. Paired servers appear on the **Servers** page, under **Managed by me**.
 - On a wide window, a server opens like a desktop. Files, Docker, websites (Nginx and Caddy), Fail2Ban, processes, traffic, speed tests, logs and terminals each have a window. The software windows came with 4.2.0 and need Mintyx 1.0.0 or later.
 - Claude Code, Codex and Hermes Agent can be installed on the server. Claude Code and Codex have buttons to sign in, change the model, update and start in a chosen folder (4.2.0). The conversation stays in the terminal, and you bring your own accounts.
 - On a Mac, Touch ID can sign in to panels. Backups can carry server pairings, sealed with a password.
 
 It is a view for managing the server, not remote desktop software.
 
-## 6. Platforms and downloads
+## 7. Platforms and downloads
 
 | System | Version | File |
 |---|---|---|
-| Windows 10 and later, x64 | 4.4.2 (`concord-v4.4.2`) | `Myntra-Concord-<version>-windows-amd64-setup.exe` or `-portable.zip` |
-| macOS 12 and later, Apple silicon | 4.4.2 (`concord-v4.4.2`) | `Myntra-Concord-<version>-macos-arm64.dmg`; run it from Applications, or the kill switch cannot turn on |
-| Android 7.0 and later, arm64 | 1.0.2 (`android-v1.0.2`), numbered on its own | `Myntra-<version>-android-arm64.apk` |
+| Windows 10 and later, x64 | 4.4.4 (`concord-v4.4.4`) | `Myntra-Concord-<version>-windows-amd64-setup.exe` or `-portable.zip` |
+| macOS 12 and later, Apple silicon | 4.4.4 (`concord-v4.4.4`) | `Myntra-Concord-<version>-macos-arm64.dmg`; run it from Applications, or the kill switch cannot turn on |
+| Android 7.0 and later, arm64 | 1.0.3 (`android-v1.0.3`), numbered on its own | `Myntra-<version>-android-arm64.apk` |
 | Windows ARM64, Intel Macs | stay on 3.5.0 | https://github.com/Link2theWorld/Myntra/releases/tag/concord-v3.5.0 |
-| Fedora, `x86_64` | 4.4.2 (`concord-v4.4.2`) | `.rpm`, or the dnf repository `https://link2theworld.github.io/Myntra/rpm/stable/` |
-| Debian 13 and Ubuntu 26.04, `x86_64` | 4.4.2 (`concord-v4.4.2`) | `.deb`, or the apt repository `https://link2theworld.github.io/Myntra/deb/stable/` (needs `systemd-resolved`) |
+| Fedora, `x86_64` | 4.4.4 (`concord-v4.4.4`) | `.rpm`, or the dnf repository `https://link2theworld.github.io/Myntra/rpm/stable/` |
+| Debian 13 and Ubuntu 26.04, `x86_64` | 4.4.4 (`concord-v4.4.4`) | `.deb`, or the apt repository `https://link2theworld.github.io/Myntra/deb/stable/` (needs `systemd-resolved`) |
 | iOS 15 and later | build from source | https://github.com/Link2theWorld/Myntra/blob/main/ios/README.md |
 
 - There is no AppImage and no Linux arm64 package.
 - Linux signing key: `E229C704ABB90E2264DB55830AA57416EDF040CF`
 - Android signing certificate, SHA-256: `9176e12564f3fedbb3dfbcce67514d4a40ad191e550f5e1f7db8eb4a052abff9`
-- iOS has no kill switch and no strict mode. On Android the kill switch is in the system settings: turn on **Always-on VPN** and **Block connections without VPN** (Android 8.0 and later).
+- iOS has no strict mode. Its kill switch relies on iOS and is on by default; the local network, calls and push notifications go around it. On Android the kill switch is in the system settings: turn on **Always-on VPN** and **Block connections without VPN** (Android 8.0 and later).
 - **Using AI apps such as Claude or ChatGPT on an Android phone is not recommended and may get your account banned.** Android apps can read the phone's language, time zone, and SIM carrier and country, and can tell that a VPN is on. Myntra can't change or hide that. Use a computer instead.
 
-## 7. Offline after removing Myntra
+## 8. Offline after removing Myntra
 
 If Myntra is still installed, turn strict mode off in its settings. If it was removed with strict mode on, or without its uninstaller or package manager, its firewall block stays, on the LAN too, except for devices on the allowlist. To lift it offline:
 
@@ -107,13 +115,13 @@ If Myntra is still installed, turn strict mode off in its settings. If it was re
 - **macOS:** on an administrator account, paste into Terminal: `h='/Library/Application Support/Myntra Concord/MyntraConcordHelper'; sudo "$h" --release-kill-switch && sudo "$h" uninstall`. Nothing is printed after the password on success. If it prints `command not found` and you are still offline, run `MyntraRepair.command` from https://github.com/Link2theWorld/Myntra/releases/download/v2.4.0/MyntraRepair-macos.zip, copied over from another device.
 - **Linux:** run `sudo /usr/libexec/myntra-concord/MyntraConcordHelper --repair`. To uninstall, use `sudo dnf remove myntra-concord` or `sudo apt purge myntra-concord`. If the files were deleted by hand, use the one-line command in https://github.com/Link2theWorld/Myntra/blob/main/docs/KILL_SWITCH_AND_RECOVERY.md.
 
-## 8. Protocols
+## 9. Protocols
 
 - NaiveProxy (`naive+https://`, `naive+quic://`, on Chromium's network stack through `cronet-go`), Hysteria2 (`hy2://`, `hysteria2://`), TUIC, VLESS (REALITY, XHTTP), VMess, Trojan, Shadowsocks, AnyTLS, SOCKS.
 - NaiveProxy carries no UDP. Give it a Hysteria2, TUIC or Hysteria node on the same server address and Myntra pairs the two, so both leave from one IP address. Without one, UDP is refused.
 - The desktop app is built on the Concord core. iOS and Android use mihomo.
 
-## 9. 普通话
+## 10. 普通话
 
 你好，世界。
 
@@ -122,8 +130,9 @@ Myntra 是给 AI 开发者用的开源软件，支持 Windows 和 macOS。连接
 - 服务器要自己租，Myntra 不提供。断网保护只管装了 Myntra 的这台电脑，不管服务器。
 - 「我的指纹」让你看到网站和程序能从这台电脑读到什么，和出口对不对得上。
 - 「正在对话」显示 Claude、Codex、Antigravity 各有几条对话同时在跑，还有哪些软件在连它们。只统计和提醒，各家都没有公布过多少条算安全。
+- 「流量」页的「用量」按日、周、月、年看每个软件、服务器和网站用了多少流量，默认不记录，打开后也只存在这台电脑上；「联网记录」列出最近的 2000 条请求，不写进硬盘。电脑版 4.4.3 起提供。
 - 可以在自己的服务器上装 Claude Code、Codex 和 Hermes Agent。前两个的登录、换模型和更新是按钮，对话仍在终端里，账号自备。
-- Windows x64、Apple 芯片的 Mac 和 Linux（`x86_64`）持续更新，最新是 4.4.2。Windows ARM64 和 Intel Mac 停在 3.5.0。
+- Windows x64、Apple 芯片的 Mac 和 Linux（`x86_64`）持续更新，最新是 4.4.4。Windows ARM64 和 Intel Mac 停在 3.5.0。
 - Mac 从 4.1.1 起只放行 Myntra 自己的核心。停在 3.5.0 的 Intel Mac 仍会放行所有以 root 运行的程序。
 - 有管理员权限的程序能删掉防火墙规则，所以请用普通用户身份运行 AI 助手。
 - 它能减少真实 IP 暴露的机会，但不保证匿名，也不保证账号不被封。

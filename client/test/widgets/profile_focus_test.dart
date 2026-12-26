@@ -179,8 +179,8 @@ void main() {
     );
 
     for (final (label, source) in [
-      ('url', l.remote),
-      ('file', l.local),
+      ('url', l.link),
+      ('file', l.file),
       ('mine', l.custom),
     ]) {
       expect(

@@ -14,6 +14,7 @@ void main(List<String> args) async {
       cratePath: _cratePath,
       extraCargoEnvironmentVariables: {
         ..._bindgenEnvironment(input),
+        ..._deploymentEnvironment(input),
         ..._trimmedPathEnvironment(input),
       },
     ).run(input: input, output: output);
@@ -29,6 +30,16 @@ Map<String, String> _trimmedPathEnvironment(BuildInput input) {
     toolchainDir: Directory.fromUri(input.packageRoot.resolve(_cratePath)).path,
     targetTriple: rustTargetTriple(input.config.code),
   );
+}
+
+// Left unset, rustc links for iOS 10 while cc compiles rquickjs for the newest
+// SDK, whose stack check iOS 10 lacks, and a device build fails to link.
+Map<String, String> _deploymentEnvironment(BuildInput input) {
+  if (!input.config.buildCodeAssets || input.config.code.targetOS != OS.iOS) {
+    return const {};
+  }
+  final version = input.config.code.iOS.targetVersion;
+  return {'IPHONEOS_DEPLOYMENT_TARGET': '$version.0'};
 }
 
 // rquickjs runs bindgen on Android, which must load the NDK's libclang; Linux

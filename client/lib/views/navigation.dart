@@ -4,8 +4,7 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/ui/icons/app_glyphs.dart';
 import 'package:fl_clash/views/fingerprint/fingerprint.dart';
-import 'package:fl_clash/views/usage/request_log.dart';
-import 'package:fl_clash/views/usage/usage.dart';
+import 'package:fl_clash/views/usage/traffic.dart';
 import 'package:fl_clash/views/views.dart';
 
 class Navigation implements NavigationPort {
@@ -24,27 +23,22 @@ class Navigation implements NavigationPort {
         builder: (_) => const HomeView(),
       ),
       NavigationItem(
-        glyph: AppGlyphs.profiles,
+        glyph: AppGlyphs.dns,
         label: PageLabel.profiles,
         builder: (_) => const ProfilesView(),
       ),
-      if (system.isDesktop) ...[
-        NavigationItem(
-          glyph: AppGlyphs.dataUsage,
-          label: PageLabel.usage,
-          builder: (_) => const UsageView(),
-        ),
-        NavigationItem(
-          glyph: AppGlyphs.requests,
-          label: PageLabel.requests,
-          builder: (_) => const RequestLogView(),
-        ),
-      ],
       if (system.isMacOS || system.isWindows)
         NavigationItem(
           glyph: AppGlyphs.fingerprint,
           label: PageLabel.fingerprint,
           builder: (_) => const FingerprintView(),
+        ),
+      if (system.isDesktop)
+        NavigationItem(
+          glyph: AppGlyphs.dataUsage,
+          label: PageLabel.usage,
+          builder: (_) => const TrafficView(),
+          modes: [NavigationItemMode.moreFull],
         ),
       NavigationItem(
         glyph: AppGlyphs.logs,
@@ -53,7 +47,7 @@ class Navigation implements NavigationPort {
         modes: openLogs ? [NavigationItemMode.more] : [],
       ),
       NavigationItem(
-        glyph: AppGlyphs.tools,
+        glyph: AppGlyphs.settings,
         label: PageLabel.tools,
         builder: (_) => const ToolsView(),
         modes: [NavigationItemMode.desktop, NavigationItemMode.mobile],

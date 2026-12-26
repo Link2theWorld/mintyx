@@ -77,7 +77,7 @@ double cardSpacingOf(BuildContext context, ViewMode viewMode) =>
       ViewMode.desktop => 16.0,
     }.mAp(context);
 
-const profileItemMinWidth = 300.0;
+const profileItemMinWidth = 340.0;
 const _profilesMaxColumns = 3;
 
 int getProfilesColumns(
