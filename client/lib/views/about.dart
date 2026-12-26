@@ -16,9 +16,17 @@ class AboutView extends ConsumerWidget {
     if (ref.read(loadingProvider(LoadingTag.checkUpdate))) return;
     final commonAction = ref.read(commonActionProvider.notifier);
     final channel = ref.read(appSettingProvider).updateChannel;
+    final appLocalizations = context.appLocalizations;
     final result = await globalState.loadingRun(
-      () async => (release: await request.checkForUpdate(channel)),
-      title: context.appLocalizations.checkUpdate,
+      () async {
+        final direct = await commonAction.confirmDirect(
+          appLocalizations.directUpdateCheckConfirm,
+        );
+        if (direct == null) return null;
+        final release = await request.checkForUpdate(channel, direct: direct);
+        return (release: release);
+      },
+      title: appLocalizations.checkUpdate,
       tag: LoadingTag.checkUpdate,
     );
     if (result == null) return;

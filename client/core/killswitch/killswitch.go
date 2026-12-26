@@ -141,6 +141,11 @@ func lanKey(lan []netip.Prefix) string {
 	return strings.Join(keys, ",")
 }
 
+// JoinCoreGroup comes before the first socket: each keeps the group it was opened under.
+func JoinCoreGroup() error {
+	return joinCoreGroup()
+}
+
 // Filters outlive a core that dies, so the machine stays blocked until the next
 // core engages or releases.
 func Engage(tunAddress netip.Addr, lan []netip.Prefix) error {
@@ -185,6 +190,16 @@ func Block(lan []netip.Prefix) error {
 	engagedLAN = lanKey(lan)
 	engagedStrict = true
 	return err
+}
+
+// Admit lets this Core out of the block a boot or an earlier Core left.
+func Admit(lan []netip.Prefix) error {
+	mu.Lock()
+	defer mu.Unlock()
+	if engaged != released && engaged != held {
+		return nil
+	}
+	return admit(lan)
 }
 
 // Open lets everything through until a restart, which comes up blocked.
@@ -258,6 +273,10 @@ func Installed() (bool, error) {
 	mu.Lock()
 	defer mu.Unlock()
 	return installed()
+}
+
+func BootGuardMissing() bool {
+	return bootGuardMissing()
 }
 
 // Foreign reports whether the Concord edition set the block last and is still

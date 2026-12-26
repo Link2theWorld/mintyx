@@ -2,6 +2,8 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 
+import '../concord/policy_builder.dart'
+    show concordBlockedGroup, concordRefusalGroup;
 import '../concord/udp_pair.dart' show normalizeServerHost;
 
 int _asInt(Object? value, [int fallback = 0]) =>
@@ -18,6 +20,11 @@ List<String> _asStringList(Object? value) {
   }
   return [for (final item in value) item.toString()];
 }
+
+List<String> _chainsOf(Map<Object?, Object?> json) => [
+  for (final name in _asStringList(json['chains']))
+    if (name != concordRefusalGroup && name != concordBlockedGroup) name,
+];
 
 List<int> _asIntList(Object? value) {
   if (value is! List) {
@@ -113,7 +120,7 @@ OutboundIpResult concordOutboundIpToResult(Map<String, Object?> json) =>
       url: _asString(json['url']),
       body: _asString(json['body']),
       delay: _asInt(json['delay']),
-      chains: _asStringList(json['chains']),
+      chains: _chainsOf(json),
       error: json['error'] as String?,
       coreEpoch: _asInt(json['epoch']),
       routeVersion: _asInt(json['version']),
@@ -132,7 +139,7 @@ List<ServiceCheckItem> concordServiceListToItems(Map<String, Object?> json) {
         region: _asString(item['region']),
         ip: _asString(item['ip']),
         delay: _asInt(item['delay']),
-        chains: _asStringList(item['chains']),
+        chains: _chainsOf(item),
         checkedAt: _asInt(item['checkedAt']),
         coreEpoch: _asInt(item['epoch']),
         routeVersion: _asInt(item['version']),
@@ -227,7 +234,7 @@ TrackerInfo concordConnectionToTrackerInfo(
       mitm: json['mitm'] == true,
       mitmRefused: json['mitmRefused'] == true,
     ),
-    chains: _asStringList(json['chains']),
+    chains: _chainsOf(json),
     rule: _asString(json['rule']),
     rulePayload: _asString(json['rulePayload']),
     ruleIndex: _asNullableInt(json['ruleIndex']),
@@ -283,7 +290,11 @@ Log concordLogEntryToLog(Map<String, Object?> json) {
       : DateTime.now();
   return Log(
     logLevel: _parseLogLevel(json['level']),
-    payload: redactPanelTokens(_asString(json['text'])),
+    payload: redactPanelTokens(
+      _asString(
+        json['text'],
+      ).replaceAll('$concordRefusalGroup[REJECT]', 'REJECT'),
+    ),
     dateTime: timestamp.showFull,
   );
 }

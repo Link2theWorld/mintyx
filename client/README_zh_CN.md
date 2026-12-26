@@ -12,7 +12,7 @@ Myntra 是给 AI 开发者用的开源软件，支持 Windows 和 macOS。连接
 
 **不建议在安卓手机上使用 AI 软件，可能会导致封号等问题。** 原因见[安卓版的说明](android/README_zh_CN.md)。
 
-[![最新版](https://img.shields.io/github/v/release/Link2theWorld/Myntra?style=flat-square&color=555)](https://github.com/Link2theWorld/Myntra/releases/latest)
+[![最新版](https://img.shields.io/github/v/release/Link2theWorld/Myntra?filter=concord-v*&style=flat-square&color=555)](https://github.com/Link2theWorld/Myntra/releases/latest)
 [![许可证](https://img.shields.io/github/license/Link2theWorld/Myntra?style=flat-square&color=555)](LICENSE)
 
 **普通话** · [粵語](README_yue.md) · [English](README.md) · [Русский](README_ru.md)
@@ -217,14 +217,45 @@ Myntra 接手。
 
 ### 删了 Myntra 之后电脑上不了网怎么办？
 
-开着严格模式就删了 Myntra，或者没有通过卸载程序 / 包管理器直接删了文件（Windows 便携版只能这么删，或 Linux 上手动删除了文件），断网拦截会留在电脑上，
-只剩局域网能用。Windows 和 macOS 用另一台设备下载修复工具拷过去运行，Linux 直接在终端运行应急修复命令：
+Myntra 还装着的话，在它的设置里关掉严格模式就行。已经删了的，照下面做，不用上网：
 
-- **Windows**：下载 [MyntraRepair-windows-amd64.exe](https://github.com/Link2theWorld/Myntra/releases/download/v2.4.0/MyntraRepair-windows-amd64.exe)
-  （ARM 电脑用 [arm64 版](https://github.com/Link2theWorld/Myntra/releases/download/v2.4.0/MyntraRepair-windows-arm64.exe)），
-  双击运行，在管理员提示里点“是”。弹出“Windows 已保护你的电脑”的话，点“更多信息”→“仍要运行”。
-- **macOS**：下载 [MyntraRepair-macos.zip](https://github.com/Link2theWorld/Myntra/releases/download/v2.4.0/MyntraRepair-macos.zip)，
-  解压后双击 `MyntraRepair.command`，输入开机密码。系统说打不开的话，打开“终端”，输入 `sudo sh `（末尾有空格），把
+1. 先关掉正在跑的 AI 助手。修好以后，这台电脑不再受 Myntra 保护，会用真实 IP 直接上网。
+2. Myntra 还开着的话，右键点右下角的托盘图标（macOS 是菜单栏图标），选「退出」。只关窗口不算。
+3. 用另一台电脑打开这一页，把下面的命令存成文本文件，用 U 盘拷过来，再复制粘贴。只有手机的话，切到英文输入法照着打。
+
+- **Windows 便携版（4.4.0 起）**：删文件夹之前，双击里面的 `Uninstall Myntra.exe`，点“是”，再按回车。如果
+  弹出“Windows 已保护你的电脑”，点“更多信息”→“仍要运行”。显示“卸载完成”以后，就可以删掉文件夹。文件夹已经删了的，把
+  同一个压缩包重新解压到任意位置，运行里面的这个程序，效果一样。4.3.0 和更早的版本看下一条。
+- **Windows**：右键点“开始”按钮，选写着“管理员”的那一项，点“是”。粘贴这一行，按回车：
+
+  ```powershell
+  powershell -NoProfile -Command "Set-Variable ErrorActionPreference Stop; cd -LiteralPath (Split-Path ((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\MyntraConcordHelper').ImagePath -replace '^\W|\W? --owner-sid.*')); .\MyntraConcordHelper uninstall; .\MyntraConcordHelper --release-kill-switch"
+  ```
+
+  手打的话，打这三行就行，每行按一次回车：
+
+  ```powershell
+  cd "C:\Program Files\Myntra Concord"
+  .\MyntraConcordHelper uninstall
+  .\MyntraConcordHelper --release-kill-switch
+  ```
+
+  第一行说找不到路径，多半是装在了别的文件夹：执行 `sc.exe qc MyntraConcordHelper`，看 `BINARY_PATH_NAME` 后面是哪个文件夹，
+  再把第一行换成它，比如 `pushd "C:\Users\Me\Downloads\Myntra"`。
+
+  什么都没显示就是修好了。出现 `os error 5`，说明窗口不是管理员的，重新打开再来一遍。出现别的报错，先看有没有打错。
+  网还是不通的话，用另一台设备下载修复工具 [MyntraRepair-windows-amd64.exe](https://github.com/Link2theWorld/Myntra/releases/download/concord-v4.4.0/MyntraRepair-windows-amd64.exe)
+  （ARM 电脑用 [arm64 版](https://github.com/Link2theWorld/Myntra/releases/download/concord-v4.4.0/MyntraRepair-windows-arm64.exe)），
+  拷过来双击，点“是”。弹出“Windows 已保护你的电脑”的话，点“更多信息”→“仍要运行”。
+- **macOS**：用管理员账户打开“终端”，粘贴这一行，按回车，再输入开机密码（输入时屏幕上不显示）：
+
+  ```bash
+  h='/Library/Application Support/Myntra Concord/MyntraConcordHelper'; sudo "$h" --release-kill-switch && sudo "$h" uninstall
+  ```
+
+  输完密码什么都没显示就是修好了。出现 `command not found`、网还是不通的话，用另一台设备下载修复工具
+  [MyntraRepair-macos.zip](https://github.com/Link2theWorld/Myntra/releases/download/v2.4.0/MyntraRepair-macos.zip)，
+  拷过来解压，双击 `MyntraRepair.command`，输入开机密码。系统说打不开的话，在“终端”里输入 `sudo sh `（末尾有空格），把
   `MyntraRepair.command` 拖进窗口，按回车，再输入开机密码。
 - **Linux（Myntra Concord）**：软件还装着时运行：
 
@@ -232,16 +263,20 @@ Myntra 接手。
   sudo /usr/libexec/myntra-concord/MyntraConcordHelper --repair
   ```
 
-  如果文件已经被手动删掉，运行下面这条一行应急修复命令，停用并删除 systemd 服务、清除 `inet myntra_killswitch`
-  nftables 表、还原 `systemd-resolved` DNS 并清理残留状态：
+  文件已经手动删掉的，运行这一行：
 
   ```bash
   sudo sh -c 'systemctl disable --now myntra-concord-helper.service myntra-concord-bootguard.service 2>/dev/null; rm -f /etc/systemd/system/myntra-concord-helper.service /etc/systemd/system/myntra-concord-bootguard.service; systemctl daemon-reload 2>/dev/null; nft delete table inet myntra_killswitch 2>/dev/null; resolvectl revert myntra0 2>/dev/null; rm -rf /etc/myntra-concord /var/lib/myntra-concord /run/myntra-concord; true'
   ```
 
-它会撤掉拦截、关掉严格模式；在 Windows 上还会删掉程序已经不在的 Helper 服务、还原 WSL 的网络设置，在 macOS 上应用
-已经删掉时，还会删掉留下的、以 root 运行的核心副本。Myntra 还装着的话，在它的设置里关掉严格模式就行，用不着修复
-工具。源码在 [`core/cmd/repair`](core/cmd/repair)。
+还上不了网的话，重启一次电脑。
+
+浏览器还是打不开网页的话，多半是系统代理还开着，指着已经删掉的 Myntra。Windows 在“设置”→“网络和 Internet”→“代理”里
+关掉“使用代理服务器”；macOS 在“系统设置”→“网络”→正在用的网络→“详细信息”→“代理”里，把开着的都关掉。
+
+为什么会断网：开着严格模式就删了 Myntra，或者没用卸载程序（Linux 上是包管理器）直接删了文件，断网拦截会留在电脑上，
+局域网也拦着，只有加进白名单的设备例外。上面的办法会撤掉拦截、关掉严格模式，在 Windows 上还会还原 WSL 的网络设置。
+修复工具的源码在 [`core/cmd/repair`](core/cmd/repair)。
 
 ### Myntra 是 VPN 吗？需要自己的服务器吗？
 
@@ -423,7 +458,7 @@ iOS 版，并用自己的 Apple 开发者账号签名。安卓版也能自己构
   管理员授权。能点 Myntra 自己按钮的程序也能这么做。
 - 严格模式（Windows 安装版、macOS 和 Linux / Myntra Concord）堵住了这一点。开着时，Myntra 连上之前什么都出不去，核心自己的连接也一样，
   所以订阅、更新和测速都要等连上。放行直连要管理员批准，一直到 Myntra 再次连接或启动、或电脑重启为止。打开严格
-  模式不用任何人批准，所以别的程序也能把它打开，让电脑断网。Windows 的管理员提示只写 MyntraCore：不是你自己
+  模式不用任何人批准，所以别的程序也能把它打开，让电脑断网。Windows 的管理员提示只写 MyntraConcordHelper：不是你自己
   发起的管理员提示，一律拒绝。
 - 服务器、配置和局域网白名单你能改，以你的身份运行的 AI 助手也能改：它可以加一台自己控制的服务器，那台服务器就能看到
   你的真实 IP；也可以放行路由器，任何程序就都能经 UPnP 或 NAT-PMP 向路由器查到你的公网 IP。严格模式下，局域网白名单
@@ -454,15 +489,12 @@ iOS 版，并用自己的 Apple 开发者账号签名。安卓版也能自己构
   应急修复命令恢复网络。
 - Windows 沙盒、接在默认交换机上的 Hyper-V 虚拟机、桥接模式的 VMware 或 VirtualBox 虚拟机不在保护范围内。
 - Windows 卸载程序会删掉 Helper 服务、撤掉拦截、关掉严格模式，并尽量把 WSL 策略和 WSL 的 Hyper-V 防火墙设置恢复成
-  Myntra 改动之前的样子，管理员之后改过的除外。不经卸载程序直接删掉 Myntra（便携版只能这样删），这些都会留下，
-  用管理员身份依次运行 `MyntraHelperService.exe uninstall`、`MyntraCore.exe --release-kill-switch`（它会一并
-  关掉严格模式）和 `MyntraCore.exe --remove-wsl-guard` 即可撤销。降级到没有 WSL 防护的版本，WSL 策略和防火墙设置
-  会留下，而旧版本撤销不了，要用管理员身份运行带 WSL 防护的版本里的 `MyntraCore.exe --remove-wsl-guard`，
-  比如它便携版里的那个。macOS 上请先关掉严格模式再删应用，或者用 `sudo` 运行应用里的
-  `MyntraCore --release-kill-switch`。删掉应用后，`/Library/Application Support/Myntra/Core` 里以 root 运行的
-  核心副本会留下，管理员账户下的程序只要放到应用原来的位置就能指挥它，所以删应用时要一并用
-  `sudo rm -rf "/Library/Application Support/Myntra/Core"` 删掉它。已经删了、电脑上不了网的，用常见问题里的修复工具，
-  两个系统上的这些它都会一并做完。
+  Myntra 改动之前的样子，管理员之后改过的除外。4.4.0 起，便携版里的 `Uninstall Myntra.exe` 也会做这些。
+  两样都没用、直接删掉 Myntra，这些都会留下。macOS 上直接
+  删掉应用，拦截、以 root 运行的 Helper 和它那份核心也会留下，管理员账户下的程序只要放到应用原来的位置就能指挥这个 Helper。
+  要这样删的话，先退出 Myntra，运行[常见问题](#删了-myntra-之后电脑上不了网怎么办)里的那条命令，再删文件；已经删了的，用同一条命令
+  清理。降级到没有 WSL 防护的版本，WSL 策略和防火墙设置会留下，而旧版本撤销不了：先卸载新版再装旧版，已经装了的用常见问题里的
+  修复工具。
 
 ## 致谢
 

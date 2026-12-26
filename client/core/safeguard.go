@@ -14,7 +14,11 @@ var safeguardedDomains = []string{
 	"claude.ai",
 	"claude.com",
 	"claudeusercontent.com",
+	"fpcdn.io",
+	"fpjs.io",
+	"fptls.com",
 	"sentry.io",
+	"withpersona.com",
 }
 
 // Case-folded: the .exe spelling and the app's helpers are covered.

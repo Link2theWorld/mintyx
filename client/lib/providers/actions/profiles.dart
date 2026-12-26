@@ -69,6 +69,7 @@ class ProfilesAction extends _$ProfilesAction {
       if (isNotNeedUpdate == false || profile.type != ProfileType.url) {
         continue;
       }
+      if (FlClashHttpOverrides.noRouteFor(ref.read) != null) return;
       try {
         await updateProfile(profile);
       } catch (e) {
@@ -144,18 +145,40 @@ class ProfilesAction extends _$ProfilesAction {
   }
 
   Future<void> updateProfiles() async {
-    for (final id in [
-      for (final profile in ref.read(profilesProvider)) profile.id,
-    ]) {
+    final ids = [
+      for (final profile in ref.read(profilesProvider))
+        if (profile.type == ProfileType.url) profile.id,
+    ];
+    if (ids.isEmpty) return;
+    final direct = await confirmDirectRefresh();
+    if (direct == null) return;
+    for (final id in ids) {
       final profile = ref.read(profilesProvider).getProfile(id);
       if (profile == null || profile.type != ProfileType.url) continue;
-      await updateProfile(profile, showLoading: true);
+      await updateProfile(profile, showLoading: true, direct: direct);
     }
+  }
+
+  Future<bool?> confirmDirectRefresh() => ref
+      .read(commonActionProvider.notifier)
+      .confirmDirect(currentAppLocalizations.directRefreshConfirm);
+
+  /// For the user's own tap; an edit in [profile] stays even if they decline.
+  Future<void> refreshProfile(
+    Profile profile, {
+    bool showLoading = true,
+  }) async {
+    ref.read(profilesProvider.notifier).put(profile);
+    final direct = await confirmDirectRefresh();
+    final latest = ref.read(profilesProvider).getProfile(profile.id);
+    if (direct == null || latest == null) return;
+    await updateProfile(latest, showLoading: showLoading, direct: direct);
   }
 
   Future<void> updateProfile(
     Profile profile, {
     bool showLoading = false,
+    bool direct = false,
   }) async {
     final operation = showLoading
         ? ref.read(updatingKeysProvider.notifier).start(profile.updatingKey)
@@ -164,6 +187,7 @@ class ProfilesAction extends _$ProfilesAction {
       ref.read(profilesProvider.notifier).put(profile);
       final updated = await profile.update(
         validate: (path, key) => _core.validateProfile(path, key),
+        direct: direct,
       );
       // The download can take minutes; edits and deletes made meanwhile win.
       final latest = ref.read(profilesProvider).getProfile(profile.id);
@@ -322,7 +346,10 @@ class ProfilesAction extends _$ProfilesAction {
             : () async => profiles.put(
                 await profile.saveFile(
                   utf8.encode(content),
-                  validate: (path, key) => _core.validateProfile(path, key),
+                  // One read from a file elsewhere comes along empty.
+                  validate: (path, key) async => content.isEmpty
+                      ? null
+                      : await _core.validateProfile(path, key),
                 ),
               ),
       ));

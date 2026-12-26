@@ -174,13 +174,19 @@ final _unshownCharacters = RegExp(
 String panelShownFileName(String name) =>
     name.replaceAll(_unshownCharacters, '\uFFFD');
 
+/// Windows takes these for devices, whatever comes after the dot.
+final _deviceNames = RegExp(
+  r'^(con|prn|aux|nul|conin\$|conout\$|(com|lpt)[0-9\u00B9\u00B2\u00B3]) *(\.|$)',
+  caseSensitive: false,
+);
+
 /// Everything a file name may not hold on this device's own disk.
 String panelLocalFileName(String name) {
   final safe = name
       .replaceAll(_unshownCharacters, '_')
       .replaceAll(RegExp(r'[<>:"/\\|?*]'), '_')
       .replaceAll(RegExp(r'[. ]+$'), '');
-  return safe.isEmpty ? '_' : safe;
+  return safe.isEmpty || _deviceNames.hasMatch(safe) ? '_$safe' : safe;
 }
 
 /// "旅行.mp4" the second time round: "旅行 2.mp4", and so on until [taken]

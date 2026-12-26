@@ -120,7 +120,11 @@ TrayState trayState(Ref ref) {
     selectedMap: selectedMap,
     showTrayTitle: appSetting.showTrayTitle,
     monochromeTrayIcon: appSetting.monochromeTrayIcon,
-    guardState: ref.watch(coreGuardStateProvider),
+    guardState: ref.watch(lostRunBlockedProvider)
+        ? GuardState.blocked
+        : ref.watch(coreGuardStateProvider),
+    recovery: ref.watch(runRecoveryProvider.select((state) => state.phase)),
+    serverGone: ref.watch(serverGoneProvider),
     protectionPaused: appSetting.protectionPaused,
     unprotected: ref.watch(unprotectedProvider),
     strict: ref.watch(strictHoldsProvider),
@@ -137,6 +141,18 @@ bool strictOpened(Ref ref) =>
     ref.watch(coreStatusProvider) == CoreStatus.connected &&
     ref.watch(coreGuardStateProvider) == GuardState.off;
 
+/// Whether the block still holds the machine for a run its Core lost. With the
+/// Core gone, one that lets out only its TUN lets out nothing.
+@riverpod
+bool lostRunBlocked(Ref ref) =>
+    ref.watch(
+      runRecoveryProvider.select((state) => state.phase != RecoveryPhase.none),
+    ) &&
+    const {
+      GuardState.protected,
+      GuardState.blocked,
+    }.contains(ref.watch(coreGuardStateProvider));
+
 /// Off the TUN without the pause the user chose. A strict block holding a
 /// stopped run lets nothing out, and before init the start-up run is undecided.
 @riverpod
@@ -146,6 +162,15 @@ bool unprotected(Ref ref) =>
     ref.watch(initProvider) &&
     !ref.watch(isStartProvider) &&
     !ref.watch(strictHoldsProvider) &&
+    !ref.watch(lostRunBlockedProvider) &&
+    !ref.watch(appSettingProvider.select((state) => state.protectionPaused));
+
+/// A restart lets traffic out directly until Myntra connects, though the user
+/// did not pause protection.
+@riverpod
+bool restartUnguarded(Ref ref) =>
+    ref.watch(noBootGuardProvider) &&
+    !ref.watch(safeModeProvider) &&
     !ref.watch(appSettingProvider.select((state) => state.protectionPaused));
 
 Map<HotAction, HotKeyAction> _trayHotKeys(Ref ref) {

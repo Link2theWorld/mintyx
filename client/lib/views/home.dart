@@ -332,17 +332,22 @@ class StrictModeSwitch extends ConsumerWidget {
       return const SizedBox.shrink();
     }
     final appLocalizations = context.appLocalizations;
-    final strict = ref.watch(strictModeProvider);
+    final strict = ref.watch(strictModeSwitchProvider);
     return SkySwitch(
-      value: strict ?? false,
+      value: strict.value,
+      busy: strict.busy,
       glyph: AppGlyphs.verified,
       label: appLocalizations.strictMode,
-      hint: appLocalizations.strictModeDesc,
-      onChanged: strict == null
-          ? null
-          : (on) => unawaited(
+      hint: !strict.busy
+          ? appLocalizations.strictModeDesc
+          : strict.value
+          ? appLocalizations.turningOn
+          : appLocalizations.turningOff,
+      onChanged: strict.enabled
+          ? (on) => unawaited(
               ref.read(commonActionProvider.notifier).setStrictMode(on),
-            ),
+            )
+          : null,
     );
   }
 }

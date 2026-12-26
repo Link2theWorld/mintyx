@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:io' show InternetAddress;
+import 'dart:math';
 
 import 'package:fl_clash/common/yaml.dart';
 import 'package:yaml/yaml.dart' show YamlException;
@@ -10,17 +12,60 @@ import 'udp_pair.dart';
 const concordLockdownGroup = 'Myntra';
 const concordSafeguardGroup = 'Safeguard';
 
+/// Stands in for a picked server that left, and only refuses.
+const concordBlockedGroup = 'Myntra Blocked';
+
+const concordRefusingGroup = <String, dynamic>{
+  'name': concordBlockedGroup,
+  'type': 'select',
+  'hidden': true,
+  'proxies': ['REJECT'],
+};
+
+/// What a page that checks who a person is runs, and ad lists refuse.
+const _identityChecks = ['fpcdn.io', 'fpjs.io', 'fptls.com', 'withpersona.com'];
+
 const concordSafeguardedDomains = <String>[
   'anthropic.com',
   'claude.ai',
   'claude.com',
   'claudeusercontent.com',
   'sentry.io',
+  ..._identityChecks,
 ];
 
 const concordSafeguardedProcesses = <String>['claude*'];
 
 const _serverlessAdapters = 'Direct|Compatible|Pass|PassRule|Dns|Rematch|Pair';
+
+const _ruleEnds = <String>[
+  concordLockdownGroup,
+  concordUdpCarrierGroup,
+  'REJECT',
+];
+
+/// `REJECT` under a name no profile can guess, so that no nested node takes it.
+/// Read it on the main isolate only, since any other draws its own.
+final concordRefusalGroup = 'Myntra ${_randomHex()}';
+
+String _randomHex() {
+  final random = Random.secure();
+  return [
+    for (var i = 0; i < 16; i++)
+      random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ].join();
+}
+
+const _targetLastTypes = <String>{
+  'AND',
+  'OR',
+  'NOT',
+  'DOMAIN-REGEX',
+  'PROCESS-NAME-REGEX',
+  'PROCESS-PATH-REGEX',
+};
+
+final _quotedPayload = RegExp(r'^[^,]*, *"(.*?)" *(?:,(.*))?$', dotAll: true);
 
 const _allMemberKeys = <String>[
   'include-all',
@@ -109,13 +154,14 @@ List<String> buildSafeguardRuleLines() {
 List<String> buildLockdownLanRules({
   bool lanRejected = true,
   List<String> lanAllowList = const [],
+  String refusal = 'REJECT',
 }) {
   return [
-    'IP-CIDR6,::/0,REJECT,no-resolve',
+    'IP-CIDR6,::/0,$refusal,no-resolve',
     for (final prefix in lanAllowList)
       if (!prefix.contains(':')) 'IP-CIDR,$prefix,DIRECT,no-resolve',
     for (final prefix in _ipv4LocalPrefixes)
-      'IP-CIDR,$prefix,${lanRejected && _killswitchLocalPrefixes.contains(prefix) ? 'REJECT' : 'DIRECT'},no-resolve',
+      'IP-CIDR,$prefix,${lanRejected && _killswitchLocalPrefixes.contains(prefix) ? refusal : 'DIRECT'},no-resolve',
   ];
 }
 
@@ -262,18 +308,11 @@ ConcordBuiltPolicy buildConcordPolicy(
     'MATCH,REJECT',
   ];
 
-  final requestedMain = options.selectedGroups[concordLockdownGroup];
-  final canPreserveProviderSelection =
-      proxyProviders.isNotEmpty &&
-      requestedMain != null &&
-      requestedMain.isNotEmpty &&
-      !concordReservedProxyNames.contains(requestedMain);
+  final requestedMain = options.selectedGroups[concordLockdownGroup] ?? '';
   final initialMain =
-      (requestedMain != null &&
-          (selectableNodes.contains(requestedMain) ||
-              canPreserveProviderSelection))
-      ? requestedMain
-      : (selectableNodes.isNotEmpty ? selectableNodes.first : null);
+      requestedMain.isEmpty || concordReservedProxyNames.contains(requestedMain)
+      ? selectableNodes.firstOrNull
+      : requestedMain;
   final selectedCandidate = initialMain == null
       ? null
       : candidates.cast<ConcordOutboundCandidate?>().firstWhere(
@@ -289,7 +328,7 @@ ConcordBuiltPolicy buildConcordPolicy(
     concordUdpCarrierGroup: initialUdpCarrier ?? 'REJECT',
   };
 
-  final config = <String, dynamic>{
+  final config = holdMissingPicks({
     'mode': 'rule',
     'ipv6': false,
     'mixed-port': options.mixedPort,
@@ -301,7 +340,7 @@ ConcordBuiltPolicy buildConcordPolicy(
     if (mergedRuleProviders.isNotEmpty) 'rule-providers': mergedRuleProviders,
     'rules': rules,
     if (options.enableDns) 'dns': buildLockdownDns(),
-  };
+  }, initialSelection);
 
   return ConcordBuiltPolicy(
     content: jsonEncode(config),
@@ -328,32 +367,58 @@ Map<String, dynamic> routeConcordProfile(
     cnIpPath: null,
   ),
 }) {
-  final proxies = [
-    for (final proxy in _extractMapList(config['proxies']))
-      if (proxy['name'] != concordUdpCarrierGroup) proxy,
-  ];
-  final groups = [
-    for (final group in _extractMapList(config['proxy-groups']))
-      if (group['name'] != concordUdpCarrierGroup) group,
-  ];
+  var proxies = _othersThan(concordUdpCarrierGroup, config['proxies']);
+  var groups = _othersThan(concordUdpCarrierGroup, config['proxy-groups']);
   final rules = _extractStringList(config['rules']);
-  final providers = _extractNamedMap(config['proxy-providers']);
+  var providers = _extractNamedMap(config['proxy-providers']);
   final global = config['mode'] == 'global';
-  final ownGroups = _appGroups(
-    proxies,
-    hasProviders: providers.isNotEmpty,
-    hasLockdownGroup: [
-      ...proxies,
-      ...groups,
-    ].any((item) => item['name'] == concordLockdownGroup),
-  );
+  final groupsByName = _groupsByName(groups);
   if (!global && !guarded && !_sendsAllToLockdownGroup(rules)) {
     return {
       ...config,
       'mode': 'rule',
-      'proxy-groups': [...ownGroups, ...groups],
-      'rules': [...lanRules, ...rules],
+      'proxy-groups': _withAppGroups(proxies, groups, providers),
+      'rules': [
+        ...lanRules,
+        ..._identityCheckRules(rules, proxies, groupsByName),
+        ...rules,
+      ],
     };
+  }
+  final dialers = guarded
+      ? _dialersOf({...config}..remove('mesh'), groupsByName)
+      : null;
+  final downloader = guarded
+      ? _downloaderOf(proxies, groupsByName, providers)
+      : concordLockdownGroup;
+  if (proxies.isNotEmpty) {
+    providers = _downloadThroughServer(providers, downloader);
+  }
+  var hosts = const <String, List<String>>{};
+  if (dialers != null) {
+    if (proxies.isEmpty) {
+      // With no server yet, only what the profile names can bring one.
+      for (final provider in providers.values) {
+        _collectNames('${provider['proxy']}', groupsByName, dialers);
+      }
+    }
+    providers = {
+      for (final MapEntry(:key, :value) in providers.entries)
+        key: _serversOnly(value),
+    };
+    final reach = _reachOf(proxies, groupsByName);
+    if (!reach.containsKey(concordLockdownGroup)) {
+      proxies = _othersThan(concordLockdownGroup, proxies);
+      groups = _othersThan(concordLockdownGroup, groups);
+    }
+    proxies = [
+      for (final proxy in proxies)
+        if (_isServer(proxy) ||
+            proxy['type'] == 'reject' ||
+            dialers.contains(proxy['name']))
+          proxy,
+    ];
+    hosts = _serverHosts(config['hosts'], [proxies, ...providers.values]);
   }
   final pins = _pinProfileRules(
     proxies: proxies,
@@ -361,7 +426,9 @@ Map<String, dynamic> routeConcordProfile(
     rawRules: rules,
     ruleProviders: _downloadThroughServer(
       _extractNamedMap(config['rule-providers']),
+      downloader,
     ),
+    dialers: dialers,
   );
   final china = global
       ? const <String, Map<String, dynamic>>{}
@@ -371,14 +438,29 @@ Map<String, dynamic> routeConcordProfile(
         );
   return {
     for (final MapEntry(:key, :value) in config.entries)
-      if (key != 'sub-rules') key: value,
+      if (key != 'sub-rules' && (!guarded || key != 'hosts')) key: value,
     'mode': 'rule',
-    if (proxies.isNotEmpty && providers.isNotEmpty)
-      'proxy-providers': _downloadThroughServer(providers),
-    'proxy-groups': [...ownGroups, ...pins.groups],
+    if (hosts.isNotEmpty) 'hosts': hosts,
+    if (config.containsKey('proxies')) 'proxies': proxies,
+    if (providers.isNotEmpty) 'proxy-providers': providers,
+    'proxy-groups': [
+      ..._withAppGroups(proxies, pins.groups, providers),
+      if (guarded)
+        {
+          'name': concordRefusalGroup,
+          'type': 'select',
+          'hidden': true,
+          'proxies': ['REJECT'],
+        },
+    ],
     'rule-providers': {...pins.ruleProviders, ...china},
     'rules': [
+      for (final name in hosts.keys) ...[
+        'DOMAIN,$name,$concordLockdownGroup',
+        'DOMAIN,$name,$concordRefusalGroup',
+      ],
       ...lanRules,
+      ..._identityCheckRules(pins.pinnedRules, proxies, groupsByName),
       if (china.isNotEmpty)
         ...buildChinaDirectRuleLines(
           hasCnDomain: china.containsKey(concordCnDomainProvider),
@@ -387,26 +469,140 @@ Map<String, dynamic> routeConcordProfile(
       ...pins.pinnedRules,
       'NETWORK,UDP,$concordUdpCarrierGroup',
       'NETWORK,TCP,$concordLockdownGroup',
+      if (guarded) ...[
+        'NETWORK,UDP,$concordRefusalGroup',
+        'NETWORK,TCP,$concordRefusalGroup',
+      ],
       'MATCH,REJECT',
     ],
   };
+}
+
+/// The Core has a group go by its first member once its pick is gone. What Home
+/// goes by refuses instead until the person picks again. Home has no list for
+/// the groups beside it, so those follow it unless servers dial through them.
+Map<String, dynamic> holdMissingPicks(
+  Map<String, dynamic> config,
+  Map<String, String> picks,
+) {
+  final proxies = _othersThan(concordBlockedGroup, config['proxies']);
+  final groups = _othersThan(concordBlockedGroup, config['proxy-groups']);
+  final groupsByName = _groupsByName(groups);
+  final target = _extractStringList(
+    config['rules'],
+  ).map(_parseRule).where((rule) => rule.type == 'MATCH').lastOrNull?.target;
+  final home = groupsByName[target]?['type'] == 'select'
+      ? target!
+      : concordLockdownGroup;
+  final path = _pickedPath(home, picks, groupsByName);
+  final tied = _dialersOf(config, groupsByName);
+  _collectNames(home, groupsByName, tied);
+  final server = udpCompanionsLast([
+    ...proxies.where(_isServer),
+  ]).firstOrNull?['name'];
+
+  final lost = {
+    for (final MapEntry(key: name, value: group) in groupsByName.entries)
+      if (group['type'] == 'select' &&
+          _lost(group, picks[name]) &&
+          (path.contains(name) || !tied.contains(name)) &&
+          // With no server yet, an unguarded group brings one in directly.
+          (server != null ||
+              !_takesMembersAtRuntime(group) ||
+              group['empty-fallback'] == 'REJECT'))
+        name,
+  };
+  if (lost.isEmpty) return config;
+  final held = lost.intersection(path);
+  final providers = _extractNamedMap(config['proxy-providers']);
+  return {
+    ...config,
+    if (config.containsKey('proxies')) 'proxies': proxies,
+    if (server != null && providers.isNotEmpty)
+      'proxy-providers': {
+        for (final MapEntry(:key, :value) in providers.entries)
+          key: _downloadsThrough(held, value, groupsByName)
+              ? {...value, 'proxy': server}
+              : value,
+      },
+    'proxy-groups': [
+      for (final group in groups)
+        if (lost.contains(group['name']))
+          {
+            ...group,
+            'proxies': {
+              held.contains(group['name']) ? concordBlockedGroup : home,
+              ..._extractStringList(group['proxies']),
+            }.toList(),
+          }..remove('use-position')
+        else
+          group,
+      if (held.isNotEmpty) concordRefusingGroup,
+    ],
+  };
+}
+
+Set<String> _pickedPath(
+  String home,
+  Map<String, String> picks,
+  Map<String, Map<String, dynamic>> groupsByName,
+) {
+  final path = <String>{};
+  String? name = home;
+  while (name != null) {
+    final group = groupsByName[name];
+    if (group?['type'] != 'select' || !path.add(name)) break;
+    final pick = picks[name];
+    if (_lost(group!, pick)) break;
+    final members = _extractStringList(group['proxies']);
+    name = members.contains(pick) ? pick : members.firstOrNull;
+  }
+  return path;
+}
+
+bool _lost(Map<String, dynamic> group, String? pick) =>
+    pick != null &&
+    pick.isNotEmpty &&
+    !concordReservedProxyNames.contains(pick) &&
+    !_extractStringList(group['proxies']).contains(pick);
+
+bool _downloadsThrough(
+  Set<String> held,
+  Map<String, dynamic> provider,
+  Map<String, Map<String, dynamic>> groupsByName,
+) {
+  if (provider['type'] != 'http') return false;
+  final proxy = provider['proxy'];
+  if (proxy is! String || proxy.isEmpty) return held.isNotEmpty;
+  final reached = <String>{};
+  _collectNames(proxy, groupsByName, reached);
+  return reached.any(held.contains);
 }
 
 bool _sendsAllToLockdownGroup(List<String> rules) => rules
     .map(_parseRule)
     .any((rule) => rule.type == 'MATCH' && rule.target == concordLockdownGroup);
 
-List<Map<String, dynamic>> _appGroups(
-  List<Map<String, dynamic>> proxies, {
-  required bool hasProviders,
-  required bool hasLockdownGroup,
-}) {
-  final servers = [
-    for (final proxy in proxies)
-      if (!isConcordServerlessType('${proxy['type'] ?? ''}')) proxy,
-  ];
+List<Map<String, dynamic>> _othersThan(String name, Object? items) => [
+  for (final item in _extractMapList(items))
+    if (item['name'] != name) item,
+];
+
+bool _isServer(Map<String, dynamic> proxy) =>
+    !isConcordServerlessType('${proxy['type'] ?? ''}');
+
+List<Map<String, dynamic>> _withAppGroups(
+  List<Map<String, dynamic>> proxies,
+  List<Map<String, dynamic>> groups,
+  Map<String, Map<String, dynamic>> providers,
+) {
+  final servers = proxies.where(_isServer).toList();
+  final hasProviders = providers.isNotEmpty;
   return [
-    if (!hasLockdownGroup)
+    if (![
+      ...proxies,
+      ...groups,
+    ].any((item) => item['name'] == concordLockdownGroup))
       _buildLockdownGroup(
         name: concordLockdownGroup,
         members: [
@@ -417,7 +613,50 @@ List<Map<String, dynamic>> _appGroups(
     _buildUdpGroup([
       for (final proxy in servers) '${proxy['name']}',
     ], hasProviders: hasProviders),
+    ...groups,
   ];
+}
+
+/// What servers are dialled through, which may leave directly as a server is
+/// dialled anyway.
+Set<String> _dialersOf(
+  Map<String, dynamic> config,
+  Map<String, Map<String, dynamic>> groupsByName,
+) {
+  final dialers = <String>{};
+  for (final key in const ['proxies', 'proxy-providers', 'mesh']) {
+    for (final name in _valuesUnder('dialer-proxy', config[key])) {
+      _collectNames(name, groupsByName, dialers);
+    }
+  }
+  return dialers;
+}
+
+Iterable<String> _valuesUnder(String name, Object? value) sync* {
+  if (value is List) {
+    yield* value.expand((item) => _valuesUnder(name, item));
+  } else if (value is Map) {
+    for (final MapEntry(:key, :value) in value.entries) {
+      if ('$key'.toLowerCase().replaceAll('_', '-') == name) yield '$value';
+      yield* _valuesUnder(name, value);
+    }
+  }
+}
+
+/// What lists are downloaded through: a server where Home's own group waits for
+/// one of them.
+String _downloaderOf(
+  List<Map<String, dynamic>> proxies,
+  Map<String, Map<String, dynamic>> groupsByName,
+  Map<String, Map<String, dynamic>> providers,
+) {
+  final server = udpCompanionsLast([...proxies.where(_isServer)]).firstOrNull;
+  final names = <String>{};
+  _collectNames(concordLockdownGroup, groupsByName, names);
+  final waits =
+      providers.isNotEmpty &&
+      names.any((name) => _takesMembersAtRuntime(groupsByName[name] ?? {}));
+  return waits && server != null ? '${server['name']}' : concordLockdownGroup;
 }
 
 Map<String, dynamic> _buildUdpGroup(
@@ -492,20 +731,121 @@ Map<String, dynamic> buildLockdownDns() {
 }
 
 Map<String, Map<String, dynamic>> _downloadThroughServer(
-  Map<String, Map<String, dynamic>> providers,
-) {
+  Map<String, Map<String, dynamic>> providers, [
+  String downloader = concordLockdownGroup,
+]) {
   final result = <String, Map<String, dynamic>>{};
   for (final entry in providers.entries) {
     final copy = Map<String, dynamic>.from(entry.value);
     if (copy['type'] == 'http') {
-      copy['proxy'] = concordLockdownGroup;
+      copy['proxy'] = downloader;
     }
     result[entry.key] = copy;
   }
   return result;
 }
 
-enum _Reach { nothing, reject, server }
+/// Leaves nested subscriptions only servers, since the Core looks a name up
+/// among theirs before any other.
+Map<String, dynamic> _serversOnly(Map<String, dynamic> provider) {
+  final excluded = _excludingServerless(provider);
+  final types = excluded.toLowerCase().split('|');
+  return {
+    ...provider,
+    'exclude-type': excluded,
+    'override': _renamingRuleEnds(provider['override']),
+    // The Core takes an empty payload, but refuses one it leaves nothing of.
+    if (provider['payload'] is List)
+      'payload': [
+        for (final node in _extractMapList(provider['payload']))
+          if (!types.contains('${node['type']}'.toLowerCase())) node,
+      ],
+  };
+}
+
+Map<String, dynamic> _renamingRuleEnds(Object? value) {
+  final own = value is Map ? _foldKeys(value) : const <String, dynamic>{};
+  final prefix = RegExp.escape('${own['additional-prefix'] ?? ''}');
+  final suffix = RegExp.escape('${own['additional-suffix'] ?? ''}');
+  final affixed = RegExp('^$prefix(.*)$suffix\$');
+  return {
+    ...own,
+    'proxy-name': [
+      if (own['proxy-name'] case final List<dynamic> renames) ...renames,
+      for (final end in _ruleEnds)
+        if (affixed.firstMatch(end)?[1] case final name?)
+          {'pattern': '^$name\$', 'target': '$name [node]'},
+    ],
+  };
+}
+
+String _excludingServerless(Map<String, dynamic> map) =>
+    switch (map['exclude-type']) {
+      final String types when types.isNotEmpty => '$types|$_serverlessAdapters',
+      _ => _serverlessAdapters,
+    };
+
+/// The Core draws one address of a name for the rules and another to dial, so
+/// of [hosts] only what the servers in [outbounds] are dialled at stays.
+Map<String, List<String>> _serverHosts(Object? hosts, Object? outbounds) {
+  if (hosts is! Map || hosts.isEmpty) return const {};
+  final table = _HostTable();
+  hosts.forEach((name, value) => table.add('$name', value));
+  final plainName = RegExp(r'^[a-z0-9_-]+(\.[a-z0-9_-]+)+$');
+  return {
+    for (final server in _valuesUnder('server', outbounds))
+      if (normalizeServerHost(server) case final name
+          when plainName.hasMatch(name))
+        if (table.addressesOf(name) case final addresses
+            when addresses.isNotEmpty)
+          name: addresses,
+  };
+}
+
+/// `hosts` as the Core searches it: a label written out, then `*`, then `+`.
+final class _HostTable {
+  final _labels = <String, _HostTable>{};
+  Object? _value;
+
+  void add(String name, Object? value) {
+    var at = this;
+    for (final label in name.toLowerCase().split('.').reversed) {
+      if (label == '+') at._value = value;
+      at = at._labels.putIfAbsent(label, _HostTable.new);
+    }
+    at._value = value;
+  }
+
+  Object? _find(List<String> labels) {
+    if (labels.isEmpty) return _value;
+    final rest = labels.sublist(1);
+    return _labels[labels.first]?._find(rest) ??
+        _labels['*']?._find(rest) ??
+        _labels['+']?._value;
+  }
+
+  List<String> addressesOf(String name) {
+    final followed = <String>{};
+    var next = name;
+    while (followed.add(next)) {
+      final values = _extractStringList(
+        _find(next.split('.').reversed.toList()),
+      );
+      final addresses = [
+        for (final value in values)
+          if (InternetAddress.tryParse(value) case final ip?
+              when !value.contains('%'))
+            ip.address,
+      ];
+      if (addresses.length == values.length) return addresses;
+      if (values.length > 1) break;
+      next = values.single.toLowerCase();
+    }
+    return const [];
+  }
+}
+
+enum _Reach { reject, server }
 
 final class _PinResult {
   final List<String> pinnedRules;
@@ -519,12 +859,7 @@ final class _PinResult {
   });
 }
 
-_PinResult _pinProfileRules({
-  required List<Map<String, dynamic>> proxies,
-  required List<Map<String, dynamic>> rawGroups,
-  required List<String> rawRules,
-  required Map<String, Map<String, dynamic>> ruleProviders,
-}) {
+Map<String, _Reach> _reachOfNodes(List<Map<String, dynamic>> proxies) {
   final nodes = <String, _Reach>{
     'REJECT': _Reach.reject,
     'REJECT-DROP': _Reach.reject,
@@ -538,16 +873,69 @@ _PinResult _pinProfileRules({
       nodes[name] = _Reach.server;
     }
   }
-  final groupsByName = <String, Map<String, dynamic>>{};
-  for (final group in rawGroups) {
-    final name = group['name'];
-    if (name is String && name.isNotEmpty) {
-      groupsByName[name] = Map<String, dynamic>.from(group);
-    }
+  return nodes;
+}
+
+Map<String, Map<String, dynamic>> _groupsByName(
+  List<Map<String, dynamic>> groups,
+) => {
+  for (final group in groups)
+    if (group['name'] case final String name when name.isNotEmpty) name: group,
+};
+
+/// Has [_identityChecks] leave where [rules] name for claude.ai, or else by the
+/// server in use, ahead of any rule there that refuses.
+List<String> _identityCheckRules(
+  List<String> rules,
+  List<Map<String, dynamic>> proxies,
+  Map<String, Map<String, dynamic>> groupsByName,
+) {
+  final reach = _reachOf(proxies, groupsByName);
+  _Reach? endOf(String name) => reach[_defaultPath(name, groupsByName).last];
+  bool refuses(String name) =>
+      reach[name] == _Reach.reject || endOf(name) == _Reach.reject;
+
+  final parsed = rules.map(_parseRule).toList();
+  if (!parsed.any((rule) => rule.type != 'MATCH' && refuses(rule.target))) {
+    return const [];
   }
+  final claude = parsed.where(_namesClaude).firstOrNull?.target;
+  final rest = parsed.where((rule) => rule.type == 'MATCH').firstOrNull?.target;
+  final target = claude != null && !refuses(claude)
+      ? claude
+      : rest != null && endOf(rest) == _Reach.server
+      ? rest
+      : concordLockdownGroup;
+  return [
+    for (final domain in _identityChecks) 'DOMAIN-SUFFIX,$domain,$target',
+  ];
+}
+
+bool _namesClaude(({String type, String payload, String target}) rule) {
+  const claude = 'claude.ai';
+  final payload = rule.payload.toLowerCase();
+  return switch (rule.type) {
+    'DOMAIN' => payload == claude,
+    'DOMAIN-SUFFIX' => '.$claude'.endsWith('.$payload'),
+    'DOMAIN-KEYWORD' => claude.contains(payload),
+    _ => false,
+  };
+}
+
+/// Pins the rules that end at a server or refuse. With [dialers], groups no
+/// rule reaches keep only servers too, since the Core tests what is in them.
+_PinResult _pinProfileRules({
+  required List<Map<String, dynamic>> proxies,
+  required List<Map<String, dynamic>> rawGroups,
+  required List<String> rawRules,
+  required Map<String, Map<String, dynamic>> ruleProviders,
+  Set<String>? dialers,
+}) {
+  final groupsByName = _groupsByName(rawGroups);
+  final reach = _reachOf(proxies, groupsByName);
 
   var rules = rawRules;
-  var catchAll = <String>[];
+  var catchAll = <String>{};
   final matchIndex = rules.indexWhere(
     (line) => _parseRule(line).type == 'MATCH',
   );
@@ -558,15 +946,20 @@ _PinResult _pinProfileRules({
   }
 
   final pinned = <String>[];
+  final keeps = <String, bool>{};
   final usedProviders = <String>{};
-  final reachedGroups = <String>{};
+  final reached = <String>{};
+  if (dialers != null) {
+    _collectNames(concordLockdownGroup, groupsByName, reached);
+  }
 
   for (final line in rules) {
     final parsed = _parseRule(line);
     if (parsed.type.isEmpty ||
         parsed.type == 'SUB-RULE' ||
         _usesExternalGeoRule(parsed.type, parsed.payload) ||
-        !_keepsTarget(parsed.target, catchAll, nodes, groupsByName)) {
+        dialers != null && _asksScript(parsed.type, parsed.payload) ||
+        !_keepsTarget(parsed.target, catchAll, reach, groupsByName, keeps)) {
       continue;
     }
     final referencedSets = _extractRuleSetRefs(parsed.type, parsed.payload);
@@ -574,7 +967,7 @@ _PinResult _pinProfileRules({
       continue;
     }
     usedProviders.addAll(referencedSets);
-    _collectGroups(parsed.target, groupsByName, reachedGroups);
+    _collectNames(parsed.target, groupsByName, reached);
     pinned.add(line);
   }
 
@@ -583,15 +976,14 @@ _PinResult _pinProfileRules({
       if (usedProviders.contains(entry.key)) entry.key: entry.value,
   };
 
-  final updatedGroups = <Map<String, dynamic>>[];
-  for (final group in rawGroups) {
-    final name = group['name'] as String?;
-    if (name != null && reachedGroups.contains(name)) {
-      updatedGroups.add(_serverOnlyGroup(group, nodes, groupsByName));
-    } else {
-      updatedGroups.add(Map<String, dynamic>.from(group));
-    }
-  }
+  final updatedGroups = [
+    for (final group in rawGroups)
+      if (reached.contains(group['name']) ||
+          !(dialers?.contains(group['name']) ?? true))
+        _serverOnlyGroup(group, reach)
+      else
+        group,
+  ];
 
   return _PinResult(
     pinnedRules: pinned,
@@ -619,39 +1011,47 @@ bool _excludesMembers(Map<String, dynamic> group) {
       (types is String && types.isNotEmpty);
 }
 
-_Reach _reachOf(
-  String name,
-  Map<String, _Reach> nodes,
+/// The best each name comes to; one that only leaves directly is not in it.
+Map<String, _Reach> _reachOf(
+  List<Map<String, dynamic>> proxies,
   Map<String, Map<String, dynamic>> groups,
-  Set<String> seen,
 ) {
-  final group = groups[name];
-  if (group == null) {
-    return nodes[name] ?? _Reach.nothing;
-  }
-  if (_takesMembersAtRuntime(group)) {
-    return _Reach.server;
-  }
-  if (!seen.add(name)) {
-    return _Reach.nothing;
-  }
-  var best = _Reach.nothing;
-  for (final member in _extractStringList(group['proxies'])) {
-    final r = _reachOf(member, nodes, groups, Set<String>.from(seen));
-    if (r.index > best.index) {
-      best = r;
+  final reach = _reachOfNodes(proxies);
+  final holders = <String, List<String>>{};
+  for (final MapEntry(key: name, value: group) in groups.entries) {
+    reach.remove(name);
+    if (_takesMembersAtRuntime(group)) {
+      reach[name] = _Reach.server;
+      continue;
+    }
+    for (final member in _extractStringList(group['proxies'])) {
+      holders.putIfAbsent(member, () => []).add(name);
     }
   }
-  return best;
+  for (final best in const [_Reach.server, _Reach.reject]) {
+    final found = [
+      for (final MapEntry(:key, :value) in reach.entries)
+        if (value == best) key,
+    ];
+    while (found.isNotEmpty) {
+      for (final holder in holders[found.removeLast()] ?? const <String>[]) {
+        if (reach.containsKey(holder)) continue;
+        reach[holder] = best;
+        found.add(holder);
+      }
+    }
+  }
+  return reach;
 }
 
-List<String> _defaultPath(
+Set<String> _defaultPath(
   String start,
-  Map<String, Map<String, dynamic>> groups,
-) {
-  final path = <String>[start];
+  Map<String, Map<String, dynamic>> groups, [
+  Map<String, bool> until = const {},
+]) {
+  final path = <String>{start};
   var current = start;
-  while (true) {
+  while (!until.containsKey(current)) {
     final group = groups[current];
     if (group == null) return path;
     final members = _extractStringList(group['proxies']);
@@ -661,66 +1061,73 @@ List<String> _defaultPath(
       return path;
     }
     current = members.first;
-    if (path.contains(current)) {
+    if (!path.add(current)) {
       return path;
     }
-    path.add(current);
   }
+  return path;
 }
 
+/// The names on a default path all fare as its end does, [catchAll] being one
+/// too, so [known] takes the answer for each.
 bool _keepsTarget(
   String target,
-  List<String> catchAll,
-  Map<String, _Reach> nodes,
+  Set<String> catchAll,
+  Map<String, _Reach> reach,
   Map<String, Map<String, dynamic>> groups,
+  Map<String, bool> known,
 ) {
-  final path = _defaultPath(target, groups);
-  final reach = _reachOf(path.last, nodes, groups, <String>{});
-  if (reach == _Reach.reject) {
-    return true;
+  final path = _defaultPath(target, groups, known);
+  final keeps =
+      known[path.last] ??
+      switch (reach[path.last]) {
+        _Reach.reject => true,
+        _Reach.server => !catchAll.contains(path.last),
+        null => false,
+      };
+  for (final name in path) {
+    known[name] = keeps;
   }
-  if (reach == _Reach.server) {
-    return !path.any(catchAll.contains);
-  }
-  return false;
+  return keeps;
 }
 
 Map<String, dynamic> _serverOnlyGroup(
   Map<String, dynamic> group,
-  Map<String, _Reach> nodes,
-  Map<String, Map<String, dynamic>> groups,
+  Map<String, _Reach> reach,
 ) {
-  final copy = Map<String, dynamic>.from(group);
-  final members = _extractStringList(copy['proxies']).where((name) {
-    if (groups.containsKey(name)) return true;
-    return (nodes[name] ?? _Reach.nothing) != _Reach.nothing;
-  }).toList();
-  if (members.isEmpty && !_takesMembersAtRuntime(copy)) {
-    members.add('REJECT');
-  }
-  final existingExclude = (copy['exclude-type'] as String?) ?? '';
-  final combinedExclude = existingExclude.isEmpty
-      ? _serverlessAdapters
-      : '$existingExclude|$_serverlessAdapters';
-  copy['proxies'] = members;
-  copy['exclude-type'] = combinedExclude;
-  copy['empty-fallback'] = 'REJECT';
-  return copy;
+  final members = [
+    for (final name in _extractStringList(group['proxies']))
+      if (reach.containsKey(name)) name,
+  ];
+  return {
+    ...group,
+    'proxies': members.isEmpty && !_takesMembersAtRuntime(group)
+        ? const ['REJECT']
+        : members,
+    'exclude-type': _excludingServerless(group),
+    'empty-fallback': 'REJECT',
+  };
 }
 
-void _collectGroups(
+void _collectNames(
   String name,
   Map<String, Map<String, dynamic>> groups,
   Set<String> into,
 ) {
-  final group = groups[name];
-  if (group == null || !into.add(name)) {
-    return;
-  }
-  for (final member in _extractStringList(group['proxies'])) {
-    _collectGroups(member, groups, into);
+  final pending = [name];
+  while (pending.isNotEmpty) {
+    final next = pending.removeLast();
+    if (into.add(next)) {
+      pending.addAll(_extractStringList(groups[next]?['proxies']));
+    }
   }
 }
+
+/// The Core refuses a profile over a rule whose script it does not have.
+bool _asksScript(String type, String payload) =>
+    type == 'SCRIPT' ||
+    const {'AND', 'OR', 'NOT'}.contains(type) &&
+        payload.toUpperCase().contains(RegExp(r'\(\s*SCRIPT\s*,'));
 
 bool _usesExternalGeoRule(String type, String payload) {
   switch (type) {
@@ -773,44 +1180,55 @@ List<String> _extractRuleSetRefs(String type, String payload) {
   ];
 }
 
+List<String> _fieldsOf(String text) => [
+  for (final field in text.split(','))
+    field.startsWith(' ') || field.endsWith(' ')
+        ? field.replaceAll(RegExp(r'^ +| +$'), '')
+        : field,
+];
+
+/// Splits a rule as the Core does, so that both take the same target from it.
 ({String type, String payload, String target}) _parseRule(String line) {
-  final trimmed = line.trim();
-  if (trimmed.isEmpty) {
-    return (type: '', payload: '', target: '');
-  }
-  final firstComma = trimmed.indexOf(',');
-  if (firstComma < 0) {
-    return (type: trimmed.toUpperCase(), payload: '', target: '');
-  }
-  final type = trimmed.substring(0, firstComma).trim().toUpperCase();
-  final rest = trimmed.substring(firstComma + 1).trim();
-  if (type == 'MATCH') {
-    return (type: type, payload: '', target: rest.split(',').first.trim());
-  }
-  if (type == 'AND' || type == 'OR' || type == 'NOT') {
-    final lastComma = rest.lastIndexOf(',');
-    if (lastComma < 0) {
-      return (type: type, payload: rest, target: '');
+  final [head, ...rest] = _fieldsOf(line);
+  final type = head.toUpperCase().replaceAll('ß', 'SS');
+  if (type == 'URL-REGEX' || type == 'USER-AGENT') {
+    if (_quotedPayload.firstMatch(line) case final quoted?) {
+      return (
+        type: type,
+        payload: quoted[1]!,
+        target: _fieldsOf(quoted[2] ?? '').first,
+      );
     }
-    return (
-      type: type,
-      payload: rest.substring(0, lastComma).trim(),
-      target: rest.substring(lastComma + 1).trim(),
-    );
   }
-  final parts = rest.split(',');
-  if (parts.length < 2) {
-    return (type: type, payload: rest, target: '');
+  if (type == 'MATCH') {
+    return (type: type, payload: '', target: rest.firstOrNull ?? '');
   }
-  return (type: type, payload: parts[0].trim(), target: parts[1].trim());
+  if (_targetLastTypes.contains(type) && rest.length > 1) {
+    final payload = rest.sublist(0, rest.length - 1).join(',');
+    return (type: type, payload: payload, target: rest.last);
+  }
+  return (
+    type: type,
+    payload: rest.firstOrNull ?? '',
+    target: rest.elementAtOrNull(1) ?? '',
+  );
 }
 
 List<Map<String, dynamic>> _extractMapList(Object? value) {
   if (value is! List) return const [];
   return [
     for (final item in value)
-      if (item is Map) Map<String, dynamic>.from(item),
+      if (item is Map) _foldKeys(item),
   ];
+}
+
+/// The Core reads a key in any case, and takes the first of two alike.
+Map<String, dynamic> _foldKeys(Map<dynamic, dynamic> map) {
+  final folded = <String, dynamic>{};
+  map.forEach((key, value) {
+    folded.putIfAbsent('$key'.toLowerCase(), () => value);
+  });
+  return folded;
 }
 
 Map<String, Map<String, dynamic>> _extractNamedMap(Object? value) {
@@ -818,15 +1236,14 @@ Map<String, Map<String, dynamic>> _extractNamedMap(Object? value) {
   final result = <String, Map<String, dynamic>>{};
   for (final entry in value.entries) {
     if (entry.key is String && entry.value is Map) {
-      result[entry.key as String] = Map<String, dynamic>.from(
-        entry.value as Map,
-      );
+      result[entry.key as String] = _foldKeys(entry.value as Map);
     }
   }
   return result;
 }
 
-List<String> _extractStringList(Object? value) {
-  if (value is! List) return const [];
-  return [for (final item in value) '$item'];
-}
+List<String> _extractStringList(Object? value) => switch (value) {
+  null => const [],
+  final List<dynamic> items => [for (final item in items) '$item'],
+  _ => ['$value'],
+};

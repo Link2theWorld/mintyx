@@ -2049,6 +2049,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get turnOn => 'Включить';
 
   @override
+  String get turningOn => 'Включение…';
+
+  @override
+  String get turningOff => 'Выключение…';
+
+  @override
   String get turnOff => 'Выключить';
 
   @override
@@ -2128,6 +2134,37 @@ class AppLocalizationsRu extends AppLocalizations {
   String networkRequestFailed(Object detail) {
     return 'Сетевой запрос не выполнен: $detail';
   }
+
+  @override
+  String get noRouteStopped =>
+      'Не подключено. Подключитесь и повторите попытку';
+
+  @override
+  String get noRouteStarting =>
+      'Подключение ещё не завершено. Повторите попытку, когда оно установится';
+
+  @override
+  String get noRouteGuarded =>
+      'Защита блокирует сеть. Подключитесь заново и повторите попытку';
+
+  @override
+  String get noRouteStrict =>
+      'Строгий режим блокирует сеть. Подключитесь или временно разрешите прямой доступ';
+
+  @override
+  String get noRouteRedirected =>
+      'Сервер перенаправил на другой адрес, напрямую к нему не обращались. Подключитесь и повторите попытку';
+
+  @override
+  String get directRefreshConfirm =>
+      'Если обновить без подключения, провайдер увидит ваш настоящий IP.';
+
+  @override
+  String get directUpdateCheckConfirm =>
+      'Если проверить без подключения, GitHub увидит ваш настоящий IP.';
+
+  @override
+  String get goDirectOnce => 'Напрямую в этот раз';
 
   @override
   String get invalidBackupFile => 'Недопустимый файл резервной копии';
@@ -3208,6 +3245,13 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get importConfigInvalid =>
       'Этот файл не является конфигурацией, которую можно импортировать';
+
+  @override
+  String get profileContentEmpty => 'Подписка пуста';
+
+  @override
+  String get profileContentWebPage =>
+      'Получена веб-страница, а не подписка. Проверьте ссылку';
 
   @override
   String get importConfigReplaceTip =>
@@ -4368,6 +4412,22 @@ class AppLocalizationsRu extends AppLocalizations {
   String get noServers => 'Серверов пока нет.';
 
   @override
+  String get noSupportedNodes => 'Ни один узел этой подписки не поддерживается';
+
+  @override
+  String skippedNodes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count узла не поддерживаются и пропущены',
+      many: '$count узлов не поддерживаются и пропущены',
+      few: '$count узла не поддерживаются и пропущены',
+      one: '$count узел не поддерживается и пропущен',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get mintyxDeploy => 'Развернуть с Mintyx';
 
   @override
@@ -4380,6 +4440,10 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get guardBlockedDesc =>
       'Туннель не готов, поэтому весь трафик задержан.';
+
+  @override
+  String get serverGone =>
+      'Вашего сервера больше нет в подписке, его трафик заблокирован. Выберите другой.';
 
   @override
   String get guardExposedDesc =>
@@ -4482,6 +4546,27 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get strictNeedsAdmin =>
       'Ничего не изменилось: в строгом режиме для этого нужно разрешение администратора.';
+
+  @override
+  String get reconnect => 'Подключиться снова';
+
+  @override
+  String get runReconnecting => 'Повторное подключение…';
+
+  @override
+  String get runReconnectingBlocked =>
+      'Сеть заблокирована, повторное подключение…';
+
+  @override
+  String get runLost => 'Не удалось подключиться снова';
+
+  @override
+  String get runLostBlocked =>
+      'Сеть заблокирована, не удалось подключиться снова';
+
+  @override
+  String get reconnectNeedsAdmin =>
+      'Для повторного подключения нужно разрешение администратора';
 
   @override
   String get guardHeld => 'Заблокировано до подключения';
@@ -4587,6 +4672,14 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get protectionPausedDesc =>
       'Трафик идёт напрямую, даже после перезагрузки. Подключитесь, чтобы возобновить защиту.';
+
+  @override
+  String get restartUnguarded =>
+      'Без блокировки после перезагрузки до подключения';
+
+  @override
+  String get restartUnguardedDesc =>
+      'После перезагрузки трафик идёт напрямую, и ваш реальный IP виден, пока Myntra не подключится. Держите Myntra в папке «Программы» и подключитесь один раз, чтобы блокировка работала и при запуске.';
 
   @override
   String get connect => 'Подключить';
@@ -10790,10 +10883,32 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String get panelFilesDropFolder =>
+      'Папку нельзя загрузить как есть. Сожмите её в один файл и перетащите его.';
+
+  @override
+  String get panelFilesDropShortcut => 'Это только ярлык. Перетащите сам файл.';
+
+  @override
+  String get panelFilesDropMissing => 'Файла больше нет на прежнем месте.';
+
+  @override
+  String panelFilesDropSkipped(int count) {
+    return 'Не загружено: $count. Загружать можно только обычные файлы.';
+  }
+
+  @override
   String get panelFilesKeepBoth => 'Загрузить под другим именем';
 
   @override
   String get panelFilesWaiting => 'В очереди';
+
+  @override
+  String get panelFilesInterrupted =>
+      'Связь оборвалась на полпути. Неполный файл не останется, а когда сервер ответит, передача начнётся сначала.';
+
+  @override
+  String get panelFilesCancelled => 'Отменено. Неполный файл не останется.';
 
   @override
   String get panelFilesUploaded => 'Загружено';
@@ -10846,6 +10961,10 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get panelFilesTextTooLarge =>
       'Слишком много текста: здесь можно сохранить не больше 1 МБ.';
+
+  @override
+  String get panelFilesSaveTip =>
+      'Файл на сервере сразу заменится вашей версией.';
 
   @override
   String get panelReachShort => 'Доступ из Китая';

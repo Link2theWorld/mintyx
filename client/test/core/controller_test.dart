@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:fl_clash/common/exception.dart';
+import 'package:fl_clash/common/profile_content.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/desktop/model.dart';
 import 'package:fl_clash/core/interface.dart';
@@ -163,6 +164,70 @@ void main() {
         );
         verifyNever(() => mock.decryptConfig(any(), any()));
         expect(File(path).readAsStringSync(), 'proxies: []');
+      });
+
+      Future<ProfileContentIssue> refusal([String key = '']) async {
+        try {
+          await controller.validateProfile(path, key);
+        } on ProfileContentException catch (error) {
+          return error.issue;
+        }
+        fail('The Core was asked to take a profile that is none');
+      }
+
+      test('refuses a file of no bytes', () async {
+        File(path).writeAsBytesSync(const []);
+
+        expect(await refusal(), ProfileContentIssue.empty);
+        verifyNever(() => mock.validateConfig(any()));
+      });
+
+      test('refuses a file of nothing but blanks', () async {
+        for (final content in [' ', '\n\r\n\t \n', '\uFEFF', '\uFEFF\n \n']) {
+          File(path).writeAsStringSync(content);
+
+          expect(await refusal(), ProfileContentIssue.empty);
+        }
+        verifyNever(() => mock.validateConfig(any()));
+      });
+
+      test('refuses a web page, however it opens', () async {
+        for (final content in [
+          '<!DOCTYPE html><html><body>Sign in</body></html>',
+          '\uFEFF<!doctype HTML>\n<html></html>',
+          '\r\n\n  <HTML lang="en"><head></head></HTML>',
+          '\uFEFF\n\n<html>',
+          '<?xml version="1.0"?>\n<!DOCTYPE html PUBLIC "-//W3C//DTD">',
+          '<!-- cached\n -->\n<head><title>404</title></head>',
+        ]) {
+          File(path).writeAsStringSync(content);
+
+          expect(await refusal(), ProfileContentIssue.webPage, reason: content);
+        }
+        verifyNever(() => mock.validateConfig(any()));
+      });
+
+      test('refuses what an encrypted config turns out to hold', () async {
+        when(
+          () => mock.decryptConfig(path, 'AGE-SECRET-KEY-1A'),
+        ).thenAnswer((_) async => '\n');
+        File(
+          path,
+        ).writeAsStringSync('-----BEGIN AGE ENCRYPTED FILE-----\nYWdl\n');
+
+        expect(await refusal('AGE-SECRET-KEY-1A'), ProfileContentIssue.empty);
+      });
+
+      test('takes a config that only mentions a page', () async {
+        for (final content in [
+          '# <html>\nproxies: []',
+          '\uFEFFproxies: []',
+          'proxies: [] # <!DOCTYPE html>',
+        ]) {
+          File(path).writeAsStringSync(content);
+
+          expect(await controller.validateProfile(path), isNull);
+        }
       });
     });
 

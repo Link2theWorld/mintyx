@@ -91,7 +91,8 @@ final class ConcordGuardClient {
   Future<ConcordGuardStatus> hold(List<String> lan) =>
       _request('hold', {'lan': lan});
 
-  /// Only asks what strict mode refuses of [lan].
+  /// Changes nothing: it says how the block stands and what strict mode refuses
+  /// of [lan]. It leaves out WSL, which takes Windows a PowerShell to answer.
   Future<ConcordGuardStatus> checkLan(List<String> lan) =>
       _request('lan', {'lan': lan});
 

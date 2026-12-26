@@ -76,6 +76,34 @@ func TestSafeguardRulesDecideBeforeTheChinaSetAndThePins(t *testing.T) {
 	}
 }
 
+func TestSafeguardedChecksOutrankAProfileThatRefusesThem(t *testing.T) {
+	withEmptyHomeDir(t)
+	domains := []string{"fpjs.io", "fpcdn.io", "fptls.com", "withpersona.com"}
+	var pinned []string
+	for _, domain := range domains {
+		pinned = append(pinned, "DOMAIN-SUFFIX,"+domain+",REJECT")
+	}
+	previous := activePins.Load()
+	t.Cleanup(func() { activePins.Store(previous) })
+	activePins.Store(&pinned)
+
+	policy := lockdownDNS().NameServerPolicy
+	for _, r := range []routing{routingGlobal, routingChina} {
+		rules := parsedLockdownRules(t, r)
+		for _, domain := range domains {
+			metadata := &C.Metadata{NetWork: C.TCP, Host: "api." + domain, DstPort: 443}
+			if got := routeOf(rules, metadata); got != safeguardGroup {
+				t.Errorf("routing %d: %s goes %q past the profile's REJECT, want %s", r, domain, got, safeguardGroup)
+			}
+		}
+	}
+	for _, domain := range domains {
+		if _, ok := policy.Load("+." + domain); !ok {
+			t.Errorf("no nameserver policy for %s", domain)
+		}
+	}
+}
+
 func TestSafeguardGroupOpensOnTheMainPick(t *testing.T) {
 	raw := config.DefaultRawConfig()
 	raw.Proxy = []map[string]any{

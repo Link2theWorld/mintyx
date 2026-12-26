@@ -34,10 +34,16 @@ class PanelBackdrop extends StatelessWidget {
 /// Marks a panel page shown in a window of the desktop, which lays its own
 /// surface under the page in place of the sky.
 class PanelInWindow extends InheritedWidget {
-  const PanelInWindow({super.key, required super.child});
+  const PanelInWindow({super.key, required this.isFront, required super.child});
+
+  final bool Function() isFront;
 
   static bool of(BuildContext context) =>
       context.getInheritedWidgetOfExactType<PanelInWindow>() != null;
+
+  /// Whether no other window has come forward; a page in none is in front.
+  static bool isFrontOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<PanelInWindow>()?.isFront() ?? true;
 
   @override
   bool updateShouldNotify(PanelInWindow oldWidget) => false;
@@ -166,6 +172,15 @@ Future<bool> panelRun(Future<void> Function() change) async {
   });
   return saved ?? false;
 }
+
+/// How long to wait before each try to reach a lost panel, after a first one
+/// made at once; then it stays lost until the user asks.
+const panelReconnectDelays = [
+  Duration(seconds: 2),
+  Duration(seconds: 4),
+  Duration(seconds: 8),
+  Duration(seconds: 16),
+];
 
 /// Under how to pair a server again: the deployer and [retry], then the
 /// [command] an SSH server can also be paired again with from a terminal.

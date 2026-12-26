@@ -117,7 +117,10 @@ class _WindowContainerState extends ConsumerState<WindowManager>
   @override
   Future<void> onWindowShouldTerminate() async {
     final systemAction = ref.read(systemActionProvider.notifier);
-    if (await system.isSessionEnding) {
+    if (system.isWindows) {
+      // Only an installer asks there, and it gives up while a question waits.
+      await systemAction.exitForUpdate();
+    } else if (await system.isSessionEnding) {
       await systemAction.handleExit();
     } else {
       await systemAction.requestExit();

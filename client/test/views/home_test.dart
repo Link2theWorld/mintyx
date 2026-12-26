@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/mintyx.dart';
 import 'package:fl_clash/common/service_probe.dart' show routedOutbound;
+import 'package:fl_clash/core/concord/policy_builder.dart'
+    show concordBlockedGroup;
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/desktop/concord_service.dart';
 import 'package:fl_clash/core/desktop/lifecycle.dart';
@@ -122,6 +125,7 @@ class _Exits extends NodeExits {
 class _RecordingCommonAction extends CommonAction {
   var toggles = 0;
   var directs = 0;
+  var abandons = 0;
 
   @override
   void toggleRunning() => toggles++;
@@ -129,10 +133,18 @@ class _RecordingCommonAction extends CommonAction {
   @override
   void allowDirect() => directs++;
 
+  @override
+  void abandonRun() => abandons++;
+
   final stricts = <bool>[];
 
   @override
   Future<void> setStrictMode(bool on) async => stricts.add(on);
+}
+
+class _ConfirmedCommonAction extends CommonAction {
+  @override
+  Future<bool?> confirmStrictMode(List<String> lan) async => true;
 }
 
 class _RecordingProxiesAction extends ProxiesAction {
@@ -593,6 +605,68 @@ void main() {
       }
       await tester.pumpWidget(const SizedBox.shrink());
     });
+
+    testWidgets('moves on as servers come and go', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures();
+      _useTallView(tester);
+      guard(const GuardStatus(state: GuardState.protected));
+      late ProviderContainer container;
+      await tester.pumpWidget(
+        TestApp(
+          locale: const Locale('en'),
+          overrides: [
+            isStartProvider.overrideWithValue(false),
+            profilesProvider.overrideWithValue(const [_profile]),
+            currentProfileIdProvider.overrideWithBuild((_, _) => _profile.id),
+            coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
+            outboundIpProbeProvider.overrideWith(_Ips.new),
+            groupsProvider.overrideWithBuild((ref, _) => ref.watch(_feed)),
+            _settings(_seenTips),
+            exits,
+          ],
+          child: Consumer(
+            builder: (context, ref, _) {
+              container = ProviderScope.containerOf(context);
+              return const HomeView();
+            },
+          ),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 1));
+
+      Offset here() => tester.getCenter(onMap(find.byGlyph(AppGlyphs.devices)));
+      const frame = Duration(milliseconds: 16);
+      for (final (groups, stops) in [
+        (const [_servers], ['JP']),
+        (const [chained], ['US', 'JP']),
+        (const [_servers], ['JP']),
+        (const <Group>[], <String>[]),
+        (const [chained], ['US', 'JP']),
+        (const <Group>[], <String>[]),
+      ]) {
+        final reason = '${groups.firstOrNull?.now}';
+        final from = here();
+        container.read(_feed.notifier).set(groups);
+        await tester.pump(frame);
+        expect(tester.takeException(), isNull, reason: reason);
+        expect(here(), offsetMoreOrLessEquals(from), reason: reason);
+        expect(
+          tester
+              .widgetList<RoundFlag>(onMap(find.byType(RoundFlag)))
+              .map((flag) => flag.country),
+          containsAll(stops),
+          reason: reason,
+        );
+        await tester.pump(const Duration(milliseconds: 350));
+        final midway = here();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(tester.takeException(), isNull, reason: reason);
+        expect(midway, isNot(offsetMoreOrLessEquals(from)), reason: reason);
+        expect(here(), isNot(offsetMoreOrLessEquals(midway)), reason: reason);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
   });
 
   testWidgets('a narrow card shows an IPv4 exit and a two-word name whole, and '
@@ -733,6 +807,77 @@ void main() {
 
     expect(find.text('REJECT'), findsNothing);
     expect(find.byType(ServerFlag), findsNothing);
+  });
+
+  testWidgets('a protected run without a boot block says so once connected', (
+    tester,
+  ) async {
+    _useTallView(tester);
+    guard(const GuardStatus(state: GuardState.protected, noBootGuard: true));
+    await tester.pumpWidget(
+      _app(
+        core: core,
+        extra: [noBootGuardProvider.overrideWithBuild((_, _) => true)],
+      ),
+    );
+    final note = find.text(currentAppLocalizations.restartUnguarded);
+    expect(note, findsNothing);
+
+    await tester.pump();
+    await tester.pump();
+    expect(_state(currentAppLocalizations.guardProtected), findsOneWidget);
+    expect(note, findsOneWidget);
+  });
+
+  testWidgets('a server that left the subscription reads as blocked until '
+      'another is picked', (tester) async {
+    _useTallView(tester);
+    guard(const GuardStatus(state: GuardState.protected));
+    final proxies = _RecordingProxiesAction();
+    await tester.pumpWidget(
+      _app(
+        core: core,
+        profiles: [
+          _profile.copyWith(selectedMap: const {myntraGroup: 'Kyoto'}),
+        ],
+        groups: [_servers.copyWith(now: concordBlockedGroup)],
+        extra: [proxiesActionProvider.overrideWith(() => proxies)],
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    final l10n = currentAppLocalizations;
+    expect(_state(l10n.guardBlocked), findsOneWidget);
+    expect(_state(l10n.guardProtected), findsNothing);
+    expect(find.text(l10n.serverGone), findsOneWidget);
+    expect(find.byGlyph(AppGlyphs.warning), findsOneWidget);
+    expect(find.textContaining(concordBlockedGroup), findsNothing);
+    expect(_selected(tester, 'Tokyo'), isFalse);
+    expect(_selected(tester, 'Osaka'), isFalse);
+
+    await tester.tap(_flag('Osaka'));
+    await tester.pump();
+    expect(proxies.picks, [(myntraGroup, 'Osaka')]);
+  });
+
+  testWidgets('a kill switch that failed is said before a server that left', (
+    tester,
+  ) async {
+    _useTallView(tester);
+    guard(const GuardStatus(state: GuardState.exposed, message: 'wfp'));
+    await tester.pumpWidget(
+      _app(
+        core: core,
+        groups: [_servers.copyWith(now: concordBlockedGroup)],
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    final l10n = currentAppLocalizations;
+    expect(_state(l10n.guardExposed), findsOneWidget);
+    expect(_state(l10n.guardBlocked), findsNothing);
   });
 
   testWidgets('a failed kill switch reads as a failure', (tester) async {
@@ -1029,6 +1174,43 @@ void main() {
       expect(find.text(l10n.coreNotAuthorized), findsNothing);
       expect(_button(l10n.reauthorizeCore), findsNothing);
     });
+
+    testWidgets('the card says when a restart comes up unblocked, unless '
+        'something more pressing holds the line', (tester) async {
+      final l10n = currentAppLocalizations;
+      for (final (authorization, paused, note) in [
+        (TunAuthorizationState.none, false, l10n.restartUnguarded),
+        (
+          TunAuthorizationState.notInApplications,
+          false,
+          l10n.coreNeedsApplicationsFolder,
+        ),
+        (TunAuthorizationState.none, true, l10n.protectionPaused),
+      ]) {
+        await pumpStopped(
+          tester,
+          settings: _seenTips.copyWith(protectionPaused: paused),
+          extra: [
+            noBootGuardProvider.overrideWithBuild((_, _) => true),
+            authorizedTunEnableProvider.overrideWithBuild(
+              (_, _) => authorization,
+            ),
+          ],
+        );
+        for (final line in [
+          l10n.restartUnguarded,
+          l10n.coreNeedsApplicationsFolder,
+          l10n.protectionPaused,
+        ]) {
+          expect(
+            find.text(line),
+            line == note ? findsOneWidget : findsNothing,
+            reason: '$authorization, paused: $paused',
+          );
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
   });
 
   group('strict mode', () {
@@ -1110,6 +1292,127 @@ void main() {
         expect(retry, findsNWidgets(offered), reason: '$authorization');
         if (offered > 0) await tester.tap(retry);
         expect(setup.reauthorizations, offered, reason: '$authorization');
+      }
+    });
+  });
+
+  group('a run its Core lost', () {
+    late _RecordingCommonAction common;
+
+    Future<void> pumpLost(
+      WidgetTester tester,
+      RecoveryPhase phase,
+      GuardState state, {
+      String reason = '',
+      bool strict = false,
+    }) async {
+      _useTallView(tester);
+      common = _RecordingCommonAction();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        _app(
+          core: core,
+          running: false,
+          extra: [
+            commonActionProvider.overrideWith(() => common),
+            initProvider.overrideWithBuild((_, _) => true),
+            authorizedTunEnableProvider.overrideWithBuild(
+              (_, _) => TunAuthorizationState.authorized,
+            ),
+            strictHoldsProvider.overrideWithValue(strict),
+            runRecoveryProvider.overrideWithBuild(
+              (_, _) => (phase: phase, reason: reason),
+            ),
+            coreGuardStateProvider.overrideWithBuild((_, _) => state),
+          ],
+        ),
+      );
+      await tester.pump();
+    }
+
+    testWidgets('coming back behind its block, it says so and can be stopped', (
+      tester,
+    ) async {
+      for (final strict in [false, true]) {
+        await pumpLost(
+          tester,
+          RecoveryPhase.reconnecting,
+          GuardState.blocked,
+          strict: strict,
+        );
+
+        final l10n = currentAppLocalizations;
+        expect(_state(l10n.runReconnectingBlocked), findsOneWidget);
+        expect(find.text(l10n.runReconnectingBlocked), findsOneWidget);
+        expect(find.byGlyph(AppGlyphs.lock), findsOneWidget);
+        expect(find.byType(ActivityIndicator), findsOneWidget);
+        expect(_button(l10n.reconnect), findsNothing);
+        await tester.tap(find.widgetWithGlyph(PowerButton, AppGlyphs.stop));
+        expect(common.toggles, 1);
+      }
+    });
+
+    testWidgets('given up behind its block, it says why and offers to try '
+        'again or let go', (tester) async {
+      await pumpLost(
+        tester,
+        RecoveryPhase.gaveUp,
+        GuardState.blocked,
+        reason: 'the core will not start',
+      );
+
+      final l10n = currentAppLocalizations;
+      expect(_state(l10n.runLostBlocked), findsOneWidget);
+      expect(
+        find.text('${l10n.runLostBlocked}\nthe core will not start'),
+        findsOneWidget,
+      );
+      expect(find.byType(ActivityIndicator), findsNothing);
+      await tester.tap(find.widgetWithGlyph(PowerButton, AppGlyphs.refresh));
+      expect(common.toggles, 1);
+      await tester.tap(_button(l10n.disconnect));
+      expect(common.abandons, 1);
+    });
+
+    testWidgets('a strict block stays after letting go, so the card offers '
+        'direct access instead', (tester) async {
+      await pumpLost(
+        tester,
+        RecoveryPhase.gaveUp,
+        GuardState.blocked,
+        strict: true,
+      );
+
+      final l10n = currentAppLocalizations;
+      expect(_state(l10n.runLostBlocked), findsOneWidget);
+      expect(_button(l10n.reconnect), findsOneWidget);
+      expect(_button(l10n.disconnect), findsNothing);
+      await tester.tap(_button(l10n.allowDirect));
+      expect(common.directs, 1);
+    });
+
+    testWidgets('with nothing holding traffic back, it claims no block', (
+      tester,
+    ) async {
+      for (final guardState in [GuardState.exposed, GuardState.off]) {
+        for (final (phase, said) in [
+          (RecoveryPhase.reconnecting, currentAppLocalizations.runReconnecting),
+          (RecoveryPhase.gaveUp, currentAppLocalizations.runLost),
+        ]) {
+          await pumpLost(tester, phase, guardState);
+
+          final l10n = currentAppLocalizations;
+          expect(
+            _button('$said\n${l10n.guardExposedDesc}'),
+            findsOneWidget,
+            reason: '$phase, $guardState',
+          );
+          expect(find.byGlyph(AppGlyphs.lock), findsNothing);
+          expect(
+            _button(l10n.disconnect),
+            phase == RecoveryPhase.gaveUp ? findsNothing : findsOneWidget,
+          );
+        }
       }
     });
   });
@@ -1429,6 +1732,77 @@ void main() {
       expect(common.stricts, isEmpty);
     });
 
+    testWidgets('moves at once while the Core is slow, and takes no other '
+        'press until it is done', (tester) async {
+      _useTallView(tester);
+      var strict = false;
+      when(core.getGuardStatus).thenAnswer(
+        (_) async => GuardStatus(state: GuardState.protected, strict: strict),
+      );
+      when(() => core.setLanAllowList(any())).thenAnswer((_) async {});
+      final answers = <Completer<void>>[];
+      when(() => core.setGuardStrict(true)).thenAnswer((_) {
+        answers.add(Completer());
+        return answers.last.future;
+      });
+      await tester.pumpWidget(
+        _app(
+          core: core,
+          extra: [
+            commonActionProvider.overrideWith(_ConfirmedCommonAction.new),
+            strictModeSupportedProvider.overrideWithValue(true),
+            strictModeProvider.overrideWithBuild((_, _) => false),
+          ],
+        ),
+      );
+      await tester.pump();
+      final reported = ProviderScope.containerOf(
+        tester.element(find.byType(HomeView)),
+      ).read(strictModeProvider.notifier);
+      final toggle = find.byType(SkySwitch);
+      final spinner = find.descendant(
+        of: toggle,
+        matching: find.byType(ActivityIndicator),
+      );
+      Future<void> press() async {
+        await tester.tap(toggle, warnIfMissed: false);
+        await tester.pump();
+        await tester.pump();
+      }
+
+      void shows({required bool on, required bool busy}) {
+        expect(tester.widget<SkySwitch>(toggle).value, on);
+        expect(spinner, busy ? findsOneWidget : findsNothing);
+      }
+
+      shows(on: false, busy: false);
+      await press();
+      shows(on: true, busy: true);
+      await press();
+      expect(answers, hasLength(1));
+      reported.value = false;
+      await tester.pump();
+      shows(on: true, busy: true);
+
+      answers.single.completeError(StateError('refused'));
+      await tester.pump();
+      await tester.pump();
+      shows(on: false, busy: false);
+
+      await press();
+      shows(on: true, busy: true);
+      reported.value = strict = true;
+      await tester.pump();
+      shows(on: true, busy: false);
+      await press();
+      expect(answers, hasLength(2));
+      answers.last.complete();
+      await tester.pump();
+      await tester.pump();
+      shows(on: true, busy: false);
+      expect(tester.widget<SkySwitch>(toggle).onChanged, isNotNull);
+    });
+
     testWidgets('is left out where nothing could hold the block', (
       tester,
     ) async {
@@ -1480,6 +1854,25 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(AddServerForm), findsOneWidget);
+  });
+
+  testWidgets('a profile of nodes it cannot run is not one without servers', (
+    tester,
+  ) async {
+    _useTallView(tester);
+    guard(const GuardStatus());
+    await tester.pumpWidget(
+      _app(
+        core: core,
+        groups: const [],
+        extra: [noSupportedNodesProvider.overrideWithBuild((_, _) => true)],
+      ),
+    );
+    await tester.pump();
+
+    final l10n = currentAppLocalizations;
+    expect(find.text(l10n.noSupportedNodes), findsOneWidget);
+    expect(find.text(l10n.noServers), findsNothing);
   });
 
   testWidgets('with no server, the list offers to deploy one with Mintyx, '
@@ -1897,4 +2290,13 @@ class _MutableProfiles extends Profiles {
   List<Profile> build() => _initial;
 
   void setProfiles(List<Profile> profiles) => state = profiles;
+}
+
+final _feed = NotifierProvider<_FeedGroups, List<Group>>(_FeedGroups.new);
+
+class _FeedGroups extends Notifier<List<Group>> {
+  @override
+  List<Group> build() => const [];
+
+  void set(List<Group> groups) => state = groups;
 }

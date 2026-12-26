@@ -187,7 +187,10 @@ the public IP over UPnP IGD or NAT-PMP, which `lanAllowListDesc` warns about.
 Strict mode takes none of them and is not stored in the app at all: the Core keeps it where only an administrator
 writes. `CommonAction.setStrictMode` turns it on through `core.guardStrict` and off through an elevated
 `MyntraCore --strict-off`, and `strictModeProvider` holds what `core.guardStatus` reports, read by `CoreManager` on
-every connect and after each change. Turning it on clears `protectionPaused`. While it holds, the Core refuses a
+every connect and after each change, and with Concord what each guard event says; the standard Core's events leave it
+out. While a change is under way `strictModeTargetProvider` holds where it is headed and `setStrictMode` takes no other.
+The home page and Settings both show `strictModeSwitchProvider`, which goes there at once, spins until the report
+agrees, and falls back when it never does. Turning it on clears `protectionPaused`. While it holds, the Core refuses a
 pause, and `CoreAction.syncLanAllowList` drops the `lanAllowList` entries the Core refuses as outside the networks
 strict mode was turned on with.
 

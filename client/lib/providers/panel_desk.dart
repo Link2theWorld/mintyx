@@ -85,8 +85,39 @@ Future<PanelGraphLayout> panelGraphLayout(Ref ref, String id) async =>
 /// of what it touched, whether the panel took it or not.
 @Riverpod(keepAlive: true)
 class PanelDesk extends _$PanelDesk {
+  final _transfers = <PanelTransferCancel, Future<void>>{};
+  var _quitting = false;
+
   @override
   void build() {}
+
+  Future<void> _transfer(
+    PanelTransferCancel? cancel,
+    Future<void> Function(PanelTransferCancel cancel) run,
+  ) {
+    final stop = cancel ?? PanelTransferCancel();
+    if (_quitting) {
+      stop.cancel();
+      return Future.error(stop.cancelError!);
+    }
+    return _transfers[stop] = run(stop).whenComplete(() {
+      _transfers.remove(stop);
+    });
+  }
+
+  /// Calls off every transfer and starts no more, done once no half file is
+  /// left: what ends with the app would stay on this device's disk. One that
+  /// will not stop may not hold up the rest of a quit.
+  Future<void> stopTransfers() async {
+    _quitting = true;
+    final running = _transfers.values.toList();
+    for (final cancel in _transfers.keys.toList()) {
+      cancel.cancel();
+    }
+    await Future.wait([
+      for (final transfer in running) transfer.onError<Object>((_, _) {}),
+    ]).timeout(const Duration(seconds: 1), onTimeout: () => const []);
+  }
 
   Future<T> _change<T>(
     String id,
@@ -219,16 +250,19 @@ class PanelDesk extends _$PanelDesk {
     bool overwrite = false,
     PanelTransferProgress? onProgress,
     PanelTransferCancel? cancel,
-  }) => _change(
-    id,
-    (api) => api.uploadFile(
-      source,
-      path,
-      overwrite: overwrite,
-      onProgress: onProgress,
-      cancel: cancel,
+  }) => _transfer(
+    cancel,
+    (cancel) => _change(
+      id,
+      (api) => api.uploadFile(
+        source,
+        path,
+        overwrite: overwrite,
+        onProgress: onProgress,
+        cancel: cancel,
+      ),
+      () => _entryChanged(id, path),
     ),
-    () => _entryChanged(id, path),
   );
 
   Future<void> downloadFile(
@@ -237,9 +271,12 @@ class PanelDesk extends _$PanelDesk {
     File target, {
     PanelTransferProgress? onProgress,
     PanelTransferCancel? cancel,
-  }) async => (await ref.read(
-    panelApiProvider(id).future,
-  )).downloadFile(path, target, onProgress: onProgress, cancel: cancel);
+  }) => _transfer(
+    cancel,
+    (cancel) async => (await ref.read(
+      panelApiProvider(id).future,
+    )).downloadFile(path, target, onProgress: onProgress, cancel: cancel),
+  );
 
   Future<void> unbanAddress(String id, String ip) => _change(
     id,

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/service_probe.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/plugins/app.dart';
 import 'package:fl_clash/providers/node_exits.dart';
@@ -171,6 +172,14 @@ class PowerButton extends ConsumerWidget {
         AppGlyphs.wrench,
         appLocalizations.reauthorizeCore,
       ),
+      HomeProtection(recovery: RecoveryPhase.gaveUp) => (
+        AppGlyphs.refresh,
+        appLocalizations.reconnect,
+      ),
+      HomeProtection(recovery: RecoveryPhase.reconnecting) => (
+        AppGlyphs.stop,
+        appLocalizations.disconnect,
+      ),
       HomeProtection(starting: true) => (
         AppGlyphs.stop,
         appLocalizations.cancel,
@@ -218,7 +227,8 @@ class PowerButton extends ConsumerWidget {
   void _press(WidgetRef ref) {
     if (protection.repairs) {
       ref.read(setupActionProvider.notifier).reauthorizeCore();
-    } else if (protection.starting) {
+    } else if (protection.starting &&
+        protection.recovery == RecoveryPhase.none) {
       ref.read(setupActionProvider.notifier).setRunning(false);
     } else {
       ref.read(commonActionProvider.notifier).toggleRunning();
@@ -490,6 +500,12 @@ class _Footnote extends ConsumerWidget {
           glyph: AppGlyphs.wrench,
           label: appLocalizations.reauthorizeCore,
           onPressed: ref.read(setupActionProvider.notifier).reauthorizeCore,
+        ),
+      if (protection.canAbandon)
+        SkyIconButton(
+          glyph: AppGlyphs.power,
+          label: appLocalizations.disconnect,
+          onPressed: ref.read(commonActionProvider.notifier).abandonRun,
         ),
       if (protection.canAllowDirect)
         SkyIconButton(

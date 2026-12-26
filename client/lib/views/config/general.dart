@@ -399,6 +399,7 @@ class GeneralView extends ConsumerWidget {
     );
     final strictSupported = ref.watch(strictModeSupportedProvider);
     final strictHolds = ref.watch(strictHoldsProvider);
+    final strict = ref.watch(strictModeSwitchProvider);
     final core = ref.watch(coreHandlerProvider);
     final canClosePort = core.isConcord && core.guardsTraffic;
     return BaseScaffold(
@@ -413,11 +414,23 @@ class GeneralView extends ConsumerWidget {
             generateSection(
               title: appLocalizations.protection,
               items: [
+                if (ref.watch(restartUnguardedProvider))
+                  ListItem(
+                    title: Text(appLocalizations.restartUnguarded),
+                    subtitle: Text(appLocalizations.restartUnguardedDesc),
+                  ),
                 if (strictSupported)
                   ConfigToggleItem(
                     title: (l) => l.strictMode,
-                    selector: strictModeProvider.select((on) => on ?? false),
-                    enabled: ref.watch(strictModeProvider) != null,
+                    selector: strictModeSwitchProvider.select(
+                      (strict) => strict.value,
+                    ),
+                    enabled: strict.enabled,
+                    busyLabel: !strict.busy
+                        ? null
+                        : strict.value
+                        ? appLocalizations.turningOn
+                        : appLocalizations.turningOff,
                     onChanged: (ref, value) => ref
                         .read(commonActionProvider.notifier)
                         .setStrictMode(value),

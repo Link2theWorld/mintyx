@@ -188,10 +188,12 @@ extension ProfileExtension on Profile {
   Future<Profile> update({
     required ValidateConfig validate,
     bool directOnboarding = false,
+    bool direct = false,
   }) async {
     final response = await request.getFileResponseForUrl(
       url,
       directOnboarding: directOnboarding,
+      direct: direct,
     );
     final disposition = response.headers.value('content-disposition');
     final userinfo = response.headers.value('subscription-userinfo');

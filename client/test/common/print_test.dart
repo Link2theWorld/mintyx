@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:fl_clash/common/exception.dart';
 import 'package:fl_clash/common/print.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -21,6 +22,14 @@ void main() {
       type: DioExceptionType.connectionError,
     );
     expect(compactError(error), 'DioException(connectionError)');
+  });
+
+  test('compactError says why nothing carried a request', () {
+    final error = DioException(
+      requestOptions: RequestOptions(path: 'https://sub.example.com/token'),
+      error: const NoRouteException(NoRoute.strict),
+    );
+    expect(compactError(error), 'NoRouteException: strict');
   });
 
   test('compactError keeps other exception messages', () {

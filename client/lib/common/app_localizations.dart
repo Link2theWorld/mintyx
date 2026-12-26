@@ -4,8 +4,10 @@ import 'package:fl_clash/common/login_key.dart';
 import 'package:fl_clash/common/network_error.dart';
 import 'package:fl_clash/common/panel.dart';
 import 'package:fl_clash/common/panel_client.dart';
+import 'package:fl_clash/common/profile_content.dart';
 import 'package:fl_clash/common/secret_store.dart';
 import 'package:fl_clash/core/desktop/launch_policy.dart';
+import 'package:fl_clash/core/desktop/model.dart';
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:flutter/foundation.dart';
@@ -163,6 +165,10 @@ String userFacingErrorMessage(Object error, AppLocalizations appLocalizations) {
       switch (error) {
         AgeSecretKeyRequiredException() =>
           appLocalizations.ageSecretKeyRequiredTip,
+        ProfileContentException(issue: ProfileContentIssue.empty) =>
+          appLocalizations.profileContentEmpty,
+        ProfileContentException(issue: ProfileContentIssue.webPage) =>
+          appLocalizations.profileContentWebPage,
         ReleaseNotVerifiedException() => appLocalizations.updateNotVerified,
         SystemDownloadException() => appLocalizations.updateDownloadFailed,
         CoreMethodException(code: 'rule_set_empty') =>
@@ -171,7 +177,12 @@ String userFacingErrorMessage(Object error, AppLocalizations appLocalizations) {
           appLocalizations.ruleSetMixedTip,
         CoreMethodException(code: 'rule_set_invalid') =>
           appLocalizations.ruleSetInvalidTip,
-        CoreMethodException(:final message) => message,
+        CoreMethodException(code: 'no_supported_nodes') =>
+          appLocalizations.noSupportedNodes,
+        CoreMethodException(:final message) ||
+        DesktopCoreFailure(
+          cause: CoreMethodException(:final message),
+        ) => message,
         PanelCertificateException(changed: true) =>
           appLocalizations.panelCertificateChanged,
         PanelCertificateException() =>

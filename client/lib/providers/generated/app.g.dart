@@ -345,6 +345,64 @@ abstract class _$CoreStopReason extends $Notifier<String?> {
   }
 }
 
+/// Whether the profile in use was refused for listing no node the Core runs.
+
+@ProviderFor(NoSupportedNodes)
+final noSupportedNodesProvider = NoSupportedNodesProvider._();
+
+/// Whether the profile in use was refused for listing no node the Core runs.
+final class NoSupportedNodesProvider
+    extends $NotifierProvider<NoSupportedNodes, bool> {
+  /// Whether the profile in use was refused for listing no node the Core runs.
+  NoSupportedNodesProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'noSupportedNodesProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$noSupportedNodesHash();
+
+  @$internal
+  @override
+  NoSupportedNodes create() => NoSupportedNodes();
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(bool value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<bool>(value),
+    );
+  }
+}
+
+String _$noSupportedNodesHash() => r'8fa05c27037f4ba02e6ad6321e56a6202ab04802';
+
+/// Whether the profile in use was refused for listing no node the Core runs.
+
+abstract class _$NoSupportedNodes extends $Notifier<bool> {
+  bool build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref = this.ref as $Ref<bool, bool>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<bool, bool>,
+              bool,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
+}
+
 @ProviderFor(CoreGuardState)
 final coreGuardStateProvider = CoreGuardStateProvider._();
 
@@ -377,7 +435,7 @@ final class CoreGuardStateProvider
   }
 }
 
-String _$coreGuardStateHash() => r'042b47cd51d8ff9907a2829f8a95c0440a12af2b';
+String _$coreGuardStateHash() => r'a423043edcda8430c6a91d5982463fa6c0135691';
 
 abstract class _$CoreGuardState extends $Notifier<GuardState> {
   GuardState build();
@@ -458,6 +516,67 @@ abstract class _$WslCoverage extends $Notifier<String> {
   }
 }
 
+/// Whether a restart comes up unblocked, which only the standard edition's Core
+/// on macOS reports.
+
+@ProviderFor(NoBootGuard)
+final noBootGuardProvider = NoBootGuardProvider._();
+
+/// Whether a restart comes up unblocked, which only the standard edition's Core
+/// on macOS reports.
+final class NoBootGuardProvider extends $NotifierProvider<NoBootGuard, bool> {
+  /// Whether a restart comes up unblocked, which only the standard edition's Core
+  /// on macOS reports.
+  NoBootGuardProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'noBootGuardProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$noBootGuardHash();
+
+  @$internal
+  @override
+  NoBootGuard create() => NoBootGuard();
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(bool value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<bool>(value),
+    );
+  }
+}
+
+String _$noBootGuardHash() => r'1a729e73d28a6cf8408fbc149d152f41fb2d11b1';
+
+/// Whether a restart comes up unblocked, which only the standard edition's Core
+/// on macOS reports.
+
+abstract class _$NoBootGuard extends $Notifier<bool> {
+  bool build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref = this.ref as $Ref<bool, bool>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<bool, bool>,
+              bool,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
+}
+
 /// Strict mode as the Core last reported it, null until it has. It outlives
 /// the Core, so a quit after a crash still knows.
 
@@ -518,6 +637,120 @@ abstract class _$StrictMode extends $Notifier<bool?> {
     return element.handleCreate(ref, build);
   }
 }
+
+/// Where a press is taking strict mode, null once the change has ended.
+
+@ProviderFor(StrictModeTarget)
+final strictModeTargetProvider = StrictModeTargetProvider._();
+
+/// Where a press is taking strict mode, null once the change has ended.
+final class StrictModeTargetProvider
+    extends $NotifierProvider<StrictModeTarget, bool?> {
+  /// Where a press is taking strict mode, null once the change has ended.
+  StrictModeTargetProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'strictModeTargetProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$strictModeTargetHash();
+
+  @$internal
+  @override
+  StrictModeTarget create() => StrictModeTarget();
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(bool? value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<bool?>(value),
+    );
+  }
+}
+
+String _$strictModeTargetHash() => r'7202cd1392657109d354ef4570947fdec7c12d8c';
+
+/// Where a press is taking strict mode, null once the change has ended.
+
+abstract class _$StrictModeTarget extends $Notifier<bool?> {
+  bool? build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref = this.ref as $Ref<bool?, bool?>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<bool?, bool?>,
+              bool?,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
+}
+
+/// The switch on the home page and in Settings. It goes where it is headed at
+/// once, whatever the Core reports on the way.
+
+@ProviderFor(strictModeSwitch)
+final strictModeSwitchProvider = StrictModeSwitchProvider._();
+
+/// The switch on the home page and in Settings. It goes where it is headed at
+/// once, whatever the Core reports on the way.
+
+final class StrictModeSwitchProvider
+    extends
+        $FunctionalProvider<
+          ({bool busy, bool enabled, bool value}),
+          ({bool busy, bool enabled, bool value}),
+          ({bool busy, bool enabled, bool value})
+        >
+    with $Provider<({bool busy, bool enabled, bool value})> {
+  /// The switch on the home page and in Settings. It goes where it is headed at
+  /// once, whatever the Core reports on the way.
+  StrictModeSwitchProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'strictModeSwitchProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$strictModeSwitchHash();
+
+  @$internal
+  @override
+  $ProviderElement<({bool busy, bool enabled, bool value})> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  ({bool busy, bool enabled, bool value}) create(Ref ref) {
+    return strictModeSwitch(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(({bool busy, bool enabled, bool value}) value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride:
+          $SyncValueProvider<({bool busy, bool enabled, bool value})>(value),
+    );
+  }
+}
+
+String _$strictModeSwitchHash() => r'23e40fbe1fc4940f394963522d7f376d4e1f7cdd';
 
 @ProviderFor(strictModeSupported)
 final strictModeSupportedProvider = StrictModeSupportedProvider._();
@@ -1270,6 +1503,64 @@ abstract class _$RunStarting extends $Notifier<bool> {
             as $ClassProviderElement<
               AnyNotifier<bool, bool>,
               bool,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
+}
+
+/// A run its Core lost, until it is back or the user ends it.
+
+@ProviderFor(RunRecovery)
+final runRecoveryProvider = RunRecoveryProvider._();
+
+/// A run its Core lost, until it is back or the user ends it.
+final class RunRecoveryProvider
+    extends $NotifierProvider<RunRecovery, RunRecoveryState> {
+  /// A run its Core lost, until it is back or the user ends it.
+  RunRecoveryProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'runRecoveryProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$runRecoveryHash();
+
+  @$internal
+  @override
+  RunRecovery create() => RunRecovery();
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(RunRecoveryState value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<RunRecoveryState>(value),
+    );
+  }
+}
+
+String _$runRecoveryHash() => r'9bf2bce0e5b9b5c36a4898b96a3f21fd8d31f2bb';
+
+/// A run its Core lost, until it is back or the user ends it.
+
+abstract class _$RunRecovery extends $Notifier<RunRecoveryState> {
+  RunRecoveryState build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref = this.ref as $Ref<RunRecoveryState, RunRecoveryState>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<RunRecoveryState, RunRecoveryState>,
+              RunRecoveryState,
               Object?,
               Object?
             >;

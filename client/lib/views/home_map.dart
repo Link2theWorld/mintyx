@@ -109,6 +109,11 @@ class _HomeMapState extends ConsumerState<HomeMap> {
 class _SceneTween extends Tween<MapScene> {
   _SceneTween({super.end});
 
+  /// [Tween.transform] starts on [begin] itself, which has a pin for every
+  /// stop there was rather than every stop there is.
+  @override
+  MapScene transform(double t) => t == 1 ? end! : lerp(t);
+
   @override
   MapScene lerp(double t) => MapScene.lerp(begin!, end!, t);
 }

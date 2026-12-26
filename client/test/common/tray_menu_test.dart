@@ -36,14 +36,18 @@ TrayState _trayState({
   bool monochromeTrayIcon = true,
   bool safeMode = false,
   bool strict = false,
+  bool serverGone = false,
   GuardState guardState = GuardState.off,
+  RecoveryPhase recovery = RecoveryPhase.none,
   Mode mode = Mode.rule,
   List<Group> groups = const [],
   Map<HotAction, HotKeyAction> hotKeys = const {},
 }) {
   return TrayState(
     strict: strict,
+    serverGone: serverGone,
     guardState: guardState,
+    recovery: recovery,
     mode: mode,
     port: 7890,
     autoLaunch: autoLaunch,
@@ -222,6 +226,59 @@ void main() {
     expect(labels, isNot(contains(l10n.connect)));
   });
 
+  test('a lost run says whether its block holds, and what to do', () async {
+    final l10n = currentAppLocalizations;
+    for (final (recovery, guardState, strict, said, offered) in [
+      (
+        RecoveryPhase.reconnecting,
+        GuardState.blocked,
+        false,
+        l10n.runReconnectingBlocked,
+        [l10n.disconnect],
+      ),
+      (
+        RecoveryPhase.gaveUp,
+        GuardState.blocked,
+        false,
+        l10n.runLostBlocked,
+        [l10n.reconnect, l10n.disconnect],
+      ),
+      (
+        RecoveryPhase.gaveUp,
+        GuardState.blocked,
+        true,
+        l10n.runLostBlocked,
+        [l10n.reconnect],
+      ),
+      (
+        RecoveryPhase.reconnecting,
+        GuardState.exposed,
+        false,
+        l10n.runReconnecting,
+        [l10n.disconnect],
+      ),
+      (
+        RecoveryPhase.gaveUp,
+        GuardState.off,
+        false,
+        l10n.runLost,
+        [l10n.reconnect],
+      ),
+    ]) {
+      await update(
+        _trayState(recovery: recovery, guardState: guardState, strict: strict),
+      );
+
+      expect(showCall()!.toolTip, '$appName - $said');
+      expect(_labels(showCall()).sublist(0, 2 + offered.length), [
+        l10n.show,
+        said,
+        ...offered,
+      ]);
+      expect(_item(showCall(), said)['enabled'], isFalse);
+    }
+  });
+
   group('safe mode', () {
     test('keeps the same menu', () async {
       await update(_trayState(isStart: true, safeMode: true));
@@ -275,6 +332,30 @@ void main() {
     expect(content.image.pngs, hasLength(Tray.variantScales.length));
     expect(content.image.pngs, everyElement(isNotEmpty));
     expect(content.image.template, isTrue);
+  });
+
+  test('says that the server in use left while it runs', () async {
+    final l10n = currentAppLocalizations;
+    await update(
+      _trayState(
+        isStart: true,
+        serverGone: true,
+        guardState: GuardState.protected,
+      ),
+    );
+    expect(showCall()!.toolTip, '$appName - ${l10n.serverGone}');
+
+    await update(
+      _trayState(
+        isStart: true,
+        serverGone: true,
+        guardState: GuardState.exposed,
+      ),
+    );
+    expect(showCall()!.toolTip, '$appName - ${l10n.guardExposed}');
+
+    await update(_trayState(serverGone: true));
+    expect(showCall()!.toolTip, appName);
   });
 
   test('ships the color status icon once monochrome is off', () async {

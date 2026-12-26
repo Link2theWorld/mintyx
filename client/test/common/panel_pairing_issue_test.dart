@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:fl_clash/common/panel.dart';
 import 'package:fl_clash/common/panel_client.dart';
 import 'package:fl_clash/common/panel_pairing_issue.dart';
@@ -10,6 +11,30 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('only what a new connection may mend counts as out of reach', () {
+    DioException dio(DioExceptionType type) =>
+        DioException(requestOptions: RequestOptions(), type: type);
+    for (final error in [
+      dio(DioExceptionType.connectionError),
+      dio(DioExceptionType.receiveTimeout),
+      const PanelSshException(PanelSshIssue.connection),
+      const PanelSshException(PanelSshIssue.channelFailed),
+      const PanelException(status: 502, code: PanelException.notPanelCode),
+    ]) {
+      expect(isPanelUnreachable(error), isTrue, reason: '$error');
+    }
+    for (final error in [
+      dio(DioExceptionType.cancel),
+      const PanelSshException(PanelSshIssue.hostKeyMismatch),
+      const PanelSshException(PanelSshIssue.authFailed),
+      const PanelException(status: 409, code: 'conflict', field: 'exists'),
+      const PanelException(status: 404, code: PanelException.notPanelCode),
+      const PanelLocalFileException(PanelLocalFileIssue.full),
+    ]) {
+      expect(isPanelUnreachable(error), isFalse, reason: '$error');
+    }
+  });
+
   group('panelPairingIssueOf', () {
     test('missing credentials need pairing again', () {
       expect(

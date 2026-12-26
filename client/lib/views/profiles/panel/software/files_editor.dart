@@ -53,6 +53,7 @@ class _PanelFileEditorState extends ConsumerState<PanelFileEditor> {
   CodeForgeDocument? _document;
   int? _savedVersion;
   var _saving = false;
+  var _agreed = false;
   var _bar = (dirty: false, undo: false, redo: false);
 
   /// Most of them, not any: one stray would turn a whole script into lines the
@@ -132,6 +133,12 @@ class _PanelFileEditorState extends ConsumerState<PanelFileEditor> {
     setState(() => _saving = true);
     var saved = false;
     await panelRun(() async {
+      if (!_agreed) {
+        if (!await _askSave() || !mounted) {
+          return;
+        }
+        setState(() => _agreed = true);
+      }
       final version = controller.contentVersion;
       var text = await controller.readText();
       if (_windowsLines) {
@@ -151,6 +158,16 @@ class _PanelFileEditorState extends ConsumerState<PanelFileEditor> {
       _syncBar();
     }
     return saved;
+  }
+
+  Future<bool> _askSave() async {
+    final l = currentAppLocalizations;
+    return await dialogs.showMessage(
+          title: panelShownFileName(posix.basename(widget.path)),
+          message: TextSpan(text: l.panelFilesSaveTip),
+          confirmText: l.save,
+        ) ??
+        false;
   }
 
   /// False once the user chose otherwise.
@@ -219,10 +236,15 @@ class _PanelFileEditorState extends ConsumerState<PanelFileEditor> {
       message: TextSpan(text: l.saveChanges),
       choices: [(false, l.panelFilesDiscard), (true, l.save)],
     )) {
-      true => _save(),
+      true => _saveAgreed(),
       false => true,
       null => false,
     };
+  }
+
+  Future<bool> _saveAgreed() {
+    _agreed = true;
+    return _save();
   }
 
   void _search() => _editorKey.currentState?.search();
@@ -335,7 +357,7 @@ class _PanelFileEditorState extends ConsumerState<PanelFileEditor> {
               confirmationAction: IconButtonData(
                 glyph: AppGlyphs.check,
                 tooltip: l.save,
-                isLoading: _saving,
+                isLoading: _saving && _agreed,
                 onPressed: _bar.dirty && !_saving
                     ? () => unawaited(_save())
                     : null,

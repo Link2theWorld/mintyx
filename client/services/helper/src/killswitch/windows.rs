@@ -591,8 +591,7 @@ pub fn engage(
     if strict && allowed.is_none() {
         write_strict(&settings.lan)?;
     }
-    wsl::protect()?;
-    status()
+    protect_wsl()
 }
 
 pub fn run_left_behind() -> io::Result<bool> {
@@ -600,6 +599,17 @@ pub fn run_left_behind() -> io::Result<bool> {
 }
 
 pub fn hold(lan: Option<Vec<IpNet>>, _: &Path) -> io::Result<GuardStatus> {
+    install_hold(lan)?;
+    protect_wsl()
+}
+
+/// WSL keeps the cover the run was engaged with.
+pub fn hold_block(_: &Path) -> io::Result<GuardStatus> {
+    install_hold(None)?;
+    block_status()
+}
+
+fn install_hold(lan: Option<Vec<IpNet>>) -> io::Result<()> {
     let allowed = strict_lan()?;
     let engine = Engine::open()?;
     engine.transaction(|| {
@@ -609,9 +619,7 @@ pub fn hold(lan: Option<Vec<IpNet>>, _: &Path) -> io::Result<GuardStatus> {
             None => prior.settings(allowed.as_deref()),
         };
         engine.install(prior, &settings, Mode::Hold, None)
-    })?;
-    wsl::protect()?;
-    status()
+    })
 }
 
 pub fn open_pause() -> io::Result<GuardStatus> {
@@ -674,8 +682,7 @@ pub fn enable_strict(lan: Vec<IpNet>, core: &Path) -> io::Result<GuardStatus> {
     if allowed.is_none() {
         write_strict(&settings.lan)?;
     }
-    wsl::protect()?;
-    status()
+    protect_wsl()
 }
 
 pub fn repair(core: &Path) -> io::Result<GuardStatus> {
@@ -694,9 +701,10 @@ pub fn repair(core: &Path) -> io::Result<GuardStatus> {
         Ok(true)
     })?;
     if repaired {
-        wsl::protect()?;
+        protect_wsl()
+    } else {
+        status()
     }
-    status()
 }
 
 fn reinstall(
@@ -728,7 +736,20 @@ fn interface_up(luid: u64) -> bool {
     }
 }
 
+fn protect_wsl() -> io::Result<GuardStatus> {
+    let wsl = wsl::protect()?;
+    status_with(|| Some(wsl))
+}
+
 pub fn status() -> io::Result<GuardStatus> {
+    status_with(|| Some(wsl::status()))
+}
+
+pub fn block_status() -> io::Result<GuardStatus> {
+    status_with(|| None)
+}
+
+fn status_with(wsl: impl FnOnce() -> Option<wsl::Status>) -> io::Result<GuardStatus> {
     let installed = Engine::open()?.read()?;
     let allowed = strict_lan()?;
     let strict = allowed.is_some();
@@ -744,7 +765,7 @@ pub fn status() -> io::Result<GuardStatus> {
             ..GuardStatus::default()
         });
     }
-    let wsl = wsl::status();
+    let wsl = wsl();
     let active = installed.active.is_some_and(interface_up);
     let foreign = installed.foreign && standard_installed();
     Ok(GuardStatus {
@@ -755,8 +776,8 @@ pub fn status() -> io::Result<GuardStatus> {
             GuardState::Exposed
         },
         paused: installed.paused,
-        wsl: Some(wsl.coverage),
-        wsl_pinned_at: wsl.pinned_at,
+        wsl: wsl.as_ref().map(|wsl| wsl.coverage),
+        wsl_pinned_at: wsl.and_then(|wsl| wsl.pinned_at),
         strict,
         lan: installed.settings(allowed.as_deref()).lan,
         installed: true,

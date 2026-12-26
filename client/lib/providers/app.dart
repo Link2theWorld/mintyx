@@ -67,12 +67,23 @@ class CoreStopReason extends _$CoreStopReason with AutoDisposeNotifierMixin {
   }
 }
 
+/// Whether the profile in use was refused for listing no node the Core runs.
+@Riverpod(keepAlive: true)
+class NoSupportedNodes extends _$NoSupportedNodes
+    with AutoDisposeNotifierMixin {
+  @override
+  bool build() => false;
+}
+
 @Riverpod(keepAlive: true)
 class CoreGuardState extends _$CoreGuardState with AutoDisposeNotifierMixin {
   @override
   GuardState build() {
     ref.listen(coreStatusProvider, (_, next) {
-      if (next != CoreStatus.connected) {
+      // Concord's Helper keeps the block, and answers for it with no Core.
+      final core = ref.read(coreHandlerProvider);
+      if (next != CoreStatus.connected &&
+          !(core.isConcord && core.guardsTraffic)) {
         state = GuardState.off;
       }
     });
@@ -88,12 +99,41 @@ class WslCoverage extends _$WslCoverage with AutoDisposeNotifierMixin {
   String build() => '';
 }
 
+/// Whether a restart comes up unblocked, which only the standard edition's Core
+/// on macOS reports.
+@Riverpod(keepAlive: true)
+class NoBootGuard extends _$NoBootGuard with AutoDisposeNotifierMixin {
+  @override
+  bool build() => false;
+}
+
 /// Strict mode as the Core last reported it, null until it has. It outlives
 /// the Core, so a quit after a crash still knows.
 @Riverpod(keepAlive: true)
 class StrictMode extends _$StrictMode with AutoDisposeNotifierMixin {
   @override
   bool? build() => null;
+}
+
+/// Where a press is taking strict mode, null once the change has ended.
+@Riverpod(keepAlive: true)
+class StrictModeTarget extends _$StrictModeTarget
+    with AutoDisposeNotifierMixin {
+  @override
+  bool? build() => null;
+}
+
+/// The switch on the home page and in Settings. It goes where it is headed at
+/// once, whatever the Core reports on the way.
+@Riverpod(keepAlive: true)
+({bool value, bool busy, bool enabled}) strictModeSwitch(Ref ref) {
+  final strict = ref.watch(strictModeProvider);
+  final target = ref.watch(strictModeTargetProvider);
+  return (
+    value: target ?? strict ?? false,
+    busy: target != null && target != strict,
+    enabled: strict != null && target == null,
+  );
 }
 
 @visibleForTesting
@@ -324,6 +364,13 @@ class RunStarting extends _$RunStarting with AutoDisposeNotifierMixin {
   bool build() {
     return false;
   }
+}
+
+/// A run its Core lost, until it is back or the user ends it.
+@Riverpod(keepAlive: true)
+class RunRecovery extends _$RunRecovery with AutoDisposeNotifierMixin {
+  @override
+  RunRecoveryState build() => (phase: RecoveryPhase.none, reason: '');
 }
 
 /// A run Android has taken but not brought up, such as one waiting for the

@@ -49,11 +49,13 @@ class GlobalState {
     String? title,
     required LoadingTag? tag,
     bool silence = false,
+    void Function(String message)? onError,
   }) async {
     return globalState.safeRun(
       futureFunction,
       silence: silence,
       title: title,
+      onError: onError,
       onStart: () {
         if (tag != null) {
           container.read(loadingProvider(tag).notifier).start();
@@ -106,6 +108,7 @@ class GlobalState {
     VoidCallback? onStart,
     VoidCallback? onEnd,
     bool silence = true,
+    void Function(String message)? onError,
   }) async {
     try {
       onStart?.call();
@@ -118,7 +121,9 @@ class GlobalState {
         logLevel: LogLevel.warning,
       );
       final message = userFacingErrorMessage(e, currentAppLocalizations);
-      if (silence) {
+      if (onError != null) {
+        onError(message);
+      } else if (silence) {
         dialogs.showBanner(message, level: BannerLevel.error);
       } else {
         unawaited(

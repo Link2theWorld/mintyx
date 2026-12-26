@@ -31,6 +31,7 @@ type GuardStatus struct {
 	WSL         string     `json:"wsl,omitempty"`
 	WSLPinnedAt int64      `json:"wslPinnedAt,omitempty"`
 	Strict      bool       `json:"strict,omitempty"`
+	NoBootGuard bool       `json:"noBootGuard,omitempty"`
 }
 
 var (
@@ -64,11 +65,13 @@ var (
 	engageKillSwitch       = killswitch.Engage
 	engageStrictKillSwitch = killswitch.EngageStrict
 	blockKillSwitch        = killswitch.Block
+	admitKillSwitch        = killswitch.Admit
 	openStrictKillSwitch   = killswitch.OpenStrict
 	strictMode             = killswitch.Strict
 	enableStrictMode       = killswitch.EnableStrict
 	takeOpenAllowance      = func() bool { return killswitch.TakeAllowance(time.Now()) }
 	wslGuardState          = killswitch.WSL
+	bootGuardMissing       = killswitch.BootGuardMissing
 )
 
 func init() {
@@ -83,6 +86,7 @@ func init() {
 
 func setGuardStatus(status GuardStatus) {
 	guardMu.Lock()
+	status.NoBootGuard = bootGuardMissing()
 	changed := status != guardStatus
 	guardStatus = status
 	guardMu.Unlock()
@@ -96,6 +100,7 @@ func setGuardStatus(status GuardStatus) {
 func handleGuardStatus() GuardStatus {
 	wsl := wslGuardState()
 	guardMu.Lock()
+	guardStatus.NoBootGuard = bootGuardMissing()
 	status := guardStatus
 	guardMu.Unlock()
 	if status.State != guardOff || hostOwnsTun {
@@ -147,6 +152,17 @@ func guard() {
 	default:
 		log.Errorln("[Guard] kill switch failed, traffic can leave outside the TUN: %s", err)
 		setGuardStatus(GuardStatus{State: guardExposed, Message: err.Error()})
+	}
+}
+
+// Applying a config checks its nodes at once, before guard runs.
+func admitCore() {
+	strict, lan := strictState()
+	if !guardEnabled() || !isRunning.Load() && (strict || concordBlocks()) {
+		return
+	}
+	if err := admitKillSwitch(lan); err != nil {
+		log.Warnln("[Guard] %s", err)
 	}
 }
 
@@ -260,9 +276,7 @@ func holdBlock(lan []netip.Prefix) {
 	}
 }
 
-// A run's block outlives its Core, and once the Core is gone its permit (on
-// macOS the `user root` pass) lets other processes out, so a Core that exits
-// without a stop leaves the hold instead.
+// A run's permit for the Core outlives it, so one that exits without a stop leaves the hold.
 func holdRunAtExit() {
 	if !guardEnabled() || !isRunning.Load() || concordBlocks() {
 		return

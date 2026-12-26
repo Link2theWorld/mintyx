@@ -82,6 +82,12 @@ func installed() (bool, error) {
 	return len(ids) > 0, err
 }
 
+func joinCoreGroup() error { return nil }
+
+func bootGuardMissing() bool { return false }
+
+func admit([]netip.Prefix) error { return nil }
+
 // Set by `add_rule` in services/helper/src/killswitch/windows.rs.
 const (
 	concordRule    = "Myntra Concord kill switch"

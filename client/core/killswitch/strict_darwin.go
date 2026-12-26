@@ -35,7 +35,7 @@ func strict() (bool, []netip.Prefix, error) {
 // block is written first.
 func enableStrict(lan []netip.Prefix) error {
 	mu.Lock()
-	err := installBootGuard(lan, false)
+	err := installBootGuard(lan)
 	mu.Unlock()
 	if err != nil {
 		return err

@@ -226,10 +226,12 @@ class _CoreContainerState extends ConsumerState<CoreManager>
     if (ref.read(coreStatusProvider) != CoreStatus.connected) {
       return;
     }
+    final announces = ref.read(recoveryActionProvider.notifier).announcesCrash;
     ref.read(coreStatusProvider.notifier).value = CoreStatus.disconnected;
     ref.read(coreStopReasonProvider.notifier).value = message;
     ref.read(setupActionProvider.notifier).onCoreLost();
-    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+    if (announces &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
       dialogs.showBanner(message, level: BannerLevel.error);
     }
     super.onCrash(message);
@@ -244,6 +246,11 @@ class _CoreContainerState extends ConsumerState<CoreManager>
   @override
   void onGuardChanged(GuardStatus status) {
     ref.read(coreGuardStateProvider.notifier).value = status.state;
+    ref.read(noBootGuardProvider.notifier).value = status.noBootGuard;
+    // The standard Core's events leave strict mode out.
+    if (_core.isConcord) {
+      ref.read(strictModeProvider.notifier).value = status.strict;
+    }
     super.onGuardChanged(status);
   }
 
@@ -264,6 +271,7 @@ class _CoreContainerState extends ConsumerState<CoreManager>
         ref.read(coreGuardStateProvider.notifier).value = status.state;
         ref.read(wslCoverageProvider.notifier).value = status.wsl;
         ref.read(strictModeProvider.notifier).value = status.strict;
+        ref.read(noBootGuardProvider.notifier).value = status.noBootGuard;
       }
     } catch (error) {
       commonPrint.log(

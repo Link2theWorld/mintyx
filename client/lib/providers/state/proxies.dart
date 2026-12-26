@@ -91,6 +91,20 @@ String serverGroup(Ref ref) {
       : myntraGroup;
 }
 
+/// The server in use left the subscription, and what Home goes by refuses until
+/// another is picked.
+@riverpod
+bool serverGone(Ref ref) {
+  final groups = ref.watch(groupsProvider);
+  final seen = <String>{};
+  String? name = ref.watch(serverGroupProvider);
+  while (name != null && seen.add(name)) {
+    if (name == concordBlockedGroup) return true;
+    name = groups.getGroup(name)?.now;
+  }
+  return false;
+}
+
 @riverpod
 GroupsState visibleGroupsState(Ref ref) {
   return _hideTimeoutProxies(ref, ref.watch(currentGroupsStateProvider));

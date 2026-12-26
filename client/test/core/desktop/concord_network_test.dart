@@ -27,6 +27,14 @@ void main() {
         'sniffer': {'enable': true},
         'tunnels': const ['tcp/udp,:1,example.com:1,A'],
         'external-controller': '0.0.0.0:9090',
+        'mesh': {
+          'tailscale': {'enable': true, 'exit-node': 'a'},
+        },
+        'mitm': {
+          'modules': [
+            {'name': 'sample', 'text': '[Rule]\nNETWORK,TCP,DIRECT\n'},
+          ],
+        },
         'tun': {
           'enable': true,
           'route-exclude-address': ['0.0.0.0/0'],

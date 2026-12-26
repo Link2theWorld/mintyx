@@ -58,6 +58,7 @@ class _RecordingProfilesAction extends ProfilesAction {
   Future<void> updateProfile(
     Profile profile, {
     bool showLoading = false,
+    bool direct = false,
   }) async {
     ref.read(profilesProvider.notifier).put(profile);
     updated.add(profile);

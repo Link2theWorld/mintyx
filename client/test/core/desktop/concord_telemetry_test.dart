@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:fl_clash/core/concord/policy_builder.dart'
+    show concordBlockedGroup, concordRefusalGroup;
 import 'package:fl_clash/core/desktop/concord.dart';
 import 'package:fl_clash/core/desktop/concord_core_handler.dart';
 import 'package:fl_clash/core/desktop/concord_diagnostics.dart';
@@ -242,6 +244,28 @@ void main() {
     expect(log.payload, isNot(contains('mtx_secretToken123')));
     expect(log.payload, contains('mtx_…'));
     expect(log.payload, contains('<private-key>'));
+  });
+
+  test('a refused connection never names the group that refused it', () {
+    final refused = concordConnectionToTrackerInfo({
+      'id': 1,
+      'chains': ['REJECT', concordRefusalGroup],
+      'rule': 'IPCIDR',
+      'rulePayload': '10.0.0.0/8',
+    });
+    expect(refused.chains, ['REJECT']);
+    final gone = concordConnectionToTrackerInfo({
+      'id': 2,
+      'chains': ['REJECT', concordBlockedGroup, 'Myntra'],
+    });
+    expect(gone.chains, ['REJECT', 'Myntra']);
+    expect('$refused', isNot(contains(concordRefusalGroup)));
+    final log = concordLogEntryToLog({
+      'text':
+          '[UDP] a --> b match IPCIDR(10.0.0.0/8) using '
+          '$concordRefusalGroup[REJECT]',
+    });
+    expect(log.payload, '[UDP] a --> b match IPCIDR(10.0.0.0/8) using REJECT');
   });
 
   test(

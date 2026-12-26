@@ -2073,6 +2073,12 @@ class AppLocalizationsEs extends AppLocalizations {
   String get turnOn => 'Activar';
 
   @override
+  String get turningOn => 'Activando…';
+
+  @override
+  String get turningOff => 'Desactivando…';
+
+  @override
   String get turnOff => 'Desactivar';
 
   @override
@@ -2152,6 +2158,36 @@ class AppLocalizationsEs extends AppLocalizations {
   String networkRequestFailed(Object detail) {
     return 'Falló la solicitud de red: $detail';
   }
+
+  @override
+  String get noRouteStopped => 'Sin conexión. Conéctate y vuelve a intentarlo';
+
+  @override
+  String get noRouteStarting =>
+      'La conexión aún no está lista. Vuelve a intentarlo cuando lo esté';
+
+  @override
+  String get noRouteGuarded =>
+      'El bloqueo de red está activo. Vuelve a conectarte e inténtalo de nuevo';
+
+  @override
+  String get noRouteStrict =>
+      'El modo estricto bloquea la red. Conéctate o permite temporalmente el acceso directo';
+
+  @override
+  String get noRouteRedirected =>
+      'El servidor redirigió a otra dirección, a la que no se accedió directamente. Conéctate y vuelve a intentarlo';
+
+  @override
+  String get directRefreshConfirm =>
+      'Si actualizas sin conectarte, tu proveedor verá tu IP real.';
+
+  @override
+  String get directUpdateCheckConfirm =>
+      'Si compruebas sin conectarte, GitHub verá tu IP real.';
+
+  @override
+  String get goDirectOnce => 'Acceso directo esta vez';
 
   @override
   String get invalidBackupFile => 'Archivo de copia de seguridad no válido';
@@ -3229,6 +3265,13 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get importConfigInvalid =>
       'Este archivo no es una configuración importable';
+
+  @override
+  String get profileContentEmpty => 'La suscripción está vacía';
+
+  @override
+  String get profileContentWebPage =>
+      'Es una página web, no una suscripción. Revisa el enlace';
 
   @override
   String get importConfigReplaceTip =>
@@ -4419,6 +4462,21 @@ class AppLocalizationsEs extends AppLocalizations {
   String get noServers => 'Aún no hay servidores.';
 
   @override
+  String get noSupportedNodes =>
+      'Ningún nodo de esta suscripción es compatible';
+
+  @override
+  String skippedNodes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count nodos no son compatibles y se omitieron',
+      one: '1 nodo no es compatible y se omitió',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get mintyxDeploy => 'Desplegar con Mintyx';
 
   @override
@@ -4431,6 +4489,10 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get guardBlockedDesc =>
       'El túnel no está listo, así que se retiene todo el tráfico.';
+
+  @override
+  String get serverGone =>
+      'Tu servidor ya no está en la suscripción y su tráfico está bloqueado. Elige otro.';
 
   @override
   String get guardExposedDesc =>
@@ -4533,6 +4595,25 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get strictNeedsAdmin =>
       'No ha cambiado nada: en modo estricto este paso requiere la aprobación de un administrador.';
+
+  @override
+  String get reconnect => 'Volver a conectar';
+
+  @override
+  String get runReconnecting => 'Reconectando…';
+
+  @override
+  String get runReconnectingBlocked => 'Red bloqueada, reconectando…';
+
+  @override
+  String get runLost => 'No se pudo volver a conectar';
+
+  @override
+  String get runLostBlocked => 'Red bloqueada, no se pudo volver a conectar';
+
+  @override
+  String get reconnectNeedsAdmin =>
+      'Para volver a conectar hace falta la autorización de un administrador';
 
   @override
   String get guardHeld => 'Bloqueado hasta que te conectes';
@@ -4638,6 +4719,14 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get protectionPausedDesc =>
       'El tráfico sale directamente, incluso tras reiniciar. Conéctate para reanudar la protección.';
+
+  @override
+  String get restartUnguarded =>
+      'Sin bloqueo tras reiniciar hasta que te conectes';
+
+  @override
+  String get restartUnguardedDesc =>
+      'Tras reiniciar, el tráfico sale directamente y tu IP real es visible hasta que Myntra se conecta. Ten Myntra en la carpeta Aplicaciones y conéctate una vez para que también bloquee al arrancar.';
 
   @override
   String get connect => 'Conectar';
@@ -10880,10 +10969,34 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get panelFilesDropFolder =>
+      'Una carpeta no se puede subir tal cual. Comprímela en un solo archivo y arrástralo.';
+
+  @override
+  String get panelFilesDropShortcut =>
+      'Esto es solo un acceso directo. Arrastra el archivo original.';
+
+  @override
+  String get panelFilesDropMissing => 'El archivo ya no está donde estaba.';
+
+  @override
+  String panelFilesDropSkipped(int count) {
+    return '$count de estos elementos no se han subido. Solo se pueden subir archivos normales.';
+  }
+
+  @override
   String get panelFilesKeepBoth => 'Subir con otro nombre';
 
   @override
   String get panelFilesWaiting => 'En espera';
+
+  @override
+  String get panelFilesInterrupted =>
+      'La conexión se cortó a mitad de camino. No queda ningún archivo a medias y empezará de nuevo cuando vuelva el servidor.';
+
+  @override
+  String get panelFilesCancelled =>
+      'Cancelado. No queda ningún archivo a medias.';
 
   @override
   String get panelFilesUploaded => 'Subido';
@@ -10936,6 +11049,10 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get panelFilesTextTooLarge =>
       'Hay demasiado texto: aquí se puede guardar 1 MB como máximo.';
+
+  @override
+  String get panelFilesSaveTip =>
+      'El archivo del servidor se sustituye al momento por tu versión.';
 
   @override
   String get panelReachShort => 'Acceso desde China';

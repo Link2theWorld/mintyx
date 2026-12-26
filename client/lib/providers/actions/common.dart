@@ -10,6 +10,8 @@ class CommonAction extends _$CommonAction {
   bool _countingDown = false;
   bool _installing = false;
   Future<void>? _disconnecting;
+  Future<void>? _settingStrictMode;
+  bool _askingDirect = false;
 
   @override
   void build() {
@@ -24,7 +26,12 @@ class CommonAction extends _$CommonAction {
   bool get _autoUpdateOn => ref.read(appSettingProvider).autoUpdate;
 
   void toggleRunning() {
-    final running = !ref.read(isStartProvider);
+    final recovery = ref.read(recoveryActionProvider.notifier);
+    if (recovery.active && !recovery.reconnecting) {
+      recovery.reconnect(mayAsk: true);
+      return;
+    }
+    final running = !ref.read(isStartProvider) && !recovery.reconnecting;
     if (!running && ref.read(strictHoldsProvider)) {
       unawaited(globalState.safeRun(disconnectInStrictMode));
       return;
@@ -47,6 +54,13 @@ class CommonAction extends _$CommonAction {
       ),
     );
   }
+
+  /// Opens the block of a run that did not come back.
+  void abandonRun() => unawaited(
+    globalState.safeRun(
+      () => ref.read(setupActionProvider.notifier).setRunning(false),
+    ),
+  );
 
   void updateSpeedStatistics() {
     ref
@@ -203,8 +217,16 @@ class CommonAction extends _$CommonAction {
     );
   }
 
-  Future<void> setStrictMode(bool on) async {
+  Future<void> setStrictMode(bool on) {
+    return _settingStrictMode ??= _setStrictMode(on).whenComplete(() {
+      _settingStrictMode = null;
+      if (ref.mounted) ref.read(strictModeTargetProvider.notifier).value = null;
+    });
+  }
+
+  Future<void> _setStrictMode(bool on) async {
     if (!ref.read(strictModeSupportedProvider)) return;
+    final target = ref.read(strictModeTargetProvider.notifier);
     if (on) {
       final lan = ref
           .read(networkSettingProvider)
@@ -213,44 +235,73 @@ class CommonAction extends _$CommonAction {
           .nonNulls
           .toList();
       if (await confirmStrictMode(lan) != true) return;
+      target.value = true;
       try {
         // The Core keeps the list it holds as the cap, so it gets the one shown.
         await _core.setLanAllowList(lan);
         await _core.setGuardStrict(true);
-        if (ref.read(appSettingProvider).protectionPaused) {
-          ref
-              .read(appSettingProvider.notifier)
-              .update((state) => state.copyWith(protectionPaused: false));
-        }
+        ref.read(strictModeProvider.notifier).value = true;
       } catch (error) {
         commonPrint.log(
           'Turning strict mode on failed: ${compactError(error)}',
           logLevel: LogLevel.warning,
         );
-        final authorization = ref.read(authorizedTunEnableProvider);
+      }
+    } else {
+      target.value = false;
+      if (await strictOffAsAdministrator()) {
+        await _confirmStrictOff();
+      } else {
         dialogs.showBanner(
-          authorization.blocker(currentAppLocalizations) ??
-              currentAppLocalizations.strictModeUnavailable,
-          level: BannerLevel.error,
-          onTap: authorization.canAskAgain
-              ? () => unawaited(
-                  ref.read(setupActionProvider.notifier).reauthorizeCore(),
-                )
-              : null,
+          currentAppLocalizations.strictNeedsAdmin,
+          level: BannerLevel.warning,
         );
       }
-    } else if (!await strictOffAsAdministrator()) {
-      dialogs.showBanner(
-        currentAppLocalizations.strictNeedsAdmin,
-        level: BannerLevel.warning,
-      );
     }
     await readStrictMode();
+    final strict = ref.read(strictModeProvider);
+    if (on) {
+      if (strict != true) {
+        _explainStrictFailure();
+      } else if (ref.read(appSettingProvider).protectionPaused) {
+        ref
+            .read(appSettingProvider.notifier)
+            .update((state) => state.copyWith(protectionPaused: false));
+      }
+      return;
+    }
     // Off, a stopped run lets traffic out again as any disconnect does.
-    if (!on &&
-        ref.read(strictModeProvider) == false &&
-        !ref.read(isStartProvider)) {
+    if (strict == false &&
+        !ref.read(isStartProvider) &&
+        !ref.read(recoveryActionProvider.notifier).active) {
       await ref.read(setupActionProvider.notifier).setRunning(false);
+    }
+  }
+
+  void _explainStrictFailure() {
+    final authorization = ref.read(authorizedTunEnableProvider);
+    dialogs.showBanner(
+      authorization.blocker(currentAppLocalizations) ??
+          currentAppLocalizations.strictModeUnavailable,
+      level: BannerLevel.error,
+      onTap: authorization.canAskAgain
+          ? () => unawaited(
+              ref.read(setupActionProvider.notifier).reauthorizeCore(),
+            )
+          : null,
+    );
+  }
+
+  /// The administrator changed the record behind the Core's back, and Concord
+  /// answers a status it read a moment ago; this has it look again.
+  Future<void> _confirmStrictOff() async {
+    try {
+      await _core.setGuardStrict(false);
+    } catch (error) {
+      commonPrint.log(
+        'Turning strict mode off failed: ${compactError(error)}',
+        logLevel: LogLevel.warning,
+      );
     }
   }
 
@@ -284,6 +335,53 @@ class CommonAction extends _$CommonAction {
     } catch (error) {
       commonPrint.log(
         'Reading strict mode failed: ${compactError(error)}',
+        logLevel: LogLevel.warning,
+      );
+    }
+  }
+
+  /// For the user's own tap: true once agreed, false needs no asking, null no.
+  Future<bool?> confirmDirect(String message) async {
+    if (FlClashHttpOverrides.noRouteFor(ref.read) == null) return false;
+    await _tightenGuard();
+    switch (FlClashHttpOverrides.noRouteFor(ref.read)) {
+      case null:
+        return false;
+      case NoRoute.stopped:
+        if (_askingDirect) return null;
+        _askingDirect = true;
+        try {
+          return await showDirectConfirmation(message) == true ? true : null;
+        } finally {
+          _askingDirect = false;
+        }
+      case final reason:
+        throw NoRouteException(reason);
+    }
+  }
+
+  @protected
+  Future<bool?> showDirectConfirmation(String message) async {
+    await windowPort?.show();
+    return dialogs.showMessage(
+      title: currentAppLocalizations.guardOff,
+      message: TextSpan(text: message),
+      confirmText: currentAppLocalizations.goDirectOnce,
+    );
+  }
+
+  /// A guard that does not answer reads as off, so only a block counts.
+  Future<void> _tightenGuard() async {
+    if (!_core.guardsTraffic) return;
+    try {
+      final status = await _core.getGuardStatus();
+      if (status.strict) ref.read(strictModeProvider.notifier).value = true;
+      if (status.state != GuardState.off) {
+        ref.read(coreGuardStateProvider.notifier).value = status.state;
+      }
+    } catch (error) {
+      commonPrint.log(
+        'Reading the guard failed: ${compactError(error)}',
         logLevel: LogLevel.warning,
       );
     }
@@ -339,7 +437,8 @@ class CommonAction extends _$CommonAction {
         .read(appSettingProvider.notifier)
         .update((state) => state.copyWith(protectionPaused: true));
     try {
-      if (ref.read(isStartProvider)) {
+      if (ref.read(isStartProvider) ||
+          ref.read(recoveryActionProvider.notifier).active) {
         await ref.read(setupActionProvider.notifier).setRunning(false);
       }
       if (!connected ||
@@ -444,7 +543,10 @@ class CommonAction extends _$CommonAction {
       enabled: setting.autoUpdate,
       selfUpdatable: asset != null,
     );
-    if (step == AutoUpdateStep.none) return false;
+    if (step == AutoUpdateStep.none ||
+        FlClashHttpOverrides.noRouteFor(ref.read) != null) {
+      return false;
+    }
     final Map<String, dynamic>? release;
     try {
       release = await request.checkForUpdate(setting.updateChannel);

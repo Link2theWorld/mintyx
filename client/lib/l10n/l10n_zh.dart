@@ -1935,6 +1935,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get turnOn => '开启';
 
   @override
+  String get turningOn => '正在开启…';
+
+  @override
+  String get turningOff => '正在关闭…';
+
+  @override
   String get turnOff => '关闭';
 
   @override
@@ -2006,6 +2012,30 @@ class AppLocalizationsZh extends AppLocalizations {
   String networkRequestFailed(Object detail) {
     return '网络请求失败：$detail';
   }
+
+  @override
+  String get noRouteStopped => '现在没有连接，请先连接再试';
+
+  @override
+  String get noRouteStarting => '还没连好，连上后再试';
+
+  @override
+  String get noRouteGuarded => '断网保护拦住了网络，请重新连接后再试';
+
+  @override
+  String get noRouteStrict => '严格模式拦住了网络，请先连接或暂时放行';
+
+  @override
+  String get noRouteRedirected => '服务器跳转到了另一个地址，没有直连过去，请先连接再试';
+
+  @override
+  String get directRefreshConfirm => '不连接就刷新，服务商会看到你的真实 IP。';
+
+  @override
+  String get directUpdateCheckConfirm => '不连接就检查，GitHub 会看到你的真实 IP。';
+
+  @override
+  String get goDirectOnce => '这次直连';
 
   @override
   String get invalidBackupFile => '无效备份文件';
@@ -3006,6 +3036,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get importConfigInvalid => '此文件不是可导入的配置';
+
+  @override
+  String get profileContentEmpty => '订阅内容是空的';
+
+  @override
+  String get profileContentWebPage => '拿到的是网页，不是订阅，请检查链接';
 
   @override
   String get importConfigReplaceTip => '导入会替换此配置现有的策略组、规则和设置';
@@ -4106,6 +4142,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get noServers => '还没有服务器。';
 
   @override
+  String get noSupportedNodes => '这份订阅里的节点都不支持';
+
+  @override
+  String skippedNodes(int count) {
+    return '有 $count 个节点不支持，已跳过';
+  }
+
+  @override
   String get mintyxDeploy => '用 Mintyx 部署';
 
   @override
@@ -4117,6 +4161,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get guardBlockedDesc => '隧道还没就绪，先拦下所有流量。';
+
+  @override
+  String get serverGone => '正在用的服务器已从订阅中移除，流量已拦住。选一台新的就恢复。';
 
   @override
   String get guardExposedDesc => '断网保护没有生效，流量可能绕过隧道，暴露你的真实 IP。';
@@ -4209,6 +4256,24 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get strictNeedsAdmin => '没有改动：严格模式下这一步要管理员批准。';
+
+  @override
+  String get reconnect => '重新连接';
+
+  @override
+  String get runReconnecting => '正在重连…';
+
+  @override
+  String get runReconnectingBlocked => '网络已拦住，正在重连…';
+
+  @override
+  String get runLost => '没能重新连上';
+
+  @override
+  String get runLostBlocked => '网络已拦住，没能重新连上';
+
+  @override
+  String get reconnectNeedsAdmin => '重新连接需要管理员授权';
 
   @override
   String get guardHeld => '连接前全部拦截';
@@ -4307,6 +4372,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get protectionPausedDesc => '流量直接连出，重启后也一样。点「连接」恢复保护。';
+
+  @override
+  String get restartUnguarded => '开机拦截没装上，重启后会先直连';
+
+  @override
+  String get restartUnguardedDesc =>
+      '重启后、连接前，流量直接连出，真实 IP 可见。把 Myntra 放在「应用程序」文件夹，连接一次就会装上。';
 
   @override
   String get connect => '连接';
@@ -9952,10 +10024,30 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get panelFilesDropFolder => '文件夹没法直接传。先压缩成一个文件，再拖进来。';
+
+  @override
+  String get panelFilesDropShortcut => '这只是个快捷方式。请把原来的文件拖进来。';
+
+  @override
+  String get panelFilesDropMissing => '这个文件已经不在原来的地方了。';
+
+  @override
+  String panelFilesDropSkipped(int count) {
+    return '有 $count 项没有传，只能传普通的文件。';
+  }
+
+  @override
   String get panelFilesKeepBoth => '改名再传';
 
   @override
   String get panelFilesWaiting => '排队中';
+
+  @override
+  String get panelFilesInterrupted => '传到一半断线了。不会留下半个文件，连上后会从头再传。';
+
+  @override
+  String get panelFilesCancelled => '已取消，不会留下半个文件。';
 
   @override
   String get panelFilesUploaded => '已上传';
@@ -10004,6 +10096,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get panelFilesTextTooLarge => '文字太多，这里最多存 1 MB。';
+
+  @override
+  String get panelFilesSaveTip => '保存后，服务器上的这个文件会马上换成你改过的内容。';
 
   @override
   String get panelReachShort => '中国大陆连通性';

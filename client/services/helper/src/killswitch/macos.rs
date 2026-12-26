@@ -1,6 +1,7 @@
 use ipnet::IpNet;
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 const ANCHOR: &str = "com.apple/250.MyntraKillSwitch";
 const TOKEN_FILE: &str = "/var/run/myntra-killswitch.token";
@@ -12,6 +13,11 @@ const STRICT: &str = "/Library/Application Support/Myntra/strict";
 /// Opens a strict block without hiding that it did: a restart or the next run
 /// replaces the rule, and `no state` keeps no connection going past it.
 const OPENED_LABEL: &str = "myntra-opened";
+/// How Apple's `/etc/pf.conf` calls every block under its name, this one among them.
+const CALL: &str = "anchor \"com.apple/*\"";
+const RESTORES: u32 = 5;
+const FIRST_WAIT: Duration = Duration::from_secs(5);
+const LONGEST_WAIT: Duration = Duration::from_secs(60);
 const DHCP_V4: [&str; 4] = [
     "255.255.255.255/32",
     "10.0.0.0/8",
@@ -132,6 +138,70 @@ fn blocks(rules: &str) -> bool {
     })
 }
 
+/// Whether the main rules reach the block before they let anything out.
+fn calls_block(main: &str) -> bool {
+    let by_name = format!("anchor \"{ANCHOR}\"");
+    main.lines()
+        .map(|line| line.trim().trim_end_matches(" all"))
+        .take_while(|line| !line.starts_with("pass ") || !line.contains(" quick"))
+        .any(|line| line == CALL || line == by_name)
+}
+
+fn with_call(main: &str) -> String {
+    let (scrub, filter): (Vec<_>, Vec<_>) = main
+        .lines()
+        .filter(|line| !line.is_empty())
+        .partition(|line| line.starts_with("scrub") || line.starts_with("no scrub"));
+    scrub
+        .into_iter()
+        .chain([CALL])
+        .chain(filter)
+        .fold(String::new(), |rules, line| rules + line + "\n")
+}
+
+fn stands(rules: &str, main: &str, enabled: bool) -> bool {
+    enabled && blocks(rules) && calls_block(main)
+}
+
+/// The block this Helper last set, and how often it had to set it again.
+struct Kept {
+    rules: String,
+    restores: u32,
+    last: Option<Instant>,
+}
+
+impl Kept {
+    fn new(rules: &str) -> Self {
+        Self {
+            rules: rules.to_owned(),
+            restores: 0,
+            last: None,
+        }
+    }
+
+    /// Two programs that put their own rules back at once would never stop.
+    fn wait(&self) -> Duration {
+        match self.restores.checked_sub(RESTORES) {
+            Some(more) => (FIRST_WAIT * 2u32.pow(more.min(4))).min(LONGEST_WAIT),
+            None => Duration::ZERO,
+        }
+    }
+
+    fn may_restore(&mut self, now: Instant) -> bool {
+        let wait = self.wait();
+        let since = self.last.map(|last| now.duration_since(last));
+        if since.is_some_and(|since| since < wait) {
+            return false;
+        }
+        if since.is_some_and(|since| since >= wait + LONGEST_WAIT) {
+            self.restores = 0;
+        }
+        self.restores += 1;
+        self.last = Some(now);
+        true
+    }
+}
+
 pub(super) fn render_boot_daemon_plist(
     exe_path: &str,
     boot_rules_path: &str,
@@ -203,28 +273,37 @@ pub(super) use platform::{
     run_left_behind, status, strict_lan, take_allowance, write_allowance,
 };
 #[cfg(target_os = "macos")]
-pub(crate) use platform::{read_root, remove_root, write_root};
+pub(crate) use platform::{read_root, remove_root, start_watchdog, write_root};
 
 #[cfg(target_os = "macos")]
 mod platform {
     use super::*;
     use crate::killswitch::{
         parse_lan_prefixes, random_u32, GuardState, GuardStatus, CORE_GID_BASE, CORE_GID_SPAN,
+        GUARD,
     };
+    use crate::service::hub::log_message;
     use once_cell::sync::OnceCell;
     use std::ffi::CString;
     use std::fs::{self, File, OpenOptions};
     use std::io::{self, Read, Write};
+    use std::os::fd::AsRawFd;
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
     use std::process::{Command, Stdio};
     use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+    use std::thread;
 
     const ALLOWANCE: &str = "/Library/Application Support/Myntra/allow-direct";
     const SSH_PORTS: &str = "/Library/Application Support/Myntra/ssh-ports";
     const RUNTIME_DIR: &str = "/private/var/run";
     const DAEMON_GID: u32 = 1;
+    const LOOK_INTERVAL: Duration = Duration::from_millis(100);
+    const RETRY_INTERVAL: Duration = Duration::from_secs(2);
     static FILE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
     static CORE_BYPASS_GID: OnceCell<u32> = OnceCell::new();
+    static KEPT: Mutex<Option<Kept>> = Mutex::new(None);
+    static BLOCK_SET: Condvar = Condvar::new();
 
     /// The group this Helper gives its Core and lets out. The rule asks for root
     /// as well, so an account group with the same number gains nothing.
@@ -232,7 +311,7 @@ mod platform {
         *CORE_BYPASS_GID.get_or_init(|| CORE_GID_BASE + random_u32() % CORE_GID_SPAN)
     }
 
-    fn pfctl(input: &str, args: &[&str]) -> io::Result<String> {
+    fn run_pfctl(input: &str, args: &[&str]) -> io::Result<(String, String)> {
         let mut child = Command::new("/sbin/pfctl")
             .args(args)
             .env("LC_ALL", "C")
@@ -249,7 +328,7 @@ mod platform {
             .take()
             .map(|mut pipe| pipe.write_all(input.as_bytes()));
         let output = child.wait_with_output()?;
-        let stderr = String::from_utf8_lossy(&output.stderr);
+        let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
         if !output.status.success() {
             return Err(io::Error::other(format!(
                 "pfctl {}: {}: {}",
@@ -259,10 +338,11 @@ mod platform {
             )));
         }
         write.transpose()?;
-        Ok(format!(
-            "{}\n{stderr}",
-            String::from_utf8_lossy(&output.stdout)
-        ))
+        Ok((String::from_utf8_lossy(&output.stdout).into_owned(), stderr))
+    }
+
+    fn pfctl(input: &str, args: &[&str]) -> io::Result<String> {
+        run_pfctl(input, args).map(|(stdout, stderr)| format!("{stdout}\n{stderr}"))
     }
 
     fn trusted_directory_mode(path: &Path, uid: u32, gid: u32, mode: u32) -> bool {
@@ -367,6 +447,10 @@ mod platform {
         pfctl("", &["-a", ANCHOR, "-s", "rules"])
     }
 
+    fn main_rules() -> io::Result<String> {
+        run_pfctl("", &["-s", "rules"]).map(|(rules, _)| rules)
+    }
+
     fn enabled() -> io::Result<bool> {
         let info = pfctl("", &["-s", "info"])?;
         if info.lines().any(|line| line.starts_with("Status: Enabled")) {
@@ -407,9 +491,209 @@ mod platform {
         Ok(())
     }
 
+    fn kept() -> MutexGuard<'static, Option<Kept>> {
+        KEPT.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn in_force() -> io::Result<bool> {
+        Ok(stands(&current_rules()?, &main_rules()?, enabled()?))
+    }
+
     fn apply(rules: &str) -> io::Result<()> {
+        if kept().as_ref().is_some_and(|kept| kept.rules == rules) {
+            return if in_force()? {
+                load(rules, false)
+            } else {
+                put_back(rules)
+            };
+        }
+        *kept() = Some(Kept::new(rules));
+        BLOCK_SET.notify_all();
+        load(rules, false)
+    }
+
+    fn put_back(rules: &str) -> io::Result<()> {
+        let may = kept()
+            .as_mut()
+            .is_some_and(|kept| kept.may_restore(Instant::now()));
+        if !may {
+            return Err(io::Error::other(
+                "another program keeps undoing the block in pf",
+            ));
+        }
+        load(rules, true)
+    }
+
+    fn load(rules: &str, undone: bool) -> io::Result<()> {
         pfctl(rules, &["-a", ANCHOR, "-f", "-"])?;
-        enable()
+        enable()?;
+        let main = main_rules()?;
+        let called = calls_block(&main);
+        if !called {
+            call_block(&main)?;
+        }
+        // Whatever got out meanwhile may hold a state, and pf asks no rule about those.
+        if undone || !called {
+            pfctl("", &["-F", "states"])?;
+        }
+        Ok(())
+    }
+
+    /// Another program's rules stay, behind the block, so it has nothing to win back.
+    fn call_block(main: &str) -> io::Result<()> {
+        pfctl(&with_call(main), &["-R", "-f", "-"])
+            .or_else(|_| pfctl("", &["-f", "/etc/pf.conf"]))
+            .map(drop)
+    }
+
+    /// `struct pfioc_rule` in xnu's `net/pfvar.h`, unchanged from macOS 11 to 26.
+    #[repr(C)]
+    struct RulesRequest {
+        action: u32,
+        ticket: u32,
+        pool_ticket: u32,
+        count: u32,
+        anchor: [u8; 1024],
+        anchor_call: [u8; 1024],
+        rule: [u64; 130],
+    }
+
+    #[repr(C)]
+    struct PfStatus {
+        counters: [u64; 47],
+        running: u32,
+        rest: [u32; 15],
+    }
+
+    const fn pf_request<T>(number: u32) -> u32 {
+        0xc000_4400 | (std::mem::size_of::<T>() as u32) << 16 | number
+    }
+
+    const GET_RULES: u32 = pf_request::<RulesRequest>(6);
+    const GET_STATUS: u32 = pf_request::<PfStatus>(21);
+
+    /// The ticket pf gives rules at each load, and how many there are.
+    #[derive(Clone, Copy, Eq, PartialEq)]
+    struct Serials {
+        running: bool,
+        main: Option<(u32, u32)>,
+        block: Option<(u32, u32)>,
+    }
+
+    fn ask_pf<T>(pf: &File, request: u32, message: &mut T) -> io::Result<()> {
+        match unsafe { libc::ioctl(pf.as_raw_fd(), request.into(), message as *mut T) } {
+            0 => Ok(()),
+            _ => Err(io::Error::last_os_error()),
+        }
+    }
+
+    fn serial(pf: &File, anchor: &str) -> io::Result<Option<(u32, u32)>> {
+        let mut message: RulesRequest = unsafe { std::mem::zeroed() };
+        message.anchor[..anchor.len()].copy_from_slice(anchor.as_bytes());
+        match ask_pf(pf, GET_RULES, &mut message) {
+            Ok(()) => Ok(Some((message.ticket, message.count))),
+            Err(error) if error.raw_os_error() == Some(libc::EINVAL) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn serials() -> io::Result<Serials> {
+        let pf = File::open("/dev/pf")?;
+        let mut status: PfStatus = unsafe { std::mem::zeroed() };
+        ask_pf(&pf, GET_STATUS, &mut status)?;
+        Ok(Serials {
+            running: status.running != 0,
+            main: serial(&pf, "")?,
+            block: serial(&pf, ANCHOR)?,
+        })
+    }
+
+    /// pf tells nobody that its rules changed, so while a block should stand this
+    /// asks for their serials, and has `pfctl` look only once those move.
+    pub(crate) fn start_watchdog(core: PathBuf) {
+        if let Err(error) = keep_what_stands(&core) {
+            log_message(format!("Helper could not take over the block: {error}"));
+        }
+        thread::spawn(|| {
+            let mut watch = Watch::default();
+            loop {
+                let mut kept = kept();
+                while kept.is_none() {
+                    kept = BLOCK_SET.wait(kept).unwrap_or_else(PoisonError::into_inner);
+                }
+                drop(kept);
+                thread::sleep(watch.look());
+            }
+        });
+    }
+
+    /// The boot script, or a Helper before this one, set it.
+    fn keep_what_stands(core: &Path) -> io::Result<()> {
+        let _guard = GUARD.lock().unwrap_or_else(PoisonError::into_inner);
+        if kept().is_none() && blocks(&current_rules()?) && owned()? {
+            hold(None, core)?;
+        }
+        Ok(())
+    }
+
+    #[derive(Default)]
+    struct Watch {
+        seen: Option<Serials>,
+        failing: bool,
+    }
+
+    impl Watch {
+        fn look(&mut self) -> Duration {
+            let now = serials().ok();
+            if now.is_some() && now == self.seen {
+                return LOOK_INTERVAL;
+            }
+            let _guard = GUARD.lock().unwrap_or_else(PoisonError::into_inner);
+            match restore_if_undone() {
+                Ok(true) => {
+                    log_message("Helper put back the block another program undid in pf".into());
+                }
+                Ok(false) => {
+                    self.seen = now;
+                    self.failing = false;
+                }
+                Err(error) => {
+                    if !std::mem::replace(&mut self.failing, true) {
+                        log_message(format!("Helper could not put back the block: {error}"));
+                    }
+                    return RETRY_INTERVAL;
+                }
+            }
+            if now.is_some() {
+                LOOK_INTERVAL
+            } else {
+                RETRY_INTERVAL
+            }
+        }
+    }
+
+    fn restore_if_undone() -> io::Result<bool> {
+        let Some(rules) = kept().as_ref().map(|kept| kept.rules.clone()) else {
+            return Ok(false);
+        };
+        if !owned()? {
+            *kept() = None;
+            return Ok(false);
+        }
+        if in_force()? {
+            return Ok(false);
+        }
+        put_back(&rules)?;
+        // An administrator's release runs in a process of its own.
+        if read_root(BOOT_DAEMON)?.is_none() && strict_lan()?.is_none() {
+            release()?;
+        }
+        Ok(true)
+    }
+
+    /// A release takes the boot script first, and the other edition puts in its own.
+    fn owned() -> io::Result<bool> {
+        Ok(!foreign()? && (read_root(BOOT_DAEMON)?.is_some() || strict_lan()?.is_some()))
     }
 
     /// No Core runs yet at boot, so these rules let none out; its run loads its own.
@@ -568,6 +852,7 @@ mod platform {
         if installed(&current_rules()?)? {
             pfctl("", &["-a", ANCHOR, "-F", "rules"])?;
         }
+        *kept() = None;
         status()
     }
 
@@ -577,6 +862,7 @@ mod platform {
             &opened_rules(&lan, &stored_ssh_ports()?),
             &["-a", ANCHOR, "-f", "-"],
         )?;
+        *kept() = None;
         status()
     }
 
@@ -600,16 +886,19 @@ mod platform {
             return Err(refused());
         }
         let token = token()?;
-        if installed(&current_rules()?)? {
+        let installed = installed(&current_rules()?)?;
+        // The service's watchdog puts back what is flushed while these stand.
+        remove_root(BOOT_DAEMON)?;
+        remove_root(BOOT_RULES)?;
+        if installed {
             pfctl("", &["-a", ANCHOR, "-F", "rules"])?;
         }
         if let Some(token) = token {
             pfctl("", &["-X", &token])?;
             remove_root(TOKEN_FILE)?;
         }
-        remove_root(BOOT_DAEMON)?;
-        remove_root(BOOT_RULES)?;
         remove_root(SSH_PORTS)?;
+        *kept() = None;
         status()
     }
 
@@ -629,10 +918,11 @@ mod platform {
         let strict = strict_lan()?.is_some();
         let installed = installed(&rules)?;
         let blocking = blocks(&rules);
-        let paused = installed && !blocking && (!strict || rules.contains(OPENED_LABEL));
+        let paused =
+            installed && !blocking && kept().is_none() && (!strict || rules.contains(OPENED_LABEL));
         let state = if !installed && !strict {
             GuardState::Off
-        } else if !blocking || !enabled()? {
+        } else if !stands(&rules, &main_rules()?, enabled()?) {
             GuardState::Exposed
         } else if active_tun(&rules).is_some() {
             GuardState::Protected
@@ -695,6 +985,14 @@ mod platform {
         ))?;
         install_boot(core, &lan)?;
         status()
+    }
+
+    /// Taken from `/sbin/pfctl`; the size is part of the number.
+    #[cfg(test)]
+    #[test]
+    fn pf_is_asked_with_the_numbers_pfctl_uses() {
+        assert_eq!(GET_RULES, 0xcc20_4406);
+        assert_eq!(GET_STATUS, 0xc1b8_4415);
     }
 
     #[cfg(test)]
@@ -841,6 +1139,81 @@ mod tests {
             "block return out quick proto tcp from any to any port = 22\n"
         ));
         assert!(blocks("block return out quick all\n"));
+    }
+
+    const APPLE_MAIN: &str = concat!(
+        "scrub-anchor \"com.apple/*\" all fragment reassemble\n",
+        "anchor \"com.apple/*\" all\n",
+    );
+
+    #[test]
+    fn a_block_stands_only_while_pf_runs_it() {
+        let ours = render_pf_rules(Some("utun7"), &[], Some(1_950_000_016), &[]);
+        assert!(stands(&ours, APPLE_MAIN, true));
+        assert!(!stands(&ours, APPLE_MAIN, false));
+        assert!(!stands("", APPLE_MAIN, true));
+        assert!(!stands(&ours, "pass all flags S/SA keep state\n", true));
+    }
+
+    #[test]
+    fn the_main_rules_call_the_block_before_they_let_anything_out() {
+        assert!(calls_block(APPLE_MAIN));
+        assert!(calls_block(&format!("anchor \"{ANCHOR}\" all\n")));
+        assert!(calls_block("anchor \"com.apple/*\"\n"));
+        assert!(calls_block(&format!(
+            "block drop quick from 192.0.2.1 to any\npass all flags S/SA keep state\n{APPLE_MAIN}"
+        )));
+        for main in [
+            "",
+            "scrub-anchor \"com.apple/*\" all fragment reassemble\n",
+            "pass all flags S/SA keep state\n",
+            "anchor \"com.apple/*\" out on en0 all\n",
+            "anchor \"their.firewall/*\" all\n",
+            "pass out quick all flags S/SA keep state\nanchor \"com.apple/*\" all\n",
+            "pass quick all\nanchor \"com.apple/*\" all\n",
+        ] {
+            assert!(!calls_block(main), "{main}");
+        }
+    }
+
+    #[test]
+    fn the_call_goes_ahead_of_the_rules_another_program_loaded() {
+        assert_eq!(with_call(""), "anchor \"com.apple/*\"\n");
+        let theirs = concat!(
+            "scrub in all fragment reassemble\n",
+            "pass out quick all flags S/SA keep state\n",
+            "anchor \"com.apple/*\" all\n",
+        );
+        let merged = with_call(theirs);
+        assert_eq!(
+            merged,
+            concat!(
+                "scrub in all fragment reassemble\n",
+                "anchor \"com.apple/*\"\n",
+                "pass out quick all flags S/SA keep state\n",
+                "anchor \"com.apple/*\" all\n",
+            )
+        );
+        assert!(calls_block(&merged));
+    }
+
+    #[test]
+    fn a_program_that_keeps_undoing_the_block_is_answered_ever_later() {
+        let mut now = Instant::now();
+        let mut kept = Kept::new("rules");
+        for _ in 0..RESTORES {
+            assert!(kept.may_restore(now));
+        }
+        for wait in [5, 10, 20, 40, 60, 60, 60].map(Duration::from_secs) {
+            assert!(!kept.may_restore(now + wait - Duration::from_millis(1)));
+            now += wait;
+            assert!(kept.may_restore(now));
+        }
+        now += LONGEST_WAIT * 2;
+        for _ in 0..RESTORES {
+            assert!(kept.may_restore(now));
+        }
+        assert!(!kept.may_restore(now));
     }
 
     #[test]

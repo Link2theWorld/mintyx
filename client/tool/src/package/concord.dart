@@ -11,6 +11,7 @@ import 'steps.dart';
 const concordMacosApp = 'Myntra Concord.app';
 const concordMacosBundleId = 'io.github.link2theworld.myntra.concord';
 const concordWindowsRunner = 'Myntra Concord.exe';
+const concordWindowsUninstaller = 'Uninstall Myntra.exe';
 const concordLinuxPackage = 'myntra-concord';
 const concordLinuxBinary = 'myntra-concord';
 const concordLinuxAppId = 'io.github.link2theworld.myntra.concord';
@@ -302,6 +303,14 @@ List<String> concordPayloadFailures(Iterable<String> paths, ReleaseOs os) {
   ];
 }
 
+List<String> concordPortableFailures(Iterable<String> paths) {
+  return [
+    ...concordPayloadFailures(paths, ReleaseOs.windows),
+    if (!paths.contains(concordWindowsUninstaller))
+      'missing $concordWindowsUninstaller at the top of the portable zip',
+  ];
+}
+
 List<String> concordRpmListingFailures(Iterable<String> paths) {
   final normalized = paths
       .map((path) => path.trim())
@@ -477,9 +486,8 @@ void verifyConcordZip(String path) {
   final input = InputFileStream(path);
   try {
     final archive = ZipDecoder().decodeStream(input);
-    final failures = concordPayloadFailures(
+    final failures = concordPortableFailures(
       archive.files.map((entry) => entry.name),
-      ReleaseOs.windows,
     );
     if (failures.isNotEmpty) {
       throw PackageError('$path: ${failures.join('; ')}');
@@ -527,11 +535,10 @@ Future<void> verifyConcordDmg(String path) async {
 /// its account and to go with the app. The service takes no folder that other
 /// accounts can write, such as the temporary one.
 Future<void> verifyConcordInstaller(String path) async {
-  const service = 'MyntraConcordHelper';
   final directory = await Directory(
     Platform.environment['ProgramFiles']!,
   ).createTemp('concord-installer-');
-  final helper = p.join(directory.path, '$service.exe');
+  final helper = p.join(directory.path, '$_windowsService.exe');
   final uninstall = p.join(directory.path, 'unins000.exe');
   const silent = ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'];
   Future<void> install() => Command(path, [
@@ -540,29 +547,19 @@ Future<void> verifyConcordInstaller(String path) async {
     '/DIR=${directory.path}',
     '/NOICONS',
   ]).run(verbose: false);
-  Future<String> imagePath() async {
-    const key = r'HKLM\SYSTEM\CurrentControlSet\Services\' + service;
-    final value = await Process.run('reg', ['query', key, '/v', 'ImagePath']);
-    return value.exitCode == 0 ? '${value.stdout}'.trim() : '';
-  }
 
   try {
     await install();
     verifyConcordBundle(directory.path, ReleaseOs.windows);
-    // Git Bash puts a `whoami` of its own first.
-    final whoami = p.join(
-      Platform.environment['SystemRoot'] ?? r'C:\Windows',
-      'System32',
-      'whoami.exe',
-    );
-    final account = await capture(whoami, ['/user', '/fo', 'csv', '/nh']);
-    final sid = account.split(',').last.replaceAll('"', '');
+    final sid = await _windowsAccountSid();
     await Command(helper, ['install', '--owner-sid', sid]).run(verbose: false);
-    final registered = await imagePath();
+    final registered = await _helperImagePath();
     await install();
-    final updated = await imagePath();
+    final updated = await _helperImagePath();
     if (!registered.contains(sid) || updated != registered) {
-      throw PackageError('$service changed from "$registered" to "$updated"');
+      throw PackageError(
+        '$_windowsService changed from "$registered" to "$updated"',
+      );
     }
   } finally {
     if (File(uninstall).existsSync()) {
@@ -570,8 +567,81 @@ Future<void> verifyConcordInstaller(String path) async {
     }
     await _deleteOnceUninstalled(directory, uninstall);
   }
-  final left = await imagePath();
-  if (left.isNotEmpty) throw PackageError('$service is left behind: $left');
+  final left = await _helperImagePath();
+  if (left.isNotEmpty) {
+    throw PackageError('$_windowsService is left behind: $left');
+  }
+}
+
+/// Records strict mode without its block, which would cut this host off, and
+/// uninstalls twice, as somebody unsure of the first run does.
+Future<void> verifyConcordPortable(String path) async {
+  const strict = r'HKLM\SOFTWARE\Myntra\Strict';
+  final directory = await Directory(
+    Platform.environment['ProgramFiles']!,
+  ).createTemp('concord-portable-');
+  await extractFileToDisk(path, directory.path);
+  await Command(p.join(directory.path, '$_windowsService.exe'), [
+    'install',
+    '--owner-sid',
+    await _windowsAccountSid(),
+  ]).run(verbose: false);
+  final registered = await _helperImagePath();
+  if (!registered.contains(directory.path)) {
+    throw PackageError('$_windowsService runs "$registered"');
+  }
+  await const Command('reg', [
+    'add',
+    strict,
+    '/v',
+    'On',
+    '/t',
+    'REG_DWORD',
+    '/d',
+    '1',
+    '/f',
+  ]).run(verbose: false);
+  for (final run in ['first', 'second']) {
+    final uninstall = await Process.start(
+      p.join(directory.path, concordWindowsUninstaller),
+      const [],
+    );
+    uninstall.stdin.writeln();
+    await uninstall.stdin.close();
+    await Future.wait([
+      stdout.addStream(uninstall.stdout),
+      stderr.addStream(uninstall.stderr),
+    ]);
+    final code = await uninstall.exitCode;
+    final left = await _helperImagePath();
+    final recorded = await Process.run('reg', ['query', strict]);
+    if (code != 0 || left.isNotEmpty || recorded.exitCode == 0) {
+      throw PackageError(
+        'the $run uninstall exited with $code and left the service "$left" '
+        'and strict mode "${recorded.stdout}"',
+      );
+    }
+  }
+  await directory.delete(recursive: true);
+}
+
+const _windowsService = 'MyntraConcordHelper';
+
+Future<String> _helperImagePath() async {
+  const key = r'HKLM\SYSTEM\CurrentControlSet\Services\' + _windowsService;
+  final value = await Process.run('reg', ['query', key, '/v', 'ImagePath']);
+  return value.exitCode == 0 ? '${value.stdout}'.trim() : '';
+}
+
+Future<String> _windowsAccountSid() async {
+  // Git Bash puts a `whoami` of its own first.
+  final whoami = p.join(
+    Platform.environment['SystemRoot'] ?? r'C:\Windows',
+    'System32',
+    'whoami.exe',
+  );
+  final account = await capture(whoami, ['/user', '/fo', 'csv', '/nh']);
+  return account.split(',').last.replaceAll('"', '');
 }
 
 Future<void> _deleteOnceUninstalled(

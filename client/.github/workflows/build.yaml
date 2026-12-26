@@ -210,10 +210,10 @@ jobs:
             gofmt -l ./*.go ./cmd ./killswitch ./mobile ./naive ./platform ./timezone ./tun >&2
             exit 1
           }
-          go test -count=1 . ./killswitch ./naive
+          go test -count=1 . ./cmd/repair/... ./killswitch ./naive
           go vet . ./cmd/... ./killswitch ./naive
           GOOS=linux go vet ./platform
-          GOOS=windows go vet . ./cmd/repair ./killswitch
+          GOOS=windows go vet . ./cmd/repair/... ./killswitch
           GOOS=darwin go vet . ./killswitch
 
       - name: Validate the Android core library
@@ -259,7 +259,7 @@ jobs:
         run: |
           go test -count=1 ./killswitch ./naive
           go test -count=1 -run '^(TestHost|TestReap)' .
-          if [ "$RUNNER_OS" = Windows ]; then go test -count=1 ./cmd/repair; fi
+          if [ "$RUNNER_OS" = Windows ]; then go test -count=1 ./cmd/repair/...; fi
 
   android:
     name: Android unit tests

@@ -68,6 +68,7 @@ const concordReservedProxyNames = <String>{
   'PASS',
   'Myntra',
   'Myntra UDP',
+  'Myntra Blocked',
   'Safeguard',
   'Myntra-Select',
 };

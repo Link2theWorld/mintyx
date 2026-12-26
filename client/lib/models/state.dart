@@ -39,6 +39,8 @@ abstract class TrayState with _$TrayState {
     required bool showTrayTitle,
     @Default(true) bool monochromeTrayIcon,
     @Default(GuardState.off) GuardState guardState,
+    @Default(RecoveryPhase.none) RecoveryPhase recovery,
+    @Default(false) bool serverGone,
     @Default(false) bool protectionPaused,
     @Default(false) bool unprotected,
     @Default(false) bool strict,
@@ -46,6 +48,9 @@ abstract class TrayState with _$TrayState {
     @Default({}) Map<HotAction, HotKeyAction> hotKeys,
   }) = _TrayState;
 }
+
+/// [reason] says why reconnecting stopped.
+typedef RunRecoveryState = ({RecoveryPhase phase, String reason});
 
 @freezed
 abstract class TrayTitleState with _$TrayTitleState {

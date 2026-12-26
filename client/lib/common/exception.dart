@@ -1,3 +1,18 @@
+import 'dart:io';
+
+/// Why nothing carries the app's own requests.
+enum NoRoute { stopped, starting, guarded, strict, redirected }
+
+/// Holds no address: a subscription's carries its token.
+final class NoRouteException extends HttpException {
+  final NoRoute reason;
+
+  const NoRouteException(this.reason) : super('No route');
+
+  @override
+  String toString() => 'NoRouteException: ${reason.name}';
+}
+
 final class MessageException implements Exception {
   final String message;
 

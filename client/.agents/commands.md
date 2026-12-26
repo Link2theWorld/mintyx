@@ -131,15 +131,14 @@ Linux stay on `concord-v3.5.0`: its release and CI workflows hold their jobs, an
 or tested. Bring one back only when the maintainer asks.
 
 `.github/workflows/concord.yaml` runs `tool/concord_smoke_test.dart` against the live core on macOS and Windows,
-builds the Windows installer, updates with it and removes it, and runs `tool/e2e/main_concord.dart` on macOS and
-Windows. That entry point takes the machine's routes, kills the Core and the Helper and blocks every other way out
-while it keeps asking from outside the proxy, so it starts only on a GitHub-hosted runner, or on a Windows Compute
-Engine or Azure VM that is deleted afterwards. Never run it on your own machine. Compute Engine cannot run WSL 2;
-an Azure Dv4 VM can. A runner cannot restart, so the VM runs it with
+builds the Windows installer, updates with it and removes it, removes a portable copy with its own uninstaller, and
+runs `tool/e2e/main_concord.dart` on macOS and Windows. That entry point takes the machine's routes, kills the Core
+and the Helper and blocks every other way out while it keeps asking from outside the proxy, so it starts only on a
+GitHub-hosted runner, or on a Windows Compute Engine or Azure VM that is deleted afterwards. Never run it on your
+own machine. Compute Engine cannot run WSL 2; an Azure Dv4 VM can. A runner cannot restart, so the VM runs it with
 `CONCORD_E2E_VM=before-restart`, restarts and runs it again with `after-restart`; `CONCORD_E2E_WSL=<distribution>`
-adds WSL probes there.
-The macOS runner's network refuses UDP, so there the test captures the physical interface with `tcpdump` and counts a
-probe that shows on it as a leak, after checking that an unblocked one does.
+adds WSL probes there. The macOS runner's network refuses UDP, so there the test captures the physical interface
+with `tcpdump` and counts a probe that shows on it as a leak, after checking that an unblocked one does.
 
 Use the native packaging targets for a local build:
 

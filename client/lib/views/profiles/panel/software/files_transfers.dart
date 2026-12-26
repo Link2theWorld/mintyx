@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:file_picker/file_picker.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/panel_client.dart';
+import 'package:fl_clash/common/panel_pairing_issue.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/panel.dart';
 import 'package:fl_clash/providers/panel_desk.dart';
@@ -41,7 +42,8 @@ final panelTransfersProvider = Provider.family<PanelTransfers, String>((
   return transfers;
 });
 
-enum PanelTransferState { waiting, running, done, failed }
+/// One [interrupted] waits to try the lost server again.
+enum PanelTransferState { waiting, running, interrupted, done, failed }
 
 class PanelTransfer {
   PanelTransfer._({
@@ -64,12 +66,28 @@ class PanelTransfer {
   Object? error;
   String savedTo = '';
   var _cancel = PanelTransferCancel();
+  var _reconnects = 0;
+  var _lost = false;
+  var _sentWhole = false;
+  Timer? _again;
 
   String get name => p.posix.basename(path);
 
-  bool get isPending =>
-      state == PanelTransferState.waiting ||
-      state == PanelTransferState.running;
+  bool get isPending => switch (state) {
+    PanelTransferState.waiting ||
+    PanelTransferState.running ||
+    PanelTransferState.interrupted => true,
+    PanelTransferState.done || PanelTransferState.failed => false,
+  };
+
+  /// Whether the server it lost has yet to take or give a byte of it.
+  bool get isReconnecting => isPending && _reconnects > 0 && done == 0;
+
+  void _queue() {
+    _again?.cancel();
+    state = PanelTransferState.waiting;
+    error = null;
+  }
 }
 
 class PanelTransfers extends ChangeNotifier {
@@ -94,20 +112,42 @@ class PanelTransfers extends ChangeNotifier {
       path: path,
       isUpload: true,
       run: (transfer) async {
-        await _ref
-            .read(panelDeskProvider.notifier)
-            .uploadFile(
-              _serverId,
-              source,
-              path,
-              overwrite: overwrite,
-              onProgress: _reporterOf(transfer),
-              cancel: transfer._cancel,
-            );
+        try {
+          await _ref
+              .read(panelDeskProvider.notifier)
+              .uploadFile(
+                _serverId,
+                source,
+                path,
+                overwrite: overwrite,
+                onProgress: _reporterOf(transfer),
+                cancel: transfer._cancel,
+              );
+        } on PanelException catch (error) {
+          if (!transfer._sentWhole ||
+              !error.conflictsOn('exists') ||
+              !await _arrived(source, path)) {
+            rethrow;
+          }
+        }
         return '';
       },
     ),
   );
+
+  /// Whether what is in the way at [path] is [source] itself: the server took
+  /// all of it and only its answer was lost.
+  Future<bool> _arrived(File source, String path) async {
+    final api = await _ref.read(panelApiProvider(_serverId).future);
+    final folder = await api.folder(p.posix.dirname(path));
+    final size = (await source.stat()).size;
+    return folder.entries.any(
+      (entry) =>
+          entry.name == p.posix.basename(path) &&
+          entry.kind == 'file' &&
+          entry.size == size,
+    );
+  }
 
   void download(String path) => _add(
     PanelTransfer._(
@@ -198,18 +238,76 @@ class PanelTransfers extends ChangeNotifier {
   }
 
   void cancel(PanelTransfer transfer) {
+    final halfway =
+        transfer.state == PanelTransferState.running && transfer.done > 0;
+    transfer._again?.cancel();
     transfer._cancel.cancel();
     _remove(transfer);
+    if (halfway) {
+      dialogs.showBanner(currentAppLocalizations.panelFilesCancelled);
+    }
   }
 
-  void retry(PanelTransfer transfer) {
-    transfer
-      ..state = PanelTransferState.waiting
-      ..error = null
-      ..done = 0
-      .._cancel = PanelTransferCancel();
+  void retry(PanelTransfer transfer) => _restart([transfer]);
+
+  /// Starts what the server dropped again, now that it answers.
+  void resume() => _restart([
+    for (final item in _items)
+      if (item._lost &&
+          (item.state == PanelTransferState.interrupted ||
+              item.state == PanelTransferState.failed))
+        item,
+  ]);
+
+  void _restart(List<PanelTransfer> transfers) {
+    for (final transfer in transfers) {
+      transfer
+        .._queue()
+        ..done = 0
+        ..total = -1
+        .._reconnects = 0
+        .._cancel = PanelTransferCancel();
+    }
     _changed();
     _next();
+  }
+
+  /// What drops one drops all, so the first and the last of them speak for the
+  /// rest.
+  bool _othersReconnect(PanelTransfer transfer) =>
+      _items.any((item) => item != transfer && item.isReconnecting);
+
+  /// Every try sends the file from its start, so there are only so many.
+  bool _reconnect(PanelTransfer transfer) {
+    final tries = transfer._reconnects;
+    if (tries > panelReconnectDelays.length) {
+      return false;
+    }
+    if (tries == 0 && !_othersReconnect(transfer)) {
+      dialogs.showBanner(
+        currentAppLocalizations.panelFilesInterrupted,
+        level: BannerLevel.warning,
+      );
+      // An open desktop learns of the loss now and reconnects itself.
+      final overview = panelOverviewProvider(_serverId);
+      if (_ref.exists(overview)) {
+        _ref.invalidate(overview);
+      }
+    }
+    transfer
+      ..state = PanelTransferState.interrupted
+      ..done = 0
+      ..total = -1
+      .._reconnects = tries + 1
+      .._again = Timer(
+        tries == 0 ? Duration.zero : panelReconnectDelays[tries - 1],
+        () {
+          transfer._queue();
+          _changed();
+          _next();
+        },
+      );
+    return true;
   }
 
   PanelTransferProgress _reporterOf(PanelTransfer transfer) => (done, total) {
@@ -286,8 +384,21 @@ class PanelTransfers extends ChangeNotifier {
         rethrow;
       }
       transfer
-        ..error = error
-        ..state = PanelTransferState.failed;
+        .._lost = isPanelUnreachable(error)
+        .._sentWhole |= transfer.done == transfer.total
+        ..error = error;
+      if (!transfer._lost || !_reconnect(transfer)) {
+        transfer.state = PanelTransferState.failed;
+        if (transfer._lost ? !_othersReconnect(transfer) : !hasListeners) {
+          dialogs.showBanner(
+            currentAppLocalizations.failedItem(
+              panelShownFileName(transfer.name),
+              panelErrorMessage(error),
+            ),
+            level: BannerLevel.error,
+          );
+        }
+      }
     }
     _changed();
     _next();
@@ -301,6 +412,7 @@ class PanelTransfers extends ChangeNotifier {
       timer.cancel();
     }
     for (final transfer in _items) {
+      transfer._again?.cancel();
       transfer._cancel.cancel();
     }
     super.dispose();
@@ -371,7 +483,8 @@ class _TransferRow extends StatelessWidget {
     final l = context.appLocalizations;
     final colorScheme = context.colorScheme;
     final PanelTransfer(:state, :done, :total, :isUpload, :error) = transfer;
-    final running = state == PanelTransferState.running;
+    final reconnecting = transfer.isReconnecting;
+    final running = state == PanelTransferState.running && !reconnecting;
     final failed = state == PanelTransferState.failed;
     final small = AppTextStyle.caption1
         .of(context)
@@ -380,7 +493,9 @@ class _TransferRow extends StatelessWidget {
           fontFeatures: const [FontFeature.tabularFigures()],
         );
     final note = switch (state) {
-      PanelTransferState.waiting => l.panelFilesWaiting,
+      _ when reconnecting => l.panelConnectionReconnecting,
+      PanelTransferState.waiting ||
+      PanelTransferState.interrupted => l.panelFilesWaiting,
       PanelTransferState.running =>
         total > 0
             ? '${done.traffic.show} / ${total.traffic.show}'
@@ -402,6 +517,11 @@ class _TransferRow extends StatelessWidget {
       child: Row(
         children: [
           switch (state) {
+            _ when reconnecting => GlyphIcon(
+              AppGlyphs.wifiOff,
+              size: 20,
+              color: colorScheme.warning,
+            ),
             PanelTransferState.done => GlyphIcon(
               AppGlyphs.checkCircle,
               fill: 1,
@@ -457,7 +577,7 @@ class _TransferRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 6),
-          if (failed)
+          if (failed || state == PanelTransferState.interrupted)
             IconButton(
               tooltip: l.retry,
               onPressed: onRetry,

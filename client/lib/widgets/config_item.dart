@@ -135,9 +135,11 @@ class ConfigToggleItem extends _ConfigItem<bool> {
     super.leading,
     super.minHeight,
     this.enabled = true,
+    this.busyLabel,
   });
 
   final bool enabled;
+  final String? busyLabel;
 
   @override
   Widget buildItem(
@@ -147,6 +149,7 @@ class ConfigToggleItem extends _ConfigItem<bool> {
     bool value,
   ) {
     return ListItem.toggle(
+      busyLabel: busyLabel,
       leading: leading,
       minTileHeight: minHeight,
       title: Text(title(appLocalizations)),

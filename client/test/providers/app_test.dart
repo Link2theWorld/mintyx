@@ -1,5 +1,9 @@
 import 'package:fl_clash/common/fixed.dart';
 import 'package:fl_clash/core/controller.dart';
+import 'package:fl_clash/core/desktop/concord_guard.dart';
+import 'package:fl_clash/core/desktop/concord_service.dart';
+import 'package:fl_clash/core/desktop/lifecycle.dart';
+import 'package:fl_clash/core/desktop/model.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
@@ -9,6 +13,9 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:riverpod/riverpod.dart';
+
+import '../core/desktop/fake_concord_helper.dart';
+import '../core/desktop/fakes.dart';
 
 class _MockCore extends Mock implements CoreHandlerInterface {}
 
@@ -53,6 +60,43 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(container.read(activeRulesProvider).value, rules);
     expect(calls, 2);
+  });
+
+  test('only a block the Concord Helper keeps outlives the Core', () {
+    ConcordService concord({ConcordGuardClient? guard}) {
+      final transport = FakeDesktopCoreTransport();
+      final service = ConcordService.test(
+        DesktopCoreLifecycle(
+          transport: transport,
+          launcherResolver: MutableLauncherResolver(
+            FakeLauncher(owner: CoreProcessOwner.helper, pid: 1),
+          ),
+        ),
+        transport,
+        guard: guard,
+      );
+      addTearDown(service.close);
+      return service;
+    }
+
+    for (final (core, left) in <(CoreHandlerInterface, GuardState)>[
+      (concord(guard: FakeConcordHelper().client), GuardState.protected),
+      (concord(), GuardState.off),
+      (_MockCore(), GuardState.off),
+    ]) {
+      final container = ProviderContainer(
+        overrides: [
+          coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
+        ],
+      );
+      addTearDown(container.dispose);
+      final guard = container.read(coreGuardStateProvider.notifier);
+      final status = container.read(coreStatusProvider.notifier)
+        ..value = CoreStatus.connected;
+      guard.value = GuardState.protected;
+      status.value = CoreStatus.disconnected;
+      expect(container.read(coreGuardStateProvider), left);
+    }
   });
 
   group('AuthorizedTunEnable provider', () {

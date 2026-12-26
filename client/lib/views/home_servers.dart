@@ -145,7 +145,9 @@ class _ServerFlagsState extends ConsumerState<ServerFlags> {
                     spacing: 10,
                     children: [
                       Text(
-                        appLocalizations.noServers,
+                        ref.watch(noSupportedNodesProvider)
+                            ? appLocalizations.noSupportedNodes
+                            : appLocalizations.noServers,
                         style: AppTextStyle.callout
                             .of(context)
                             .copyWith(color: colors.inkMuted),

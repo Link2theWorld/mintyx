@@ -63,7 +63,6 @@ jobs:
       - name: Install pinned Concord toolchain
         run: rustup toolchain install 1.100.0 --profile minimal
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
-        if: matrix.platform == 'macos'
         with:
           go-version: '1.27.1'
           cache: false
@@ -155,9 +154,25 @@ jobs:
           MYNTRA_UPDATE_SIGNING_KEY: ${{ secrets.MYNTRA_UPDATE_SIGNING_KEY }}
         run: dart tool/package.dart sign dist
       - run: dart tool/package.dart check dist
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: '1.27.1'
+          cache: false
+      # Kept out of dist, whose files the update checksums and the release contract account for.
+      - name: Build the Windows repair tool
+        working-directory: core
+        env:
+          CGO_ENABLED: 0
+        run: |
+          mkdir -p ../repair
+          for arch in amd64 arm64; do
+            GOOS=windows GOARCH="$arch" go build -trimpath -ldflags='-s -w' -o "../repair/MyntraRepair-windows-$arch.exe" ./cmd/repair
+          done
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
         with:
-          files: dist/*
+          files: |
+            dist/*
+            repair/*
           fail_on_unmatched_files: true
           name: Myntra Concord ${{ github.ref_name }}
           prerelease: ${{ needs.version.outputs.channel == 'pre' }}

@@ -18,6 +18,8 @@ import 'package:path/path.dart' show join;
 
 class _DirectSubscriptionHttpOverrides extends HttpOverrides {}
 
+final _updateServers = [Uri.https('api.github.com'), Uri.https('github.com')];
+
 class Request {
   static const _releasesPerPage = 100;
   static const _releasePages = 5;
@@ -42,7 +44,7 @@ class Request {
 
   ProviderReader? _read;
 
-  void attach(ProviderReader read) {
+  void attach(ProviderReader? read) {
     _read = read;
   }
 
@@ -83,36 +85,45 @@ class Request {
 
   /// A paired panel's subscriptions come from behind the certificate pinned
   /// for it, which the system may not trust.
-  Future<Dio> _downloaderFor(Uri uri) async {
+  Future<Dio> _downloaderFor(Uri uri, {bool direct = false}) async {
     final pin = panelPinFor(await preferences.getPanelServers(), uri);
+    if (direct) {
+      return _dioFor(pin, (url) => _findProxy(url, direct: [uri]));
+    }
     if (pin.isEmpty) {
       return _clashDio;
     }
-    return _pinnedDios[pin] ??= _downloadDio(
-      () => panelHttpClient(pin),
-      validateCertificate: (certificate, _, _) =>
-          certificateMatchesPin(certificate, pin),
-    );
+    return _pinnedDios[pin] ??= _dioFor(pin);
   }
 
-  String _findProxy(Uri uri) {
+  Dio _dioFor(String pin, [String Function(Uri)? findProxy]) => pin.isEmpty
+      ? _downloadDio(HttpClient.new, findProxy: findProxy)
+      : _downloadDio(
+          () => panelHttpClient(pin),
+          validateCertificate: (certificate, _, _) =>
+              certificateMatchesPin(certificate, pin),
+          findProxy: findProxy,
+        );
+
+  String _findProxy(Uri uri, {List<Uri> direct = const []}) {
     final read = _read;
     if (read == null) {
       return 'DIRECT';
     }
-    return FlClashHttpOverrides.findProxyForReader(read, uri);
+    return FlClashHttpOverrides.findProxyForReader(read, uri, direct: direct);
   }
 
   Future<Response<T>> _download<T>(
     String url,
     ResponseType responseType, {
     bool directOnboarding = false,
+    bool direct = false,
   }) async {
     final target = downloadTarget(url);
     final cancelToken = CancelToken();
     final downloader = directOnboarding
         ? _onboardingDio
-        : await _downloaderFor(target.uri);
+        : await _downloaderFor(target.uri, direct: direct);
     return downloader
         .getUri<T>(
           target.uri,
@@ -128,18 +139,25 @@ class Request {
               requestOptions: RequestOptions(path: url),
             );
           },
-        );
+        )
+        .whenComplete(() {
+          if (direct && !directOnboarding) downloader.close(force: true);
+        });
   }
 
+  /// [direct] lets this download alone go past the tunnel while no run is up,
+  /// so it takes a client of its own.
   Future<Response<Uint8List>> getFileResponseForUrl(
     String url, {
     bool directOnboarding = false,
+    bool direct = false,
   }) async {
     try {
       return await _download<Uint8List>(
         url,
         ResponseType.bytes,
         directOnboarding: directOnboarding,
+        direct: direct,
       );
     } catch (e) {
       commonPrint.log(
@@ -163,12 +181,18 @@ class Request {
   }
 
   /// Null when this build is current; throws when GitHub cannot be asked.
-  Future<Map<String, dynamic>?> checkForUpdate(UpdateChannel channel) async {
+  Future<Map<String, dynamic>?> checkForUpdate(
+    UpdateChannel channel, {
+    bool direct = false,
+  }) async {
+    final directDio = direct ? _directUpdateDio() : null;
     final Map<String, dynamic> release;
     try {
-      release = await newestRelease(channel);
+      release = await newestRelease(channel, client: directDio);
     } on NoReleaseException {
       return null;
+    } finally {
+      directDio?.close(force: true);
     }
     final remote = ReleaseVersion.tryParse(release['tag_name'] as String);
     final installed = installedReleaseVersion(globalState.packageInfo.version);
@@ -177,11 +201,22 @@ class Request {
         : null;
   }
 
-  Future<Map<String, dynamic>> newestRelease(UpdateChannel channel) {
+  Dio _directUpdateDio() =>
+      Dio(dio.options)
+        ..httpClientAdapter = IOHttpClientAdapter(
+          createHttpClient: () =>
+              HttpClient()
+                ..findProxy = (uri) => _findProxy(uri, direct: _updateServers),
+        );
+
+  Future<Map<String, dynamic>> newestRelease(
+    UpdateChannel channel, {
+    Dio? client,
+  }) {
     final stable = channel == UpdateChannel.stable;
     return stable && appReleaseLine == ReleaseLine.dev
-        ? latestRelease()
-        : newestOfAllReleases(stable: stable);
+        ? latestRelease(client: client)
+        : newestOfAllReleases(stable: stable, client: client);
   }
 
   /// `releases/latest` never names a prerelease, so this reads the list. The
@@ -189,7 +224,9 @@ class Request {
   /// and holds only GitHub's ten newest entries, so each can be probed.
   Future<Map<String, dynamic>> newestOfAllReleases({
     bool stable = false,
+    Dio? client,
   }) async {
+    final dio = client ?? this.dio;
     try {
       for (var page = 1; page <= _releasePages; page++) {
         final response = await dio.get<List<dynamic>>(
@@ -229,7 +266,7 @@ class Request {
       releaseTagsOfFeed(response.data ?? ''),
       stable,
     )) {
-      if (await _hasChecksums(tag)) return {'tag_name': tag};
+      if (await _hasChecksums(dio, tag)) return {'tag_name': tag};
     }
     throw NoReleaseException('No ${appReleaseLine.name} release in the feed');
   }
@@ -247,7 +284,7 @@ class Request {
   }
 
   /// The feed lists bare tags too, such as one whose release is still building.
-  Future<bool> _hasChecksums(String tag) async {
+  Future<bool> _hasChecksums(Dio dio, String tag) async {
     try {
       await dio.headUri<void>(
         releaseAssetUri(tag, updateChecksumsName(tag)),
@@ -264,7 +301,8 @@ class Request {
   }
 
   /// The release page redirect still answers once the hourly API quota is spent.
-  Future<Map<String, dynamic>> latestRelease() async {
+  Future<Map<String, dynamic>> latestRelease({Dio? client}) async {
+    final dio = client ?? this.dio;
     try {
       final response = await dio.get<Map<String, dynamic>>(
         'https://api.github.com/repos/$repository/releases/latest',

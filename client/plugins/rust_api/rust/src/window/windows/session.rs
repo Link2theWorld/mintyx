@@ -6,12 +6,18 @@ use std::ptr::{null, null_mut};
 use std::time::{Duration, Instant};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, MsgWaitForMultipleObjectsEx, PeekMessageW, PostQuitMessage, TranslateMessage,
-    MSG, MWMO_INPUTAVAILABLE, PM_REMOVE, QS_ALLINPUT, WM_QUIT,
+    ENDSESSION_CLOSEAPP, MSG, MWMO_INPUTAVAILABLE, PM_REMOVE, QS_ALLINPUT, WM_QUIT,
 };
 
 /// Well inside the time Windows waits before it lists the app as holding up
 /// the shutdown.
 pub(super) const BUDGET: Duration = Duration::from_secs(2);
+
+/// An installer has Windows close the app whose files it replaces, and waits
+/// for the process to end. The session goes on.
+pub(super) fn closes_the_app_alone(lparam: isize) -> bool {
+    lparam as u32 & ENDSESSION_CLOSEAPP != 0
+}
 
 pub(super) fn wait_while_pumping(
     budget: Duration,
@@ -52,6 +58,15 @@ pub(super) fn pump_messages(timeout: Duration) -> bool {
 mod tests {
     use super::*;
     use std::cell::Cell;
+    use windows_sys::Win32::UI::WindowsAndMessaging::ENDSESSION_LOGOFF;
+
+    #[test]
+    fn only_an_installer_closes_the_app_alone() {
+        assert!(closes_the_app_alone(ENDSESSION_CLOSEAPP as isize));
+        assert!(!closes_the_app_alone(0));
+        // A log off sets the top bit, which a 32-bit value extends.
+        assert!(!closes_the_app_alone(ENDSESSION_LOGOFF as i32 as isize));
+    }
 
     #[test]
     fn a_save_already_reported_returns_without_pumping() {

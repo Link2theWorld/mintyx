@@ -1,4 +1,5 @@
 import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/l10n/l10n.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/color.dart';
 
@@ -12,6 +13,25 @@ extension PanelClockModeL10n on PanelClockMode {
       PanelClockMode.server => appLocalizations.panelClockServerTime,
       PanelClockMode.both => appLocalizations.panelClockBothTimes,
     };
+  }
+}
+
+extension RecoveryPhaseL10n on RecoveryPhase {
+  String label(
+    AppLocalizations appLocalizations, {
+    required bool blocked,
+    String reason = '',
+  }) {
+    final label = switch (this) {
+      RecoveryPhase.none => '',
+      RecoveryPhase.reconnecting =>
+        blocked
+            ? appLocalizations.runReconnectingBlocked
+            : appLocalizations.runReconnecting,
+      RecoveryPhase.gaveUp =>
+        blocked ? appLocalizations.runLostBlocked : appLocalizations.runLost,
+    };
+    return reason.isEmpty ? label : '$label\n$reason';
   }
 }
 

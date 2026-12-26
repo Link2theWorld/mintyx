@@ -685,6 +685,8 @@
   "minutesAgoShort": "{count, plural, other{{count}m ago}}",
   "noLongerRemind": "Don't remind me again",
   "turnOn": "Turn on",
+  "turningOn": "Turning on…",
+  "turningOff": "Turning off…",
   "turnOff": "Turn off",
   "vpnConfigChangeDetected": "VPN settings changed. Tap to restart",
   "restart": "Restart",
@@ -706,6 +708,14 @@
   "networkServerError": "The server ran into a problem (HTTP {code}). Try again later",
   "networkBadResponseError": "The server rejected the request (HTTP {code})",
   "networkRequestFailed": "Network request failed: {detail}",
+  "noRouteStopped": "Not connected. Connect, then try again",
+  "noRouteStarting": "Not fully connected yet. Try again once it is",
+  "noRouteGuarded": "The kill switch is blocking the network. Reconnect, then try again",
+  "noRouteStrict": "Strict mode is blocking the network. Connect first, or allow direct access for now",
+  "noRouteRedirected": "The server redirected to another address, which was not contacted directly. Connect, then try again",
+  "directRefreshConfirm": "If you refresh without connecting, your provider will see your real IP.",
+  "directUpdateCheckConfirm": "If you check without connecting, GitHub will see your real IP.",
+  "goDirectOnce": "Go direct this time",
   "invalidBackupFile": "Invalid backup file",
   "pruneCache": "Prune cache",
   "backupAndRestore": "Backup and restore",
@@ -1062,6 +1072,8 @@
   },
   "failedCount": "{count} items failed. Tap to view",
   "importConfigInvalid": "This file is not a config that can be imported",
+  "profileContentEmpty": "The subscription is empty",
+  "profileContentWebPage": "This is a web page, not a subscription. Check the link",
   "importConfigReplaceTip": "Importing replaces the proxy groups, rules and settings this profile has now",
   "hostname": "Hostname",
   "cipher": "Cipher",
@@ -1444,10 +1456,20 @@
   "routingGlobal": "Global",
   "routingChinaDirect": "China direct",
   "noServers": "No servers yet.",
+  "noSupportedNodes": "None of this subscription's nodes are supported",
+  "skippedNodes": "{count, plural, =1{1 node isn't supported and was skipped} other{{count} nodes aren't supported and were skipped}}",
+  "@skippedNodes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "mintyxDeploy": "Deploy with Mintyx",
   "mintyxDeployHint": "No server yet? Mintyx deploys one on your own VPS in one click and adds it here when it's done. Keep Myntra open while it deploys, as the deployer adds the server on this computer directly.",
   "guardProtectedDesc": "Traffic can only leave through the tunnel.",
   "guardBlockedDesc": "The tunnel isn't ready, so everything is held back.",
+  "serverGone": "Your server left the subscription, so its traffic is blocked. Pick another.",
   "guardExposedDesc": "The kill switch isn't working. Traffic may bypass the tunnel. Programs can see your real IP.",
   "localProxyUnprotectedDesc": "No kill switch here: only programs set to use this proxy go through the server. Everything else connects directly and shows your real IP.",
   "guardOffDesc": "Once connected, all traffic can only leave through the tunnel.",
@@ -1475,6 +1497,12 @@
   "coreNeedsApplicationsFolder": "Exit Myntra, move it to the Applications folder, then open it from there so it can protect this Mac.",
   "allowDirectAdminPrompt": "Myntra needs an administrator password to let this computer go online without Myntra until Myntra connects or starts again, or the computer restarts.",
   "strictNeedsAdmin": "Nothing changed: in strict mode this needs administrator approval.",
+  "reconnect": "Reconnect",
+  "runReconnecting": "Reconnecting…",
+  "runReconnectingBlocked": "Network blocked, reconnecting…",
+  "runLost": "Couldn't reconnect",
+  "runLostBlocked": "Network blocked, couldn't reconnect",
+  "reconnectNeedsAdmin": "Reconnecting needs an administrator's approval",
   "guardHeld": "Blocked until you connect",
   "guardHeldDesc": "Strict mode lets nothing out while Myntra isn't connected.",
   "allowDirect": "Allow direct access…",
@@ -1521,6 +1549,8 @@
   "wslOutdatedMessage": "The WSL on this computer is too old for Myntra to cover, so programs in WSL 2 can get around the protection and expose your real IP. Run wsl --update to update it, then wsl --shutdown to restart it.",
   "protectionPaused": "Protection paused",
   "protectionPausedDesc": "Traffic goes out directly, even after a restart. Connect to resume protection.",
+  "restartUnguarded": "No block after a restart until you connect",
+  "restartUnguardedDesc": "After a restart, traffic goes out directly and your real IP shows until Myntra connects. Keep Myntra in the Applications folder and connect once to add the block at startup.",
   "connect": "Connect",
   "disconnect": "Disconnect",
   "concordDisconnecting": "Disconnecting…",
@@ -4905,8 +4935,21 @@
       }
     }
   },
+  "panelFilesDropFolder": "A folder can't be uploaded as it is. Compress it into one file and drag that in.",
+  "panelFilesDropShortcut": "This is only a shortcut. Drag in the file it leads to.",
+  "panelFilesDropMissing": "The file is no longer where it was dragged from.",
+  "panelFilesDropSkipped": "{count} of these were not uploaded. Only ordinary files can be.",
+  "@panelFilesDropSkipped": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "panelFilesKeepBoth": "Rename and upload",
   "panelFilesWaiting": "Waiting",
+  "panelFilesInterrupted": "The connection dropped partway. No half file is left behind, and it starts over once the server is back.",
+  "panelFilesCancelled": "Called off. No half file is left behind.",
   "panelFilesUploaded": "Uploaded",
   "panelFilesDownloaded": "Downloaded",
   "panelFilesShowInFolder": "Open its folder",
@@ -4923,6 +4966,7 @@
   "panelFilesReload": "Load the new one",
   "panelFilesOverwrite": "Keep mine",
   "panelFilesTextTooLarge": "There is too much text: 1 MB is the most that can be saved here.",
+  "panelFilesSaveTip": "The file on the server is replaced with your version right away.",
   "panelReachShort": "Reach from China",
   "panelAccountShort": "Account",
   "panelHermesGatewayStopConfirm": "Stop answering in chat apps? It stays off, even after the server restarts, until you start it again.",

@@ -1,7 +1,10 @@
 import 'package:fl_clash/core/desktop/concord_transport.dart';
 import 'package:fl_clash/core/desktop/launcher.dart';
 import 'package:fl_clash/core/desktop/model.dart';
+import 'package:fl_clash/core/method.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'fake_concord_helper.dart';
 
 final class _HelperLease implements CoreProcessLease {
   final List<String> log;
@@ -45,6 +48,31 @@ void main() {
     ).start(sessionId: 'a' * 32, address: transport.address);
     expect(lease.sessionId, 'a' * 32);
     expect(lease.owner, CoreProcessOwner.helper);
+  });
+
+  test('no Core starts past the Helper while a block stands', () async {
+    final transport = ConcordTransport();
+    addTearDown(transport.close);
+    final gone = FakeConcordHelper()..reachable = false;
+    var held = true;
+    final launcher = ConcordLauncher(
+      'concord',
+      transport,
+      helper: gone.helper,
+      held: () => held,
+    );
+    await expectLater(
+      launcher.resolve(),
+      throwsA(
+        isA<CoreMethodException>().having(
+          (error) => error.code,
+          'code',
+          'helper_gone',
+        ),
+      ),
+    );
+    held = false;
+    expect(await launcher.resolve(), same(launcher));
   });
 
   test('the Core gets to clean up before the Helper kills it', () async {

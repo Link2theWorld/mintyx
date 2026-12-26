@@ -282,6 +282,7 @@ class _PanelWindowViewState extends State<PanelWindowView>
                   window: _window,
                   onLeave: () => widget.windows.leave(_window),
                   focused: widget.focused,
+                  isFront: () => identical(widget.windows.focused, _window),
                   pageBuilder: widget.pageBuilder,
                 ),
               ),
@@ -440,12 +441,16 @@ class _WindowContent extends StatefulWidget {
     required this.window,
     required this.onLeave,
     required this.focused,
+    required this.isFront,
     required this.pageBuilder,
   });
 
   final PanelWindow window;
   final VoidCallback onLeave;
   final bool focused;
+
+  /// [focused] as it is now, before the desktop has built again.
+  final bool Function() isFront;
   final WidgetBuilder pageBuilder;
 
   @override
@@ -507,6 +512,7 @@ class _WindowContentState extends State<_WindowContent> {
         return FocusScope(
           node: _scope,
           child: PanelInWindow(
+            isFront: () => widget.isFront(),
             child: ViewScope(
               size: size,
               isMobile: false,

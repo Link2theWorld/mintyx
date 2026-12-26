@@ -127,6 +127,9 @@ extension type CoreController._(CoreHandlerInterface _interface)
         await _interface.decryptConfig(path, ageSecretKey),
       );
     }
+    if (profileContentIssue(await file.readAsBytes()) case final issue?) {
+      throw ProfileContentException(issue);
+    }
     final issue = await _interface.validateConfig(path);
     if (issue == null) {
       return null;
@@ -216,6 +219,11 @@ extension type CoreController._(CoreHandlerInterface _interface)
   String? get concordMatchTarget => switch (_interface) {
     ConcordService(:final matchTarget) => matchTarget,
     _ => null,
+  };
+
+  List<String> get concordSkippedNodes => switch (_interface) {
+    ConcordService(:final skippedNodes) => skippedNodes,
+    _ => const [],
   };
 
   Stream<Object?>? concordProxyChanges() => switch (_interface) {

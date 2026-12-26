@@ -882,6 +882,7 @@ _GuardStatus _$GuardStatusFromJson(Map<String, dynamic> json) => _GuardStatus(
   wsl: json['wsl'] as String? ?? '',
   wslPinnedAt: (json['wslPinnedAt'] as num?)?.toInt() ?? 0,
   strict: json['strict'] as bool? ?? false,
+  noBootGuard: json['noBootGuard'] as bool? ?? false,
 );
 
 Map<String, dynamic> _$GuardStatusToJson(_GuardStatus instance) =>
@@ -893,6 +894,7 @@ Map<String, dynamic> _$GuardStatusToJson(_GuardStatus instance) =>
       'wsl': instance.wsl,
       'wslPinnedAt': instance.wslPinnedAt,
       'strict': instance.strict,
+      'noBootGuard': instance.noBootGuard,
     };
 
 const _$GuardStateEnumMap = {

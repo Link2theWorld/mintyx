@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:fl_clash/common/exception.dart';
 import 'package:fl_clash/common/webdav.dart';
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/l10n/l10n.dart';
@@ -29,8 +30,22 @@ final class _Failure {
 }
 
 String? networkErrorMessage(Object error, AppLocalizations appLocalizations) {
+  final cause = error is DioException ? error.error : error;
+  if (cause is NoRouteException) {
+    return _noRouteMessage(cause.reason, appLocalizations);
+  }
   final failure = _failureOf(error);
   return failure == null ? null : _messageOf(failure, appLocalizations);
+}
+
+String _noRouteMessage(NoRoute reason, AppLocalizations appLocalizations) {
+  return switch (reason) {
+    NoRoute.stopped => appLocalizations.noRouteStopped,
+    NoRoute.starting => appLocalizations.noRouteStarting,
+    NoRoute.guarded => appLocalizations.noRouteGuarded,
+    NoRoute.strict => appLocalizations.noRouteStrict,
+    NoRoute.redirected => appLocalizations.noRouteRedirected,
+  };
 }
 
 /// Bare socket and timeout exceptions are left alone: outside an HTTP request

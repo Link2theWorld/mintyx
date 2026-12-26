@@ -1,11 +1,13 @@
 import 'dart:io';
 
+import 'package:dio/dio.dart' show DioException, DioExceptionType;
 import 'package:fl_clash/common/panel.dart';
 import 'package:fl_clash/common/panel_client.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
 
-/// A refused connection or a timeout is none of these; it is unreachable.
+/// A refused connection or a timeout is none of these; see
+/// [isPanelUnreachable].
 enum PanelPairingIssue { missing, rejected, hostKeyChanged }
 
 PanelPairingIssue? panelPairingIssueOf(Object error) => switch (error) {
@@ -20,6 +22,16 @@ PanelPairingIssue? panelPairingIssueOf(Object error) => switch (error) {
   PanelSshException(issue: PanelSshIssue.hostKeyMismatch) ||
   PanelCertificateException(changed: true) => PanelPairingIssue.hostKeyChanged,
   _ => null,
+};
+
+/// Whether the panel only went out of reach, so that asking again may do.
+bool isPanelUnreachable(Object error) => switch (error) {
+  DioException(:final type) => type != DioExceptionType.cancel,
+  PanelSshException(:final issue) =>
+    issue == PanelSshIssue.connection || issue == PanelSshIssue.channelFailed,
+  // A web server in front of a panel that is starting answers in its place.
+  PanelException(isNotPanel: true, :final status) => status >= 500,
+  _ => false,
 };
 
 /// Pairing matches the stored host and port; -no-client spares the visitors.

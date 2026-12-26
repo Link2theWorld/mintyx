@@ -3780,6 +3780,18 @@ abstract class AppLocalizations {
   /// **'Turn on'**
   String get turnOn;
 
+  /// No description provided for @turningOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Turning on…'**
+  String get turningOn;
+
+  /// No description provided for @turningOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Turning off…'**
+  String get turningOff;
+
   /// No description provided for @turnOff.
   ///
   /// In en, this message translates to:
@@ -3905,6 +3917,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Network request failed: {detail}'**
   String networkRequestFailed(Object detail);
+
+  /// No description provided for @noRouteStopped.
+  ///
+  /// In en, this message translates to:
+  /// **'Not connected. Connect, then try again'**
+  String get noRouteStopped;
+
+  /// No description provided for @noRouteStarting.
+  ///
+  /// In en, this message translates to:
+  /// **'Not fully connected yet. Try again once it is'**
+  String get noRouteStarting;
+
+  /// No description provided for @noRouteGuarded.
+  ///
+  /// In en, this message translates to:
+  /// **'The kill switch is blocking the network. Reconnect, then try again'**
+  String get noRouteGuarded;
+
+  /// No description provided for @noRouteStrict.
+  ///
+  /// In en, this message translates to:
+  /// **'Strict mode is blocking the network. Connect first, or allow direct access for now'**
+  String get noRouteStrict;
+
+  /// No description provided for @noRouteRedirected.
+  ///
+  /// In en, this message translates to:
+  /// **'The server redirected to another address, which was not contacted directly. Connect, then try again'**
+  String get noRouteRedirected;
+
+  /// No description provided for @directRefreshConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'If you refresh without connecting, your provider will see your real IP.'**
+  String get directRefreshConfirm;
+
+  /// No description provided for @directUpdateCheckConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'If you check without connecting, GitHub will see your real IP.'**
+  String get directUpdateCheckConfirm;
+
+  /// No description provided for @goDirectOnce.
+  ///
+  /// In en, this message translates to:
+  /// **'Go direct this time'**
+  String get goDirectOnce;
 
   /// No description provided for @invalidBackupFile.
   ///
@@ -5717,6 +5777,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This file is not a config that can be imported'**
   String get importConfigInvalid;
+
+  /// No description provided for @profileContentEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'The subscription is empty'**
+  String get profileContentEmpty;
+
+  /// No description provided for @profileContentWebPage.
+  ///
+  /// In en, this message translates to:
+  /// **'This is a web page, not a subscription. Check the link'**
+  String get profileContentWebPage;
 
   /// No description provided for @importConfigReplaceTip.
   ///
@@ -7662,6 +7734,18 @@ abstract class AppLocalizations {
   /// **'No servers yet.'**
   String get noServers;
 
+  /// No description provided for @noSupportedNodes.
+  ///
+  /// In en, this message translates to:
+  /// **'None of this subscription\'s nodes are supported'**
+  String get noSupportedNodes;
+
+  /// No description provided for @skippedNodes.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 node isn\'t supported and was skipped} other{{count} nodes aren\'t supported and were skipped}}'**
+  String skippedNodes(int count);
+
   /// No description provided for @mintyxDeploy.
   ///
   /// In en, this message translates to:
@@ -7685,6 +7769,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The tunnel isn\'t ready, so everything is held back.'**
   String get guardBlockedDesc;
+
+  /// No description provided for @serverGone.
+  ///
+  /// In en, this message translates to:
+  /// **'Your server left the subscription, so its traffic is blocked. Pick another.'**
+  String get serverGone;
 
   /// No description provided for @guardExposedDesc.
   ///
@@ -7847,6 +7937,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Nothing changed: in strict mode this needs administrator approval.'**
   String get strictNeedsAdmin;
+
+  /// No description provided for @reconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect'**
+  String get reconnect;
+
+  /// No description provided for @runReconnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnecting…'**
+  String get runReconnecting;
+
+  /// No description provided for @runReconnectingBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Network blocked, reconnecting…'**
+  String get runReconnectingBlocked;
+
+  /// No description provided for @runLost.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t reconnect'**
+  String get runLost;
+
+  /// No description provided for @runLostBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Network blocked, couldn\'t reconnect'**
+  String get runLostBlocked;
+
+  /// No description provided for @reconnectNeedsAdmin.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnecting needs an administrator\'s approval'**
+  String get reconnectNeedsAdmin;
 
   /// No description provided for @guardHeld.
   ///
@@ -8021,6 +8147,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Traffic goes out directly, even after a restart. Connect to resume protection.'**
   String get protectionPausedDesc;
+
+  /// No description provided for @restartUnguarded.
+  ///
+  /// In en, this message translates to:
+  /// **'No block after a restart until you connect'**
+  String get restartUnguarded;
+
+  /// No description provided for @restartUnguardedDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'After a restart, traffic goes out directly and your real IP shows until Myntra connects. Keep Myntra in the Applications folder and connect once to add the block at startup.'**
+  String get restartUnguardedDesc;
 
   /// No description provided for @connect.
   ///
@@ -18059,6 +18197,30 @@ abstract class AppLocalizations {
   /// **'{count} of these names are already here.'**
   String panelFilesUploadTakenMany(int count);
 
+  /// No description provided for @panelFilesDropFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'A folder can\'t be uploaded as it is. Compress it into one file and drag that in.'**
+  String get panelFilesDropFolder;
+
+  /// No description provided for @panelFilesDropShortcut.
+  ///
+  /// In en, this message translates to:
+  /// **'This is only a shortcut. Drag in the file it leads to.'**
+  String get panelFilesDropShortcut;
+
+  /// No description provided for @panelFilesDropMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'The file is no longer where it was dragged from.'**
+  String get panelFilesDropMissing;
+
+  /// No description provided for @panelFilesDropSkipped.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} of these were not uploaded. Only ordinary files can be.'**
+  String panelFilesDropSkipped(int count);
+
   /// No description provided for @panelFilesKeepBoth.
   ///
   /// In en, this message translates to:
@@ -18070,6 +18232,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Waiting'**
   String get panelFilesWaiting;
+
+  /// No description provided for @panelFilesInterrupted.
+  ///
+  /// In en, this message translates to:
+  /// **'The connection dropped partway. No half file is left behind, and it starts over once the server is back.'**
+  String get panelFilesInterrupted;
+
+  /// No description provided for @panelFilesCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Called off. No half file is left behind.'**
+  String get panelFilesCancelled;
 
   /// No description provided for @panelFilesUploaded.
   ///
@@ -18166,6 +18340,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'There is too much text: 1 MB is the most that can be saved here.'**
   String get panelFilesTextTooLarge;
+
+  /// No description provided for @panelFilesSaveTip.
+  ///
+  /// In en, this message translates to:
+  /// **'The file on the server is replaced with your version right away.'**
+  String get panelFilesSaveTip;
 
   /// No description provided for @panelReachShort.
   ///

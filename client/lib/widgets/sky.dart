@@ -331,6 +331,7 @@ class SkySwitch extends StatelessWidget {
   const SkySwitch({
     super.key,
     required this.value,
+    this.busy = false,
     required this.glyph,
     required this.label,
     required this.hint,
@@ -341,6 +342,9 @@ class SkySwitch extends StatelessWidget {
   static const _slide = Duration(milliseconds: 280);
 
   final bool value;
+
+  /// Turns the glyph into a spinner while [value] is still on its way.
+  final bool busy;
   final Glyph glyph;
   final String label;
   final String hint;
@@ -350,6 +354,7 @@ class SkySwitch extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = SkyColors.of(context);
     final onChanged = this.onChanged;
+    final color = value ? colors.accent : colors.inkMuted;
     return Tooltip(
       message: '$label\n$hint',
       excludeFromSemantics: true,
@@ -391,12 +396,14 @@ class SkySwitch extends StatelessWidget {
                     ],
                   ),
                   child: Center(
-                    child: GlyphIcon(
-                      glyph,
-                      size: 24,
-                      fill: value ? 1 : 0,
-                      color: value ? colors.accent : colors.inkMuted,
-                    ),
+                    child: busy
+                        ? ActivityIndicator(size: 24, color: color)
+                        : GlyphIcon(
+                            glyph,
+                            size: 24,
+                            fill: value ? 1 : 0,
+                            color: color,
+                          ),
                   ),
                 ),
               ),

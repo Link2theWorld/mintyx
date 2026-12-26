@@ -136,6 +136,9 @@ enum Mode { rule, global, direct }
 /// Whether traffic can leave outside the TUN, as the Core's kill switch reports it.
 enum GuardState { off, protected, blocked, exposed }
 
+/// Where a run whose Core died stands.
+enum RecoveryPhase { none, reconnecting, gaveUp }
+
 enum StrictChoice { keepBlocked, allowDirect }
 
 enum ViewMode { mobile, laptop, desktop }

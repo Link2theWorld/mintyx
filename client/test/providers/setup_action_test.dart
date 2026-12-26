@@ -226,6 +226,7 @@ ProviderContainer _concordScope(
   addTearDown(backend.close);
   transport.onSend = (message) {
     final request = jsonDecode(message) as ConcordJson;
+    if (request['id'] == null) return;
     transport.addJson({
       'jsonrpc': '2.0',
       'id': request['id'],
@@ -1000,6 +1001,7 @@ void main() {
       expect(container.read(runTimeProvider), isNull);
       expect(container.read(runningVpnOptionsProvider), isNull);
       expect(setup.wantsRunning, isTrue);
+      expect(container.read(runRecoveryProvider).phase, RecoveryPhase.none);
     });
 
     test('a start it cut off cannot bring the run back', () async {
@@ -2969,6 +2971,117 @@ void main() {
         expect(scoped.read(groupsProvider), isEmpty);
       },
     );
+
+    test('Concord tells of skipped nodes once, and why none is left', () async {
+      final home = await Directory.systemTemp.createTemp('concord-skips-');
+      addTearDown(() => home.delete(recursive: true));
+      await useAppPaths(home);
+      loadAppLocalizations(const Locale('zh'));
+      addTearDown(() => loadAppLocalizations(const Locale('en')));
+      final banners = <String>[];
+      final print = debugPrint;
+      debugPrint = (message, {wrapWidth}) {
+        const prefix = '[APP] banner: ';
+        if (message != null && message.startsWith(prefix)) {
+          banners.add(message.substring(prefix.length));
+        }
+      };
+      addTearDown(() => debugPrint = print);
+      Map<String, Object?> skipping(List<String> names) => {
+        'warnings': [
+          for (final name in names)
+            {
+              'level': 'warning',
+              'code': 'proxy_quarantined',
+              'path': 'proxies.$name',
+              'message': 'not supported',
+              'subject': {'kind': 'node', 'name': name},
+            },
+        ],
+      };
+      final results = <String, ConcordJson>{
+        'core.hello': {
+          'protocol': 1,
+          'methods': <Object?>[],
+          'limits': {'maxMessage': 1 << 20},
+        },
+        'core.capabilities': {
+          'features': <String, Object?>{},
+          'proxyTypes': <Object?>[],
+          'ruleTypes': <Object?>[],
+        },
+        for (final method in ['core.init', 'engine.stop']) method: {},
+        for (final method in [
+          'traffic.watch',
+          'connection.watch',
+          'dns.watch',
+          'events.watch',
+          'proxy.watch',
+        ])
+          method: {'sub': 2},
+        'engine.state': {
+          'sub': 1,
+          'snapshot': {'state': 'configured'},
+        },
+        'profile.inspect': {
+          'config': <String, Object?>{},
+          'digest': 'saved',
+          'matchRules': <Object?>[],
+          'proxyGroups': 0,
+        },
+        'profile.preview': {
+          'document':
+              'proxies: [{name: a, type: ss}, {name: k, type: vmess}]\n'
+              'rules: [MATCH,Myntra]\n',
+        },
+        'config.validate': {'issues': <Object?>[]},
+        'config.general': {
+          'mixedPort': 7890,
+          'fellBack': false,
+          'selections': <String, Object?>{},
+        },
+        'proxy.groups': {
+          'order': <Object?>[],
+          'groups': <Object?>[],
+          'nodes': <Object?>[],
+        },
+        'provider.list': {'providers': <Object?>[]},
+      };
+      final scoped = _concordScope(
+        results,
+        overrides: [
+          profilesProvider.overrideWith(TestProfiles.new),
+          currentProfileIdProvider.overrideWithBuild((_, _) => 42),
+          currentProfileProvider.overrideWithValue(
+            Profile.normal(label: 'mixed').copyWith(id: 42),
+          ),
+          setupStateProvider.overrideWith(
+            (_, _) => nullProfileSetupState.copyWith(profileId: 42),
+          ),
+          setupActionProvider.overrideWith(_RealSetupAction.new),
+        ],
+      );
+      await scoped.read(coreHandlerProvider).init(1);
+      Future<bool> apply() => scoped
+          .read(setupActionProvider.notifier)
+          .applyProfile(force: true, silence: true);
+
+      results['config.apply'] = skipping(['k']);
+      expect(await apply(), isTrue);
+      expect(await apply(), isTrue);
+      expect(banners, ['有 1 个节点不支持，已跳过']);
+      expect(scoped.read(noSupportedNodesProvider), isFalse);
+
+      banners.clear();
+      results['config.apply'] = skipping(['a', 'k']);
+      expect(await apply(), isFalse);
+      expect(banners, contains('这份订阅里的节点都不支持'));
+      expect(scoped.read(noSupportedNodesProvider), isTrue);
+
+      results['config.apply'] = skipping(const []);
+      expect(await apply(), isTrue);
+      expect(scoped.read(noSupportedNodesProvider), isFalse);
+    });
 
     test(
       'a rejected setupConfig without a handoff reports failure, not success',

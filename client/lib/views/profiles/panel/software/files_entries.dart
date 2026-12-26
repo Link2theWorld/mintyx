@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
+import 'package:fl_clash/views/profiles/panel/software/files_drop.dart';
 import 'package:fl_clash/views/profiles/panel/software/files_icon.dart';
 import 'package:fl_clash/views/profiles/panel/software/files_model.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -77,6 +78,7 @@ class PanelFileEntries extends StatefulWidget {
     required this.onRename,
     required this.onDelete,
     required this.menuOf,
+    this.dropInto,
     this.footer,
   });
 
@@ -84,6 +86,9 @@ class PanelFileEntries extends StatefulWidget {
 
   /// The name of the one picked.
   final String? selected;
+
+  /// The folder files are held over, which looks picked in its place.
+  final String? dropInto;
   final bool Function(PanelFileEntry entry) isBusy;
   final bool grid;
 
@@ -223,18 +228,21 @@ class _PanelFileEntriesState extends State<PanelFileEntries> {
   Widget _entry(int index) {
     final entry = widget.entries[index];
     final busy = widget.isBusy(entry);
-    return _Entry(
+    final child = _Entry(
       key: ValueKey(entry.name),
       entry: entry,
       grid: widget.grid,
       compact: widget.compact,
       striped: !widget.grid && index.isEven,
-      selected: entry.name == widget.selected,
+      selected: entry.name == (widget.dropInto ?? widget.selected),
       busy: busy,
       onSelect: () => _select(entry),
       onOpen: () => widget.onOpen(entry),
       menuOf: () => widget.menuOf(entry),
     );
+    return entry.isFolder
+        ? PanelDropFolder(name: entry.name, child: child)
+        : child;
   }
 
   Widget _row(int row) {

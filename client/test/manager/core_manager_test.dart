@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:fl_clash/common/app_localizations.dart';
 import 'package:fl_clash/core/core.dart';
+import 'package:fl_clash/core/desktop/concord_service.dart';
+import 'package:fl_clash/core/desktop/lifecycle.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/manager/core_manager.dart';
@@ -21,12 +23,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../core/desktop/fakes.dart';
 import '../helpers/app_paths.dart';
 import '../helpers/test_database_providers.dart';
 import '../helpers/test_profiles.dart';
 import '../helpers/test_app.dart';
 
 class _MockCoreHandlerInterface extends Mock implements CoreHandlerInterface {}
+
+class _Lifecycle extends Mock implements DesktopCoreLifecycleController {}
 
 const _nullProfileSetupState = SetupState(
   profileId: null,
@@ -65,6 +70,11 @@ class _LostRecordingSetupAction extends SetupAction {
 
   @override
   void onCoreLost() => lostCount++;
+}
+
+class _ToldRecoveryAction extends RecoveryAction {
+  @override
+  bool get announcesCrash => false;
 }
 
 class _AuthorizedSetupAction extends SetupAction {
@@ -213,6 +223,27 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('a crash in a row the user knows of shows no second message', (
+    tester,
+  ) async {
+    final container = await _pumpCoreManager(
+      tester,
+      _coreInterface(),
+      overrides: [recoveryActionProvider.overrideWith(_ToldRecoveryAction.new)],
+    );
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    container.read(coreStatusProvider.notifier).value = CoreStatus.connected;
+
+    coreEventManager.sendEvent(_crash);
+    await tester.pump();
+
+    expect(container.read(coreStatusProvider), CoreStatus.disconnected);
+    expect(container.read(runRecoveryProvider).phase, RecoveryPhase.none);
+    expect(find.text('boom'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('a crash ends the run here without telling the Core to stop', (
     tester,
   ) async {
@@ -235,6 +266,36 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  });
+
+  testWidgets('strict mode follows what Concord reports, and not an event of '
+      'the standard Core, which leaves it out', (tester) async {
+    final lifecycle = _Lifecycle();
+    when(() => lifecycle.crashEvents).thenAnswer((_) => const Stream.empty());
+    final concord = ConcordService.test(lifecycle, FakeDesktopCoreTransport());
+    for (final (core, reported, strict) in [
+      (concord, true, true),
+      (concord, false, false),
+      (_coreInterface(), false, true),
+    ]) {
+      final container = await _pumpCoreManager(tester, core);
+      container.read(strictModeProvider.notifier).value = !strict || !reported;
+
+      coreEventManager.sendEvent(
+        CoreEvent(
+          type: CoreEventType.guard,
+          data: GuardStatus(
+            state: GuardState.protected,
+            strict: reported,
+          ).toJson(),
+        ),
+      );
+      await tester.pump();
+
+      expect(container.read(coreGuardStateProvider), GuardState.protected);
+      expect(container.read(strictModeProvider), strict);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
   });
 
   testWidgets('connections still open close once the core is gone', (
@@ -515,6 +576,24 @@ void main() {
       ['alpha.test', 'beta.test'],
     );
     expect(container.read(dnsQueryCountProvider), 2);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a guard event says whether a restart comes up blocked', (
+    tester,
+  ) async {
+    final container = await _pumpCoreManager(tester, _coreInterface());
+    for (final missing in [true, false]) {
+      coreEventManager.sendEvent(
+        CoreEvent(
+          type: CoreEventType.guard,
+          data: {'state': 'off', if (missing) 'noBootGuard': true},
+        ),
+      );
+      await tester.pump();
+      expect(container.read(noBootGuardProvider), missing);
+    }
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

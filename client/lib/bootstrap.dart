@@ -5,6 +5,7 @@ import 'package:fl_clash/common/boot_guard.dart';
 import 'package:fl_clash/common/boot_record.dart';
 import 'package:fl_clash/common/color_seeds.dart';
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/common/file_drop.dart';
 import 'package:fl_clash/common/launch.dart';
 import 'package:fl_clash/common/migration.dart';
 import 'package:fl_clash/common/release_version.dart';
@@ -47,6 +48,9 @@ class Bootstrap {
     windowPort = window;
     trayPort = appTray;
     navigationPort = navigation;
+    if (system.isMacOS || system.isWindows) {
+      fileDropPort = FileDrop();
+    }
     return _initData(version, concordCore);
   }
 

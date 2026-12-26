@@ -1948,6 +1948,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get turnOn => 'オンにする';
 
   @override
+  String get turningOn => 'オンにしています…';
+
+  @override
+  String get turningOff => 'オフにしています…';
+
+  @override
   String get turnOff => 'オフにする';
 
   @override
@@ -2024,6 +2030,31 @@ class AppLocalizationsJa extends AppLocalizations {
   String networkRequestFailed(Object detail) {
     return 'ネットワークリクエストに失敗しました：$detail';
   }
+
+  @override
+  String get noRouteStopped => '接続されていません。接続してから再試行してください';
+
+  @override
+  String get noRouteStarting => 'まだ接続が完了していません。接続後に再試行してください';
+
+  @override
+  String get noRouteGuarded => 'キルスイッチがネットワークを遮断しています。接続し直してから再試行してください';
+
+  @override
+  String get noRouteStrict => '厳格モードがネットワークを遮断しています。接続するか、一時的に直接接続を許可してください';
+
+  @override
+  String get noRouteRedirected =>
+      'サーバーが別のアドレスに転送したため、直接接続しませんでした。接続してから再試行してください';
+
+  @override
+  String get directRefreshConfirm => '接続せずに更新すると、プロバイダーに実際の IP が見えます。';
+
+  @override
+  String get directUpdateCheckConfirm => '接続せずに確認すると、GitHub に実際の IP が見えます。';
+
+  @override
+  String get goDirectOnce => '今回だけ直接接続';
 
   @override
   String get invalidBackupFile => '無効なバックアップファイル';
@@ -3044,6 +3075,13 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get importConfigInvalid => 'このファイルはインポートできる設定ではありません';
+
+  @override
+  String get profileContentEmpty => 'サブスクリプションの内容が空です';
+
+  @override
+  String get profileContentWebPage =>
+      '取得したのはウェブページで、サブスクリプションではありません。リンクを確認してください';
 
   @override
   String get importConfigReplaceTip =>
@@ -4159,6 +4197,14 @@ class AppLocalizationsJa extends AppLocalizations {
   String get noServers => 'サーバーはまだありません。';
 
   @override
+  String get noSupportedNodes => 'このサブスクリプションのノードはどれも対応していません';
+
+  @override
+  String skippedNodes(int count) {
+    return '対応していないノード $count 件をスキップしました';
+  }
+
+  @override
   String get mintyxDeploy => 'Mintyx でデプロイ';
 
   @override
@@ -4170,6 +4216,10 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get guardBlockedDesc => 'トンネルの準備ができていないため、すべての通信を止めています。';
+
+  @override
+  String get serverGone =>
+      '使用中のサーバーがサブスクリプションから消えたため、通信を止めています。別のサーバーを選んでください。';
 
   @override
   String get guardExposedDesc =>
@@ -4267,6 +4317,24 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get strictNeedsAdmin => '変更はありません。厳格モードではこの操作に管理者の承認が必要です。';
+
+  @override
+  String get reconnect => '再接続';
+
+  @override
+  String get runReconnecting => '再接続中…';
+
+  @override
+  String get runReconnectingBlocked => '通信を遮断中、再接続しています…';
+
+  @override
+  String get runLost => '再接続できませんでした';
+
+  @override
+  String get runLostBlocked => '通信を遮断中、再接続できませんでした';
+
+  @override
+  String get reconnectNeedsAdmin => '再接続には管理者の承認が必要です';
 
   @override
   String get guardHeld => '接続するまで遮断中';
@@ -4369,6 +4437,13 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get protectionPausedDesc => '再起動後も通信は直接出ていきます。接続すると保護を再開します。';
+
+  @override
+  String get restartUnguarded => '再起動後は接続するまで遮断されません';
+
+  @override
+  String get restartUnguardedDesc =>
+      '再起動後、接続するまで通信は直接出ていき、実際の IP が見えます。Myntra を「アプリケーション」フォルダに置いて一度接続すると、起動時も遮断するようになります。';
 
   @override
   String get connect => '接続';
@@ -10122,10 +10197,32 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get panelFilesDropFolder =>
+      'フォルダはそのままではアップロードできません。1つのファイルに圧縮してからドラッグしてください。';
+
+  @override
+  String get panelFilesDropShortcut => 'これはショートカットです。元のファイルをドラッグしてください。';
+
+  @override
+  String get panelFilesDropMissing => 'ファイルが元の場所にありません。';
+
+  @override
+  String panelFilesDropSkipped(int count) {
+    return '$count 件はアップロードされませんでした。送れるのは普通のファイルだけです。';
+  }
+
+  @override
   String get panelFilesKeepBoth => '名前を変えて送る';
 
   @override
   String get panelFilesWaiting => '待機中';
+
+  @override
+  String get panelFilesInterrupted =>
+      '途中で接続が切れました。中途半端なファイルは残りません。接続が戻ると最初からやり直します。';
+
+  @override
+  String get panelFilesCancelled => '中止しました。中途半端なファイルは残りません。';
 
   @override
   String get panelFilesUploaded => 'アップロードしました';
@@ -10175,6 +10272,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get panelFilesTextTooLarge => '文字が多すぎます。ここで保存できるのは 1 MB までです。';
+
+  @override
+  String get panelFilesSaveTip => '保存すると、サーバー上のこのファイルはすぐにあなたの内容に置き換わります。';
 
   @override
   String get panelReachShort => '中国からの到達性';

@@ -11,6 +11,7 @@ import 'package:fl_clash/providers/panel_desk.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/profiles/panel/common.dart';
 import 'package:fl_clash/views/profiles/panel/software/files_details.dart';
+import 'package:fl_clash/views/profiles/panel/software/files_drop.dart';
 import 'package:fl_clash/views/profiles/panel/software/files_editor.dart';
 import 'package:fl_clash/views/profiles/panel/software/files_entries.dart';
 import 'package:fl_clash/views/profiles/panel/software/files_icon.dart';
@@ -24,7 +25,7 @@ import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path/path.dart' show posix;
+import 'package:path/path.dart' show basename, posix;
 
 /// How many folders back show at once, before the server is asked again.
 const _keptFolders = 8;
@@ -386,6 +387,43 @@ class _PanelFilesViewState extends ConsumerState<PanelFilesView> {
     _transfers.download(path);
   }
 
+  bool _takesDrop(String? into) {
+    final folder = into == null ? _path : posix.join(_path, into);
+    final overview = panelOverviewProvider(_serverId);
+    return PanelInWindow.isFrontOf(context) &&
+        !(ref.exists(overview) && ref.read(overview).hasError) &&
+        ref.read(panelFolderProvider(_serverId, _path)).hasValue &&
+        !isPanelKernelPath(folder) &&
+        !_busy.contains(folder);
+  }
+
+  Future<void> _receive(String? into, List<String> paths) async {
+    final folder = into == null ? _path : posix.join(_path, into);
+    final (:files, :issues) = await sortPanelDrop(paths);
+    if (!mounted) {
+      return;
+    }
+    if (issues.isNotEmpty) {
+      _say(PanelDropIssue.note(currentAppLocalizations, issues));
+    }
+    if (files.isEmpty) {
+      return;
+    }
+    var inside = into == null
+        ? ref.read(panelFolderProvider(_serverId, folder)).value
+        : null;
+    if (inside == null &&
+        !await _run(folder, () async {
+          final api = await ref.read(panelApiProvider(_serverId).future);
+          inside = await api.folder(folder);
+        })) {
+      return;
+    }
+    await _send(folder, inside!.entries, [
+      for (final file in files) (file: file, name: basename(file.path)),
+    ]);
+  }
+
   Future<void> _upload() async {
     final folder = _path;
     final picked = <({File file, String name})>[];
@@ -399,12 +437,21 @@ class _PanelFilesViewState extends ConsumerState<PanelFilesView> {
     if (picked.isEmpty || !mounted) {
       return;
     }
-    final here = {
-      for (final entry
-          in ref.read(panelFolderProvider(_serverId, folder)).value?.entries ??
-              const <PanelFileEntry>[])
-        entry.name: entry,
-    };
+    await _send(
+      folder,
+      ref.read(panelFolderProvider(_serverId, folder)).value?.entries ??
+          const [],
+      picked,
+    );
+  }
+
+  /// Uploads [picked] to [folder], asking first about names [entries] has.
+  Future<void> _send(
+    String folder,
+    List<PanelFileEntry> entries,
+    List<({File file, String name})> picked,
+  ) async {
+    final here = {for (final entry in entries) entry.name: entry};
     final given = <String>{};
     bool taken(String name) =>
         here.containsKey(name) ||
@@ -597,6 +644,7 @@ class _PanelFilesViewState extends ConsumerState<PanelFilesView> {
     PanelFolder folder, {
     required bool narrow,
     required bool writable,
+    required String? dropInto,
   }) {
     final l = context.appLocalizations;
     final path = _path;
@@ -640,6 +688,7 @@ class _PanelFilesViewState extends ConsumerState<PanelFilesView> {
                     key: ValueKey((path, _grid)),
                     entries: entries,
                     selected: _selected,
+                    dropInto: dropInto,
                     isBusy: (entry) => _busy.contains(_pathOf(entry)),
                     grid: _grid,
                     compact: narrow,
@@ -694,8 +743,16 @@ class _PanelFilesViewState extends ConsumerState<PanelFilesView> {
       serverId: _serverId,
       value: folder,
       onRetry: _refresh,
-      builder: (folder) =>
-          _buildFolder(folder, narrow: narrow, writable: writable),
+      builder: (folder) => PanelFileDropArea(
+        takes: _takesDrop,
+        onDrop: (into, paths) => unawaited(_receive(into, paths)),
+        builder: (_, spot) => _buildFolder(
+          folder,
+          narrow: narrow,
+          writable: writable,
+          dropInto: spot?.into,
+        ),
+      ),
     );
   }
 

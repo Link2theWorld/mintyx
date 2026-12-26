@@ -7,6 +7,8 @@ on:
     paths:
       - .github/workflows/concord.yaml
       - concord
+      - core/cmd/repair/**
+      - core/killswitch/**
       - lib/common/path.dart
       - lib/core/**
       - lib/main_concord.dart
@@ -159,6 +161,10 @@ jobs:
           choco install innosetup nasm unzip --yes --no-progress
           printf '%s\n' 'C:/ProgramData/chocolatey/bin' 'C:\Program Files\NASM' >> "$GITHUB_PATH"
           rustup toolchain install 1.100.0 --profile minimal
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
@@ -170,3 +176,7 @@ jobs:
         run: |
           setup=(dist/*-setup.exe)
           dart tool/package.dart verify-concord-installer "${setup[0]}"
+      - name: Remove a portable copy
+        run: |
+          zip=(dist/*-portable.zip)
+          dart tool/package.dart verify-concord-portable "${zip[0]}"

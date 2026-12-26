@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"math/rand/v2"
 	"net"
 	"net/netip"
 	"os"
@@ -27,7 +28,25 @@ const (
 	bootRules  = "/Library/Application Support/Myntra/boot-guard.conf"
 	// The Concord edition's Core, wherever its app is.
 	concordCore = "concord"
+	// Clear of the numbers accounts use, as in services/helper.
+	coreGroupBase = 1_950_000_000
+	coreGroupSpan = 100_000_000
 )
+
+var coreGroup uint32
+
+// The real group stays, since the Core hands files back to it.
+func joinCoreGroup() error {
+	if os.Geteuid() != 0 {
+		return nil
+	}
+	group := coreGroupBase + rand.Uint32N(coreGroupSpan)
+	if err := syscall.Setegid(int(group)); err != nil {
+		return fmt.Errorf("killswitch: a group of the Core's own: %w", err)
+	}
+	coreGroup = group
+	return nil
+}
 
 var tokenPattern = regexp.MustCompile(`(?m)^Token\s*:\s*(\d+)`)
 
@@ -46,9 +65,8 @@ func pfctl(stdin string, args ...string) (string, error) {
 	return out.String(), nil
 }
 
-// The core runs setuid root, which is what lets its own sockets pass; an agent
-// running as the user does not.
-func rules(tun *net.Interface, lan []netip.Prefix, root bool) string {
+// Root alone would let out every daemon that names the adapter itself.
+func rules(tun *net.Interface, lan []netip.Prefix, core uint32) string {
 	var b strings.Builder
 	// With state, pf passes a TCP connection by its first packet alone, which
 	// would cut every older one between two programs on this Mac.
@@ -56,8 +74,8 @@ func rules(tun *net.Interface, lan []netip.Prefix, root bool) string {
 	if tun != nil {
 		fmt.Fprintf(&b, "pass out quick on %s all\n", tun.Name)
 	}
-	if root {
-		fmt.Fprintf(&b, "pass out quick proto { tcp udp } user root\n")
+	if core != 0 {
+		fmt.Fprintf(&b, "pass out quick proto { tcp udp } user root group %d\n", core)
 	}
 	for _, server := range dhcpServers {
 		if server.Addr().Is6() {
@@ -75,23 +93,38 @@ func rules(tun *net.Interface, lan []netip.Prefix, root bool) string {
 	return b.String()
 }
 
-// Strict mode boots into the hold, which lets no root process through.
-func engage(tun *net.Interface, lan []netip.Prefix, strict bool) error {
-	return load(rules(tun, lan, true), lan, !strict)
+func engage(tun *net.Interface, lan []netip.Prefix, _ bool) error {
+	return load(rules(tun, lan, coreGroup), lan)
 }
 
 func hold(lan []netip.Prefix) error {
-	return load(rules(nil, lan, false), lan, false)
+	return load(rules(nil, lan, 0), lan)
 }
 
-func load(ruleset string, lan []netip.Prefix, bootRoot bool) error {
+func admit(lan []netip.Prefix) error {
+	if coreGroup == 0 {
+		return nil
+	}
+	current, err := pfctl("", "-a", anchor, "-s", "rules")
+	if err != nil || !blocks(current) {
+		return err
+	}
+	_, err = pfctl(rules(nil, lan, coreGroup), "-a", anchor, "-f", "-")
+	return err
+}
+
+func blocks(ruleset string) bool {
+	return strings.Contains(ruleset, "block return out quick all\n")
+}
+
+func load(ruleset string, lan []netip.Prefix) error {
 	if _, err := pfctl(ruleset, "-a", anchor, "-f", "-"); err != nil {
 		return err
 	}
 	if err := enable(); err != nil {
 		return err
 	}
-	return installBootGuard(lan, bootRoot)
+	return installBootGuard(lan)
 }
 
 func enable() error {
@@ -109,16 +142,16 @@ func enable() error {
 	return os.WriteFile(tokenFile, []byte(match[1]), 0o600)
 }
 
-func open(lan []netip.Prefix, strict bool) error {
+func open(lan []netip.Prefix, _ bool) error {
 	if _, err := pfctl("", "-a", anchor, "-F", "all"); err != nil {
 		return err
 	}
-	return installBootGuard(lan, !strict)
+	return installBootGuard(lan)
 }
 
 // pf forgets every rule at a restart, so launchd loads the block back at boot.
 // It skips an app that is gone, since a deleted app has no way to lift it.
-func installBootGuard(lan []netip.Prefix, root bool) error {
+func installBootGuard(lan []netip.Prefix) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrNoBootGuard, err)
@@ -127,7 +160,7 @@ func installBootGuard(lan []netip.Prefix, root bool) error {
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrNoBootGuard, err)
 	}
-	if err := writeRootFile(bootRules, rules(nil, lan, root)); err != nil {
+	if err := writeRootFile(bootRules, rules(nil, lan, 0)); err != nil {
 		return fmt.Errorf("%w: %v", ErrNoBootGuard, err)
 	}
 	if err := writeRootFile(bootDaemon, launchDaemon(bootScript(core))); err != nil {
@@ -175,6 +208,23 @@ func installed() (bool, error) {
 		return false, nil
 	}
 	return err == nil, err
+}
+
+func bootGuardMissing() bool {
+	return !blocksAtBoot(bootDaemon, bootRules)
+}
+
+func blocksAtBoot(daemonPath, rulesPath string) bool {
+	daemon, err := os.ReadFile(daemonPath)
+	if err != nil {
+		return false
+	}
+	return exists(rulesPath) && (exists(bootCore(string(daemon))) || exists(strictFlag))
+}
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 func removeBootGuard() error {

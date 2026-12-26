@@ -92,6 +92,7 @@ void _usage(ArgParser parser) {
     ..writeln(
       '       dart tool/package.dart verify-concord-installer <setup.exe>',
     )
+    ..writeln('       dart tool/package.dart verify-concord-portable <zip>')
     ..writeln('       dart tool/package.dart keygen --out <file>')
     ..writeln()
     ..writeln('Platform: the host platform (default) or android.')
@@ -536,6 +537,15 @@ Future<void> main(List<String> arguments) async {
         );
       }
       await verifyConcordInstaller(p.absolute(arguments[1]));
+      return;
+    }
+    if (arguments.firstOrNull == 'verify-concord-portable') {
+      if (!Platform.isWindows || arguments.length != 2) {
+        throw const PackageError(
+          'Pass one portable zip on a disposable Windows host',
+        );
+      }
+      await verifyConcordPortable(p.absolute(arguments[1]));
       return;
     }
     if (arguments.firstOrNull == 'keygen') {

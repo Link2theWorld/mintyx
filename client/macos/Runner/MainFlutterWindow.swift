@@ -3,6 +3,7 @@ import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
     private var hiddenAtLaunch = false
+    private var fileDrop: FileDropChannel?
 
     override func awakeFromNib() {
         let flutterViewController = FlutterViewController()
@@ -26,6 +27,11 @@ class MainFlutterWindow: NSWindow {
         DefaultBrowserChannel.register(with: flutterViewController.engine.binaryMessenger)
         PrivacyChannel.register(with: flutterViewController.engine.binaryMessenger)
         RootCertificateChannel.register(with: flutterViewController.engine.binaryMessenger)
+        fileDrop = FileDropChannel(
+            messenger: flutterViewController.engine.binaryMessenger,
+            view: flutterViewController.view
+        )
+        registerForDraggedTypes([.fileURL])
         super.awakeFromNib()
     }
     override public func order(_ place: NSWindow.OrderingMode, relativeTo otherWin: Int) {
@@ -35,5 +41,28 @@ class MainFlutterWindow: NSWindow {
             hiddenAtLaunch = true
             setIsVisible(false)
         }
+    }
+}
+
+/// The window itself takes the drags, so no view has to lie over Flutter's.
+extension MainFlutterWindow: NSDraggingDestination {
+    func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        fileDrop?.entered(sender) ?? []
+    }
+
+    func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        fileDrop?.updated(sender) ?? []
+    }
+
+    func draggingExited(_ sender: NSDraggingInfo?) {
+        fileDrop?.left()
+    }
+
+    func draggingEnded(_ sender: NSDraggingInfo) {
+        fileDrop?.left()
+    }
+
+    func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        fileDrop?.dropped(sender) ?? false
     }
 }

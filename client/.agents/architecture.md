@@ -239,8 +239,9 @@ can write the executable or its folder (the portable zip, a folder the user pick
 gain SYSTEM without passing either host check. Only a new registration is checked; one made before the check keeps
 running from where it was registered. A portable app uses no Helper registered for another folder, since
 `HelperClient` and the Helper each require the other beside it, so authorizing TUN registers the service from the
-portable folder instead, even where Myntra is installed. The portable zip has no uninstaller, so deleting it leaves the
-registration until `MyntraHelperService.exe uninstall` runs as an administrator.
+portable folder instead, even where Myntra is installed. Concord's portable zip carries `Uninstall Myntra.exe` for that
+registration (see Concord's Kill Switch); the standard edition's zip has none, so deleting it leaves the registration
+until `MyntraHelperService.exe uninstall` runs as an administrator.
 
 Closing the same-account case requires limiting what a hijacked Core can do. Keeping the main Core unprivileged and
 moving host changes into narrow platform helpers requires architectural work, but need not introduce repeated prompts
@@ -309,6 +310,14 @@ callers must not try to reuse a closed platform implementation.
   pass, until it has consumed the latest revision, so the newest start intent wins. A caller that just authorized the
   Core passes `relaunch`, and a worker it joins starts the Core process again before its next pass, since the launch
   path it resolved can predate the installed copy.
+- A Concord run whose Core dies comes back by itself. `RecoveryAction` asks `restartCore()` for it at once, then after
+  1, 4 and 10 seconds, and then gives up with the reason; a run that holds for a minute starts the count over. It owns
+  no process: `runRecoveryProvider` says only `reconnecting` or `gaveUp`, and `wantsRunning` counts a lost run as
+  wanted. A stop and the app exit cancel it, and `fullSetup()` starts it over on the profile just picked; either way a
+  late result of an older try is ignored. A try never asks for an administrator, only the user's press does. While a
+  run's block stands `ConcordLauncher` starts no Core past the Helper: an installer removes the Helper first, and a Core
+  the app started by itself then would hold the file the installer is about to replace. The other editions leave the
+  restart to the user.
 - The provider is an orchestration and presentation layer, not a process owner. Platform lifecycle code remains responsible
   for determining whether a Core process/service is actually running.
 
@@ -373,13 +382,15 @@ The kill switch (`core/killswitch`) also holds the machine from boot until Myntr
   a TUN) under `/Library/Application Support/Myntra` and a LaunchDaemon that loads it with `pfctl` at boot. Both are
   written root-owned, and refused in a directory another account can write, since launchd runs the script as root.
   The script skips once the app's Core is gone (for the installed copy, the bundled Core it records), so a deleted
-  app cannot leave the machine blocked at every boot.
+  app cannot leave the machine blocked at every boot. `killswitch.BootGuardMissing` asks the same as the script: with no
+  boot block, because Myntra never connected, runs from its disk image or could not write the files, traffic goes out
+  directly after a restart. `GuardStatus.noBootGuard` carries it to `restartUnguardedProvider`, which Home and the
+  Protection settings show; Windows and Concord never set it.
 - A deliberate stop (`listener.stop`, also sent as the app starts without a run and as it quits) calls
   `killswitch.Open`: traffic flows until a restart, which comes up blocked again. A Core that dies still leaves the
   block in place. One that exits while a run is up (`SIGTERM`, or its host's pipe closing) first swaps in the hold
-  (`holdRunAtExit`), since the run's permit for the Core outlives it: in the standard edition on macOS that is
-  `user root`, which would pass every root process. An open that fails reports `blocked` and leaves the block as it is,
-  never falling back to a release.
+  (`holdRunAtExit`), since the run's permit for the Core outlives it. An open that fails reports `blocked` and leaves
+  the block as it is, never falling back to a release.
 - `AppSettingProps.protectionPaused` reaches the Core through `core.guardPause`, which `CoreAction.initCore` sends on
   every connect. While paused, a stop calls `killswitch.Release`, which also removes the boot block, and startup
   skips `autoRun`. The setting is a file the user, and so any agent, can write, so the Core takes a pause only once
@@ -421,7 +432,7 @@ while the file and every directory above it are root's alone. A record the Core 
   Inno also deletes the key in case the Core is already gone.
 - While it is on, a stop, and the `core.guardPause(false)` that `initCore` sends to every Core that connects, hold the
   block with `killswitch.Block`, which lets even the Core through no longer: the Windows set has no Core permit and the
-  macOS one no `user root` pass. That hold is also what a restart brings back, since a running Core's permit goes in
+  macOS one no pass for its group. That hold is also what a restart brings back, since a running Core's permit goes in
   without the persistent flag on Windows and the macOS boot rules are the hold; the boot script runs while the record
   exists even if the Core was moved away. `core.guardPause(true)` is refused with `strict_pause_refused`, and
   `core.lanAllowList` keeps only entries inside the cap, returning the rest as `strict_lan_refused` in the form the app
@@ -441,11 +452,18 @@ program can bind the client ports 68 and 546 and would otherwise reach any addre
 waits for the broadcast rebind. On Windows the Core is matched by its app ID and by `FWPM_CONDITION_ALE_USER_ID`
 against a descriptor granting SYSTEM and elevated administrators only, so a copy of `MyntraCore.exe` the user starts is
 blocked like any other program; wf takes that descriptor in absolute form and fails `FwpmFilterAdd` with "parameter is
-incorrect" on a self-relative one. On macOS the standard edition's Core passes as `user root`.
-Concord's passes as `user root group <n>`: the Helper picks a group no account uses when it starts, gives it to the Core
-it spawns as the effective one, and names it in the running rules only (`core_bypass_gid`), so another root daemon that
-names the adapter itself is blocked too. The boot rules let no Core out, strict or not. That holds a daemon that does not
-know of Myntra; one that does can still take the group or clear the rules, as root can.
+incorrect" on a self-relative one. On macOS the Core passes as `user root group <n>`, a group no account uses that only
+the running rules name, so another root daemon that names the adapter itself is blocked too. Concord's Helper picks it
+when it starts and gives it to the Core it spawns as the effective one (`core_bypass_gid`). The standard edition has no
+Helper on macOS, so its setuid Core takes one itself (`killswitch.JoinCoreGroup`) before it opens a socket: pf reads the
+group a socket was opened under, and macOS changes it for the whole process at once. Its real group stays the user's,
+which `core/ownership_unix.go` hands files back to. The boot rules let no Core out, strict or not. That holds a daemon
+that does not know of Myntra; one that does can still take the group or clear the rules, as root can.
+
+A standard Core therefore starts outside the block a boot or an earlier Core left, whose rules name no group or another
+one. Its first run puts in its own rules, group and all, in one `pfctl` load, which pf swaps whole. Applying a config
+checks its nodes before that, so `admitCore` first loads the block with this Core's permit and no TUN over one that is
+in place. It leaves the hold of strict mode and Concord's block alone until a run starts.
 
 Because the Core passes, lockdown sets `disable-icmp-forwarding`. With forwarding on, mihomo answers a ping to a real
 address by pinging it from the Core through the physical adapter (`PrepareConnection` in
@@ -544,8 +562,7 @@ Known gaps, where traffic still leaves outside the block or the block opens with
 - Strict mode turns on with no prompt, so any program can leave the machine offline until an administrator lets it
   out. Its administrator prompts are only as strong as the person answering them: the Windows one names MyntraCore
   and not the action, and an administrator credential the system still caches, such as `sudo` in the same terminal,
-  lets a program run the flags with no prompt at all. While a run of the standard edition is up on macOS
-  every root process passes, as before.
+  lets a program run the flags with no prompt at all.
 - Windows Shut down with Fast Startup resumes the kernel instead of booting it, so a permit that lasts until a restart
   can outlast it; Restart always drops it.
 - Nodes are the user's to add, so an agent can add one on a server it controls, and the Core dials every node from
@@ -639,6 +656,17 @@ Concord has no block of its own, so on Windows and macOS its edition's Helper ke
   and opens only on the user's stop. A Core that dies reads as `blocked`, since the Helper checks that the TUN exists.
   A start that fails behind a block stays on in the app, so its button is what opens it. While a run lasts the guard
   is read every five seconds and put back if something lifted it.
+- Turning strict mode on publishes the Helper's answer to the `strict` request at once, and engages or holds again only
+  where that answer is not already the block an engage or a hold would set. A Helper that gives no answer leaves strict
+  mode as last seen, since every status `ConcordRunGuard` publishes reaches `strictModeProvider`.
+- Each look at WSL's Hyper-V firewall starts a PowerShell, about half a second, so a request that sets the block looks
+  once: `wsl::protect` gives back the status the answer carries.
+  Requests to the Helper's block run one at a time, so nothing the Core after a crash waits for looks at WSL at all: the
+  Helper's own hold as the old Core goes (`hold_without_core`) and the `lan` request, whose answer leaves WSL out and
+  `ConcordRunGuard` then keeps what it last heard.
+- A run its Core lost reads as blocked on Home and in the tray (`lostRunBlockedProvider`) only while the Helper says the
+  block stands. The guard is read as the Core dies and every five seconds after, also for a block a failed run left, and
+  `coreGuardStateProvider` keeps its answer with no Core connected.
 - The Helper builds in two editions, picked by `CORE_NAME`. Concord's is `MyntraConcordHelper`, a Windows service or
   a launchd daemon that runs from root-owned copies of itself and the Core in
   `/Library/Application Support/Myntra Concord`. An app update makes those copies stale, so the next start installs
@@ -648,16 +676,75 @@ Concord has no block of its own, so on Windows and macOS its edition's Helper ke
   other's, which a launch, a stop and a quit leave alone. On macOS the boot script tells whose it is by the file name of
   the Core it waits for. Starting a run takes it over. Each Windows uninstaller leaves
   the block and strict mode while the other edition's service exists.
+- pf tells nobody when its rules change, so while a block should stand Concord's Helper on macOS asks `/dev/pf` ten
+  times a second whether it still does (`start_watchdog` in `killswitch/macos.rs`). That starts no process: `pfctl` runs
+  only once the answer moves, or every two seconds where pf gives none. A block that no longer stands is loaded again
+  ahead of whatever rules are there, which stay, and every pf state is dropped, as pf cannot tell which came up
+  meanwhile: open connections, the Core's too, start over. After five restores each next one waits, five seconds and
+  then twice as long every time up to a minute, for it and the app's own engage alike, and the status says `exposed`
+  until then. A quiet minute starts the count over. `Kept` is the block it goes by; opening or releasing the block
+  clears it. `--release-kill-switch` runs in a process of its own, so it removes the boot script before it empties the
+  anchor, and the watchdog leaves a block with no boot script alone.
+- Concord's portable zip has no `unins000.exe`. `planZip` adds `Uninstall Myntra.exe`, which is the repair tool
+  (`core/cmd/repair`) under another name: beside a `MyntraConcordHelper.exe` and no `unins000.exe` it runs that Helper's
+  `uninstall` and `--release-kill-switch`, in the order of `concord.iss`, stops at the first that fails, and reads the
+  filters and the strict record back before it reports success. A Helper registered from another folder that still
+  holds its app belongs to another copy (`plan.Uninstall`): Concord's keeps everything, the standard edition's keeps
+  the block and strict mode. It never ends the app, only asks for it to be quit. Anywhere else the same program is
+  `MyntraRepair`, which lifts everything and deletes either edition's service once its program or app is gone.
 - A guarded run pins the profile's rules as the standard edition does (`routeConcordProfile`), so its own `DIRECT` rules
-  are dropped. Only the unguarded local proxy keeps them in rule mode.
+  are dropped. Only the unguarded local proxy keeps them in rule mode. What the Core reaches past those rules keeps only
+  servers too: a `Myntra` group of the profile's own, groups no rule names, whose members the Core tests all the same,
+  and nested subscriptions, whose nodes it looks a name up among before any group, so none of them keeps a name those
+  rules end at. Only what a server is dialled through may still leave directly.
+- Concord has no `Safeguard` group. Where the profile refuses anything, `routeConcordProfile` puts the domains an
+  identity page runs its checks from (`_identityChecks`) ahead of its rules, since ad lists block them. They leave where
+  a domain rule sends claude.ai, or else by the server in use. A rule set that names claude.ai cannot be read here.
+- The Core has a group go by its first member once the pick is gone, which would change the exit unasked.
+  `ConcordPickedServers` keeps a hash of all a picked server is defined by but its name, per profile, in
+  `picked-servers.json` in the Core's home, and carries the pick over to whatever name that server has after an update.
+  The same name with other details is still the pick; a new name with new details is another server. Where the pick is
+  gone, `holdMissingPicks` puts the hidden `Myntra Blocked` group, which only refuses, first in the group Home goes by,
+  so nothing leaves until the person picks. Home and the tray read that as `serverGoneProvider`, and the saved pick
+  stays, so the server is used again if it comes back. Groups Home has no list for follow Home's pick instead. What a
+  nested subscription brings is known only once it loads, so a pick there refuses until then. All of it is in the config
+  before the Core takes that, so a live change never passes through another server, and it counts only from that apply
+  on, so a profile that fails leaves the picks as they were. The Go core has none of this.
 - `lockConcordNetwork` is `lockdownRaw` for Concord: it overrides the profile's TUN and DNS, turns IPv6 off and drops
   the keys that open another way in or out.
+- A profile starts without the nodes the Core cannot run. `ConcordApplyReport` tells them by the warning's `code`,
+  `proxy_quarantined` and the group codes that follow from it, and refuses a profile over any other warning, over
+  having no server left, and over a group that would go out directly without them.
+- A run goes on under its next profile: the Core takes a config live and keeps a TUN whose settings stay, so
+  `ConcordService._apply` only ends the connections that profile would carry another way (`ConcordRunChange`), and does
+  not apply one equal to the profile in use. The engine stops to open or close the TUN, after a fault, or when a run
+  without the TUN loses a node, and then with the next profile already built and validated. The block stands throughout:
+  an engage replaces it in one step, and a failure ends in `hold`.
 - Without a ready Helper the edition stays a local proxy and Home does not claim protection.
+- Two more things leave a guarded run directly on purpose: the tests of a group a server is dialled through, which fetch
+  the group's own `url`, and, while the profile has no server, the download of the lists that bring the first ones.
+- Renaming nested nodes misses some, such as one with both `Name` and `name`, and the Core passes over a rule whose end
+  cannot carry the traffic and goes direct past the last one. So a guarded run refuses through `concordRefusalGroup`, a
+  hidden group of `REJECT` with a random name, in the LAN rules and after the app's groups. The name stays for the whole
+  process, since configs are compared, and lists, connections and logs never show it. `MATCH,REJECT` stays last, because
+  the target of the last `MATCH` is read as Home's group.
+- The Core looks a name up in `hosts` once for the rules and again to dial, each time taking one of its addresses, so an
+  entry could match a direct rule and go elsewhere. A guarded run keeps only the addresses of its servers' own names,
+  which the Core needs to dial them, and sends all other traffic to those names to Home's group or refuses it. Servers
+  in a downloaded list are not known then, so they lose theirs.
 - A guarded run leaves the mixed port closed (`localPortClosedProvider`), so no program finds a proxy here. The local
   port switch or the system proxy opens it, live. Without the TUN it is the only way in, so
   `SetupAction._effectivePatchConfig` keeps it open then. Whether a run is up is `ConcordService.running`, never the
   port. The app's own requests take an open port, else the ordinary way while the block reads `protected`
-  (`ConcordService.tunnelsTraffic`), and otherwise fail in `FlClashHttpOverrides` rather than go out directly.
+  (`ConcordService.tunnelsTraffic`), and otherwise fail in `FlClashHttpOverrides` rather than go out directly, with a
+  `NoRouteException` whose reason `networkErrorMessage` puts into words.
+- Three of the app's downloads can go out directly with no run up. A subscription being added always has
+  (`directOnboarding`). A refresh and an update check do only at the user's own tap, once `CommonAction.confirmDirect`
+  has told them who will see their real IP; a batch asks once. The consent is an argument passed down to that request,
+  never state: `Request` gives it a client of its own that reaches only the named servers, asks `noRouteFor` again at
+  every hop, takes a run that has come up since, refuses a redirect to another server, and is closed afterwards. Strict
+  mode, a block that stands and a run still coming up refuse without asking. Automatic refreshes and update checks skip
+  quietly until a run is up.
 - The macOS Helper answers only the app it was installed from, by the program the kernel names for the caller, as the
   standard edition's Core does; the Windows Helper checks the caller's image the same way. Known gap: a program of that
   account that can rewrite the app or load code into it still gets in. Closing that takes a Developer ID signature the
@@ -2100,6 +2187,21 @@ managed by `lib/providers/panel.dart`). Each server uses one of two transports (
   (`PanelApi` in `lib/common/panel_client.dart`) for panels exposed publicly, with the same certificate pin applied to
   subscription downloads under that panel's origin and path prefix (`request.dart`).
 
+The server desktop's Files app (`lib/views/profiles/panel/software/files*.dart`) goes through the panel's `api/files`
+endpoints rather than SFTP: the key the deployer pairs is `restrict,port-forwarding,permitopen="<panel address>"` for an
+account with no shell, so sshd refuses it an SFTP subsystem. Those endpoints run as the panel, hence as root, and are
+where a save or an upload is made whole before it takes a file's name and mode, a link is removed without being
+followed, and a name that is not UTF-8 is escaped (`internal/hostfiles` in Mintyx). `PanelTransfers` outlives the window
+and queues two at a time, each over an SSH connection of its own. One the connection drops leaves no half file, asks
+for the overview so that an open desktop reconnects, and starts from the beginning again with the desktop's own
+backoff (`panelReconnectDelays`), or when the desktop is connected anew; what the panel turned down is not tried again
+by itself. `PanelDesk.stopTransfers` calls them off when the app quits, and waits a second at most.
+
+Files dragged in from the system reach it through `fileDropPort`, which only macOS and Windows have. The runner
+(`FileDropChannel.swift`, `file_drop.cpp`) must answer a drag at once, so it goes by Dart's last word on that drag and
+refuses until there is one; `lib/common/file_drop.dart` puts the drop to its target anew. `PanelFileDropArea` finds
+what lies there with a hit test, so a dialog, the editor or a window in front keeps files from it.
+
 A line is used on this computer (the banner after it is created, or its row menu) through `PanelActions.useLineHere`:
 the share link that `GET /api/clients/{id}/share` gives the visitor named `Myntra`, the one the deployer makes for this
 app, goes through `ProfilesAction.importShareLinks`, so a line Home already has is not added twice. No such visitor, a
@@ -2547,6 +2649,10 @@ nothing is shown natively) and `endSession` (Windows).
   calls `endSessionSaved`. A `WM_ENDSESSION` that ends the session (`wParam` true) dispatches the thread's messages,
   which runs engine tasks and so Dart, until that call lands or 2 s pass; a cancelled end returns at once. macOS and
   Linux ask the app to quit instead (`shouldTerminate`, `SIGTERM`).
+- An installer run by hand closes the app through Windows' Restart Manager: the same two messages with
+  `ENDSESSION_CLOSEAPP`, then half a minute of waiting for the process to end. The module raises `shouldTerminate` for
+  it, and the app leaves as for its own update, with no question and a run's block in place. The `WM_CLOSE` that
+  follows only hides a window whose close goes to the tray.
 - `getDisplays` and `getCursorPosition` replace `screen_retriever`. Coordinates have a top-left origin at the primary
   display, in the units `getBounds` uses. On Windows that is physical pixels over the window's current scale for the
   displays, the cursor and the window alike, so they compare directly; a display's own `scaleFactor` only tells what

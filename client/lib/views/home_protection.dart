@@ -25,6 +25,8 @@ class HomeProtection {
     required this.canReauthorize,
     required this.canAllowDirect,
     required this.canLockDown,
+    required this.recovery,
+    required this.canAbandon,
   });
 
   /// [status] is null until the Core first answers a run.
@@ -58,24 +60,46 @@ class HomeProtection {
         ? authorization.blocker(appLocalizations) ??
               (askAgain ? appLocalizations.coreNotAuthorized : null)
         : null;
+    final recovery = running
+        ? RecoveryPhase.none
+        : read(runRecoveryProvider.select((state) => state.phase));
     final canLockDown =
         running &&
         status?.state == GuardState.off &&
         read(systemLockdownReadableProvider);
-    final (tone, badge, alerts, title, detail, note) = _describe(
-      appLocalizations,
-      state: state,
-      running: running,
-      connecting: starting || running && !localProxy && status == null,
-      localProxy: localProxy,
-      hostOwnsTun: core.hostOwnsTun,
-      canLockDown: canLockDown,
-      opened: read(strictOpenedProvider),
-      paused: read(
-        appSettingProvider.select((state) => state.protectionPaused),
-      ),
-      unprotected: unprotected,
-    );
+    final connecting = starting || running && !localProxy && status == null;
+    final (
+      tone,
+      badge,
+      alerts,
+      title,
+      detail,
+      note,
+    ) = recovery != RecoveryPhase.none
+        ? _describeLostRun(
+            appLocalizations,
+            read(runRecoveryProvider),
+            blocked: read(lostRunBlockedProvider),
+            localProxy: localProxy,
+          )
+        : _describe(
+            appLocalizations,
+            state: state,
+            running: running,
+            connecting: connecting,
+            localProxy: localProxy,
+            hostOwnsTun: core.hostOwnsTun,
+            canLockDown: canLockDown,
+            opened: read(strictOpenedProvider),
+            paused: read(
+              appSettingProvider.select((state) => state.protectionPaused),
+            ),
+            unprotected: unprotected,
+            serverGone: running && read(serverGoneProvider),
+          );
+    final restartNote = !connecting && read(restartUnguardedProvider)
+        ? appLocalizations.restartUnguarded
+        : null;
     return HomeProtection._(
       running: running,
       starting: starting,
@@ -85,10 +109,39 @@ class HomeProtection {
       badgeAlerts: alerts,
       title: title,
       detail: detail,
-      note: refusal ?? note,
+      note: recovery == RecoveryPhase.none
+          ? refusal ?? note ?? restartNote
+          : note,
       canReauthorize: askAgain,
       canAllowDirect: strictStopped && state == GuardState.blocked,
       canLockDown: canLockDown,
+      recovery: recovery,
+      canAbandon:
+          recovery == RecoveryPhase.gaveUp &&
+          !strictStopped &&
+          read(lostRunBlockedProvider),
+    );
+  }
+
+  static (ProtectionTone, Glyph, bool, String, String, String?)
+  _describeLostRun(
+    AppLocalizations l,
+    RunRecoveryState recovery, {
+    required bool blocked,
+    required bool localProxy,
+  }) {
+    final gaveUp = recovery.phase == RecoveryPhase.gaveUp;
+    return (
+      gaveUp ? ProtectionTone.idle : ProtectionTone.busy,
+      blocked ? AppGlyphs.lock : AppGlyphs.warning,
+      gaveUp || !blocked,
+      recovery.phase.label(l, blocked: blocked),
+      blocked
+          ? l.guardBlockedDesc
+          : localProxy
+          ? l.localProxyUnprotectedDesc
+          : l.guardExposedDesc,
+      recovery.phase.label(l, blocked: blocked, reason: recovery.reason),
     );
   }
 
@@ -103,6 +156,7 @@ class HomeProtection {
     required bool opened,
     required bool paused,
     required bool unprotected,
+    required bool serverGone,
   }) {
     const idle = ProtectionTone.idle;
     const busy = ProtectionTone.busy;
@@ -113,6 +167,10 @@ class HomeProtection {
     const warning = AppGlyphs.warning;
     final local = l.localProxyUnprotectedDesc;
     if (connecting) return (busy, lock, false, l.connecting, '', null);
+    if (serverGone && state != GuardState.exposed) {
+      final gone = l.serverGone;
+      return (danger, warning, true, l.guardBlocked, gone, gone);
+    }
     if (localProxy) {
       return running
           ? (on, warning, true, l.connected, local, local)
@@ -204,6 +262,12 @@ class HomeProtection {
 
   /// The run has no kill switch, and Android's VPN settings can add one.
   final bool canLockDown;
+
+  /// Where a run its Core lost stands, over anything else there is to say.
+  final RecoveryPhase recovery;
+
+  /// The block of a lost run holds, and a disconnect opens it.
+  final bool canAbandon;
 
   String get spoken => detail.isEmpty ? title : '$title\n$detail';
 

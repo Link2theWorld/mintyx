@@ -134,6 +134,27 @@ void main() {
       }
     });
 
+    test('a server that left shows the blocked badge while it runs', () {
+      for (final (isStart, guardState, status) in [
+        (true, GuardState.protected, 5),
+        (true, GuardState.off, 5),
+        (true, GuardState.exposed, 6),
+        (false, GuardState.off, 1),
+      ]) {
+        expect(
+          windows.getTrayIcon(
+            isStart: isStart,
+            tunEnable: true,
+            safeMode: false,
+            guardState: guardState,
+            serverGone: true,
+          ),
+          'assets/images/tray/windows/status_$status.ico',
+          reason: '$isStart $guardState',
+        );
+      }
+    });
+
     test('a protected guard keeps the running icon', () {
       expect(
         windows.getTrayIcon(
@@ -156,6 +177,25 @@ void main() {
         ),
         'assets/images/tray/windows/status_1.ico',
       );
+    });
+
+    test('a lost run shows the badge of the block it left', () {
+      for (final (guardState, status) in [
+        (GuardState.blocked, 5),
+        (GuardState.exposed, 6),
+        (GuardState.off, 1),
+      ]) {
+        expect(
+          windows.getTrayIcon(
+            isStart: false,
+            tunEnable: true,
+            safeMode: false,
+            guardState: guardState,
+            lost: true,
+          ),
+          'assets/images/tray/windows/status_$status.ico',
+        );
+      }
     });
 
     test('a stopped run that nobody paused shows the exposed badge on every '

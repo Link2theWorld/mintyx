@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:fl_clash/common/app_localizations.dart';
 import 'package:fl_clash/common/app_ports.dart';
-import 'package:fl_clash/common/system.dart' show System;
+import 'package:fl_clash/common/system.dart' show System, system;
 import 'package:fl_clash/common/window.dart' show Window;
 import 'package:fl_clash/manager/window_manager.dart';
 import 'package:fl_clash/models/config.dart';
@@ -38,11 +38,19 @@ class _RecordingSystemAction extends SystemAction {
   }
 
   @override
+  Future<void> requestExit() async {
+    calls.add('ask');
+  }
+
+  @override
   Future<void> handleEndSession() async {
     calls.add('endSession');
     await endSessionSave?.future;
   }
 }
+
+/// On Windows only an installer asks, and it waits for no answer.
+final _onTerminate = system.isWindows ? 'exit' : 'ask';
 
 typedef _BlurRequest = ({bool enabled, Brightness brightness, Color tint});
 
@@ -209,7 +217,7 @@ void main() {
     listener.onWindowShouldTerminate();
     await tester.pumpAndSettle();
 
-    expect(_RecordingSystemAction.calls, ['exit']);
+    expect(_RecordingSystemAction.calls, [_onTerminate]);
   });
 
   testWidgets('a terminate signal exits like a terminate request', (
@@ -222,7 +230,7 @@ void main() {
     signals.add(ProcessSignal.sigterm);
     await tester.pumpAndSettle();
 
-    expect(_RecordingSystemAction.calls, ['exit']);
+    expect(_RecordingSystemAction.calls, [_onTerminate]);
 
     await tester.pumpWidget(const SizedBox.shrink());
     expect(signals.hasListener, isFalse);

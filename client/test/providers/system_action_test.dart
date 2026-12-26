@@ -423,10 +423,17 @@ void main() {
       );
     });
 
-    SystemAction notifier({required bool running, bool strict = false}) {
+    SystemAction notifier({
+      required bool running,
+      bool strict = false,
+      RecoveryPhase recovery = RecoveryPhase.none,
+    }) {
       final container = ProviderContainer(
         overrides: [
           systemActionProvider.overrideWith(() => action),
+          runRecoveryProvider.overrideWithBuild(
+            (_, _) => (phase: recovery, reason: ''),
+          ),
           coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
           isStartProvider.overrideWithValue(running),
           strictHoldsProvider.overrideWithValue(strict),
@@ -443,6 +450,30 @@ void main() {
       verify(core.close).called(1);
       expect(action.releases, 0);
       expect(await preferences.hasResumeAfterUpdate(), isTrue);
+    });
+
+    test('keeps a run its Core lost blocked too, and quitting ends its '
+        'recovery', () async {
+      await notifier(
+        running: false,
+        recovery: RecoveryPhase.reconnecting,
+      ).exitForUpdate();
+
+      expect(action.releases, 0);
+      expect(await preferences.hasResumeAfterUpdate(), isTrue);
+      expect(
+        globalState.container.read(runRecoveryProvider).phase,
+        RecoveryPhase.none,
+      );
+    });
+
+    test('a Core that dies while the app closes stays down', () async {
+      final systemAction = notifier(running: true);
+      final container = globalState.container;
+      await systemAction.handleExit();
+      container.read(recoveryActionProvider.notifier).onRunLost('gone');
+
+      expect(container.read(runRecoveryProvider).phase, RecoveryPhase.none);
     });
 
     test('releases the block when nothing was running', () async {
@@ -481,11 +512,15 @@ void main() {
       bool paused = false,
       bool strict = false,
       bool opened = false,
+      RecoveryPhase recovery = RecoveryPhase.none,
       CommonAction? common,
     }) {
       action = _ConfirmingSystemAction();
       final container = ProviderContainer(
         overrides: [
+          runRecoveryProvider.overrideWithBuild(
+            (_, _) => (phase: recovery, reason: ''),
+          ),
           systemActionProvider.overrideWith(() => action),
           isStartProvider.overrideWithValue(running),
           strictHoldsProvider.overrideWithValue(strict),
@@ -503,6 +538,19 @@ void main() {
 
     test('a declined confirmation keeps a run going', () async {
       final systemAction = notifier();
+      action.answer = false;
+
+      await systemAction.requestExit();
+
+      expect(action.asked, 1);
+      expect(action.calls, isEmpty);
+    });
+
+    test('a lost run is asked about like one that is up', () async {
+      final systemAction = notifier(
+        running: false,
+        recovery: RecoveryPhase.gaveUp,
+      );
       action.answer = false;
 
       await systemAction.requestExit();

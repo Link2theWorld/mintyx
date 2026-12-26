@@ -6,6 +6,10 @@ import 'package:fl_clash/core/desktop/helper_client.dart';
 /// the machine would let out.
 final class FakeConcordHelper {
   final requests = <String>[];
+
+  /// How often it had to look at WSL, which holds up everything behind it.
+  int wslReads = 0;
+  String? wsl;
   String state = 'off';
   String? interface;
   List<Object?> lan = const [];
@@ -21,13 +25,25 @@ final class FakeConcordHelper {
   int tunLate = 0;
   String? engageError;
 
+  /// Fails a strict request before it changes anything.
+  String? strictRefusal;
+
+  /// Fails a strict request that has already turned strict mode on.
+  String? strictError;
+
+  /// Holds the answer to a strict request.
+  Future<void>? strictDelay;
+
   late final helper = HelperClient(
     dio: Dio()..interceptors.add(InterceptorsWrapper(onRequest: _answer)),
     baseUrl: 'http://localhost:47890',
   );
   late final client = ConcordGuardClient(helper: helper);
 
-  void _answer(RequestOptions options, RequestInterceptorHandler handler) {
+  Future<void> _answer(
+    RequestOptions options,
+    RequestInterceptorHandler handler,
+  ) async {
     if (!reachable) {
       return handler.reject(
         DioException.connectionError(requestOptions: options, reason: 'gone'),
@@ -35,8 +51,10 @@ final class FakeConcordHelper {
     }
     final route = options.uri.pathSegments.last;
     if (route != 'status' && route != 'lan') requests.add(route);
+    if (strictDelay case final delay? when route == 'strict') await delay;
     final (status, data) = _serve(route, options.data as Map?);
     if (status == 200) {
+      if (route != 'lan') wslReads++;
       return handler.resolve(
         Response(requestOptions: options, statusCode: status, data: data),
       );
@@ -89,9 +107,13 @@ final class FakeConcordHelper {
         take(body!['lan'] as List);
         state = 'blocked';
       case 'strict':
-        strictLan ??= body!['lan'] as List;
-        installed = true;
+        if (strictRefusal case final error?) return _refuse(500, error);
+        if (strictLan == null) {
+          take(body!['lan'] as List);
+          strictLan = lan;
+        }
         if (state != 'protected') state = 'blocked';
+        if (strictError case final error?) return _refuse(500, error);
       case 'pause':
         if (strictLan != null) return _refuse(403, 'guardRefused');
         paused = true;
@@ -107,7 +129,7 @@ final class FakeConcordHelper {
       {
         'state': state,
         'paused': paused,
-        'wsl': null,
+        'wsl': route == 'lan' ? null : wsl,
         'wsl_pinned_at': null,
         'strict': strictLan != null,
         'installed': installed,

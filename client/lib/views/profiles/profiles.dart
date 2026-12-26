@@ -45,17 +45,31 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
   bool _isUpdating = false;
 
   Future<void> _updateProfiles(List<Profile> profiles) async {
-    if (_isUpdating == true) {
+    if (_isUpdating == true ||
+        !profiles.any((profile) => profile.type == ProfileType.url)) {
       return;
     }
     _isUpdating = true;
     final appLocalizations = context.appLocalizations;
     final profilesAction = ref.read(profilesActionProvider.notifier);
+    final direct = await globalState.safeRun(
+      profilesAction.confirmDirectRefresh,
+    );
+    if (direct == null || !mounted) {
+      _isUpdating = false;
+      return;
+    }
+    final latest = ref.read(profilesProvider);
     final List<UpdatingMessage> messages = [];
-    final updateProfiles = profiles.map<Future>((profile) async {
-      if (profile.type != ProfileType.url) return;
+    final updateProfiles = profiles.map<Future>((asked) async {
+      final profile = latest.getProfile(asked.id);
+      if (profile == null || profile.type != ProfileType.url) return;
       try {
-        await profilesAction.updateProfile(profile, showLoading: true);
+        await profilesAction.updateProfile(
+          profile,
+          showLoading: true,
+          direct: direct,
+        );
       } catch (e) {
         messages.add(
           UpdatingMessage(
@@ -406,9 +420,7 @@ class ProfileItem extends ConsumerWidget {
   Future updateProfile(WidgetRef ref) async {
     if (profile.type != ProfileType.url) return;
     await globalState.loadingRun(() async {
-      await ref
-          .read(profilesActionProvider.notifier)
-          .updateProfile(profile, showLoading: true);
+      await ref.read(profilesActionProvider.notifier).refreshProfile(profile);
     }, tag: LoadingTag.profiles);
   }
 

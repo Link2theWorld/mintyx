@@ -1,18 +1,23 @@
+import 'dart:async';
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/desktop/concord_service.dart';
 import 'package:fl_clash/core/desktop/lifecycle.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/core.dart';
 import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/providers/state.dart';
 import 'package:fl_clash/state.dart';
+import 'package:fl_clash/ui/ui.dart';
 import 'package:fl_clash/views/config/general.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -21,9 +26,12 @@ import '../core/desktop/fakes.dart';
 import '../helpers/test_app.dart';
 import '../helpers/test_profiles.dart';
 
-import 'package:prism_ui/prism_ui.dart';
-
 class _Lifecycle extends Mock implements DesktopCoreLifecycleController {}
+
+class _ConfirmedCommonAction extends CommonAction {
+  @override
+  Future<bool?> confirmStrictMode(List<String> lan) async => true;
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -71,6 +79,23 @@ void main() {
     expect(find.text(l.updateChannel), findsNothing);
   });
 
+  testWidgets('says when a restart comes up unblocked', (tester) async {
+    await pumpGeneralView(tester);
+    final l = currentAppLocalizations;
+    expect(find.text(l.restartUnguarded), findsNothing);
+
+    container.read(noBootGuardProvider.notifier).value = true;
+    await tester.pumpAndSettle();
+    expect(find.text(l.restartUnguarded), findsOneWidget);
+    expect(find.text(l.restartUnguardedDesc), findsOneWidget);
+
+    container
+        .read(appSettingProvider.notifier)
+        .update((state) => state.copyWith(protectionPaused: true));
+    await tester.pumpAndSettle();
+    expect(find.text(l.restartUnguarded), findsNothing);
+  });
+
   testWidgets('lists no override until one is added', (tester) async {
     await pumpGeneralView(tester);
     final l = currentAppLocalizations;
@@ -112,28 +137,77 @@ void main() {
     expect(find.text(l.tcpConcurrent), findsNothing);
   });
 
-  group('the local port', () {
-    void guard() {
-      final lifecycle = _Lifecycle();
-      when(() => lifecycle.crashEvents).thenAnswer((_) => const Stream.empty());
-      final core = CoreController.scoped(
-        ConcordService.test(
-          lifecycle,
-          FakeDesktopCoreTransport.connected(),
-          guard: FakeConcordHelper().client,
-        ),
-      );
-      container.dispose();
-      container = ProviderContainer(
-        overrides: [
-          profilesProvider.overrideWith(TestProfiles.new),
-          coreHandlerProvider.overrideWithValue(core),
-        ],
-      );
-      globalState.container = container;
-      container.read(viewSizeProvider.notifier).value = const Size(1000, 3000);
+  void guard({FakeConcordHelper? helper, List<Override> extra = const []}) {
+    final lifecycle = _Lifecycle();
+    when(() => lifecycle.crashEvents).thenAnswer((_) => const Stream.empty());
+    final core = CoreController.scoped(
+      ConcordService.test(
+        lifecycle,
+        FakeDesktopCoreTransport.connected(),
+        guard: (helper ?? FakeConcordHelper()).client,
+      ),
+    );
+    container.dispose();
+    container = ProviderContainer(
+      overrides: [
+        profilesProvider.overrideWith(TestProfiles.new),
+        coreHandlerProvider.overrideWithValue(core),
+        ...extra,
+      ],
+    );
+    globalState.container = container;
+    container.read(viewSizeProvider.notifier).value = const Size(1000, 3000);
+  }
+
+  testWidgets('strict mode moves at once while the Helper is slow, wherever '
+      'it was pressed, and goes back when the Helper fails', (tester) async {
+    final helper = FakeConcordHelper();
+    guard(
+      helper: helper,
+      extra: [
+        commonActionProvider.overrideWith(_ConfirmedCommonAction.new),
+        strictModeSupportedProvider.overrideWithValue(true),
+        strictModeProvider.overrideWithBuild((_, _) => false),
+      ],
+    );
+    await pumpGeneralView(tester);
+    final row = find.widgetWithText(
+      ListItem<dynamic>,
+      currentAppLocalizations.strictMode,
+    );
+    final spinner = find.descendant(
+      of: row,
+      matching: find.byType(ActivityIndicator),
+    );
+    void shows({required bool on, required bool busy}) {
+      final toggle = find.descendant(of: row, matching: find.byType(Switch));
+      expect(tester.widget<Switch>(toggle).value, on);
+      expect(spinner, busy ? findsOneWidget : findsNothing);
     }
 
+    for (final error in ['guardFailed', null]) {
+      final answer = Completer<void>();
+      helper
+        ..requests.clear()
+        ..strictDelay = answer.future
+        ..strictRefusal = error;
+      shows(on: false, busy: false);
+      unawaited(
+        container.read(commonActionProvider.notifier).setStrictMode(true),
+      );
+      await tester.pump();
+      await tester.pump();
+      shows(on: true, busy: true);
+      await tester.tap(row, warnIfMissed: false);
+      await tester.pump();
+      answer.complete();
+      await tester.pumpAndSettle();
+      expect(helper.requests, ['strict']);
+      shows(on: error == null, busy: false);
+    }
+  });
+
+  group('the local port', () {
     testWidgets('has no switch where nothing else takes the traffic', (
       tester,
     ) async {

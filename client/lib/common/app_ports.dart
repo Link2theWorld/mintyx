@@ -1,4 +1,4 @@
-import 'dart:ui' show Brightness, Color;
+import 'dart:ui' show Brightness, Color, Offset;
 
 import 'package:fl_clash/common/provider_reader.dart';
 import 'package:fl_clash/models/models.dart';
@@ -53,6 +53,22 @@ abstract interface class NavigationPort {
   });
 }
 
+abstract interface class FileDropPort {
+  void add(FileDropTarget target);
+
+  void remove(FileDropTarget target);
+}
+
+abstract interface class FileDropTarget {
+  bool dragOver(Offset position);
+
+  void dragLeft();
+
+  /// Whether it took [paths], as it may no longer do what [dragOver] said.
+  bool drop(Offset position, List<String> paths);
+}
+
 WindowPort? windowPort;
 TrayPort? trayPort;
 NavigationPort? navigationPort;
+FileDropPort? fileDropPort;

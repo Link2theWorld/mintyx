@@ -16,8 +16,9 @@ final class _DefaultAction extends _ListItemAction {
 final class _ToggleAction extends _ListItemAction {
   final bool value;
   final ValueChanged<bool>? onChanged;
+  final String? busyLabel;
 
-  const _ToggleAction({required this.value, this.onChanged});
+  const _ToggleAction({required this.value, this.onChanged, this.busyLabel});
 }
 
 final class _CheckboxAction extends _ListItemAction {
@@ -217,11 +218,19 @@ class ListItem<T> extends StatelessWidget {
     this.padding,
     required bool value,
     ValueChanged<bool>? onChanged,
+
+    /// What a spinner beside the switch stands for while [value] is still on
+    /// its way.
+    String? busyLabel,
     this.horizontalTitleGap,
     this.minTileHeight,
     this.minVerticalPadding,
     this.alignment = ListRowAlignment.center,
-  }) : _action = _ToggleAction(value: value, onChanged: onChanged),
+  }) : _action = _ToggleAction(
+         value: value,
+         onChanged: onChanged,
+         busyLabel: busyLabel,
+       ),
        trailing = null,
        onTap = null;
 
@@ -438,9 +447,17 @@ class ListItem<T> extends StatelessWidget {
                   toggleAction.onChanged!(!toggleAction.value);
                 },
           trailingInset: Switch.edgeInset,
-          trailing: Switch(
-            value: toggleAction.value,
-            onChanged: toggleAction.onChanged,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 4,
+            children: [
+              if (toggleAction.busyLabel case final label?)
+                ActivityIndicator(size: 20, semanticLabel: label),
+              Switch(
+                value: toggleAction.value,
+                onChanged: toggleAction.onChanged,
+              ),
+            ],
           ),
         );
       case _DefaultAction():

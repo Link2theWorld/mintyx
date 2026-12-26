@@ -51,6 +51,10 @@ func main() {
 		}
 		return
 	}
+	if err := killswitch.JoinCoreGroup(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 	go core.ExitOnTermination()
 	core.StartServer(args[1])
 }

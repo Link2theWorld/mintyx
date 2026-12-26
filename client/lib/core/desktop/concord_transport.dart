@@ -3,7 +3,9 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:async/async.dart';
+import 'package:fl_clash/common/app_localizations.dart';
 
+import '../method.dart';
 import 'helper_client.dart';
 import 'ipc_auth.dart';
 import 'launcher.dart';
@@ -172,17 +174,33 @@ final class ConcordLauncher
   final ConcordTransport transport;
   final HelperClient? helper;
 
-  const ConcordLauncher(this.executable, this.transport, {this.helper});
+  /// Whether a run's block stands, which no Core gets past but the Helper's.
+  final bool Function()? held;
 
+  const ConcordLauncher(
+    this.executable,
+    this.transport, {
+    this.helper,
+    this.held,
+  });
+
+  /// An installer takes the Helper away first, and a Core started past it would
+  /// keep its own file from being replaced.
   @override
   Future<CoreProcessLauncher> resolve() async {
     final helper = this.helper;
-    if (helper == null || await helper.readiness() != HelperReadiness.ready) {
-      return this;
+    if (helper == null) return this;
+    final ready = await helper.readiness() == HelperReadiness.ready;
+    final byHelper = ConcordHelperLauncher(HelperLauncher(helper), transport);
+    if (!(held?.call() ?? false)) {
+      return ready
+          ? FallbackCoreLauncher(primary: byHelper, fallback: this)
+          : this;
     }
-    return FallbackCoreLauncher(
-      primary: ConcordHelperLauncher(HelperLauncher(helper), transport),
-      fallback: this,
+    if (ready) return byHelper;
+    throw CoreMethodException(
+      code: 'helper_gone',
+      message: currentAppLocalizations.reconnectNeedsAdmin,
     );
   }
 

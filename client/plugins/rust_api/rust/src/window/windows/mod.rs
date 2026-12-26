@@ -412,6 +412,9 @@ fn handle_message(
                 || state.session_saved.get(),
                 session::pump_messages,
             );
+            if session::closes_the_app_alone(lparam) {
+                emit(WindowSignal::ShouldTerminate);
+            }
             None
         }
         WM_COPYDATA => {

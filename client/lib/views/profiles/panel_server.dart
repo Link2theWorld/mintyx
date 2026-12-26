@@ -26,6 +26,7 @@ import 'package:fl_clash/views/profiles/panel/overview_board.dart';
 import 'package:fl_clash/views/profiles/panel/quick_open.dart';
 import 'package:fl_clash/views/profiles/panel/settings.dart';
 import 'package:fl_clash/views/profiles/panel/software/files.dart';
+import 'package:fl_clash/views/profiles/panel/software/files_transfers.dart';
 import 'package:fl_clash/views/profiles/panel/software/software.dart';
 import 'package:fl_clash/views/profiles/panel/terminal.dart';
 import 'package:fl_clash/views/profiles/panel/visitors.dart';
@@ -108,13 +109,6 @@ class _PanelServerViewState extends ConsumerState<PanelServerView>
   late var _visited = {_tab};
   String? _refreshingId;
 
-  static const _reconnectDelays = [
-    Duration(seconds: 2),
-    Duration(seconds: 4),
-    Duration(seconds: 8),
-    Duration(seconds: 16),
-  ];
-  static const _reconnectAttempts = 5;
   PanelConnectionStatus? _connection;
   var _reconnectGeneration = 0;
   Object? _connectionError;
@@ -298,9 +292,10 @@ class _PanelServerViewState extends ConsumerState<PanelServerView>
   }
 
   Future<void> _reconnectLoop(String serverId, int generation) async {
-    for (var attempt = 1; attempt <= _reconnectAttempts; attempt++) {
+    final attempts = 1 + panelReconnectDelays.length;
+    for (var attempt = 1; attempt <= attempts; attempt++) {
       if (attempt > 1) {
-        await Future<void>.delayed(_reconnectDelays[attempt - 2]);
+        await Future<void>.delayed(panelReconnectDelays[attempt - 2]);
         if (!_currentReconnect(serverId, generation)) {
           return;
         }
@@ -316,7 +311,7 @@ class _PanelServerViewState extends ConsumerState<PanelServerView>
         _finishReconnect();
         return;
       }
-      if (panelPairingIssueOf(error) != null || attempt == _reconnectAttempts) {
+      if (panelPairingIssueOf(error) != null || attempt == attempts) {
         _reconnectGeneration++;
         setState(() {
           _connection = PanelConnectionStatus.disconnected;
@@ -337,6 +332,10 @@ class _PanelServerViewState extends ConsumerState<PanelServerView>
       _connection = PanelConnectionStatus.connected;
       _connectionError = null;
     });
+    final transfers = panelTransfersProvider(_serverId);
+    if (ref.exists(transfers)) {
+      ref.read(transfers).resume();
+    }
   }
 
   void _reconnectManually() {

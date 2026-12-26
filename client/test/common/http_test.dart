@@ -77,6 +77,15 @@ void main() {
     }
   });
 
+  test('the standard edition always has a route', () {
+    for (final running in [false, true]) {
+      expect(
+        FlClashHttpOverrides.noRouteFor(buildContainer(running: running).read),
+        isNull,
+      );
+    }
+  });
+
   test('loopback traffic always bypasses the proxy', () {
     final container = buildContainer();
 

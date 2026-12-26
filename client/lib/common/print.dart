@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:fl_clash/common/diagnostics.dart';
+import 'package:fl_clash/common/exception.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/app.dart';
@@ -8,6 +9,7 @@ import 'package:flutter/widgets.dart';
 
 String compactError(Object error) {
   if (error is DioException) {
+    if (error.error case final NoRouteException cause) return '$cause';
     final statusCode = error.response?.statusCode;
     return statusCode != null
         ? 'DioException(${error.type.name}, HTTP $statusCode)'

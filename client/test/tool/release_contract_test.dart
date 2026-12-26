@@ -8,6 +8,7 @@ import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
 import '../../tool/package.dart' as package;
+import '../../tool/src/package/concord.dart';
 import '../../tool/src/package/context.dart';
 import '../../tool/src/package/manifest.dart';
 import '../../tool/src/package/release_contract.dart';
@@ -116,7 +117,8 @@ void main() {
                   ..addFile(ArchiveFile('concord.exe', 1, [0]))
                   ..addFile(ArchiveFile('MyntraConcordHelper.exe', 1, [0]))
                   ..addFile(ArchiveFile('geodata/cn_domain.mrs', 1, [0]))
-                  ..addFile(ArchiveFile('geodata/cn_ip.mrs', 1, [0])),
+                  ..addFile(ArchiveFile('geodata/cn_ip.mrs', 1, [0]))
+                  ..addFile(ArchiveFile(concordWindowsUninstaller, 1, [0])),
               ),
             );
           } else {

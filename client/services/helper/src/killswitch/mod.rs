@@ -25,9 +25,15 @@ use macos as platform;
 #[cfg(all(target_os = "macos", concord_edition))]
 pub(crate) use macos::core_bypass_gid;
 #[cfg(target_os = "macos")]
-pub(crate) use macos::{read_root, remove_root, write_root};
+pub(crate) use macos::{read_root, remove_root, start_watchdog, write_root};
 #[cfg(target_os = "windows")]
 use windows as platform;
+
+/// The block alone, as only Windows needs a PowerShell to answer about WSL.
+#[cfg(not(target_os = "windows"))]
+use platform::status as block_status;
+#[cfg(target_os = "windows")]
+use windows::block_status;
 
 #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
 mod platform {
@@ -132,7 +138,7 @@ pub fn check_lan(lan: &[String]) -> io::Result<GuardStatus> {
     let lan = requested_lan(lan)?;
     dispatch(|| {
         let (_, refused) = within_strict(lan, platform::strict_lan()?.as_deref());
-        let status = platform::status()?;
+        let status = block_status()?;
         Ok(GuardStatus { refused, ..status })
     })
 }
@@ -142,13 +148,16 @@ fn requested_lan(lan: &[String]) -> io::Result<Vec<IpNet>> {
 }
 
 /// A run's block outlives its Core, and on macOS what let that Core out lets
-/// every other root process out too.
+/// every other root process out too. The next Core waits for this.
 pub fn hold_without_core(core: &Path) -> io::Result<GuardStatus> {
     dispatch(|| {
-        let status = platform::status()?;
+        let status = block_status()?;
         if !status.installed || status.paused || status.foreign {
             return Ok(status);
         }
+        #[cfg(target_os = "windows")]
+        return windows::hold_block(core);
+        #[cfg(not(target_os = "windows"))]
         platform::hold(None, core)
     })
 }

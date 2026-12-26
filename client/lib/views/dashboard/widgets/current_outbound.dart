@@ -69,6 +69,11 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
       profilesProvider.select((state) => state.isNotEmpty),
     );
     final isStart = ref.watch(isStartProvider);
+    final reconnecting = ref.watch(
+      runRecoveryProvider.select(
+        (state) => state.phase == RecoveryPhase.reconnecting,
+      ),
+    );
     final suspended = isStart && ref.watch(suspendProvider);
     final rootAccess =
         rsFeature && (ref.watch(rootAccessProvider).value ?? false);
@@ -203,7 +208,8 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
                     child: _StartToggle(
                       size: metrics.buttonSize,
                       enabled: hasProfile,
-                      running: isStart,
+                      // Pressed while a lost run comes back, it stops.
+                      running: isStart || reconnecting,
                       suspended: suspended,
                     ),
                   ),

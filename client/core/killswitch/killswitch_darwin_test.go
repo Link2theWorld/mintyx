@@ -5,7 +5,9 @@ package killswitch
 import (
 	"encoding/xml"
 	"errors"
+	"net"
 	"net/netip"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -52,21 +54,112 @@ func TestShellQuoteSurvivesTheShell(t *testing.T) {
 	}
 }
 
-func TestBootRulesBlockWithoutATun(t *testing.T) {
-	block := rules(nil, nil, true)
-	if strings.Contains(block, "pass out quick on utun") || !strings.HasSuffix(block, "block return out quick all\n") {
-		t.Fatalf("boot rules do not end in a block:\n%s", block)
+const testGroup = 1_950_000_016
+
+// As running_rules_match_the_macos_exceptions_in_order in services/helper.
+func TestRunningRulesPassTheCoresGroupAlone(t *testing.T) {
+	want := `pass quick on lo0 all no state
+pass out quick on utun7 all
+pass out quick proto { tcp udp } user root group 1950000016
+pass out quick inet proto udp from any port 68 to 255.255.255.255/32 port 67
+pass out quick inet proto udp from any port 68 to 10.0.0.0/8 port 67
+pass out quick inet proto udp from any port 68 to 172.16.0.0/12 port 67
+pass out quick inet proto udp from any port 68 to 192.168.0.0/16 port 67
+pass out quick inet6 proto udp from any port 546 to ff02::1:2/128 port 547
+pass out quick inet6 proto udp from any port 546 to fe80::/10 port 547
+pass out quick inet6 proto icmp6 icmp6-type { 133, 135, 136 }
+block return out quick proto { tcp udp } to any port 53
+block return out quick all
+`
+	if block := rules(&net.Interface{Name: "utun7"}, nil, testGroup); block != want {
+		t.Fatalf("got\n%s\nwant\n%s", block, want)
+	}
+}
+
+func TestBootRulesAreTheHoldAndLetNoCoreOut(t *testing.T) {
+	lan := []netip.Prefix{netip.MustParsePrefix("192.168.1.10/32")}
+	boot := rules(nil, lan, 0)
+	if strings.Contains(boot, "user root") || strings.Contains(boot, "pass out quick on ") {
+		t.Fatalf("boot rules let out more than the hold:\n%s", boot)
+	}
+	core := "pass out quick proto { tcp udp } user root group 1950000016\n"
+	if running := rules(nil, lan, testGroup); strings.Replace(running, core, "", 1) != boot {
+		t.Fatalf("boot rules differ from a run's by more than its permit:\n%s\nrunning\n%s", boot, running)
+	}
+	if !blocks(boot) || blocks("") {
+		t.Fatal("the block is not told apart from an opened anchor")
+	}
+}
+
+// pf refuses a whole ruleset over one line it cannot parse. With -n pfctl only
+// parses, and this account could not open /dev/pf anyway.
+func TestPfctlParsesTheRules(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root could load the rules")
+	}
+	lan := []netip.Prefix{netip.MustParsePrefix("192.168.1.0/24"), netip.MustParsePrefix("fd00::1/128")}
+	for name, ruleset := range map[string]string{
+		"running": rules(&net.Interface{Name: "utun7"}, lan, coreGroupBase+coreGroupSpan-1),
+		"boot":    rules(nil, lan, 0),
+	} {
+		if out, err := pfctl(ruleset, "-n", "-f", "-"); err != nil {
+			t.Errorf("%s: %v\n%s", name, err, out)
+		}
+	}
+}
+
+func TestOnlyARootCoreTakesAGroup(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root would take one")
+	}
+	before := os.Getegid()
+	if err := joinCoreGroup(); err != nil || coreGroup != 0 || os.Getegid() != before {
+		t.Fatalf("joinCoreGroup: %v, group %d, effective group %d", err, coreGroup, os.Getegid())
+	}
+}
+
+func TestBootGuardCountsOnlyWhileItsScriptWouldBlock(t *testing.T) {
+	dir := t.TempDir()
+	previous := strictFlag
+	t.Cleanup(func() { strictFlag = previous })
+	strictFlag = filepath.Join(dir, "strict")
+	core := filepath.Join(dir, "My & <App>.app", "MyntraCore")
+	daemon, ruleset := filepath.Join(dir, "guard.plist"), filepath.Join(dir, "guard.conf")
+	write := func(path, content string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, step := range []struct {
+		name string
+		do   func()
+		want bool
+	}{
+		{"never installed", func() {}, false},
+		{"no rules to load", func() { write(core, ""); write(daemon, launchDaemon(bootScript(core))) }, false},
+		{"installed", func() { write(ruleset, rules(nil, nil, 0)) }, true},
+		{"app gone", func() { _ = os.Remove(core) }, false},
+		{"app gone in strict mode", func() { write(strictFlag, "") }, true},
+	} {
+		step.do()
+		if got := blocksAtBoot(daemon, ruleset); got != step.want {
+			t.Errorf("%s: blocks at boot %v, want %v", step.name, got, step.want)
+		}
 	}
 }
 
 func TestRulesKeepLoopbackConnectionsOlderThanTheBlock(t *testing.T) {
-	if block := rules(nil, nil, true); !strings.HasPrefix(block, "pass quick on lo0 all no state\n") {
+	if block := rules(nil, nil, testGroup); !strings.HasPrefix(block, "pass quick on lo0 all no state\n") {
 		t.Fatalf("loopback does not pass first and without state:\n%s", block)
 	}
 }
 
 func TestRulesPassDHCPOnlyToLocalServers(t *testing.T) {
-	block := rules(nil, nil, true)
+	block := rules(nil, nil, testGroup)
 	if strings.Contains(block, "to any port 67") || strings.Contains(block, "to any port 547") {
 		t.Fatalf("DHCP passes to any address:\n%s", block)
 	}
@@ -76,7 +169,7 @@ func TestRulesPassDHCPOnlyToLocalServers(t *testing.T) {
 }
 
 func TestRulesPassOnlyTheAllowedLAN(t *testing.T) {
-	block := rules(nil, []netip.Prefix{netip.MustParsePrefix("192.168.1.10/32")}, true)
+	block := rules(nil, []netip.Prefix{netip.MustParsePrefix("192.168.1.10/32")}, testGroup)
 	if !strings.Contains(block, "pass out quick to 192.168.1.10/32\n") {
 		t.Fatalf("allowed LAN host missing:\n%s", block)
 	}
@@ -84,15 +177,6 @@ func TestRulesPassOnlyTheAllowedLAN(t *testing.T) {
 		if strings.Contains(block, "pass out quick to "+prefix.String()+"\n") {
 			t.Fatalf("%s passes without being allowed:\n%s", prefix, block)
 		}
-	}
-}
-
-func TestTheHoldLetsNoRootProcessThrough(t *testing.T) {
-	if hold := rules(nil, nil, false); strings.Contains(hold, "user root") {
-		t.Fatalf("the hold passes root:\n%s", hold)
-	}
-	if running := rules(nil, nil, true); !strings.Contains(running, "pass out quick proto { tcp udp } user root\n") {
-		t.Fatalf("a running block leaves the Core no way out:\n%s", running)
 	}
 }
 

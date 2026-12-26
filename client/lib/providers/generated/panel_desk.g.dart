@@ -1102,7 +1102,7 @@ final class PanelDeskProvider extends $NotifierProvider<PanelDesk, void> {
   }
 }
 
-String _$panelDeskHash() => r'bedf5927d217cb3824dd826132ed5e6a0acedf44';
+String _$panelDeskHash() => r'1a293d724c1a23beb2699ade669df63e5652fa27';
 
 /// Every change the desktop's software windows make, each followed by a reload
 /// of what it touched, whether the panel took it or not.

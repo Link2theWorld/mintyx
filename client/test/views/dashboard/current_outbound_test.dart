@@ -600,6 +600,21 @@ void main() {
       expect(find.byTooltip('Stop'), findsOneWidget);
     });
 
+    testWidgets('offers to stop a lost run while it comes back', (
+      tester,
+    ) async {
+      container = containerWith();
+      final recovery = container.read(runRecoveryProvider.notifier);
+      recovery.value = (phase: RecoveryPhase.reconnecting, reason: '');
+      await pumpCard(tester);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Stop'), findsOneWidget);
+
+      recovery.value = (phase: RecoveryPhase.gaveUp, reason: '');
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Start'), findsOneWidget);
+    });
+
     testWidgets('a suspended tunnel swaps in the Wi-Fi off glyph and says so', (
       tester,
     ) async {

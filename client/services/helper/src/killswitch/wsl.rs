@@ -23,7 +23,7 @@ fn should_restore(current: Option<u32>, pinned: u32, managed: bool) -> bool {
 }
 
 #[cfg(target_os = "windows")]
-pub use platform::{protect, release, status};
+pub use platform::{protect, release, status, Status};
 
 #[cfg(target_os = "windows")]
 mod platform {
@@ -369,9 +369,12 @@ mod platform {
             .as_secs())
     }
 
-    pub fn protect() -> io::Result<()> {
-        if !version().1 {
-            return Ok(());
+    /// Every PowerShell takes half a second, so the answer about the firewall goes
+    /// into the status this gives back.
+    pub fn protect() -> io::Result<Status> {
+        let (version, installed) = version();
+        if !installed {
+            return Ok(read_status(version, installed, false));
         }
         let (backup, _) = machine().create_subkey_with_flags(BACKUP, RIGHTS)?;
         let (policy, _) = machine().create_subkey_with_flags(POLICY, RIGHTS)?;
@@ -388,7 +391,8 @@ mod platform {
             backup.set_value("PinnedAt", &unix_now()?)?;
         }
         let (name, value) = POLICIES[3];
-        if block_firewall(&backup).is_err() {
+        let firewall = block_firewall(&backup).is_ok();
+        if !firewall {
             if !should_restore(policy.get_value::<u32, _>(name).ok(), value, true) {
                 backup.set_value(CONTAINERS_OFF, &1u32)?;
                 pin(&policy, name, value)?;
@@ -401,12 +405,15 @@ mod platform {
         if virtio_policy_active(&policy) && !has_value(&backup, CONCORD_POLICIES_AT)? {
             backup.set_value(CONCORD_POLICIES_AT, &unix_now()?)?;
         }
-        Ok(())
+        Ok(read_status(version, installed, firewall))
     }
 
     pub fn status() -> Status {
         let (version, installed) = version();
-        let firewall = installed && firewall_holds();
+        read_status(version, installed, installed && firewall_holds())
+    }
+
+    fn read_status(version: [u32; 3], installed: bool, firewall: bool) -> Status {
         let backup = read_key(BACKUP).ok();
         let virtio = installed
             && !firewall

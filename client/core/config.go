@@ -182,6 +182,7 @@ func applyConfig(params *SetupParams) error {
 	}
 
 	currentConfig = cfg
+	admitCore()
 	hub.ApplyConfig(cfg)
 	currentRuleTable.observe()
 	patchSelectGroup(params.SelectedMap)

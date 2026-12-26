@@ -1194,7 +1194,7 @@ pub(super) fn serve_guard() {
     SERVES_GUARD.store(true, Ordering::Release);
     if let Err(error) = guarded_core().and_then(|core| {
         killswitch::hold_left_behind(&core)?;
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
         killswitch::start_watchdog(core);
         Ok(())
     }) {

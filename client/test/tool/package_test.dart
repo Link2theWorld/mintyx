@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:fl_clash/common/release_asset.dart';
 import 'package:path/path.dart' as p;
@@ -268,6 +269,69 @@ hooks:
       'Myntra-0.9.4-pre.2-android-universal.apk',
     );
     expect(() => names(ReleaseOs.macos, ['deb']), throwsA(isA<PackageError>()));
+  });
+
+  test('the Concord portable zip carries an uninstaller', () async {
+    final root = Directory.systemTemp.createTempSync('concord_portable_');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final context = PackageContext(
+      root: root.path,
+      os: ReleaseOs.windows,
+      arch: ReleaseArch.arm64,
+      line: ReleaseLine.concord,
+      version: '0.9.4',
+      channel: 'stable',
+      commit: '394f5bb82a524db3838aa441a8a348d038666ad7',
+      pubspecVersion: '0.9.4+2026111612',
+      description: '',
+      outputDirectory: p.join(root.path, 'dist'),
+    );
+    for (final name in [
+      'Myntra Concord.exe',
+      'concord.exe',
+      'MyntraConcordHelper.exe',
+      'geodata/cn_domain.mrs',
+      'geodata/cn_ip.mrs',
+    ]) {
+      File(p.join(windowsBundlePath(context), name))
+        ..createSync(recursive: true)
+        ..writeAsStringSync(name);
+    }
+    final plan = planZip(context);
+    final uninstaller = p.join(root.path, 'dist', '.staging', 'uninstaller');
+
+    for (final step in plan.steps) {
+      if (step is! Command) {
+        await step.run(verbose: false);
+        continue;
+      }
+      expect(step.executable, 'go');
+      expect(step.workingDirectory, p.join(root.path, 'core'));
+      expect(step.environment, {
+        'CGO_ENABLED': '0',
+        'GOOS': 'windows',
+        'GOARCH': 'arm64',
+      });
+      expect(step.arguments.last, './cmd/repair');
+      final built = step.arguments[step.arguments.indexOf('-o') + 1];
+      expect(built, p.join(uninstaller, concordWindowsUninstaller));
+      File(built).writeAsStringSync('uninstaller');
+    }
+
+    final zip = File(context.outputPath(plan.artifacts.single.name));
+    final names = ZipDecoder()
+        .decodeBytes(zip.readAsBytesSync())
+        .files
+        .where((entry) => entry.isFile)
+        .map((entry) => entry.name);
+    expect(concordPortableFailures(names), isEmpty);
+    expect(names, hasLength(6));
+    expect(
+      planExe(
+        _context(ReleaseOs.windows, line: ReleaseLine.concord),
+      ).steps.map((step) => step.describe()).join(),
+      isNot(contains(concordWindowsUninstaller)),
+    );
   });
 
   group('Inno Setup script', () {

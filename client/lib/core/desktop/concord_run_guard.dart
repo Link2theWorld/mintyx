@@ -69,16 +69,29 @@ final class ConcordRunGuard {
   }
 
   /// The standard edition can lift the block they share, so it is read again
-  /// while the run lasts, whatever is on screen.
+  /// while it holds a run, whatever is on screen.
+  void _keepReading() {
+    _recheck ??= Timer.periodic(_recheckInterval, (_) {
+      if (_readWithin(_recheckInterval)) return;
+      unawaited(status(cached: false));
+    });
+  }
+
   Future<void> engage(String interface) => _commands.run(() async {
     _interface = interface;
     _left = false;
-    _recheck ??= Timer.periodic(_recheckInterval, (_) {
-      if (_sinceRead.elapsed < _recheckInterval) return;
-      unawaited(status(cached: false));
-    });
+    _keepReading();
     await _engage();
   });
+
+  bool _readWithin(Duration age) =>
+      _sinceRead.isRunning && _sinceRead.elapsed < age;
+
+  /// For a run whose Core died: it reads where the block stands and leaves it.
+  /// The next Core waits for the answer.
+  Future<void> lost() async {
+    engaged ? await status(cached: false, wsl: false) : await hold();
+  }
 
   /// For a run that ends or fails to start without a stop.
   Future<void> hold() => _commands.run(() async {
@@ -87,11 +100,12 @@ final class ConcordRunGuard {
       return;
     }
     try {
-      final current = await _client.status();
+      final current = await _client.checkLan(_lan);
       _left =
           current.state == GuardState.blocked &&
           !current.strict &&
           !current.foreign;
+      if (_left) _keepReading();
       _show(current);
     } on HelperException catch (_) {}
   });
@@ -117,40 +131,37 @@ final class ConcordRunGuard {
       if (ownRun) {
         _fail(GuardState.blocked, error);
       } else {
-        _set(GuardStatus(paused: _paused));
+        _set(_unknown);
       }
     }
   });
 
-  Future<GuardStatus> status({bool cached = true}) => _commands.run(() async {
-    if (cached &&
-        _sinceRead.isRunning &&
-        _sinceRead.elapsed < _statusLifetime) {
-      return _status;
-    }
-    try {
-      var current = await _client.status();
-      if (engaged && current.state != GuardState.protected) {
-        current = await _reengaged() ?? current;
-      }
-      _show(current);
-    } on HelperException catch (error) {
-      if (!holdsRun) {
-        _set(GuardStatus(paused: _paused));
-      } else if (_unanswered || _status.state == GuardState.off) {
-        _fail(GuardState.exposed, error);
-      }
-      _unanswered = true;
-    }
-    return _status;
-  });
+  Future<GuardStatus> status({bool cached = true, bool wsl = true}) =>
+      _commands.run(() async {
+        if (cached && _readWithin(_statusLifetime)) return _status;
+        try {
+          var current = await (wsl ? _client.status() : _client.checkLan(_lan));
+          if (engaged && current.state != GuardState.protected) {
+            current = await _reengaged() ?? current;
+          }
+          _show(current);
+        } on HelperException catch (error) {
+          if (!holdsRun) {
+            _set(_unknown);
+          } else if (_unanswered || _status.state == GuardState.off) {
+            _fail(GuardState.exposed, error);
+          }
+          _unanswered = true;
+        }
+        return _status;
+      });
 
   /// The app keeps the pause where the user can write, so a held block
   /// refuses it.
   Future<void> setPaused(bool paused) => _commands.run(() async {
     ConcordGuardStatus? current;
     try {
-      current = await _client.status();
+      current = await _client.checkLan(_lan);
     } on HelperException catch (_) {}
     final strict = current?.strict ?? false;
     if (paused && strict) {
@@ -172,13 +183,15 @@ final class ConcordRunGuard {
     if (strict) {
       current!.foreign ? _show(current) : await _hold();
     } else if (paused) {
-      _set(const GuardStatus(paused: true));
+      _set(current == null ? _unknown : const GuardStatus(paused: true));
     }
   });
 
   Future<void> setStrict(bool on) => _commands.run(() async {
     if (!on) {
-      if ((await _client.status()).strict) {
+      final current = await _client.status();
+      _show(current);
+      if (current.strict) {
         throw const CoreMethodException(
           code: 'strict_needs_admin',
           message: 'turning strict mode off takes an administrator',
@@ -186,9 +199,17 @@ final class ConcordRunGuard {
       }
       return;
     }
-    await _client.strict(_lan);
+    final ConcordGuardStatus current;
+    try {
+      current = await _client.strict(_lan);
+    } on HelperException catch (_) {
+      // The record is written before the last steps that can fail.
+      _sinceRead.stop();
+      rethrow;
+    }
     _paused = false;
-    await (engaged ? _engage() : _hold());
+    _show(current);
+    if (!_stands(current)) await (engaged ? _engage() : _hold());
   });
 
   Future<void> allowDirect() => _commands.run(() async {
@@ -251,6 +272,14 @@ final class ConcordRunGuard {
     );
   });
 
+  /// Whether an engage, or a hold with no run, would change nothing.
+  bool _stands(ConcordGuardStatus status) =>
+      status.state == (engaged ? GuardState.protected : GuardState.blocked) &&
+      !status.paused &&
+      !status.foreign &&
+      status.lan.length == _lan.length &&
+      _lan.every((entry) => status.lan.any((cidr) => isSameCidr(cidr, entry)));
+
   /// The TUN can come up a moment after its Core says so. Without one the
   /// block closes, so the gap blocks rather than leaks.
   Future<void> _engage() async {
@@ -295,6 +324,10 @@ final class ConcordRunGuard {
     }
   }
 
+  /// With no answer from the Helper, strict mode is as it was last seen.
+  GuardStatus get _unknown =>
+      GuardStatus(paused: _paused, strict: _status.strict);
+
   void _show(ConcordGuardStatus status, {String message = ''}) {
     _unanswered = false;
     final state = status.paused ? GuardState.off : status.state;
@@ -303,8 +336,11 @@ final class ConcordRunGuard {
         state: holdsRun && state == GuardState.off ? GuardState.exposed : state,
         message: message,
         paused: _paused,
-        wsl: status.wsl ?? '',
-        wslPinnedAt: status.wslPinnedAt ?? 0,
+        wsl: status.wsl ?? (status.installed ? _status.wsl : ''),
+        wslPinnedAt: switch (status.wsl) {
+          null when status.installed => _status.wslPinnedAt,
+          _ => status.wslPinnedAt ?? 0,
+        },
         strict: status.strict,
       ),
     );

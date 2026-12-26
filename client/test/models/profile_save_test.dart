@@ -3,10 +3,15 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/core/controller.dart';
+import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
 
 import '../helpers/app_paths.dart';
+
+class MockCoreHandlerInterface extends Mock implements CoreHandlerInterface {}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -86,6 +91,25 @@ void main() {
       expect(saved.lastUpdateDate, isNotNull);
       final savedFile = await profile.file;
       expect(await savedFile.readAsString(), 'proxies: []');
+    });
+
+    test('keeps what it had when an update brings nothing usable', () async {
+      final profile = await Profile.normal(label: 'p').saveFile(
+        Uint8List.fromList(utf8.encode('proxies: []')),
+        validate: (_, _) async => null,
+      );
+      final core = CoreController.test(MockCoreHandlerInterface());
+
+      for (final content in ['', ' \n', '\uFEFF\n<!DOCTYPE html>']) {
+        await expectLater(
+          profile.saveFile(
+            Uint8List.fromList(utf8.encode(content)),
+            validate: core.validateProfile,
+          ),
+          throwsA(isA<ProfileContentException>()),
+        );
+        expect(await (await profile.file).readAsString(), 'proxies: []');
+      }
     });
 
     test('validates with the profile age key', () async {

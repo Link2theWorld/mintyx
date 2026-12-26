@@ -78,11 +78,19 @@ class _RecordingSetupAction extends SetupAction {
   Future<void> reauthorizeCore() async => reauthorizations++;
 }
 
+class _RecordingRecoveryAction extends RecoveryAction {
+  final reconnects = <bool>[];
+
+  @override
+  void reconnect({bool mayAsk = false}) => reconnects.add(mayAsk);
+}
+
 class _StrictCommonAction extends CommonAction {
-  bool offAllowed = false;
+  FutureOr<bool> offAllowed = false;
   bool? confirmed = true;
   StrictChoice? choice;
   int asked = 0;
+  int confirmations = 0;
 
   @override
   Future<StrictChoice?> showStrictDisconnectChoice() async {
@@ -94,7 +102,10 @@ class _StrictCommonAction extends CommonAction {
   Future<bool> strictOffAsAdministrator() async => offAllowed;
 
   @override
-  Future<bool?> confirmStrictMode(List<String> lan) async => confirmed;
+  Future<bool?> confirmStrictMode(List<String> lan) async {
+    confirmations++;
+    return confirmed;
+  }
 }
 
 class _HelperUpdateAdapter implements HttpClientAdapter {
@@ -390,6 +401,7 @@ void main() {
       required bool running,
       bool strict = true,
       CommonAction? common,
+      List<Override> extra = const [],
     }) {
       systemAction = _StrictSystemAction();
       setupAction = _RecordingSetupAction();
@@ -401,6 +413,7 @@ void main() {
           strictHoldsProvider.overrideWithValue(strict),
           strictModeSupportedProvider.overrideWithValue(true),
           if (common != null) commonActionProvider.overrideWith(() => common),
+          ...extra,
         ],
       );
     }
@@ -453,6 +466,43 @@ void main() {
       expect(setupAction.runs, [false]);
     });
 
+    test('the switch ends a run being reconnected, strictly or not', () async {
+      for (final strict in [false, true]) {
+        final common = _StrictCommonAction()..choice = StrictChoice.keepBlocked;
+        final container = strictContainer(
+          running: false,
+          strict: strict,
+          common: common,
+        );
+        globalState.container = container;
+        container.read(runRecoveryProvider.notifier).value = (
+          phase: RecoveryPhase.reconnecting,
+          reason: '',
+        );
+        container.read(commonActionProvider.notifier).toggleRunning();
+        await pumpEventQueue();
+
+        expect(common.asked, strict ? 1 : 0);
+        expect(setupAction.runs, [false]);
+      }
+    });
+
+    test('the switch tries again for a run that was given up on', () async {
+      final recovery = _RecordingRecoveryAction();
+      final container = strictContainer(
+        running: false,
+        extra: [recoveryActionProvider.overrideWith(() => recovery)],
+      );
+      container.read(runRecoveryProvider.notifier).value = (
+        phase: RecoveryPhase.gaveUp,
+        reason: 'gone',
+      );
+      container.read(commonActionProvider.notifier).toggleRunning();
+
+      expect(recovery.reconnects, [true]);
+      expect(setupAction.runs, isEmpty);
+    });
+
     test('strict mode refuses a pause before asking anyone', () async {
       final container = strictContainer(running: false);
 
@@ -497,13 +547,67 @@ void main() {
 
       expect(container.read(strictModeProvider), isTrue);
       expect(setupAction.runs, isEmpty);
+      verifyNever(() => core.setGuardStrict(any()));
 
-      common.offAllowed = true;
-      when(core.getGuardStatus).thenAnswer((_) async => const GuardStatus());
-      await container.read(commonActionProvider.notifier).setStrictMode(false);
+      final prompt = Completer<bool>();
+      common.offAllowed = prompt.future;
+      when(() => core.setGuardStrict(false)).thenAnswer((_) async {
+        when(core.getGuardStatus).thenAnswer((_) async => const GuardStatus());
+      });
+      final change = container
+          .read(commonActionProvider.notifier)
+          .setStrictMode(false);
+      expect(container.read(strictModeSwitchProvider), (
+        value: false,
+        busy: true,
+        enabled: false,
+      ));
+      prompt.complete(true);
+      await change;
 
       expect(container.read(strictModeProvider), isFalse);
+      expect(container.read(strictModeSwitchProvider), (
+        value: false,
+        busy: false,
+        enabled: true,
+      ));
       expect(setupAction.runs, [false]);
+    });
+
+    test('a strict mode on its way takes one request, and shows once it holds '
+        'whatever is left to do', () async {
+      final common = _StrictCommonAction();
+      final container = strictContainer(running: true, common: common);
+      final answer = Completer<void>();
+      when(() => core.setLanAllowList(const [])).thenAnswer((_) async {});
+      when(() => core.setGuardStrict(true)).thenAnswer((_) => answer.future);
+      when(
+        core.getGuardStatus,
+      ).thenAnswer((_) async => const GuardStatus(strict: true));
+      final reported = container.read(strictModeProvider.notifier)
+        ..value = false;
+      final action = container.read(commonActionProvider.notifier);
+      ({bool value, bool busy, bool enabled}) shown() =>
+          container.read(strictModeSwitchProvider);
+
+      final change = action.setStrictMode(true);
+      expect(shown(), (value: false, busy: false, enabled: true));
+      unawaited(action.setStrictMode(true));
+      await pumpEventQueue();
+      expect(shown(), (value: true, busy: true, enabled: false));
+
+      unawaited(action.setStrictMode(false));
+      reported.value = false;
+      expect(shown(), (value: true, busy: true, enabled: false));
+
+      reported.value = true;
+      expect(shown(), (value: true, busy: false, enabled: false));
+
+      answer.complete();
+      await change;
+      expect(shown(), (value: true, busy: false, enabled: true));
+      expect(common.confirmations, 1);
+      verify(() => core.setGuardStrict(true)).called(1);
     });
 
     test('strict mode turns on over IPC once the user confirms', () async {
@@ -541,7 +645,7 @@ void main() {
       when(core.getGuardStatus).thenAnswer((_) async => const GuardStatus());
     }
 
-    test('a strict mode the Core cannot hold says why', () async {
+    List<String> recordBanners() {
       loadAppLocalizations(const Locale('en'));
       final banners = <String>[];
       final print = debugPrint;
@@ -552,6 +656,29 @@ void main() {
         }
       };
       addTearDown(() => debugPrint = print);
+      return banners;
+    }
+
+    test('a strict mode that holds though its request failed is no '
+        'failure', () async {
+      final banners = recordBanners();
+      refuseStrict();
+      when(
+        core.getGuardStatus,
+      ).thenAnswer((_) async => const GuardStatus(strict: true));
+      final container = strictContainer(
+        running: false,
+        common: _StrictCommonAction(),
+      );
+
+      await container.read(commonActionProvider.notifier).setStrictMode(true);
+
+      expect(container.read(strictModeProvider), isTrue);
+      expect(banners, isEmpty);
+    });
+
+    test('a strict mode the Core cannot hold says why', () async {
+      final banners = recordBanners();
       refuseStrict();
 
       for (final (state, banner) in [
@@ -574,6 +701,11 @@ void main() {
         await container.read(commonActionProvider.notifier).setStrictMode(true);
 
         expect(banners, [banner], reason: '$state');
+        expect(container.read(strictModeSwitchProvider), (
+          value: false,
+          busy: false,
+          enabled: true,
+        ));
       }
     });
 

@@ -68,6 +68,54 @@ void main() {
     );
   });
 
+  test('the Concord portable zip needs its uninstaller at the top', () {
+    const payload = [
+      'Myntra Concord.exe',
+      'concord.exe',
+      'MyntraConcordHelper.exe',
+      'geodata/cn_domain.mrs',
+      'geodata/cn_ip.mrs',
+    ];
+    expect(
+      concordPortableFailures([...payload, concordWindowsUninstaller]),
+      isEmpty,
+    );
+    for (final paths in [
+      payload,
+      [...payload, 'data/$concordWindowsUninstaller'],
+    ]) {
+      expect(concordPortableFailures(paths), [
+        contains('missing $concordWindowsUninstaller'),
+      ]);
+    }
+  });
+
+  test('every job that packs the portable zip has Go for its uninstaller', () {
+    for (final path in [
+      '.github/workflows/concord.yaml',
+      '.github/workflows/concord-release.yaml',
+    ]) {
+      final workflow = loadYaml(File(path).readAsStringSync()) as YamlMap;
+      final jobs = (workflow['jobs'] as YamlMap).values.cast<YamlMap>();
+      final packing = [
+        for (final job in jobs)
+          if (job['steps'] case final YamlList steps
+              when steps.any(
+                (step) =>
+                    '${(step as YamlMap)['run']}'.contains(' --concord --arch'),
+              ))
+            steps.cast<YamlMap>(),
+      ];
+      expect(packing, isNotEmpty, reason: path);
+      for (final steps in packing) {
+        final go = steps.singleWhere(
+          (step) => '${step['uses']}'.startsWith('actions/setup-go@'),
+        );
+        expect(go['if'], isNull, reason: path);
+      }
+    }
+  });
+
   test(
     'Concord has an independent Inno installation and no legacy cleanup',
     () {

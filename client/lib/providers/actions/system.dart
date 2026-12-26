@@ -4,6 +4,8 @@ part of '../action.dart';
 class SystemAction extends _$SystemAction {
   CoreController get _core => ref.read(coreHandlerProvider);
 
+  RecoveryAction get _recovery => ref.read(recoveryActionProvider.notifier);
+
   Future<void>? _exit;
   bool _saveOnExit = true;
   bool _holdKillSwitch = false;
@@ -44,6 +46,7 @@ class SystemAction extends _$SystemAction {
   }
 
   Future<void> _runExit() async {
+    _recovery.cancel();
     if (!_exitingForUpdate) {
       await ref.read(commonActionProvider.notifier).startDeferredUpdate();
     }
@@ -94,7 +97,7 @@ class SystemAction extends _$SystemAction {
         null => false,
       };
     }
-    if (!ref.read(isStartProvider) ||
+    if (!ref.read(isStartProvider) && !_recovery.active ||
         ref.read(appSettingProvider).protectionPaused) {
       return true;
     }
@@ -126,7 +129,9 @@ class SystemAction extends _$SystemAction {
   }
 
   Future<bool> _allowDirect(bool stopFirst) async {
-    if (ref.read(coreStatusProvider) != CoreStatus.connected) {
+    // Concord's Helper opens its block with no Core to ask.
+    if (!_core.isConcord &&
+        ref.read(coreStatusProvider) != CoreStatus.connected) {
       dialogs.showBanner(
         currentAppLocalizations.allowDirectFailed,
         level: BannerLevel.error,
@@ -140,7 +145,7 @@ class SystemAction extends _$SystemAction {
       );
       return false;
     }
-    if (stopFirst && ref.read(isStartProvider)) {
+    if (_recovery.active || stopFirst && ref.read(isStartProvider)) {
       await ref.read(setupActionProvider.notifier).setRunning(false);
     }
     try {
@@ -278,6 +283,8 @@ class SystemAction extends _$SystemAction {
     await Future.wait([
       ?saveOperation,
       bootGuard.markClosed(),
+      if (ref.exists(panelDeskProvider))
+        ref.read(panelDeskProvider.notifier).stopTransfers(),
       closeAllPanelBrowserForwards(),
       ?systemProxyQueue?.close(),
     ]);
@@ -333,7 +340,7 @@ class SystemAction extends _$SystemAction {
     if (hidden) {
       await preferences.saveRelaunchHidden();
     }
-    if (system.isDesktop && ref.read(isStartProvider)) {
+    if (system.isDesktop && (ref.read(isStartProvider) || _recovery.active)) {
       try {
         await preferences.saveResumeAfterUpdate();
         _holdKillSwitch = true;

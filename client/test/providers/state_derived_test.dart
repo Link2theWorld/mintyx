@@ -4,6 +4,8 @@ import 'package:fl_clash/common/cidr.dart';
 import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/common/mitm_network.dart';
 import 'package:fl_clash/common/system.dart';
+import 'package:fl_clash/core/concord/policy_builder.dart'
+    show concordBlockedGroup;
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/app.dart';
@@ -118,6 +120,26 @@ void main() {
     container.read(currentGroupsStateProvider);
 
     expect(notified, 0);
+  });
+
+  test('tells that the server in use left, through the groups picked', () {
+    Group group(String name, String now) =>
+        Group(name: name, type: GroupType.Selector, now: now);
+    for (final (groups, gone) in [
+      (<Group>[], false),
+      ([group(myntraGroup, 'Tokyo')], false),
+      ([group(myntraGroup, concordBlockedGroup)], true),
+      ([group(myntraGroup, 'Asia'), group('Asia', concordBlockedGroup)], true),
+      (
+        [group(myntraGroup, 'Tokyo'), group('Asia', concordBlockedGroup)],
+        false,
+      ),
+      ([group(myntraGroup, 'Asia'), group('Asia', myntraGroup)], false),
+    ]) {
+      container.read(groupsProvider.notifier).update((_) => groups);
+      expect(container.read(serverGoneProvider), gone, reason: '$groups');
+      expect(container.read(trayStateProvider).serverGone, gone);
+    }
   });
 
   test('hiding timed-out nodes leaves the rest of the group alone', () {
@@ -613,10 +635,12 @@ void main() {
       bool paused = false,
       bool strict = false,
       bool safeMode = false,
+      bool lostBehindBlock = false,
     }) {
       final scoped = ProviderContainer(
         overrides: [
           profilesProvider.overrideWith(TestProfiles.new),
+          lostRunBlockedProvider.overrideWithValue(lostBehindBlock),
           initProvider.overrideWithBuild((_, _) => init),
           isStartProvider.overrideWithValue(running),
           strictHoldsProvider.overrideWithValue(strict),
@@ -640,8 +664,36 @@ void main() {
       ('paused', unprotected(paused: true)),
       ('held by strict mode', unprotected(strict: true)),
       ('in safe mode', unprotected(safeMode: true)),
+      ('lost behind its block', unprotected(lostBehindBlock: true)),
     ]) {
       expect(value, (provider: false, tray: false), reason: reason);
+    }
+  });
+
+  test('a lost run counts as blocked only while its block stands', () {
+    for (final (phase, guard, blocked) in [
+      (RecoveryPhase.none, GuardState.blocked, false),
+      (RecoveryPhase.reconnecting, GuardState.blocked, true),
+      (RecoveryPhase.reconnecting, GuardState.protected, true),
+      (RecoveryPhase.gaveUp, GuardState.blocked, true),
+      (RecoveryPhase.gaveUp, GuardState.exposed, false),
+      (RecoveryPhase.gaveUp, GuardState.off, false),
+    ]) {
+      final scoped = ProviderContainer(
+        overrides: [
+          profilesProvider.overrideWith(TestProfiles.new),
+          runRecoveryProvider.overrideWithBuild(
+            (_, _) => (phase: phase, reason: ''),
+          ),
+          coreGuardStateProvider.overrideWithBuild((_, _) => guard),
+        ],
+      );
+      addTearDown(scoped.dispose);
+
+      final tray = scoped.read(trayStateProvider);
+      expect(scoped.read(lostRunBlockedProvider), blocked, reason: '$phase');
+      expect(tray.recovery, phase);
+      expect(tray.guardState, blocked ? GuardState.blocked : guard);
     }
   });
 
