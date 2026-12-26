@@ -104,7 +104,7 @@ sudo /usr/libexec/myntra-concord/MyntraConcordHelper --repair
 
 Windows x64、Apple 芯片的 Mac 和安卓。安卓的版本号单独编。
 
-Windows ARM64、Intel Mac 和 Linux（Fedora、Debian 13、Ubuntu 26.04）停在 3.5.0。iOS 要自己在 Mac 上编译和签名，没有断网保护。
+Windows ARM64 和 Intel Mac 停在 3.5.0。iOS 要自己在 Mac 上编译和签名，没有断网保护。
 
 ### Myntra 提供服务器吗？
 

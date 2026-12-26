@@ -129,7 +129,7 @@ final class SetupActionProvider extends $NotifierProvider<SetupAction, void> {
   }
 }
 
-String _$setupActionHash() => r'859f8ecb8718340db88b1ecfbd21c90d018a4ed6';
+String _$setupActionHash() => r'e272571130caf7d69068d23836597a6ae0dc8055';
 
 abstract class _$SetupAction extends $Notifier<void> {
   void build();
@@ -344,7 +344,7 @@ final class SystemActionProvider extends $NotifierProvider<SystemAction, void> {
   }
 }
 
-String _$systemActionHash() => r'777447dae4f844267b7ce4b3a80d298639fd1931';
+String _$systemActionHash() => r'304b1061b4ce9df9151b6e0b9bd7a61d1d954164';
 
 abstract class _$SystemAction extends $Notifier<void> {
   void build();

@@ -334,8 +334,8 @@ Myntra 淨係為咗個人喺自己電腦上面保護私隱而做。以下用途�
 | --- | --- | --- | --- |
 | Windows | Windows 10 或以上，x64 同 ARM64 | 安裝檔或者可攜版 | x64 持續更新；ARM64 停喺 3.5.0 |
 | macOS | macOS 12 或以上，Apple 晶片同 Intel | dmg | Apple 晶片持續更新；Intel 停喺 3.5.0 |
-| Linux（deb 系） | Debian 13、Ubuntu 26.04，x86_64 | `.deb`，自帶 apt 軟件源 | 停喺 3.5.0 |
-| Linux（rpm 系） | Fedora，x86_64 | `.rpm`，自帶 dnf 軟件源 | 停喺 3.5.0 |
+| Linux（deb 系） | Debian 13、Ubuntu 26.04，x86_64 | `.deb`，自帶 apt 軟件源 | 持續更新 |
+| Linux（rpm 系） | Fedora，x86_64 | `.rpm`，自帶 dnf 軟件源 | 持續更新 |
 | iOS | iOS 15 或以上，iPhone 同 iPad | 唔提供安裝檔，要用 Mac 同自己嘅 Apple 開發者帳號編譯簽名，睇 [ios/README_zh_CN.md](ios/README_zh_CN.md) | 自己由原始碼重新編譯 |
 | 安卓 | Android 7.0 或以上 | `.apk`（arm64），喺[安卓版嘅發佈頁](https://github.com/Link2theWorld/Myntra/releases?q=android)下載，睇 [android/README_zh_CN.md](android/README_zh_CN.md)。**唔建議喺安卓手機上面用 AI 軟件，帳號可能會俾人封** | 有更新，版本號另外計 |
 
@@ -349,16 +349,16 @@ iOS 同安卓都唔畀應用自己設防火牆，所以手機版冇嚴格模式�
 | --- | --- |
 | Windows 10 或以上，x64 | `Myntra-Concord-<版本>-windows-amd64-setup.exe`，或者 `-portable.zip` 可攜版 |
 | macOS 12 或以上，Apple 晶片 | `Myntra-Concord-<版本>-macos-arm64.dmg` |
+| Linux（Fedora，x86_64） | `Myntra-Concord-<版本>-linux-amd64.rpm` |
+| Linux（Debian 13 或 Ubuntu 26.04，x86_64） | `Myntra-Concord-<版本>-linux-amd64.deb` |
 
 下面呢啲平台停喺 Myntra Concord 3.5.0，之後嘅版本唔再提供，請去 [3.5.0 嘅發佈頁](https://github.com/Link2theWorld/Myntra/releases/tag/concord-v3.5.0) 下載。
-佢哋嘅應用內更新同 Linux 軟件源亦都停喺 3.5.0。
+佢哋嘅應用內更新亦都停喺 3.5.0。
 
 | 平台 | 檔案 |
 | --- | --- |
 | Windows 10 或以上，ARM64 | `Myntra-Concord-3.5.0-windows-arm64-setup.exe`，或者 `-portable.zip` 可攜版 |
 | macOS 12 或以上，Intel | `Myntra-Concord-3.5.0-macos-amd64.dmg` |
-| Linux（Fedora，x86_64） | `Myntra-Concord-3.5.0-linux-amd64.rpm` |
-| Linux（Debian 13 或 Ubuntu 26.04，x86_64） | `Myntra-Concord-3.5.0-linux-amd64.deb` |
 
 Windows 優先用安裝檔，可攜版少咗邊啲保護睇[局限](#局限)。每個版本都附帶 `SHA256SUMS` 檔案同佢嘅簽名。
 
@@ -452,7 +452,7 @@ iOS 版唔提供下載：App Store 淨係容許機構上架 VPN 應用。[ios/RE
 - Windows 上面，由外面連入嚟而且接受咗嘅連線同佢嘅回包唔會攔。macOS 上面，由 4.1.1 開始，攔截生效嗰陣其他裝置可能連唔到呢部 Mac 嘅檔案共享同遠端登入，要用就將
   對方加入局域網白名單。
 - 策略組入面 `DIRECT` 成員嘅健康檢查，同埋隧道建立之前核心下載 geodata，都會直接連出去。
-- **Linux 安裝套件範圍：** Linux 停喺 **Myntra Concord** 3.5.0，之後唔再出新版本。淨係有 `x86_64` 套件：畀 Fedora 嘅 GPG 簽名 `.rpm`
+- **Linux 安裝套件範圍：** **Myntra Concord** 淨係有 `x86_64` 套件：畀 Fedora 嘅 GPG 簽名 `.rpm`
   （`Myntra-Concord-<版本>-linux-amd64.rpm`，簽名指紋 `E229C704ABB90E2264DB55830AA57416EDF040CF`），同畀 Debian 13、Ubuntu 26.04 嘅 `.deb`
   （`Myntra-Concord-<版本>-linux-amd64.deb`，淨係支援呢兩個版本），唔提供 AppImage 或者 `arm64` 套件。唔做 AppImage 係因為佢嘅 FUSE 掛載帶 `nosuid`，而且喺用戶
   寫得入嘅檔案入面，冇辦法安全噉安裝或者行特權 Helper。
@@ -465,8 +465,7 @@ iOS 版唔提供下載：App Store 淨係容許機構上架 VPN 應用。[ios/RE
   （`E229C704ABB90E2264DB55830AA57416EDF040CF`），再經 Helper 用 `dnf` 安裝本機 `.rpm`（斷網保護生效期間都用得）；亦可以直接經
   `/etc/yum.repos.d/myntra-concord.repo` 設定嘅 GitHub Pages 簽名軟件源（`rpm/stable/`、`rpm/pre/`）用 `dnf upgrade` 或者 GNOME 軟件中心升級。用 `.deb` 安裝嘅話，Helper
   先核對 `SHA256SUMS`/`.sig`，再核對套件名、架構同版本，然後用 `apt-get` 安裝本機 `.deb`（斷網保護生效期間都用得；Ubuntu 嘅自動更新霸住套件鎖嗰陣會等佢完）；亦可以用
-  `apt upgrade` 由 `deb/stable/`、`deb/pre/` 升級。Helper 用唔到嗰陣，應用內更新會改為開 GitHub 發佈下載頁。Linux 停喺 3.5.0 期間，呢幾種方式都冇更新嘅版本可以裝，等
-  Linux 恢復出新版之後先會用得著。
+  `apt upgrade` 由 `deb/stable/`、`deb/pre/` 升級。Helper 用唔到嗰陣，應用內更新會改為開 GitHub 發佈下載頁。
 - **Linux 解除安裝同手動刪檔案之後點恢復：** 用 `sudo dnf remove myntra-concord` 或者 `sudo apt purge myntra-concord` 正常解除安裝，會自動撤走斷網保護、刪除
   `myntra-concord-helper.service` 同 `myntra-concord-bootguard.service`、`inet myntra_killswitch` 表，同埋還原 `myntra0` 上面嘅 `resolvectl` DNS。如果開住嚴格模式但手動
   刪咗檔案，請跟[常見問題](#刪咗-myntra-之後部電腦上唔到網點算)入面嘅 Linux 應急修復指令恢復網絡。
@@ -480,6 +479,10 @@ iOS 版唔提供下載：App Store 淨係容許機構上架 VPN 應用。[ios/RE
 多謝 [FlClash](https://github.com/chen08209/FlClash) 貢獻者提供以 GPL-3.0 發佈嘅原始程式碼，多謝 [Concord](https://github.com/concord-net/concord) 提供電腦版嘅代理核心，
 同埋 [mihomo](https://github.com/MetaCubeX/mihomo) 提供 iOS 版、安卓版同早期電腦版嘅核心。NaiveProxy 支援嚟自
 [NaiveProxy](https://github.com/klzgrad/naiveproxy) 同 [cronet-go](https://github.com/SagerNet/cronet-go)。
+
+### 貢獻者
+
+- [@coldjelly](https://github.com/coldjelly)：提議幫 Windows 可攜版加解除安裝程式（[討論 205](https://github.com/Link2theWorld/Myntra/discussions/205)），4.4.0 起已經有。
 
 ## 授權
 

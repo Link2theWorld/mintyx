@@ -339,8 +339,8 @@ Myntra 只为个人在自己的电脑上保护隐私而做。以下用途一律�
 | --- | --- | --- | --- |
 | Windows | Windows 10 及以上，x64 和 ARM64 | 安装包或便携版 | x64 持续更新；ARM64 停在 3.5.0 |
 | macOS | macOS 12 及以上，Apple 芯片和 Intel | dmg | Apple 芯片持续更新；Intel 停在 3.5.0 |
-| Linux（deb 系） | Debian 13、Ubuntu 26.04，x86_64 | `.deb`，自带 apt 软件源 | 停在 3.5.0 |
-| Linux（rpm 系） | Fedora，x86_64 | `.rpm`，自带 dnf 软件源 | 停在 3.5.0 |
+| Linux（deb 系） | Debian 13、Ubuntu 26.04，x86_64 | `.deb`，自带 apt 软件源 | 持续更新 |
+| Linux（rpm 系） | Fedora，x86_64 | `.rpm`，自带 dnf 软件源 | 持续更新 |
 | iOS | iOS 15 及以上，iPhone 和 iPad | 不提供安装包，用 Mac 和自己的 Apple 开发者账号编译签名，见 [ios/README_zh_CN.md](ios/README_zh_CN.md) | 自己从源码重新编译 |
 | 安卓 | Android 7.0 及以上 | `.apk`（arm64），在[安卓版的发布页](https://github.com/Link2theWorld/Myntra/releases?q=android)下载，见 [android/README_zh_CN.md](android/README_zh_CN.md)。**不建议在安卓手机上使用 AI 软件，可能会被封号** | 有更新，版本号单独计算 |
 
@@ -354,16 +354,16 @@ iOS 和安卓都不让应用自己设防火墙，所以手机版没有严格模�
 | --- | --- |
 | Windows 10 及以上，x64 | `Myntra-Concord-<版本>-windows-amd64-setup.exe`，或 `-portable.zip` 便携版 |
 | macOS 12 及以上，Apple 芯片 | `Myntra-Concord-<版本>-macos-arm64.dmg` |
+| Linux（Fedora，x86_64） | `Myntra-Concord-<版本>-linux-amd64.rpm` |
+| Linux（Debian 13 或 Ubuntu 26.04，x86_64） | `Myntra-Concord-<版本>-linux-amd64.deb` |
 
 下面这些平台停在 Myntra Concord 3.5.0，之后的版本不再提供，请到 [3.5.0 的发布页](https://github.com/Link2theWorld/Myntra/releases/tag/concord-v3.5.0) 下载。
-它们的应用内更新和 Linux 软件源也停在 3.5.0。
+它们的应用内更新也停在 3.5.0。
 
 | 平台 | 文件 |
 | --- | --- |
 | Windows 10 及以上，ARM64 | `Myntra-Concord-3.5.0-windows-arm64-setup.exe`，或 `-portable.zip` 便携版 |
 | macOS 12 及以上，Intel | `Myntra-Concord-3.5.0-macos-amd64.dmg` |
-| Linux（Fedora，x86_64） | `Myntra-Concord-3.5.0-linux-amd64.rpm` |
-| Linux（Debian 13 或 Ubuntu 26.04，x86_64） | `Myntra-Concord-3.5.0-linux-amd64.deb` |
 
 Windows 优先用安装包，便携版少了哪些保护见[局限](#局限)。每个版本都附带 `SHA256SUMS` 文件和它的签名。
 
@@ -466,7 +466,7 @@ iOS 版，并用自己的 Apple 开发者账号签名。安卓版也能自己构
 - Windows 上，从外面连进来并被接受的连接及其回包不拦。macOS 上，4.1.1 起拦截生效时，别的设备可能连不上这台 Mac 的
   文件共享和远程登录，要用就把对方加进局域网白名单。
 - 策略组里 `DIRECT` 成员的健康检查，以及隧道建立前核心下载 geodata，都会直接连出。
-- **Linux 安装包范围：** Linux 停在 **Myntra Concord** 3.5.0，之后不再出新版本。只有 `x86_64` 包：给 Fedora 的 GPG 签名 `.rpm`
+- **Linux 安装包范围：** **Myntra Concord** 只有 `x86_64` 包：给 Fedora 的 GPG 签名 `.rpm`
   （`Myntra-Concord-<版本>-linux-amd64.rpm`，签名指纹 `E229C704ABB90E2264DB55830AA57416EDF040CF`），和给 Debian 13、
   Ubuntu 26.04 的 `.deb`（`Myntra-Concord-<版本>-linux-amd64.deb`，只支持这两个版本），不提供 AppImage 或 `arm64` 包。排除 AppImage 是因为其 FUSE 挂载带 `nosuid` 且位于用户可写文件内，无法安全安装或运行特权 Helper。
 - **Linux 防火墙重载恢复窗口：** 会清空或替换内核 nftables 规则集的操作（如 `firewall-cmd --reload`、
@@ -482,7 +482,6 @@ iOS 版，并用自己的 Apple 开发者账号签名。安卓版也能自己构
   `rpm/pre/`）用 `dnf upgrade` 或 GNOME 软件中心升级。通过 `.deb` 安装时，Helper 先校验 `SHA256SUMS`/`.sig`，再核对包名、
   架构和版本，然后调用 `apt-get` 安装本地 `.deb`（断网保护生效期间同样可用；Ubuntu 的自动更新占着软件包锁时会等它
   结束）；也可以用 `apt upgrade` 从 `deb/stable/`、`deb/pre/` 升级。Helper 不可用时，应用内更新会回退为打开 GitHub 发布下载页。
-  Linux 停在 3.5.0 期间，这几种方式都没有更新的版本可装，等 Linux 恢复出新版后才会用上。
 - **Linux 卸载与手动删文件恢复：** 用 `sudo dnf remove myntra-concord` 或 `sudo apt purge myntra-concord` 正常卸载会自动撤掉断网保护、删除
   `myntra-concord-helper.service` 与 `myntra-concord-bootguard.service`、`inet myntra_killswitch` 表并还原 `myntra0`
   上的 `resolvectl` DNS。如果开着严格模式却手动删掉了文件，请按[常见问题](#删了-myntra-之后电脑上不了网怎么办)里的 Linux
@@ -503,6 +502,10 @@ iOS 版，并用自己的 Apple 开发者账号签名。安卓版也能自己构
 以及 [mihomo](https://github.com/MetaCubeX/mihomo) 提供 iOS 版、安卓版和早期电脑版的内核。
 NaiveProxy 支持来自 [NaiveProxy](https://github.com/klzgrad/naiveproxy) 和
 [cronet-go](https://github.com/SagerNet/cronet-go)。
+
+### 贡献者
+
+- [@coldjelly](https://github.com/coldjelly)：提议给 Windows 便携版加上卸载程序（[讨论 205](https://github.com/Link2theWorld/Myntra/discussions/205)），4.4.0 起已经带上。
 
 ## 许可证
 

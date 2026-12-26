@@ -10331,4 +10331,87 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aiCallOther => '其他软件发的请求';
+
+  @override
+  String get usageDay => '日';
+
+  @override
+  String get usageWeek => '周';
+
+  @override
+  String get usageMonth => '月';
+
+  @override
+  String get usageYear => '年';
+
+  @override
+  String get usageSoftware => '软件';
+
+  @override
+  String get usageServers => '服务器';
+
+  @override
+  String get usageSites => '网站';
+
+  @override
+  String get usageTotal => '一共用了';
+
+  @override
+  String get usageIntroTitle => '看看流量都花在哪了';
+
+  @override
+  String get usageIntro =>
+      '打开后，会记下每个软件、每台服务器、每个网站用了多少流量。记录只存在这台电脑上，不会上传，随时可以清空。';
+
+  @override
+  String get usageStart => '开始统计';
+
+  @override
+  String get usageStop => '停止统计';
+
+  @override
+  String get usagePaused => '现在没有在统计，下面是以前记下的。';
+
+  @override
+  String get usageEmpty => '这段时间没有用流量';
+
+  @override
+  String get usageWaiting => '正在统计，用一会儿再来看。';
+
+  @override
+  String usageAll(Object count) {
+    return '全部 $count 个';
+  }
+
+  @override
+  String usageTop(Object count) {
+    return '前 $count 个';
+  }
+
+  @override
+  String get usageSeeRequests => '看请求';
+
+  @override
+  String get usageClear => '清空记录';
+
+  @override
+  String get usageClearTip => '这台电脑上记下的流量会全部删掉，找不回来。';
+
+  @override
+  String get usagePrevious => '往前翻';
+
+  @override
+  String get usageNext => '往后翻';
+
+  @override
+  String get requestsAllSoftware => '全部软件';
+
+  @override
+  String get requestsAllServers => '全部服务器';
+
+  @override
+  String get requestsEmpty => '打开任意网页或软件，它的请求就会出现在这里。';
+
+  @override
+  String get requestsOngoing => '进行中';
 }

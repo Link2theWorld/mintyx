@@ -4,6 +4,8 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/ui/icons/app_glyphs.dart';
 import 'package:fl_clash/views/fingerprint/fingerprint.dart';
+import 'package:fl_clash/views/usage/request_log.dart';
+import 'package:fl_clash/views/usage/usage.dart';
 import 'package:fl_clash/views/views.dart';
 
 class Navigation implements NavigationPort {
@@ -26,6 +28,18 @@ class Navigation implements NavigationPort {
         label: PageLabel.profiles,
         builder: (_) => const ProfilesView(),
       ),
+      if (system.isDesktop) ...[
+        NavigationItem(
+          glyph: AppGlyphs.dataUsage,
+          label: PageLabel.usage,
+          builder: (_) => const UsageView(),
+        ),
+        NavigationItem(
+          glyph: AppGlyphs.requests,
+          label: PageLabel.requests,
+          builder: (_) => const RequestLogView(),
+        ),
+      ],
       if (system.isMacOS || system.isWindows)
         NavigationItem(
           glyph: AppGlyphs.fingerprint,

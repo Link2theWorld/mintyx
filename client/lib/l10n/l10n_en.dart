@@ -11222,4 +11222,89 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiCallOther => 'Another app';
+
+  @override
+  String get usageDay => 'Day';
+
+  @override
+  String get usageWeek => 'Week';
+
+  @override
+  String get usageMonth => 'Month';
+
+  @override
+  String get usageYear => 'Year';
+
+  @override
+  String get usageSoftware => 'Apps';
+
+  @override
+  String get usageServers => 'Servers';
+
+  @override
+  String get usageSites => 'Sites';
+
+  @override
+  String get usageTotal => 'Used in total';
+
+  @override
+  String get usageIntroTitle => 'See where your traffic goes';
+
+  @override
+  String get usageIntro =>
+      'Once on, Myntra keeps how much each app, server and site uses. The record stays on this computer, is never uploaded, and can be cleared at any time.';
+
+  @override
+  String get usageStart => 'Start counting';
+
+  @override
+  String get usageStop => 'Stop counting';
+
+  @override
+  String get usagePaused => 'Not counting now. This is what was kept before.';
+
+  @override
+  String get usageEmpty => 'No traffic in this time';
+
+  @override
+  String get usageWaiting => 'Counting. Check back in a while.';
+
+  @override
+  String usageAll(Object count) {
+    return 'All $count';
+  }
+
+  @override
+  String usageTop(Object count) {
+    return 'Top $count';
+  }
+
+  @override
+  String get usageSeeRequests => 'See requests';
+
+  @override
+  String get usageClear => 'Clear record';
+
+  @override
+  String get usageClearTip =>
+      'Everything counted on this computer is deleted for good.';
+
+  @override
+  String get usagePrevious => 'Earlier';
+
+  @override
+  String get usageNext => 'Later';
+
+  @override
+  String get requestsAllSoftware => 'All apps';
+
+  @override
+  String get requestsAllServers => 'All servers';
+
+  @override
+  String get requestsEmpty =>
+      'Open any site or app and its requests show up here.';
+
+  @override
+  String get requestsOngoing => 'In progress';
 }

@@ -135,6 +135,9 @@ class AppPath {
     return join(directory, 'database.sqlite');
   }
 
+  Future<String> get usageDatabasePath async =>
+      join(await homeDirPath, 'usage.sqlite');
+
   Future<String> get tempFilePath async {
     final mTempDir = await _tempDir.value;
     return join(mTempDir.path, 'temp$uniqueId');

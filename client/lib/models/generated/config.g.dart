@@ -94,6 +94,14 @@ _AppSettingProps _$AppSettingPropsFromJson(
       const {},
   aiCalmTalks: (json['aiCalmTalks'] as num?)?.toInt() ?? 3,
   aiBusyTalks: (json['aiBusyTalks'] as num?)?.toInt() ?? 5,
+  recordsUsage: json['recordsUsage'] as bool? ?? false,
+  usagePeriod:
+      $enumDecodeNullable(
+        _$UsagePeriodEnumMap,
+        json['usagePeriod'],
+        unknownValue: UsagePeriod.week,
+      ) ??
+      UsagePeriod.week,
   fingerprintPersona: $enumDecodeNullable(
     _$FingerprintPersonaEnumMap,
     json['fingerprintPersona'],
@@ -140,6 +148,8 @@ Map<String, dynamic> _$AppSettingPropsToJson(_AppSettingProps instance) =>
       'tableColumnWidths': instance.tableColumnWidths,
       'aiCalmTalks': instance.aiCalmTalks,
       'aiBusyTalks': instance.aiBusyTalks,
+      'recordsUsage': instance.recordsUsage,
+      'usagePeriod': _$UsagePeriodEnumMap[instance.usagePeriod]!,
       'fingerprintPersona':
           _$FingerprintPersonaEnumMap[instance.fingerprintPersona],
     };
@@ -163,6 +173,13 @@ const _$EditorFontSizeEnumMap = {
   EditorFontSize.standard: 'standard',
   EditorFontSize.large: 'large',
   EditorFontSize.extraLarge: 'extraLarge',
+};
+
+const _$UsagePeriodEnumMap = {
+  UsagePeriod.day: 'day',
+  UsagePeriod.week: 'week',
+  UsagePeriod.month: 'month',
+  UsagePeriod.year: 'year',
 };
 
 const _$FingerprintPersonaEnumMap = {

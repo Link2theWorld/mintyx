@@ -12,7 +12,7 @@ Web version: <https://link2theworld.github.io/Myntra/kill-switch/>
 |---|---|---|
 | **Windows 10/11** | Windows Filtering Platform (**WFP**) via privileged `MyntraConcordHelper` | Holds from boot until Myntra takes over; survives core crashes; covers WSL 2 via VirtioProxy policy + Hyper-V firewall guard |
 | **macOS 12+** | **pf** (Packet Filter) | Holds from boot and survives core crashes; requires admin account and running from `/Applications` (not directly from the `.dmg`). Since 4.1.1, only Myntra's own core gets past the block. Intel Macs stay on 3.5.0, which still lets every `root` program past |
-| **Linux (Concord 3.5.0)** | **nftables** (`inet myntra_killswitch` table) + `systemd` bootguard | Covers host traffic plus forwarded container and VM traffic on the host; briefly cleared if `firewall-cmd --reload` / `nft flush ruleset` runs until Helper re-applies |
+| **Linux (Myntra Concord)** | **nftables** (`inet myntra_killswitch` table) + `systemd` bootguard | Covers host traffic plus forwarded container and VM traffic on the host; briefly cleared if `firewall-cmd --reload` / `nft flush ruleset` runs until Helper re-applies |
 | **Android 7.0+** | OS VPN Settings (no app firewall) | Enable **Always-on VPN** and **Block connections without VPN** (Android 8.0+) under Settings → General → Kill switch |
 | **iOS 15+** | None | iOS provides no firewall API to apps; no kill switch and no Strict Mode |
 

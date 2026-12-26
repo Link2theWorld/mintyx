@@ -314,6 +314,12 @@ abstract class AppSettingProps with _$AppSettingProps {
     @Default(3) int aiCalmTalks,
     @Default(5) int aiBusyTalks,
 
+    /// Off until asked for: what is kept tells which sites were opened.
+    @Default(false) bool recordsUsage,
+    @Default(UsagePeriod.week)
+    @JsonKey(unknownEnumValue: UsagePeriod.week)
+    UsagePeriod usagePeriod,
+
     /// Null compares with the exit instead.
     @JsonKey(unknownEnumValue: JsonKey.nullForUndefinedEnumValue)
     FingerprintPersona? fingerprintPersona,

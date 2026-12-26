@@ -4,11 +4,19 @@ import 'package:flutter/widgets.dart';
 import 'connection_rows.dart';
 import 'tracker_info_item.dart';
 
+typedef TrackerRowBuilder =
+    Widget Function(
+      TrackerInfo trackerInfo, {
+      required ValueGetter<TrackerInfo> latest,
+      required Listenable traffic,
+    });
+
 /// A connection's row in [rows], built again only when its details change.
 Widget Function(String id) trackerInfoRows(
   ConnectionRows rows, {
   required String detailTitle,
   ValueChanged<TrackerInfo>? onClose,
+  TrackerRowBuilder? builder,
 }) =>
     (id) => _TrackerInfoRow(
       rows: rows,
@@ -16,6 +24,7 @@ Widget Function(String id) trackerInfoRows(
       details: rows.detailsOf(id),
       detailTitle: detailTitle,
       onClose: onClose,
+      builder: builder,
     );
 
 class _TrackerInfoRow extends StatefulWidget {
@@ -24,6 +33,7 @@ class _TrackerInfoRow extends StatefulWidget {
   final TrackerInfo details;
   final String detailTitle;
   final ValueChanged<TrackerInfo>? onClose;
+  final TrackerRowBuilder? builder;
 
   const _TrackerInfoRow({
     required this.rows,
@@ -31,6 +41,7 @@ class _TrackerInfoRow extends StatefulWidget {
     required this.details,
     required this.detailTitle,
     required this.onClose,
+    required this.builder,
   });
 
   @override
@@ -69,13 +80,21 @@ class _TrackerInfoRowState extends State<_TrackerInfoRow> {
     }
   }
 
+  TrackerInfo _latest() => widget.rows.heldInfoOf(widget.id) ?? _details;
+
   @override
-  Widget build(BuildContext context) => _built ??= TrackerInfoItem(
-    key: ValueKey(widget.id),
-    trackerInfo: _details,
-    onClose: widget.onClose,
-    detailTitle: widget.detailTitle,
-    latest: () => widget.rows.heldInfoOf(widget.id) ?? _details,
-    traffic: widget.rows.traffic,
-  );
+  Widget build(BuildContext context) => _built ??=
+      widget.builder?.call(
+        _details,
+        latest: _latest,
+        traffic: widget.rows.traffic,
+      ) ??
+      TrackerInfoItem(
+        key: ValueKey(widget.id),
+        trackerInfo: _details,
+        onClose: widget.onClose,
+        detailTitle: widget.detailTitle,
+        latest: _latest,
+        traffic: widget.rows.traffic,
+      );
 }

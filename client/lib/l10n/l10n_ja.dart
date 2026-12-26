@@ -10510,4 +10510,87 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get aiCallOther => 'ほかのアプリの通信';
+
+  @override
+  String get usageDay => '日';
+
+  @override
+  String get usageWeek => '週';
+
+  @override
+  String get usageMonth => '月';
+
+  @override
+  String get usageYear => '年';
+
+  @override
+  String get usageSoftware => 'アプリ';
+
+  @override
+  String get usageServers => 'サーバー';
+
+  @override
+  String get usageSites => 'サイト';
+
+  @override
+  String get usageTotal => '合計使用量';
+
+  @override
+  String get usageIntroTitle => '通信量の内訳を見る';
+
+  @override
+  String get usageIntro =>
+      'オンにすると、アプリ、サーバー、サイトごとの通信量を記録します。記録はこのコンピューターにだけ保存され、送信されることはなく、いつでも消去できます。';
+
+  @override
+  String get usageStart => '記録を開始';
+
+  @override
+  String get usageStop => '記録を停止';
+
+  @override
+  String get usagePaused => '現在は記録していません。以下は以前の記録です。';
+
+  @override
+  String get usageEmpty => 'この期間の通信はありません';
+
+  @override
+  String get usageWaiting => '記録中です。しばらくしてからご覧ください。';
+
+  @override
+  String usageAll(Object count) {
+    return '全 $count 件';
+  }
+
+  @override
+  String usageTop(Object count) {
+    return '上位 $count 件';
+  }
+
+  @override
+  String get usageSeeRequests => 'リクエストを見る';
+
+  @override
+  String get usageClear => '記録を消去';
+
+  @override
+  String get usageClearTip => 'このコンピューターの通信量の記録がすべて削除され、元に戻せません。';
+
+  @override
+  String get usagePrevious => '前へ';
+
+  @override
+  String get usageNext => '次へ';
+
+  @override
+  String get requestsAllSoftware => 'すべてのアプリ';
+
+  @override
+  String get requestsAllServers => 'すべてのサーバー';
+
+  @override
+  String get requestsEmpty => 'サイトやアプリを開くと、そのリクエストがここに表示されます。';
+
+  @override
+  String get requestsOngoing => '通信中';
 }

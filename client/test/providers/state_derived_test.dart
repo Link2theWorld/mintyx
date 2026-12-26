@@ -394,10 +394,7 @@ void main() {
       mobile.map((item) => item.label),
       containsAll([PageLabel.dashboard, PageLabel.profiles, PageLabel.tools]),
     );
-    expect(
-      mobile.map((item) => item.label),
-      isNot(contains(PageLabel.requests)),
-    );
+    expect(mobile.map((item) => item.label), isNot(contains(PageLabel.logs)));
 
     container
         .read(viewSizeProvider.notifier)

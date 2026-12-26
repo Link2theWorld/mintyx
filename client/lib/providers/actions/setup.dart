@@ -452,6 +452,7 @@ class SetupAction extends _$SetupAction {
 
   Future<void> _setListening(bool running) async {
     if (_core.isConcord) {
+      if (!running) await ref.read(usageRecorderProvider.notifier).finish();
       await setCoreRunning(running);
       if (running && !_core.concordRunning) {
         throw const CoreMethodException(

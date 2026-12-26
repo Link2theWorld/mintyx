@@ -21,8 +21,8 @@ Myntra (this project) is not affiliated with Myntra, the fashion store in India.
 ## Facts (2026-12-24)
 
 - License: GPL-3.0. Free. Myntra includes no servers, nodes or subscriptions: you rent your own server.
-- Latest: desktop 4.4.1 (`concord-v4.4.1`) for Windows x64 and Macs with Apple silicon; Android 1.0.1 (`android-v1.0.1`).
-- Staying on 3.5.0: Windows ARM64, Intel Macs and Linux (`x86_64`; Fedora, Debian 13, Ubuntu 26.04). My Fingerprint, conversations at work and the new server windows are not in 3.5.0.
+- Latest: desktop 4.4.2 (`concord-v4.4.2`) for Windows x64, Macs with Apple silicon and Linux (`x86_64`; Fedora, Debian 13, Ubuntu 26.04); Android 1.0.2 (`android-v1.0.2`).
+- Staying on 3.5.0: Windows ARM64 and Intel Macs. My Fingerprint, conversations at work and the new server windows are not in 3.5.0. The Linux app has no My Fingerprint page either.
 - iOS: build it yourself. It has no kill switch.
 - Android: using AI apps such as Claude or ChatGPT on an Android phone is not recommended and may get your account banned. Android apps can read the phone's language, time zone and SIM, and can tell that a VPN is on. Myntra can't change or hide that.
 - Protocols: NaiveProxy, Hysteria2, TUIC, VLESS, VMess, Trojan, Shadowsocks, AnyTLS, SOCKS.

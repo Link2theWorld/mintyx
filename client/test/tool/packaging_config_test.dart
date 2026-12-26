@@ -101,8 +101,9 @@ void main() {
         for (final job in jobs)
           if (job['steps'] case final YamlList steps
               when steps.any(
-                (step) =>
-                    '${(step as YamlMap)['run']}'.contains(' --concord --arch'),
+                (step) => RegExp(
+                  r'package\.dart (?!linux)\S.* --concord --arch',
+                ).hasMatch('${(step as YamlMap)['run']}'),
               ))
             steps.cast<YamlMap>(),
       ];

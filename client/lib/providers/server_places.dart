@@ -119,6 +119,14 @@ List<ServerPlace> gatherPlaces(List<Proxy> servers) {
   ];
 }
 
+/// What a node is listed under, also once its server has left the list.
+String serverLabelOf(String node, Iterable<ServerPlace> places) {
+  for (final place in places) {
+    if (place.nodeNamed(node) != null) return place.label;
+  }
+  return builtinOutbounds.contains(node) ? node : _withoutProtocol(node);
+}
+
 String _withoutProtocol(String name) {
   final label = name
       .replaceAll(_flag, '')

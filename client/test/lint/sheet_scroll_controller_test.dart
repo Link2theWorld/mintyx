@@ -12,8 +12,9 @@ final _primaryOptOut = RegExp(r'\bprimary:\s*false\b');
 const _allowed = {
   // A drag on the editor's completion overlay must never move a sheet.
   'lib/features/editor/completion_popup.dart',
-  // Nor a drag along the proxies group chips, which run across the sheet.
+  // Nor a drag along a line of chips, which runs across the sheet.
   'lib/views/proxies/group_tabs.dart',
+  'lib/views/usage/marks.dart',
 };
 
 int _lineOf(String source, int offset) =>

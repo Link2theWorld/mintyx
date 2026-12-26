@@ -11290,4 +11290,90 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get aiCallOther => 'Otra aplicación';
+
+  @override
+  String get usageDay => 'Día';
+
+  @override
+  String get usageWeek => 'Semana';
+
+  @override
+  String get usageMonth => 'Mes';
+
+  @override
+  String get usageYear => 'Año';
+
+  @override
+  String get usageSoftware => 'Aplicaciones';
+
+  @override
+  String get usageServers => 'Servidores';
+
+  @override
+  String get usageSites => 'Sitios';
+
+  @override
+  String get usageTotal => 'Total usado';
+
+  @override
+  String get usageIntroTitle => 'Mira en qué se va tu tráfico';
+
+  @override
+  String get usageIntro =>
+      'Al activarlo, Myntra anota cuánto usa cada aplicación, servidor y sitio. El registro se queda en este ordenador, nunca se envía y puedes borrarlo cuando quieras.';
+
+  @override
+  String get usageStart => 'Empezar a contar';
+
+  @override
+  String get usageStop => 'Dejar de contar';
+
+  @override
+  String get usagePaused =>
+      'Ahora no se está contando. Esto es lo anotado antes.';
+
+  @override
+  String get usageEmpty => 'Sin tráfico en este periodo';
+
+  @override
+  String get usageWaiting => 'Contando. Vuelve dentro de un rato.';
+
+  @override
+  String usageAll(Object count) {
+    return 'Los $count';
+  }
+
+  @override
+  String usageTop(Object count) {
+    return 'Los $count primeros';
+  }
+
+  @override
+  String get usageSeeRequests => 'Ver solicitudes';
+
+  @override
+  String get usageClear => 'Borrar registro';
+
+  @override
+  String get usageClearTip =>
+      'Todo lo contado en este ordenador se elimina para siempre.';
+
+  @override
+  String get usagePrevious => 'Anterior';
+
+  @override
+  String get usageNext => 'Siguiente';
+
+  @override
+  String get requestsAllSoftware => 'Todas las aplicaciones';
+
+  @override
+  String get requestsAllServers => 'Todos los servidores';
+
+  @override
+  String get requestsEmpty =>
+      'Abre cualquier sitio o aplicación y sus solicitudes aparecerán aquí.';
+
+  @override
+  String get requestsOngoing => 'En curso';
 }

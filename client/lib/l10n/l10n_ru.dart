@@ -11200,4 +11200,89 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get aiCallOther => 'Другая программа';
+
+  @override
+  String get usageDay => 'День';
+
+  @override
+  String get usageWeek => 'Неделя';
+
+  @override
+  String get usageMonth => 'Месяц';
+
+  @override
+  String get usageYear => 'Год';
+
+  @override
+  String get usageSoftware => 'Приложения';
+
+  @override
+  String get usageServers => 'Серверы';
+
+  @override
+  String get usageSites => 'Сайты';
+
+  @override
+  String get usageTotal => 'Всего израсходовано';
+
+  @override
+  String get usageIntroTitle => 'Узнайте, куда уходит трафик';
+
+  @override
+  String get usageIntro =>
+      'После включения Myntra запоминает, сколько трафика расходует каждое приложение, сервер и сайт. Запись хранится только на этом компьютере, никуда не отправляется, и её можно стереть в любой момент.';
+
+  @override
+  String get usageStart => 'Начать подсчёт';
+
+  @override
+  String get usageStop => 'Остановить подсчёт';
+
+  @override
+  String get usagePaused => 'Подсчёт выключен. Ниже то, что записано раньше.';
+
+  @override
+  String get usageEmpty => 'За это время трафика не было';
+
+  @override
+  String get usageWaiting => 'Идёт подсчёт. Загляните чуть позже.';
+
+  @override
+  String usageAll(Object count) {
+    return 'Все: $count';
+  }
+
+  @override
+  String usageTop(Object count) {
+    return 'Первые $count';
+  }
+
+  @override
+  String get usageSeeRequests => 'Показать запросы';
+
+  @override
+  String get usageClear => 'Стереть запись';
+
+  @override
+  String get usageClearTip =>
+      'Весь подсчитанный на этом компьютере трафик будет удалён безвозвратно.';
+
+  @override
+  String get usagePrevious => 'Раньше';
+
+  @override
+  String get usageNext => 'Позже';
+
+  @override
+  String get requestsAllSoftware => 'Все приложения';
+
+  @override
+  String get requestsAllServers => 'Все серверы';
+
+  @override
+  String get requestsEmpty =>
+      'Откройте любой сайт или приложение, и запросы появятся здесь.';
+
+  @override
+  String get requestsOngoing => 'Активные';
 }

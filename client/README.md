@@ -398,8 +398,8 @@ does not limit any right GPL-3.0 grants you.
 | --- | --- | --- | --- |
 | Windows | Windows 10 and later, x64 and ARM64 | Installer or portable zip | x64 keeps updating; ARM64 stays on 3.5.0 |
 | macOS | macOS 12 and later, Apple silicon and Intel | DMG | Apple silicon keeps updating; Intel stays on 3.5.0 |
-| Linux (deb-based) | Debian 13, Ubuntu 26.04, x86_64 | `.deb` with its own apt repository | Stays on 3.5.0 |
-| Linux (rpm-based) | Fedora, x86_64 | `.rpm` with its own dnf repository | Stays on 3.5.0 |
+| Linux (deb-based) | Debian 13, Ubuntu 26.04, x86_64 | `.deb` with its own apt repository | Keeps updating |
+| Linux (rpm-based) | Fedora, x86_64 | `.rpm` with its own dnf repository | Keeps updating |
 | iOS | iOS 15 and later, iPhone and iPad | No download: build and sign it on a Mac with your own Apple developer account, as [ios/README.md](ios/README.md) explains | Rebuild from source yourself |
 | Android | Android 7.0 and later | `.apk` (arm64) from the [Android releases](https://github.com/Link2theWorld/Myntra/releases?q=android); see [android/README.md](android/README.md). **AI apps are not recommended on Android phones: your account may be banned** | Updated, with version numbers of its own |
 
@@ -414,16 +414,16 @@ Get the latest build from [GitHub Releases](https://github.com/Link2theWorld/Myn
 | --- | --- |
 | Windows 10 and later, x64 | `Myntra-Concord-<version>-windows-amd64-setup.exe`, or the `-portable.zip` |
 | macOS 12 and later, Apple silicon | `Myntra-Concord-<version>-macos-arm64.dmg` |
+| Linux (Fedora, x86_64) | `Myntra-Concord-<version>-linux-amd64.rpm` |
+| Linux (Debian 13 or Ubuntu 26.04, x86_64) | `Myntra-Concord-<version>-linux-amd64.deb` |
 
 The platforms below stay on Myntra Concord 3.5.0 and get no later releases; download them from the
-[3.5.0 release page](https://github.com/Link2theWorld/Myntra/releases/tag/concord-v3.5.0). Their in-app updates and the Linux package repositories stay on 3.5.0 too.
+[3.5.0 release page](https://github.com/Link2theWorld/Myntra/releases/tag/concord-v3.5.0). Their in-app updates stay on 3.5.0 too.
 
 | Platform | File |
 | --- | --- |
 | Windows 10 and later, ARM64 | `Myntra-Concord-3.5.0-windows-arm64-setup.exe`, or the `-portable.zip` |
 | macOS 12 and later, Intel | `Myntra-Concord-3.5.0-macos-amd64.dmg` |
-| Linux (Fedora, x86_64) | `Myntra-Concord-3.5.0-linux-amd64.rpm` |
-| Linux (Debian 13 or Ubuntu 26.04, x86_64) | `Myntra-Concord-3.5.0-linux-amd64.deb` |
 
 Prefer the Windows installer: [Limitations](#limitations) explains what the portable zip gives up. Every release
 carries a `SHA256SUMS` file and its signature.
@@ -546,7 +546,7 @@ building the Android app.
   LAN allowlist.
 - Health checks of a group's `DIRECT` members, and geodata downloads the core makes before the tunnel is up, go out
   directly.
-- **Linux packaging scope:** Linux stays on **Myntra Concord** 3.5.0 and gets no later releases. It ships for `x86_64` only: a GPG-signed `.rpm`
+- **Linux packaging scope:** **Myntra Concord** ships for `x86_64` only: a GPG-signed `.rpm`
   for Fedora (`Myntra-Concord-<version>-linux-amd64.rpm`, signing fingerprint `E229C704ABB90E2264DB55830AA57416EDF040CF`)
   and a `.deb` for Debian 13 and Ubuntu 26.04 only (`Myntra-Concord-<version>-linux-amd64.deb`); AppImage and `arm64`
   packages are not provided. AppImage is excluded because its FUSE mount sets
@@ -567,8 +567,7 @@ building the Android app.
   `rpm/pre/`). For `.deb` installs, the Helper verifies `SHA256SUMS`/`.sig` and the package's name, architecture and
   version, then installs the local `.deb` with `apt-get` (also while the kill switch is active, waiting while Ubuntu's
   unattended upgrades hold the package lock); `apt upgrade` updates from `deb/stable/` and `deb/pre/` as well. Without an
-  active Helper, the updater falls back to opening the release download page. With Linux kept on 3.5.0, none of these
-  paths has a newer version to install until Linux releases resume.
+  active Helper, the updater falls back to opening the release download page.
 - **Linux uninstall and manual deletion:** removing the package with `sudo dnf remove myntra-concord` or `sudo apt purge myntra-concord` lifts the kill
   switch, removes the `myntra-concord-helper.service` and `myntra-concord-bootguard.service` units, deletes the
   `inet myntra_killswitch` table, and reverts `resolvectl` DNS on `myntra0`. If files are deleted manually while strict
@@ -594,6 +593,11 @@ Thanks to the [FlClash](https://github.com/chen08209/FlClash) contributors for t
 versions.
 NaiveProxy support comes from [NaiveProxy](https://github.com/klzgrad/naiveproxy) and
 [cronet-go](https://github.com/SagerNet/cronet-go).
+
+### Contributors
+
+- [@coldjelly](https://github.com/coldjelly) suggested the uninstaller for the Windows portable version ([discussion 205](https://github.com/Link2theWorld/Myntra/discussions/205)),
+  included since 4.4.0.
 
 ## License
 

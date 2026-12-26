@@ -350,6 +350,10 @@ final class ConcordTelemetryBridge {
     final batch = await _rpc.call('usage.take');
     final id = (batch['id'] as num?)?.toInt() ?? 0;
     if (id > 0) {
+      // Told before the acknowledgement, whose answer then finds it delivered.
+      if (batch['entries'] case final List entries when entries.isNotEmpty) {
+        _emit(CoreEvent(type: CoreEventType.usage, data: entries));
+      }
       await _rpc.call('usage.ack', {'id': id});
     }
     final elapsed = _sinceUsage.isRunning ? _sinceUsage.elapsed : null;

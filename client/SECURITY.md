@@ -6,8 +6,9 @@
 |---|---|---|
 | Windows 10/11 (x64) | Latest `concord-v4.x` release | Actively updated |
 | macOS 12+ (Apple Silicon) | Latest `concord-v4.x` release | Actively updated |
+| Linux `x86_64` (Fedora, Debian 13, Ubuntu 26.04) | Latest `concord-v4.x` release | Actively updated |
 | Android 7.0+ (arm64) | Latest `android-v1.x` release | Independent versioning |
-| Windows ARM64, macOS Intel, Linux (`x86_64` `.deb` / `.rpm`) | Frozen on `concord-v3.5.0` | No further feature/security releases |
+| Windows ARM64, macOS Intel | Frozen on `concord-v3.5.0` | No further feature/security releases |
 | iOS 15+ | Build from `main` | No prebuilt downloads |
 
 ## Verifying Releases

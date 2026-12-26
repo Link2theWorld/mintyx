@@ -12,6 +12,7 @@ import 'package:fl_clash/providers/core.dart';
 import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/providers/route_state.dart';
 import 'package:fl_clash/providers/state.dart';
+import 'package:fl_clash/providers/usage.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/banner.dart';
@@ -40,6 +41,7 @@ class _CoreContainerState extends ConsumerState<CoreManager>
     coreEventManager.addListener(this);
     ref.read(updatingActionProvider.notifier);
     ref.read(aiActivityStateProvider.notifier).watch();
+    ref.read(usageRecorderProvider.notifier).watch();
     ref.listenManual(coreStatusProvider, (prev, next) {
       if (_core.guardsTraffic && prev != next && next == CoreStatus.connected) {
         unawaited(_readGuardState());

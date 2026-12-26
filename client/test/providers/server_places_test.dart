@@ -104,4 +104,14 @@ void main() {
       'Osaka hysteria',
     ]);
   });
+
+  test('names a node after its place, also once its server is gone', () {
+    final places = gatherPlaces([
+      _node('RDMIT', _reality),
+      _node('HDMIT', _hysteria),
+    ]);
+    expect(serverLabelOf('HDMIT', places), 'DMIT');
+    expect(serverLabelOf('🇯🇵 Tokyo hy2', places), 'Tokyo');
+    expect(serverLabelOf('DIRECT', places), 'DIRECT');
+  });
 }

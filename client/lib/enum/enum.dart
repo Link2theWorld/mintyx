@@ -227,7 +227,10 @@ enum CoreEventType {
   routeChanged,
   dialerLoop,
   guard,
+  usage,
 }
+
+enum UsagePeriod { day, week, month, year }
 
 enum FindProcessMode { always, strict }
 
@@ -572,6 +575,7 @@ enum PageLabel {
   dashboard,
   proxies,
   profiles,
+  usage,
   fingerprint,
   tools,
   logs,

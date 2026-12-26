@@ -11298,4 +11298,90 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get aiCallOther => 'Autre application';
+
+  @override
+  String get usageDay => 'Jour';
+
+  @override
+  String get usageWeek => 'Semaine';
+
+  @override
+  String get usageMonth => 'Mois';
+
+  @override
+  String get usageYear => 'Année';
+
+  @override
+  String get usageSoftware => 'Applications';
+
+  @override
+  String get usageServers => 'Serveurs';
+
+  @override
+  String get usageSites => 'Sites';
+
+  @override
+  String get usageTotal => 'Total utilisé';
+
+  @override
+  String get usageIntroTitle => 'Voyez où passe votre trafic';
+
+  @override
+  String get usageIntro =>
+      'Une fois activé, Myntra note le trafic de chaque application, serveur et site. Le relevé reste sur cet ordinateur, n’est jamais envoyé et peut être effacé à tout moment.';
+
+  @override
+  String get usageStart => 'Commencer le relevé';
+
+  @override
+  String get usageStop => 'Arrêter le relevé';
+
+  @override
+  String get usagePaused =>
+      'Aucun relevé en cours. Voici ce qui a été noté auparavant.';
+
+  @override
+  String get usageEmpty => 'Aucun trafic sur cette période';
+
+  @override
+  String get usageWaiting => 'Relevé en cours. Revenez dans un moment.';
+
+  @override
+  String usageAll(Object count) {
+    return 'Les $count';
+  }
+
+  @override
+  String usageTop(Object count) {
+    return 'Les $count premiers';
+  }
+
+  @override
+  String get usageSeeRequests => 'Voir les requêtes';
+
+  @override
+  String get usageClear => 'Effacer le relevé';
+
+  @override
+  String get usageClearTip =>
+      'Tout le trafic relevé sur cet ordinateur est supprimé définitivement.';
+
+  @override
+  String get usagePrevious => 'Précédent';
+
+  @override
+  String get usageNext => 'Suivant';
+
+  @override
+  String get requestsAllSoftware => 'Toutes les applications';
+
+  @override
+  String get requestsAllServers => 'Tous les serveurs';
+
+  @override
+  String get requestsEmpty =>
+      'Ouvrez un site ou une application : ses requêtes apparaissent ici.';
+
+  @override
+  String get requestsOngoing => 'En cours';
 }

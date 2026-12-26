@@ -10642,4 +10642,87 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get aiCallOther => '다른 앱의 요청';
+
+  @override
+  String get usageDay => '일';
+
+  @override
+  String get usageWeek => '주';
+
+  @override
+  String get usageMonth => '월';
+
+  @override
+  String get usageYear => '년';
+
+  @override
+  String get usageSoftware => '앱';
+
+  @override
+  String get usageServers => '서버';
+
+  @override
+  String get usageSites => '사이트';
+
+  @override
+  String get usageTotal => '총 사용량';
+
+  @override
+  String get usageIntroTitle => '트래픽을 어디에 썼는지 보기';
+
+  @override
+  String get usageIntro =>
+      '켜 두면 앱, 서버, 사이트마다 사용한 트래픽을 기록합니다. 기록은 이 컴퓨터에만 저장되고 전송되지 않으며 언제든지 지울 수 있습니다.';
+
+  @override
+  String get usageStart => '기록 시작';
+
+  @override
+  String get usageStop => '기록 중지';
+
+  @override
+  String get usagePaused => '지금은 기록하지 않습니다. 아래는 이전에 기록한 내용입니다.';
+
+  @override
+  String get usageEmpty => '이 기간에는 트래픽이 없습니다';
+
+  @override
+  String get usageWaiting => '기록 중입니다. 잠시 후 다시 확인하세요.';
+
+  @override
+  String usageAll(Object count) {
+    return '전체 $count개';
+  }
+
+  @override
+  String usageTop(Object count) {
+    return '상위 $count개';
+  }
+
+  @override
+  String get usageSeeRequests => '요청 보기';
+
+  @override
+  String get usageClear => '기록 지우기';
+
+  @override
+  String get usageClearTip => '이 컴퓨터에 기록된 트래픽이 모두 삭제되며 되돌릴 수 없습니다.';
+
+  @override
+  String get usagePrevious => '이전';
+
+  @override
+  String get usageNext => '다음';
+
+  @override
+  String get requestsAllSoftware => '모든 앱';
+
+  @override
+  String get requestsAllServers => '모든 서버';
+
+  @override
+  String get requestsEmpty => '사이트나 앱을 열면 요청이 여기에 표시됩니다.';
+
+  @override
+  String get requestsOngoing => '진행 중';
 }

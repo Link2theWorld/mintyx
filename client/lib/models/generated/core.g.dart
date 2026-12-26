@@ -734,6 +734,7 @@ const _$CoreEventTypeEnumMap = {
   CoreEventType.routeChanged: 'routeChanged',
   CoreEventType.dialerLoop: 'dialerLoop',
   CoreEventType.guard: 'guard',
+  CoreEventType.usage: 'usage',
 };
 
 _TestDelayParams _$TestDelayParamsFromJson(Map<String, dynamic> json) =>

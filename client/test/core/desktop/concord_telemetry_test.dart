@@ -293,6 +293,8 @@ void main() {
       expect(nodes['NodeA']?.upload, 1000);
       expect(nodes['NodeA']?.download, 2000);
       expect(nodes['NodeA']?.quarterHours[1700000100], 3000);
+      final usage = events.singleWhere((e) => e.type == CoreEventType.usage);
+      expect((usage.data as List).cast<Map>().single['domain'], 'example.com');
       expect(
         transport.sent.any(
           (m) => m['method'] == 'usage.ack' && (m['params'] as Map)['id'] == 9,

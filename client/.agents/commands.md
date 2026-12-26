@@ -126,13 +126,15 @@ nothing has to be flipped back before a normal run. See the safe mode section of
 builds only as a safe-mode Debug build or, on Windows and macOS, as a release; safe mode leaves the Helper, the TUN
 and the kill switch off. See Concord's Kill Switch in `architecture.md` for the rest.
 
-A Concord release ships only Windows x64 and Apple silicon (`concordReleaseAssets`). Intel macOS, Windows ARM64 and
-Linux stay on `concord-v3.5.0`: its release and CI workflows hold their jobs, and their code is kept but no longer built
-or tested. Bring one back only when the maintainer asks.
+A Concord release ships Windows x64, Apple silicon and Linux x64 as an rpm and a deb (`concordReleaseAssets`), and
+publishes the Linux packages to the signed dnf and apt repositories on `gh-pages`. Intel macOS and Windows ARM64 stay on
+`concord-v3.5.0`: its release workflow holds their jobs, and their code is kept but no longer built or tested. Bring one
+back only when the maintainer asks.
 
-`.github/workflows/concord.yaml` runs `tool/concord_smoke_test.dart` against the live core on macOS and Windows,
+`.github/workflows/concord.yaml` runs `tool/concord_smoke_test.dart` against the live core on all three systems,
+installs, updates and purges the deb on Debian 13 and Ubuntu 26.04, checks the rpm's payload and signature,
 builds the Windows installer, updates with it and removes it, removes a portable copy with its own uninstaller, and
-runs `tool/e2e/main_concord.dart` on macOS and Windows. That entry point takes the machine's routes, kills the Core
+runs `tool/e2e/main_concord.dart` on all three systems. That entry point takes the machine's routes, kills the Core
 and the Helper and blocks every other way out while it keeps asking from outside the proxy, so it starts only on a
 GitHub-hosted runner, or on a Windows Compute Engine or Azure VM that is deleted afterwards. Never run it on your
 own machine. Compute Engine cannot run WSL 2; an Azure Dv4 VM can. A runner cannot restart, so the VM runs it with

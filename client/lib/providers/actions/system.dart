@@ -283,6 +283,7 @@ class SystemAction extends _$SystemAction {
     await Future.wait([
       ?saveOperation,
       bootGuard.markClosed(),
+      ref.read(usageRecorderProvider.notifier).finish(),
       if (ref.exists(panelDeskProvider))
         ref.read(panelDeskProvider.notifier).stopTransfers(),
       closeAllPanelBrowserForwards(),
@@ -292,7 +293,10 @@ class SystemAction extends _$SystemAction {
 
   /// Saves now rather than after the debounce: the process is ended once the
   /// session is, without running [handleExit].
-  Future<void> handleEndSession() => _savePreferencesSafely();
+  Future<void> handleEndSession() => Future.wait([
+    _savePreferencesSafely(),
+    ref.read(usageRecorderProvider.notifier).store(),
+  ]);
 
   Future<void> _savePreferencesSafely() async {
     try {

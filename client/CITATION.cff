@@ -11,8 +11,8 @@ authors:
   - name: "Mint Ryu"
     website: "https://github.com/Link2theWorld"
     email: "i@fand.dev"
-version: "4.4.1"
-date-released: 2026-12-25
+version: "4.4.2"
+date-released: 2026-12-26
 repository-code: "https://github.com/Link2theWorld/Myntra"
 url: "https://link2theworld.github.io/Myntra/"
 license: GPL-3.0

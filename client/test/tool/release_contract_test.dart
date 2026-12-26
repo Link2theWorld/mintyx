@@ -89,6 +89,7 @@ void main() {
       final targets = [
         (ReleaseOs.windows, ReleaseArch.amd64),
         (ReleaseOs.macos, ReleaseArch.arm64),
+        (ReleaseOs.linux, ReleaseArch.amd64),
       ];
       for (final (os, arch) in targets) {
         final context = PackageContext(
@@ -160,10 +161,10 @@ void main() {
       ]);
       dmg.writeAsBytesSync(dmgContent);
       final frozen = File(
-        p.join(directory.path, 'Myntra-Concord-$_version-linux-amd64.deb'),
-      )..writeAsStringSync('deb');
+        p.join(directory.path, 'Myntra-Concord-$_version-macos-amd64.dmg'),
+      )..writeAsStringSync('dmg');
       expect(await check(), [
-        'unexpected Concord release file Myntra-Concord-$_version-linux-amd64.deb',
+        'unexpected Concord release file Myntra-Concord-$_version-macos-amd64.dmg',
       ]);
       frozen.deleteSync();
       expect(await check(), isEmpty);
@@ -232,11 +233,13 @@ void main() {
     expect(await check(), ['unexpected Android release file $other']);
   });
 
-  test('a Concord release ships only Windows x64 and Apple silicon', () {
+  test('a Concord release leaves Intel macOS and Windows ARM64 out', () {
     expect(concordReleaseAssets(_version), [
       'Myntra-Concord-$_version-windows-amd64-setup.exe',
       'Myntra-Concord-$_version-windows-amd64-portable.zip',
       'Myntra-Concord-$_version-macos-arm64.dmg',
+      'Myntra-Concord-$_version-linux-amd64.rpm',
+      'Myntra-Concord-$_version-linux-amd64.deb',
     ]);
   });
 

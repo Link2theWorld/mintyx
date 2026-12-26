@@ -46,6 +46,7 @@ void main() {
         expect(labelsFor(mode, capturing: capturing), [
           PageLabel.dashboard,
           PageLabel.profiles,
+          if (system.isDesktop) ...[PageLabel.usage, PageLabel.requests],
           if (system.isMacOS || system.isWindows) PageLabel.fingerprint,
           PageLabel.tools,
         ]);

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/models/usage.dart';
 import 'package:flutter/foundation.dart';
 
 List<CoreEvent> coreEventsFromData(Object? data) {
@@ -50,6 +51,8 @@ abstract mixin class CoreEventListener {
   void onDialerLoop(String proxyName) {}
 
   void onGuardChanged(GuardStatus status) {}
+
+  void onUsage(List<UsageEntry> entries) {}
 }
 
 class CoreEventManager {
@@ -116,6 +119,12 @@ class CoreEventManager {
               listener.onGuardChanged(
                 GuardStatus.fromJson(Map<String, Object?>.from(event.data)),
               );
+              break;
+            case CoreEventType.usage:
+              listener.onUsage([
+                for (final entry in (event.data as List).cast<Map>())
+                  UsageEntry.fromJson(entry),
+              ]);
               break;
           }
         } catch (error) {

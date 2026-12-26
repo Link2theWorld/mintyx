@@ -18724,6 +18724,162 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Another app'**
   String get aiCallOther;
+
+  /// No description provided for @usageDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Day'**
+  String get usageDay;
+
+  /// No description provided for @usageWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'Week'**
+  String get usageWeek;
+
+  /// No description provided for @usageMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Month'**
+  String get usageMonth;
+
+  /// No description provided for @usageYear.
+  ///
+  /// In en, this message translates to:
+  /// **'Year'**
+  String get usageYear;
+
+  /// No description provided for @usageSoftware.
+  ///
+  /// In en, this message translates to:
+  /// **'Apps'**
+  String get usageSoftware;
+
+  /// No description provided for @usageServers.
+  ///
+  /// In en, this message translates to:
+  /// **'Servers'**
+  String get usageServers;
+
+  /// No description provided for @usageSites.
+  ///
+  /// In en, this message translates to:
+  /// **'Sites'**
+  String get usageSites;
+
+  /// No description provided for @usageTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'Used in total'**
+  String get usageTotal;
+
+  /// No description provided for @usageIntroTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'See where your traffic goes'**
+  String get usageIntroTitle;
+
+  /// No description provided for @usageIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Once on, Myntra keeps how much each app, server and site uses. The record stays on this computer, is never uploaded, and can be cleared at any time.'**
+  String get usageIntro;
+
+  /// No description provided for @usageStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start counting'**
+  String get usageStart;
+
+  /// No description provided for @usageStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop counting'**
+  String get usageStop;
+
+  /// No description provided for @usagePaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Not counting now. This is what was kept before.'**
+  String get usagePaused;
+
+  /// No description provided for @usageEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No traffic in this time'**
+  String get usageEmpty;
+
+  /// No description provided for @usageWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Counting. Check back in a while.'**
+  String get usageWaiting;
+
+  /// No description provided for @usageAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All {count}'**
+  String usageAll(Object count);
+
+  /// No description provided for @usageTop.
+  ///
+  /// In en, this message translates to:
+  /// **'Top {count}'**
+  String usageTop(Object count);
+
+  /// No description provided for @usageSeeRequests.
+  ///
+  /// In en, this message translates to:
+  /// **'See requests'**
+  String get usageSeeRequests;
+
+  /// No description provided for @usageClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear record'**
+  String get usageClear;
+
+  /// No description provided for @usageClearTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything counted on this computer is deleted for good.'**
+  String get usageClearTip;
+
+  /// No description provided for @usagePrevious.
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier'**
+  String get usagePrevious;
+
+  /// No description provided for @usageNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get usageNext;
+
+  /// No description provided for @requestsAllSoftware.
+  ///
+  /// In en, this message translates to:
+  /// **'All apps'**
+  String get requestsAllSoftware;
+
+  /// No description provided for @requestsAllServers.
+  ///
+  /// In en, this message translates to:
+  /// **'All servers'**
+  String get requestsAllServers;
+
+  /// No description provided for @requestsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Open any site or app and its requests show up here.'**
+  String get requestsEmpty;
+
+  /// No description provided for @requestsOngoing.
+  ///
+  /// In en, this message translates to:
+  /// **'In progress'**
+  String get requestsOngoing;
 }
 
 class _AppLocalizationsDelegate

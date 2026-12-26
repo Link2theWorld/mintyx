@@ -403,8 +403,8 @@ Myntra создана только для того, чтобы человек з
 | --- | --- | --- | --- |
 | Windows | Windows 10 и новее, x64 и ARM64 | Установщик или портативная версия | x64 обновляется; ARM64 остановлена на 3.5.0 |
 | macOS | macOS 12 и новее, Apple silicon и Intel | dmg | Apple silicon обновляется; Intel остановлена на 3.5.0 |
-| Linux (deb) | Debian 13, Ubuntu 26.04, x86_64 | `.deb` со своим репозиторием apt | Остановлена на 3.5.0 |
-| Linux (rpm) | Fedora, x86_64 | `.rpm` со своим репозиторием dnf | Остановлена на 3.5.0 |
+| Linux (deb) | Debian 13, Ubuntu 26.04, x86_64 | `.deb` со своим репозиторием apt | Обновляется |
+| Linux (rpm) | Fedora, x86_64 | `.rpm` со своим репозиторием dnf | Обновляется |
 | iOS | iOS 15 и новее, iPhone и iPad | Готовой сборки нет: нужны Mac и свой аккаунт разработчика Apple, см. [ios/README.md](ios/README.md) | Пересобрать из исходного кода |
 | Android | Android 7.0 и новее | `.apk` (arm64) со [страницы версий для Android](https://github.com/Link2theWorld/Myntra/releases?q=android), см. [android/README.md](android/README.md). **Не рекомендуем пользоваться ИИ-приложениями на Android-телефоне: аккаунт могут заблокировать** | Обновляется, нумерация версий отдельная |
 
@@ -419,17 +419,17 @@ iOS и Android не дают приложениям управлять файр�
 | --- | --- |
 | Windows 10 и новее, x64 | `Myntra-Concord-<версия>-windows-amd64-setup.exe` или портативная `-portable.zip` |
 | macOS 12 и новее, Apple silicon | `Myntra-Concord-<версия>-macos-arm64.dmg` |
+| Linux (Fedora, x86_64) | `Myntra-Concord-<версия>-linux-amd64.rpm` |
+| Linux (Debian 13 или Ubuntu 26.04, x86_64) | `Myntra-Concord-<версия>-linux-amd64.deb` |
 
 Платформы ниже остановлены на Myntra Concord 3.5.0, новых версий для них не будет; берите файлы со
-[страницы версии 3.5.0](https://github.com/Link2theWorld/Myntra/releases/tag/concord-v3.5.0). Их обновления внутри приложения и
-репозитории Linux тоже остановлены на 3.5.0.
+[страницы версии 3.5.0](https://github.com/Link2theWorld/Myntra/releases/tag/concord-v3.5.0). Их обновления внутри приложения тоже
+остановлены на 3.5.0.
 
 | Платформа | Файл |
 | --- | --- |
 | Windows 10 и новее, ARM64 | `Myntra-Concord-3.5.0-windows-arm64-setup.exe` или портативная `-portable.zip` |
 | macOS 12 и новее, Intel | `Myntra-Concord-3.5.0-macos-amd64.dmg` |
-| Linux (Fedora, x86_64) | `Myntra-Concord-3.5.0-linux-amd64.rpm` |
-| Linux (Debian 13 или Ubuntu 26.04, x86_64) | `Myntra-Concord-3.5.0-linux-amd64.deb` |
 
 В Windows лучше взять установщик; каких защит нет в портативной версии, написано в [ограничениях](#ограничения). К каждой версии
 приложены файл `SHA256SUMS` и его подпись.
@@ -546,7 +546,7 @@ Windows нужен [Inno Setup](https://jrsoftware.org/isinfo.php) 6, для mac
 - В Windows не блокируются входящие соединения, которые были приняты, и ответы на них. В macOS начиная с 4.1.1, пока действует блокировка, другие
   устройства могут не подключиться к общим файлам и удалённому входу этого Mac; если они нужны, добавьте эти устройства в разрешённые адреса LAN.
 - Проверки доступности участников `DIRECT` в группах и загрузка geodata ядром до поднятия туннеля идут напрямую.
-- **Пакеты для Linux:** версия для Linux остановлена на **Myntra Concord** 3.5.0, новых не будет. Есть только пакеты `x86_64`: подписанный GPG `.rpm`
+- **Пакеты для Linux:** **Myntra Concord** выходит только в пакетах `x86_64`: подписанный GPG `.rpm`
   для Fedora (`Myntra-Concord-<версия>-linux-amd64.rpm`, отпечаток подписи `E229C704ABB90E2264DB55830AA57416EDF040CF`) и `.deb` для Debian 13 и
   Ubuntu 26.04 (`Myntra-Concord-<версия>-linux-amd64.deb`, только эти две версии). AppImage и пакетов `arm64` нет. AppImage не подходит, потому что его
   монтирование через FUSE идёт с `nosuid` и находится внутри файла, доступного пользователю для записи: безопасно установить или запустить оттуда Helper с
@@ -564,8 +564,7 @@ Windows нужен [Inno Setup](https://jrsoftware.org/isinfo.php) 6, для mac
   `/etc/yum.repos.d/myntra-concord.repo`, через `dnf upgrade` или GNOME Software. При установке из `.deb` Helper сначала проверяет `SHA256SUMS`/`.sig`, затем имя
   пакета, архитектуру и версию и устанавливает локальный `.deb` через `apt-get` (тоже и при действующей блокировке; если блокировку пакетов удерживает
   автообновление Ubuntu, Helper дождётся его окончания). Можно обновляться и через `apt upgrade` из `deb/stable/` и `deb/pre/`. Если Helper недоступен, приложение
-  откроет страницу загрузки на GitHub. Пока Linux остановлен на 3.5.0, более новой версии ни один из этих способов не найдёт; они пригодятся, когда выпуск
-  версий для Linux возобновится.
+  откроет страницу загрузки на GitHub.
 - **Удаление в Linux и восстановление после ручного удаления файлов:** обычное удаление через `sudo dnf remove myntra-concord` или
   `sudo apt purge myntra-concord` само снимает аварийную блокировку, удаляет `myntra-concord-helper.service`, `myntra-concord-bootguard.service` и таблицу
   `inet myntra_killswitch` и возвращает DNS интерфейса `myntra0` в `resolvectl`. Если файлы удалены вручную при включённом строгом режиме, восстановите сеть
@@ -585,6 +584,11 @@ Windows нужен [Inno Setup](https://jrsoftware.org/isinfo.php) 6, для mac
 [Concord](https://github.com/concord-net/concord) — за ядро версии для компьютера и [mihomo](https://github.com/MetaCubeX/mihomo) — за ядро
 версий для iOS и Android и ранних версий для компьютера. Поддержка NaiveProxy построена на
 [NaiveProxy](https://github.com/klzgrad/naiveproxy) и [cronet-go](https://github.com/SagerNet/cronet-go).
+
+### Участники
+
+- [@coldjelly](https://github.com/coldjelly) — идея добавить деинсталлятор в портативную версию для Windows
+  ([обсуждение 205](https://github.com/Link2theWorld/Myntra/discussions/205)); он входит в неё начиная с 4.4.0.
 
 ## Лицензия
 

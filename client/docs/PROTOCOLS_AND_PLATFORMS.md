@@ -34,8 +34,8 @@ Also supported: **VLESS** (REALITY / XHTTP), **TUIC**, **VMess**, **Trojan**, **
 | **Android (arm64)** | Android 7.0+ | `.apk` ([Android Releases](https://github.com/Link2theWorld/Myntra/releases?q=android)) | Actively updated (`android-v1.x`, own versioning) |
 | **Windows (ARM64)** | Windows 10+ | `-setup.exe` / `-portable.zip` | Frozen on [`concord-v3.5.0`](https://github.com/Link2theWorld/Myntra/releases/tag/concord-v3.5.0) |
 | **macOS (Intel)** | macOS 12+ | `.dmg` | Frozen on [`concord-v3.5.0`](https://github.com/Link2theWorld/Myntra/releases/tag/concord-v3.5.0) |
-| **Linux (Debian 13 / Ubuntu 26.04 x86_64)** | Debian 13 / Ubuntu 26.04 | `.deb` + signed `apt` repo (`deb/stable/`, `systemd-resolved`) | Frozen on [`concord-v3.5.0`](https://github.com/Link2theWorld/Myntra/releases/tag/concord-v3.5.0) |
-| **Linux (Fedora x86_64)** | Fedora | GPG-signed `.rpm` + `dnf` repo (`rpm/stable/`) | Frozen on [`concord-v3.5.0`](https://github.com/Link2theWorld/Myntra/releases/tag/concord-v3.5.0) |
+| **Linux (Debian 13 / Ubuntu 26.04 x86_64)** | Debian 13 / Ubuntu 26.04 | `.deb` + signed `apt` repo (`deb/stable/`, `systemd-resolved`) | Actively updated |
+| **Linux (Fedora x86_64)** | Fedora | GPG-signed `.rpm` + `dnf` repo (`rpm/stable/`) | Actively updated |
 | **iOS (iPhone / iPad)** | iOS 15+ | Build & sign from source ([ios/README.md](../ios/README.md)) | Rebuild from `main` |
 
 Note: Linux AppImage and `arm64` packages are intentionally excluded because AppImage's `nosuid` FUSE mount cannot safely install or run the privileged kill-switch Helper.
