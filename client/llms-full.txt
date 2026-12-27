@@ -70,7 +70,7 @@ For Windows x64 and Macs with Apple silicon, since 4.3.0.
 
 ## 5. Traffic and the network log
 
-For Windows x64, Macs with Apple silicon and Linux, since 4.4.3, and on one page since 4.4.4. Click the speeds on the home page or open **Settings › Traffic**. Not in the phone apps.
+For Windows x64, Macs with Apple silicon and Linux, since 4.4.3, and on one page since 4.4.4. Click the **Traffic** card on the home page or open **Settings › Traffic**. Not in the phone apps.
 
 - **Usage** charts a day, week, month or year, and lists what each app, server and site used. Pick an app to see only its servers and sites.
 - It is off by default: nothing is recorded until you choose **Start counting**. The record stays on this computer, is left out of backups and can be cleared at any time. Hourly detail is kept for 35 days, then merged into days that keep their 300 largest sites.
@@ -91,12 +91,12 @@ It is a view for managing the server, not remote desktop software.
 
 | System | Version | File |
 |---|---|---|
-| Windows 10 and later, x64 | 4.4.4 (`concord-v4.4.4`) | `Myntra-Concord-<version>-windows-amd64-setup.exe` or `-portable.zip` |
-| macOS 12 and later, Apple silicon | 4.4.4 (`concord-v4.4.4`) | `Myntra-Concord-<version>-macos-arm64.dmg`; run it from Applications, or the kill switch cannot turn on |
+| Windows 10 and later, x64 | 4.4.5 (`concord-v4.4.5`) | `Myntra-Concord-<version>-windows-amd64-setup.exe` or `-portable.zip` |
+| macOS 12 and later, Apple silicon | 4.4.5 (`concord-v4.4.5`) | `Myntra-Concord-<version>-macos-arm64.dmg`; run it from Applications, or the kill switch cannot turn on |
 | Android 7.0 and later, arm64 | 1.0.3 (`android-v1.0.3`), numbered on its own | `Myntra-<version>-android-arm64.apk` |
 | Windows ARM64, Intel Macs | stay on 3.5.0 | https://github.com/Link2theWorld/Myntra/releases/tag/concord-v3.5.0 |
-| Fedora, `x86_64` | 4.4.4 (`concord-v4.4.4`) | `.rpm`, or the dnf repository `https://link2theworld.github.io/Myntra/rpm/stable/` |
-| Debian 13 and Ubuntu 26.04, `x86_64` | 4.4.4 (`concord-v4.4.4`) | `.deb`, or the apt repository `https://link2theworld.github.io/Myntra/deb/stable/` (needs `systemd-resolved`) |
+| Fedora, `x86_64` | 4.4.5 (`concord-v4.4.5`) | `.rpm`, or the dnf repository `https://link2theworld.github.io/Myntra/rpm/stable/` |
+| Debian 13 and Ubuntu 26.04, `x86_64` | 4.4.5 (`concord-v4.4.5`) | `.deb`, or the apt repository `https://link2theworld.github.io/Myntra/deb/stable/` (needs `systemd-resolved`) |
 | iOS 15 and later | build from source | https://github.com/Link2theWorld/Myntra/blob/main/ios/README.md |
 
 - There is no AppImage and no Linux arm64 package.
@@ -132,7 +132,7 @@ Myntra 是给 AI 开发者用的开源软件，支持 Windows 和 macOS。连接
 - 「正在对话」显示 Claude、Codex、Antigravity 各有几条对话同时在跑，还有哪些软件在连它们。只统计和提醒，各家都没有公布过多少条算安全。
 - 「流量」页的「用量」按日、周、月、年看每个软件、服务器和网站用了多少流量，默认不记录，打开后也只存在这台电脑上；「联网记录」列出最近的 2000 条请求，不写进硬盘。电脑版 4.4.3 起提供。
 - 可以在自己的服务器上装 Claude Code、Codex 和 Hermes Agent。前两个的登录、换模型和更新是按钮，对话仍在终端里，账号自备。
-- Windows x64、Apple 芯片的 Mac 和 Linux（`x86_64`）持续更新，最新是 4.4.4。Windows ARM64 和 Intel Mac 停在 3.5.0。
+- Windows x64、Apple 芯片的 Mac 和 Linux（`x86_64`）持续更新，最新是 4.4.5。Windows ARM64 和 Intel Mac 停在 3.5.0。
 - Mac 从 4.1.1 起只放行 Myntra 自己的核心。停在 3.5.0 的 Intel Mac 仍会放行所有以 root 运行的程序。
 - 有管理员权限的程序能删掉防火墙规则，所以请用普通用户身份运行 AI 助手。
 - 它能减少真实 IP 暴露的机会，但不保证匿名，也不保证账号不被封。

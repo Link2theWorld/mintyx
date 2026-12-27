@@ -46,6 +46,9 @@ class _HomeViewState extends ConsumerState<HomeView>
 
   static const _aiNoticeHeight = 84.0;
 
+  /// What the traffic tile adds to the plain speeds of a phone.
+  static const _trafficTileHeight = 32.0;
+
   final _tips = HomeTipController();
   final _status = ValueNotifier<GuardStatus?>(null);
   late final OutboundIpProbe _probe;
@@ -124,13 +127,17 @@ class _HomeViewState extends ConsumerState<HomeView>
         final side = math.max(20.0, (width - HomeView.maxWidth) / 2);
         final column = width - side * 2;
         final compact = column < HomeView._wide;
-        final notice = system.isAndroid ? _aiNoticeHeight : 0.0;
+        final extra = system.isAndroid
+            ? _aiNoticeHeight
+            : system.isDesktop
+            ? _trafficTileHeight
+            : 0.0;
         // Leaves the card whole and the first flags in sight.
         final map = Size(
           width,
           compact
-              ? (constraints.maxHeight - 330 - notice).clamp(220, 460 - notice)
-              : (constraints.maxHeight - 246 - notice).clamp(230, 640 - notice),
+              ? (constraints.maxHeight - 330 - extra).clamp(220, 460 - extra)
+              : (constraints.maxHeight - 246 - extra).clamp(230, 640 - extra),
         );
         return NotificationListener<ScrollUpdateNotification>(
           onNotification: (_) {

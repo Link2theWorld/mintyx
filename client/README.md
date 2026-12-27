@@ -24,7 +24,7 @@ Myntra is a free, open-source app for Windows and macOS that helps keep AI codin
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="snapshots/myntra-home-dark.png">
-    <img alt="Myntra's home screen with demo data: a world map shows the route traffic takes from this computer through Tokyo and Singapore to London. Below it are the connect button, exit IP, speed, routing and strict mode switches, and a row of server flags" src="snapshots/myntra-home.png" width="80%">
+    <img alt="Myntra's home screen with demo data: a world map shows the route traffic takes from this computer through Tokyo and Singapore to London. Below it are the connect button, exit IP, traffic card, routing and strict mode switches, and a row of server flags" src="snapshots/myntra-home.png" width="80%">
   </picture>
 </p>
 
@@ -174,8 +174,8 @@ own records on this computer; no vendor publishes a number that is safe.
 
 ### Traffic and the network log
 
-In the desktop app, click the speeds on the home page or open **Settings › Traffic**. Since 4.4.3, and on one page since
-4.4.4.
+In the desktop app, click the **Traffic** card on the home page or open **Settings › Traffic**. Since 4.4.3, and on one
+page since 4.4.4.
 
 - **Usage.** Charts a day, week, month or year, and lists what each app, server and site used. Pick an app to see
   only the servers and sites it went to. Nothing is recorded until you choose **Start counting**. The record stays on this
@@ -210,9 +210,9 @@ In the desktop app, click the speeds on the home page or open **Settings › Tra
   [Troubleshooting](#troubleshooting) shows. Use Global on a computer that runs AI agents.
 - **A home page you read at a glance.** A world map draws the route from this computer to the exit. A chained proxy
   (`dialer-proxy`) shows every hop, and the route flows while connected. Below it, one big button connects and
-  disconnects, beside the exit IP, the speed, and the switches for routing and strict mode. Each server is a flag: press
-  one to move there or to change its protocol. Press the exit on the map to see which protocol its server uses to reach
-  it, once that server is paired. Add a server by pasting a share link.
+  disconnects, beside the exit IP, the **Traffic** card with its speeds, and the switches for routing and strict mode.
+  Each server is a flag: press one to move there or to change its protocol. Press the exit on the map to see which
+  protocol its server uses to reach it, once that server is paired. Add a server by pasting a share link.
 
 ## How the leak protection works
 

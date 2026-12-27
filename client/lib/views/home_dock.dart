@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/service_probe.dart';
@@ -392,12 +393,9 @@ class _ExitLine extends ConsumerWidget {
   }
 }
 
-/// What the place in use carries right now, down first. A press tells where it
-/// went, on a computer, which alone keeps that.
+/// What the place in use carries right now, down first.
 class _Speeds extends ConsumerWidget {
   const _Speeds();
-
-  static const _height = 38.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -425,39 +423,8 @@ class _Speeds extends ConsumerWidget {
         _rate(context, AppGlyphs.arrowUp, up),
       ],
     );
-    if (!system.isDesktop) return RepaintBoundary(child: rates);
-    final colors = SkyColors.of(context);
     return RepaintBoundary(
-      child: Tooltip(
-        message: context.appLocalizations.traffic,
-        child: SizedBox(
-          height: _height,
-          child: PressSurface(
-            fill: colors.card,
-            shape: AppShape.full,
-            look: PressLook.tint,
-            side: BorderSide(color: colors.cardEdge),
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            onPressed: () => unawaited(
-              BaseNavigator.push<void>(context, const TrafficView()),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 8,
-              children: [
-                Flexible(
-                  child: FittedBox(fit: BoxFit.scaleDown, child: rates),
-                ),
-                GlyphIcon(
-                  AppGlyphs.chevronForward,
-                  size: 14,
-                  color: colors.inkMuted,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+      child: system.isDesktop ? _TrafficTile(rates: rates) : rates,
     );
   }
 
@@ -483,6 +450,159 @@ class _Speeds extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// The way to where the traffic went, on a computer, which alone keeps that.
+class _TrafficTile extends StatelessWidget {
+  const _TrafficTile({required this.rates});
+
+  /// As wide as the controls under it.
+  static const _width = 236.0;
+  static const _height = 70.0;
+  static const _radius = 22.0;
+
+  final Widget rates;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = SkyColors.of(context);
+    return SizedBox(
+      width: _width,
+      height: _height,
+      child: PressSurface(
+        fill: colors.card,
+        shape: AppShape.all(_radius),
+        look: PressLook.tint,
+        side: BorderSide(color: colors.cardEdge),
+        padding: const EdgeInsets.fromLTRB(16, 9, 14, 10),
+        onPressed: () =>
+            unawaited(BaseNavigator.push<void>(context, const TrafficView())),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              children: [
+                GlyphIcon(AppGlyphs.dataUsage, size: 17, color: colors.accent),
+                const SizedBox(width: 6),
+                Text(
+                  context.appLocalizations.traffic,
+                  maxLines: 1,
+                  style: AppTextStyle.subheadline
+                      .of(context, emphasized: true)
+                      .copyWith(color: colors.ink),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: SizedBox(height: 28, child: _SpeedLine()),
+                ),
+                const SizedBox(width: 10),
+                GlyphIcon(
+                  AppGlyphs.chevronForward,
+                  size: 14,
+                  color: colors.inkMuted,
+                ),
+              ],
+            ),
+            Flexible(
+              child: FittedBox(fit: BoxFit.scaleDown, child: rates),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// How the speed rose and fell up to now, drawn like the route on the map.
+class _SpeedLine extends ConsumerWidget {
+  const _SpeedLine();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final traffics = ref.watch(trafficsProvider);
+    final colors = SkyColors.of(context);
+    return CustomPaint(
+      painter: _SpeedLinePainter(
+        speeds: [
+          for (final traffic in traffics.list)
+            (traffic.down + traffic.up).toDouble(),
+        ],
+        capacity: traffics.maxLength,
+        color: colors.accent,
+        halo: colors.accentSoft,
+      ),
+    );
+  }
+}
+
+class _SpeedLinePainter extends CustomPainter {
+  const _SpeedLinePainter({
+    required this.speeds,
+    required this.capacity,
+    required this.color,
+    required this.halo,
+  });
+
+  static const _stroke = 2.4;
+  static const _dot = 3.5;
+  static const _halo = 7.0;
+
+  /// The least speed the top stands for, so that idle noise stays flat.
+  static const _minTop = 64 * 1024.0;
+
+  final List<double> speeds;
+  final int capacity;
+  final Color color;
+  final Color halo;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final field = Rect.fromLTRB(
+      0,
+      _dot,
+      size.width - _halo,
+      size.height - _dot,
+    );
+    final step = field.width / (capacity - 1);
+    final top = speeds.fold(_minTop, math.max);
+    final points = [
+      if (speeds.isEmpty) field.bottomRight,
+      for (final (index, speed) in speeds.indexed)
+        Offset(
+          field.right - (speeds.length - 1 - index) * step,
+          field.bottom - speed / top * field.height,
+        ),
+    ];
+    final line = Path()..moveTo(points.first.dx, points.first.dy);
+    for (var i = 1; i < points.length - 1; i++) {
+      final bend = points[i];
+      final to = (bend + points[i + 1]) / 2;
+      line.quadraticBezierTo(bend.dx, bend.dy, to.dx, to.dy);
+    }
+    line.lineTo(points.last.dx, points.last.dy);
+    canvas
+      ..drawPath(
+        line,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = _stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..shader = LinearGradient(
+            colors: [color.withValues(alpha: 0), color],
+            stops: const [0, 0.55],
+          ).createShader(field),
+      )
+      ..drawCircle(points.last, _halo, Paint()..color = halo)
+      ..drawCircle(points.last, _dot, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_SpeedLinePainter oldDelegate) =>
+      !listEquals(oldDelegate.speeds, speeds) ||
+      oldDelegate.color != color ||
+      oldDelegate.halo != halo;
 }
 
 /// A red mark after a node's name: an exclamation and the service, in text.

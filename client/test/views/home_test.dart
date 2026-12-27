@@ -427,7 +427,7 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    await tester.tap(find.byTooltip(currentAppLocalizations.traffic));
+    await tester.tap(find.text(currentAppLocalizations.traffic));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.byType(TrafficView), findsOneWidget);
