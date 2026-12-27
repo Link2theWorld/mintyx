@@ -692,10 +692,35 @@ class CommonAction extends _$CommonAction {
       system.isLinux && appPath.isConcord && system.hasConcordHelper;
 
   @protected
-  bool get usesHelperUpdate => system.isWindows || usesLinuxConcordHelperUpdate;
+  bool get usesWindowsConcordHelperUpdate =>
+      system.isWindows && appPath.isConcord;
+
+  @protected
+  bool get usesHelperUpdate =>
+      system.isWindows ||
+      usesLinuxConcordHelperUpdate ||
+      usesWindowsConcordHelperUpdate;
 
   @protected
   HelperClient get updateHelperClient => helperClient;
+
+  @protected
+  Request get updateRequest => request;
+
+  @visibleForTesting
+  @protected
+  Future<VerifiedLaunchResult> launchWindowsInstaller(
+    String path,
+    String arguments, {
+    required String expectedSha256,
+  }) async {
+    return await windows?.runasVerified(
+          path,
+          arguments,
+          expectedSha256: expectedSha256,
+        ) ??
+        VerifiedLaunchResult.failed;
+  }
 
   /// [unattended] downloads without a word and installs on its own where
   /// that needs nobody, failing only into the log.
@@ -717,12 +742,14 @@ class CommonAction extends _$CommonAction {
       await clearUpdateDownloads();
       await Directory(directory).create(recursive: true);
       var shown = 0;
-      final path = await request.downloadVerifiedRelease(
+      String? verifiedSha256;
+      final path = await updateRequest.downloadVerifiedRelease(
         tag: tag,
         name: name,
         directory: directory,
         cancelToken: cancelToken,
         keepSignedChecksums: usesHelperUpdate,
+        onVerifiedSha256: (digest) => verifiedSha256 = digest,
         onReceiveProgress: (received, total) {
           // Every chunk would otherwise rebuild the status on its own frame.
           final step = total > 0 ? total / 100 : 1 << 20;
@@ -743,7 +770,7 @@ class CommonAction extends _$CommonAction {
       download.value = UpdateReady(
         tag,
         ready,
-        sha256: usesHelperUpdate ? await fileSha256(ready) : null,
+        sha256: usesHelperUpdate ? verifiedSha256 : null,
       );
       if (unattended) {
         unawaited(_settleUnattendedUpdate(tag));
@@ -772,7 +799,7 @@ class CommonAction extends _$CommonAction {
         'Update download failed: ${compactError(error)}',
         logLevel: LogLevel.warning,
       );
-      await _showUpdateFailure(
+      await showUpdateFailure(
         tag,
         userFacingErrorMessage(error, currentAppLocalizations),
       );
@@ -798,10 +825,7 @@ class CommonAction extends _$CommonAction {
     if (macosAppUpdate != null) return !appPath.isConcord;
     if (!usesHelperUpdate) return false;
     final status = await updateHelperClient.updateStatus();
-    if (usesLinuxConcordHelperUpdate) {
-      return status != null && status.installed != null;
-    }
-    return status != null;
+    return status != null && status.installed != null;
   }
 
   Future<void> _settleUnattendedUpdate(String tag) async {
@@ -887,7 +911,7 @@ class CommonAction extends _$CommonAction {
       final status = await app?.installPackage(download.path);
       await clearUpdateDownloads();
       if (status != null && packageInstallFailed(status)) {
-        await _showUpdateFailure(
+        await showUpdateFailure(
           download.tag,
           currentAppLocalizations.updateInstallFailed,
         );
@@ -928,7 +952,7 @@ class CommonAction extends _$CommonAction {
     if (await _startHelperInstall(download, relaunch: relaunch)
         case final started?) {
       if (!started && !unattended) {
-        await _showUpdateFailure(
+        await showUpdateFailure(
           download.tag,
           currentAppLocalizations.updateInstallFailed,
         );
@@ -944,26 +968,37 @@ class CommonAction extends _$CommonAction {
       _openReleasePage(download.tag);
       return false;
     }
-    if (download.sha256 case final verified?
-        when await fileSha256(download.path) != verified) {
+    final verified = download.sha256;
+    if (verified == null || verified.isEmpty) {
       await discardUpdate();
-      await _showUpdateFailure(
+      await showUpdateFailure(
         download.tag,
         currentAppLocalizations.updateNotVerified,
       );
       return false;
     }
-    final started = windows?.runas(
+    final outcome = await launchWindowsInstaller(
       download.path,
       windowsUpdateArguments(pid, user: Platform.environment['USERNAME'] ?? ''),
+      expectedSha256: verified,
     );
-    if (started == false) {
-      await _showUpdateFailure(
-        download.tag,
-        currentAppLocalizations.updateInstallFailed,
-      );
+    switch (outcome) {
+      case VerifiedLaunchResult.launched:
+        return true;
+      case VerifiedLaunchResult.notVerified:
+        await discardUpdate();
+        await showUpdateFailure(
+          download.tag,
+          currentAppLocalizations.updateNotVerified,
+        );
+        return false;
+      case VerifiedLaunchResult.failed:
+        await showUpdateFailure(
+          download.tag,
+          currentAppLocalizations.updateInstallFailed,
+        );
+        return false;
     }
-    return started == true;
   }
 
   /// Null where no Helper can install, which leaves the elevated installer.
@@ -973,8 +1008,7 @@ class CommonAction extends _$CommonAction {
   }) async {
     if (!usesHelperUpdate) return null;
     final status = await updateHelperClient.updateStatus();
-    if (status == null ||
-        (usesLinuxConcordHelperUpdate && status.installed == null)) {
+    if (status == null || status.installed == null) {
       return null;
     }
     final source = dirname(download.path);
@@ -1048,13 +1082,27 @@ class CommonAction extends _$CommonAction {
         logLevel: LogLevel.warning,
       );
       if (relaunch) {
-        await _showUpdateFailure(
+        await showUpdateFailure(
           download.tag,
           currentAppLocalizations.updateInstallFailed,
         );
       }
       return false;
     }
+  }
+
+  String? _concordHelperRollbackTag(HelperUpdateStatus? status) {
+    final installedVersion = status?.installed;
+    final previous = status?.previous;
+    if (installedVersion == null || previous == null) return null;
+    final tag = concordTagOfVersion(previous);
+    final target = rollbackTarget(
+      installed:
+          ReleaseVersion.tryParse(concordTagOfVersion(installedVersion)) ??
+          installedReleaseVersion(globalState.packageInfo.version),
+      retained: isConcordReleaseTag(tag) ? ReleaseVersion.tryParse(tag) : null,
+    );
+    return target == null ? null : tag;
   }
 
   Future<String?> rollbackRelease() async {
@@ -1071,23 +1119,13 @@ class CommonAction extends _$CommonAction {
       return target == null ? null : kept!.tag;
     }
     if (usesLinuxConcordHelperUpdate) {
-      final status = await updateHelperClient.updateStatus();
-      final installedVersion = status?.installed;
-      final previous = status?.previous;
-      if (installedVersion == null || previous == null) return null;
-      final tag = concordTagOfVersion(previous);
-      final target = rollbackTarget(
-        installed:
-            ReleaseVersion.tryParse(concordTagOfVersion(installedVersion)) ??
-            installedReleaseVersion(globalState.packageInfo.version),
-        retained: isConcordReleaseTag(tag)
-            ? ReleaseVersion.tryParse(tag)
-            : null,
-      );
-      return target == null ? null : tag;
+      return _concordHelperRollbackTag(await updateHelperClient.updateStatus());
     }
-    if (!system.isWindows) return null;
-    if (appPath.isConcord) {
+    if (usesWindowsConcordHelperUpdate) {
+      final helperTag = _concordHelperRollbackTag(
+        await updateHelperClient.updateStatus(),
+      );
+      if (helperTag != null) return helperTag;
       final previous = await preferences.getPreviousRelease() ?? '';
       final target = rollbackTarget(
         installed: installedReleaseVersion(globalState.packageInfo.version),
@@ -1097,6 +1135,7 @@ class CommonAction extends _$CommonAction {
       );
       return target == null || selfUpdateAsset == null ? null : previous;
     }
+    if (!system.isWindows) return null;
     final previous = (await updateHelperClient.updateStatus())?.previous;
     final target = rollbackTarget(
       installed:
@@ -1115,7 +1154,22 @@ class CommonAction extends _$CommonAction {
     );
     if (confirmed != true) return;
     final leaving = installedVersionLabel(globalState.packageInfo.version);
+    final profiles = ref.read(profilesProvider.notifier);
+    try {
+      await profiles.exposeSecrets();
+    } catch (error) {
+      commonPrint.log(
+        'Rollback stopped before it began: ${compactError(error)}',
+        logLevel: LogLevel.warning,
+      );
+      dialogs.showBanner(
+        userFacingErrorMessage(error, currentAppLocalizations),
+        level: BannerLevel.error,
+      );
+      return;
+    }
     if (!await startRollback(tag, leaving)) {
+      await profiles.concealSecrets();
       dialogs.showBanner(
         currentAppLocalizations.rollbackFailed,
         level: BannerLevel.error,
@@ -1141,6 +1195,23 @@ class CommonAction extends _$CommonAction {
           installed: leaving,
         );
       }
+      if (usesWindowsConcordHelperUpdate) {
+        final status = await updateHelperClient.updateStatus();
+        final targetVersion = releaseVersionOfTag(tag);
+        if (status != null &&
+            status.installed != null &&
+            status.previous == targetVersion) {
+          try {
+            await updateHelperClient.update(version: targetVersion, pid: pid);
+            return true;
+          } on HelperException catch (error) {
+            if (error.code != 'notFound' && error.code != 'updateUnavailable') {
+              rethrow;
+            }
+          }
+        }
+        return await _reinstallConcord(tag);
+      }
       if (appPath.isConcord && !usesLinuxConcordHelperUpdate) {
         return await _reinstallConcord(tag);
       }
@@ -1158,28 +1229,37 @@ class CommonAction extends _$CommonAction {
     }
   }
 
-  /// Concord's Helper keeps no installers, so the older one is downloaded and
-  /// checked again.
+  @visibleForTesting
+  Future<bool> reinstallConcord(String tag) => _reinstallConcord(tag);
+
   Future<bool> _reinstallConcord(String tag) async {
     final asset = selfUpdateAsset;
     if (asset == null) return false;
     final directory = join(await appPath.updateDirPath, 'rollback');
     await Directory(directory).create(recursive: true);
     dialogs.showBanner(currentAppLocalizations.updateDownloadStarted);
-    final installer = await request.downloadVerifiedRelease(
+    String? verifiedSha256;
+    final installer = await updateRequest.downloadVerifiedRelease(
       tag: tag,
       name: updateAssetName(tag, asset),
       directory: directory,
       timeout: const Duration(minutes: 10),
+      onVerifiedSha256: (digest) => verifiedSha256 = digest,
     );
-    return windows?.runas(
-          installer,
-          windowsUpdateArguments(
-            pid,
-            user: Platform.environment['USERNAME'] ?? '',
-          ),
-        ) ??
-        false;
+    final verified = verifiedSha256;
+    if (verified == null || verified.isEmpty) {
+      await safeDeletePath(directory);
+      return false;
+    }
+    final outcome = await launchWindowsInstaller(
+      installer,
+      windowsUpdateArguments(pid, user: Platform.environment['USERNAME'] ?? ''),
+      expectedSha256: verified,
+    );
+    if (outcome == VerifiedLaunchResult.notVerified) {
+      await safeDeletePath(directory);
+    }
+    return outcome == VerifiedLaunchResult.launched;
   }
 
   /// Noted at the launch after an update, so one that was cancelled keeps the
@@ -1223,13 +1303,15 @@ class CommonAction extends _$CommonAction {
       'Update install failed: ${failure.reason}',
       logLevel: LogLevel.warning,
     );
-    await _showUpdateFailure(
+    await showUpdateFailure(
       failure.tag,
       currentAppLocalizations.updateInstallFailed,
     );
   }
 
-  Future<void> _showUpdateFailure(String tag, String message) async {
+  @visibleForTesting
+  @protected
+  Future<void> showUpdateFailure(String tag, String message) async {
     final res = await dialogs.showMessage(
       title: currentAppLocalizations.updateFailed,
       message: TextSpan(text: message),

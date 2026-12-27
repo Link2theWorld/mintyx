@@ -8,6 +8,7 @@ import 'package:fl_clash/core/concord/policy_builder.dart'
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/desktop/concord_session_rpc.dart';
 import 'package:fl_clash/core/desktop/concord_service.dart';
+import 'package:fl_clash/core/desktop/concord_transport.dart';
 import 'package:fl_clash/core/desktop/lifecycle.dart';
 import 'package:fl_clash/core/desktop/model.dart';
 import 'package:fl_clash/core/method.dart';
@@ -22,6 +23,7 @@ import 'package:riverpod/riverpod.dart';
 
 import 'fake_concord_helper.dart';
 import 'fakes.dart';
+import 'ipc_peer.dart';
 
 class _Lifecycle extends Mock implements DesktopCoreLifecycleController {}
 
@@ -1158,4 +1160,51 @@ rules: [MATCH,REJECT]
     });
     expect(mergeConcordOverlay({'mode': 'rule'}, {}), isEmpty);
   });
+
+  test(
+    'ConcordTransport enforces L6 peer PID gating inside DesktopCoreLifecycle',
+    () async {
+      final servers = <FakeIpcServer>[];
+      final concordTransport = ConcordTransport(
+        addressFactory: () =>
+            r'\\.\pipe\MyntraConcord_0123456789abcdef0123456789abcdef',
+        bind: (_) async {
+          final server = FakeIpcServer();
+          servers.add(server);
+          return server;
+        },
+      );
+      final rawLauncher = FakeLauncher(
+        owner: CoreProcessOwner.helper,
+        pid: 5511,
+      );
+      final lifecycleWithPid = DesktopCoreLifecycle(
+        transport: concordTransport,
+        launcherResolver: MutableLauncherResolver(
+          ConcordHelperLauncher(rawLauncher, concordTransport),
+        ),
+        sessionIdFactory: () => '0123456789abcdef0123456789abcdef',
+        verifyPeerPid: true,
+      );
+      addTearDown(lifecycleWithPid.close);
+
+      final start = lifecycleWithPid.start();
+      await rawLauncher.started;
+      await pumpEventQueue();
+
+      final server = servers.single;
+      expect(server.expectPeerPidPendingCount, 1);
+      expect(server.expectedPids, [5511]);
+
+      final peer = CoreHandshakePeer('0123456789abcdef0123456789abcdef');
+      server.connect(5511);
+      server.message(peer.opening());
+      await pumpEventQueue();
+      server.message(peer.answer(server.sent.single));
+
+      final result = await start;
+      expect(result.session?.pid, 5511);
+      expect(concordTransport.connection?.pid, 5511);
+    },
+  );
 }

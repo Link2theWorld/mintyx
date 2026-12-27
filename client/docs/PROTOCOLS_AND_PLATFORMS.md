@@ -29,7 +29,7 @@ Also supported: **VLESS** (REALITY / XHTTP), **TUIC**, **VMess**, **Trojan**, **
 
 | Platform | Minimum OS | Packaging / Repo | Update Status |
 |---|---|---|---|
-| **Windows (x64)** | Windows 10+ | Installer (`-setup.exe`, recommended) or `-portable.zip` | Actively updated (`concord-v4.x`) |
+| **Windows (x64)** | Windows 10+ | Installer (`-setup.exe`) | Actively updated (`concord-v4.x`) |
 | **macOS (Apple Silicon)** | macOS 12+ | `.dmg` (install in `/Applications`) | Actively updated (`concord-v4.x`) |
 | **Android (arm64)** | Android 7.0+ | `.apk` ([Android Releases](https://github.com/Link2theWorld/Myntra/releases?q=android)) | Actively updated (`android-v1.x`, own versioning) |
 | **Windows (ARM64)** | Windows 10+ | `-setup.exe` / `-portable.zip` | Frozen on [`concord-v3.5.0`](https://github.com/Link2theWorld/Myntra/releases/tag/concord-v3.5.0) |

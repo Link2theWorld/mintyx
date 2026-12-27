@@ -2,8 +2,9 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:async/async.dart';
 import 'package:fl_clash/common/app_localizations.dart';
+import 'package:fl_clash/common/constant.dart';
+import 'package:rust_api/rust_api.dart';
 
 import '../method.dart';
 import 'helper_client.dart';
@@ -18,28 +19,54 @@ const concordMaxRequest = 64 << 20;
 const concordMaxReply = 16 << 20;
 
 final class ConcordTransport implements DesktopCoreTransport {
+  final IpcServerBinder _bind;
+  final String Function() _addressFactory;
+  final Duration _handshakeTimeout;
   final _events = StreamController<DesktopTransportEvent>.broadcast(sync: true);
   final _frames = StreamController<Uint8List>.broadcast(sync: true);
-  ServerSocket? _server;
-  Socket? _peer;
+
+  DesktopTransportState _state = DesktopTransportState.idle;
+  ({IpcServer server, StreamSubscription<IpcEvent> events})? _listener;
+  String? _address;
+  TransportConnected? _connection;
+  TransportFailed? _failure;
+  Future<void>? _opening;
+  Future<void>? _closing;
+  Future<void>? _serverDropped;
   String? _token;
+  IpcHandshake? _handshake;
+  int? _peerPid;
+  bool _peerAttached = false;
+  Timer? _handshakeTimer;
   int _generation = 0;
-  bool _closed = false;
+  int _bindAttempt = 0;
+
+  ConcordTransport({
+    IpcServerBinder? bind,
+    String Function()? addressFactory,
+    Duration handshakeTimeout = concordTimeout,
+  }) : _bind = bind ?? _bindIpcServer,
+       _addressFactory = addressFactory ?? freshConcordIpcAddress,
+       _handshakeTimeout = handshakeTimeout;
+
+  static Future<IpcServer> _bindIpcServer(String address) {
+    return IpcServer.bind(address: address);
+  }
 
   @override
-  TransportConnected? connection;
+  TransportConnected? get connection => _connection;
 
   @override
-  String get address => '${_server!.port}';
+  String get address {
+    final address = _address;
+    if (address == null) {
+      throw StateError('Concord transport is not open');
+    }
+    return address;
+  }
 
   @override
-  DesktopTransportState get state => _closed
-      ? DesktopTransportState.closed
-      : connection != null
-      ? DesktopTransportState.connected
-      : _server != null
-      ? DesktopTransportState.ready
-      : DesktopTransportState.idle;
+  DesktopTransportState get state => _state;
 
   @override
   Stream<DesktopTransportEvent> get events => _events.stream;
@@ -48,123 +75,315 @@ final class ConcordTransport implements DesktopCoreTransport {
   Stream<Uint8List> get frames => _frames.stream;
 
   @override
-  Future<void> open() async {
-    if (_closed) throw StateError('Concord transport is closed');
-    if (_server != null) return;
-    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-    if (_closed || _server != null) {
-      await server.close();
-      return;
+  Future<void> open() {
+    return switch (_state) {
+      DesktopTransportState.closed => Future.error(
+        StateError('Concord transport is closed'),
+      ),
+      DesktopTransportState.ready ||
+      DesktopTransportState.connected => Future.value(),
+      DesktopTransportState.starting => _opening!,
+      DesktopTransportState.idle ||
+      DesktopTransportState.failed => _opening = _open(),
+    };
+  }
+
+  Future<void> _open() async {
+    final attempt = ++_bindAttempt;
+    void checkStillWanted() {
+      if (attempt != _bindAttempt) {
+        throw StateError('Concord transport stopped listening while binding');
+      }
     }
-    _server = server;
-    server.listen(
-      (socket) => unawaited(_accept(socket)),
-      onError: (Object error, StackTrace stack) {
-        if (_server == server) _events.add(TransportFailed(error, stack));
+
+    _state = DesktopTransportState.starting;
+    _failure = null;
+    try {
+      await (_serverDropped ?? Future<void>.value());
+      checkStillWanted();
+      final address = _addressFactory();
+      final server = await _bind(address);
+      if (attempt != _bindAttempt) {
+        await server.close();
+      }
+      checkStillWanted();
+      _address = address;
+      _listener = (server: server, events: _listen(server));
+      _state = DesktopTransportState.ready;
+      _events.add(const TransportReady());
+    } catch (error, stackTrace) {
+      if (attempt == _bindAttempt) {
+        _fail(error, stackTrace);
+      }
+      rethrow;
+    }
+  }
+
+  StreamSubscription<IpcEvent> _listen(IpcServer server) {
+    bool inUse() => identical(server, _listener?.server);
+    return server.events().listen(
+      (event) {
+        if (inUse()) {
+          _handleEvent(server, event);
+        }
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        if (inUse()) {
+          _fail(error, stackTrace);
+        }
+      },
+      onDone: () {
+        if (inUse()) {
+          _fail(
+            StateError('Concord IPC server stopped unexpectedly'),
+            StackTrace.current,
+          );
+        }
       },
     );
-    _events.add(const TransportReady());
+  }
+
+  void _handleEvent(IpcServer server, IpcEvent event) {
+    switch (event.kind) {
+      case IpcEventKind.connected:
+        _onPeerConnected(server, event.pid);
+      case IpcEventKind.message:
+        _onPeerMessage(server, event.payload);
+      case IpcEventKind.disconnected:
+        final error = event.error;
+        _onPeerDisconnected(
+          error == null ? null : StateError('IPC error: $error'),
+        );
+      case IpcEventKind.failed:
+        _fail(StateError('IPC error: ${event.error}'), StackTrace.current);
+    }
   }
 
   void arm(String token) {
-    _peer?.destroy();
+    _clearHandshake();
     _token = token;
   }
 
-  Future<void> _accept(Socket socket) async {
-    final token = _token;
-    if (token == null || _peer != null || _closed) {
-      socket.destroy();
-      return;
-    }
-    _peer = socket;
-    final reader = ChunkedStreamReader<int>(socket);
-    TransportConnected? connected;
-    Object? failure;
-    try {
-      final auth = IpcHandshake(token);
-      final nonce = await _readFrame(reader, 16).timeout(concordTimeout);
-      socket.add(_frame(auth.receive(nonce!)!));
-      await socket.flush().timeout(concordTimeout);
-      final proof = await _readFrame(reader, 32).timeout(concordTimeout);
-      auth.receive(proof!);
-      if (_peer != socket || _token != token) return;
-      _token = null;
-      connected = TransportConnected(pid: null, generation: ++_generation);
-      connection = connected;
-      _events.add(connected);
-      while (_peer == socket) {
-        final frame = await _readFrame(reader, concordMaxReply);
-        if (frame == null || _peer != socket) break;
-        _frames.add(frame);
-      }
-    } catch (error) {
-      failure = error;
-    } finally {
-      socket.destroy();
-      await reader.cancel();
-      if (_peer == socket) {
-        _peer = null;
-        connection = null;
-        if (connected != null) {
-          _events.add(
-            TransportDisconnected(connected.generation, error: failure),
-          );
-        }
-      }
-    }
+  @override
+  void armExpectedPeerPid() {
+    _listener?.server.expectPeerPidPending();
   }
 
-  void dropPeer() {
+  @override
+  void setExpectedPeerPid(int? pid) {
+    _listener?.server.setExpectedPid(pid: pid);
+  }
+
+  void _onPeerConnected(IpcServer server, int? pid) {
+    final token = _token;
+    if (token == null ||
+        _peerAttached ||
+        _state == DesktopTransportState.closed) {
+      _fail(
+        const IpcAuthException('Concord transport is not armed'),
+        StackTrace.current,
+      );
+      return;
+    }
+    _peerAttached = true;
+    _peerPid = pid;
+    _handshake = IpcHandshake(token);
+    _handshakeTimer?.cancel();
+    _handshakeTimer = Timer(_handshakeTimeout, () {
+      if (identical(server, _listener?.server) && _handshake != null) {
+        _fail(
+          TimeoutException('Concord handshake timed out', _handshakeTimeout),
+          StackTrace.current,
+        );
+      }
+    });
+  }
+
+  void _onPeerMessage(IpcServer server, Uint8List payload) {
+    final handshake = _handshake;
+    if (handshake != null) {
+      try {
+        final reply = handshake.receive(payload);
+        if (reply != null) {
+          server.send(message: reply);
+          return;
+        }
+      } catch (error, stackTrace) {
+        _fail(error, stackTrace);
+        return;
+      }
+      _clearHandshake();
+      _token = null;
+      final connected = TransportConnected(
+        pid: _peerPid,
+        generation: ++_generation,
+      );
+      _connection = connected;
+      _state = DesktopTransportState.connected;
+      _events.add(connected);
+      return;
+    }
+    if (_connection == null) {
+      _fail(
+        const IpcAuthException('Received frame before authentication'),
+        StackTrace.current,
+      );
+      return;
+    }
+    if (payload.isEmpty || payload.length > concordMaxReply) {
+      _dropPeerWithError(const FormatException('Invalid Concord frame length'));
+      return;
+    }
+    _frames.add(payload);
+  }
+
+  void _onPeerDisconnected(Object? error) {
+    final connected = _connection;
+    _clearHandshake();
+    _peerAttached = false;
+    _peerPid = null;
+    if (connected == null) {
+      return;
+    }
+    _connection = null;
+    _state = DesktopTransportState.ready;
+    _events.add(TransportDisconnected(connected.generation, error: error));
+  }
+
+  void _clearHandshake() {
+    _handshakeTimer?.cancel();
+    _handshakeTimer = null;
+    _handshake = null;
+  }
+
+  void _fail(Object error, StackTrace stackTrace) {
+    if (_state == DesktopTransportState.failed ||
+        _state == DesktopTransportState.closed) {
+      return;
+    }
+    _clearHandshake();
     _token = null;
-    final connected = connection;
-    connection = null;
-    _peer?.destroy();
-    _peer = null;
+    _peerAttached = false;
+    _peerPid = null;
+    _connection = null;
+    _address = null;
+    final failure = TransportFailed(error, stackTrace);
+    _failure = failure;
+    _state = DesktopTransportState.failed;
+    _dropServer().ignore();
+    _events.add(failure);
+  }
+
+  Future<void> _dropServer() {
+    final listener = _listener;
+    _listener = null;
+    if (listener == null) {
+      return _serverDropped ?? Future<void>.value();
+    }
+    final prior = _serverDropped;
+    final dropping = (prior ?? Future<void>.value()).then((_) async {
+      try {
+        await listener.server.close();
+      } finally {
+        await listener.events.cancel();
+      }
+    });
+    late final Future<void> settled;
+    settled = dropping.then((_) {}, onError: (Object _) {}).whenComplete(() {
+      if (identical(_serverDropped, settled)) {
+        _serverDropped = null;
+      }
+    });
+    _serverDropped = settled;
+    return dropping;
+  }
+
+  void dropPeer() => _dropPeerWithError(null);
+
+  void _dropPeerWithError(Object? error) {
+    _clearHandshake();
+    _token = null;
+    _peerAttached = false;
+    _peerPid = null;
+    final connected = _connection;
+    _connection = null;
+    if (_state != DesktopTransportState.closed) {
+      _bindAttempt++;
+      _address = null;
+      _state = DesktopTransportState.idle;
+      _failure = null;
+    }
+    _dropServer().ignore();
     if (connected != null) {
-      _events.add(TransportDisconnected(connected.generation));
+      _events.add(TransportDisconnected(connected.generation, error: error));
     }
   }
 
   @override
   Future<void> reset() async {
+    if (_state == DesktopTransportState.closed) {
+      throw StateError('Concord transport is closed');
+    }
+    final binding = _state == DesktopTransportState.starting ? _opening : null;
     dropPeer();
-    final server = _server;
-    _server = null;
-    await server?.close();
-  }
-
-  @override
-  Future<TransportConnected> waitUntilConnected(Duration timeout) async {
-    final connected = connection;
-    if (connected != null) return connected;
-    final waiter = Completer<TransportConnected>();
-    final subscription = events.listen((event) {
-      if (waiter.isCompleted) return;
-      if (event is TransportConnected) waiter.complete(event);
-      if (event is TransportFailed) {
-        waiter.completeError(event.error, event.stackTrace);
-      }
-    });
-    try {
-      return await waiter.future.timeout(timeout);
-    } finally {
-      await subscription.cancel();
+    await binding?.then((_) {}, onError: (Object _) {});
+    if (_serverDropped case final dropping?) {
+      await dropping;
     }
   }
 
   @override
-  void send(List<int> frame) {
-    if (connection == null) throw StateError('Concord is not connected');
-    _peer!.add(_frame(frame));
+  Future<TransportConnected> waitUntilConnected(Duration timeout) {
+    if (_connection case final connected?) {
+      return Future.value(connected);
+    }
+    if (_failure case TransportFailed(:final error, :final stackTrace)) {
+      return Future.error(error, stackTrace);
+    }
+    if (_state == DesktopTransportState.closed) {
+      return Future.error(StateError('Concord transport is closed'));
+    }
+    return events
+        .firstWhere(
+          (event) => event is TransportConnected || event is TransportFailed,
+        )
+        .then<TransportConnected>((event) {
+          if (event case TransportConnected()) {
+            return event;
+          }
+          final failure = event as TransportFailed;
+          Error.throwWithStackTrace(failure.error, failure.stackTrace);
+        })
+        .timeout(timeout);
   }
 
   @override
-  Future<void> close() async {
-    _closed = true;
-    await reset();
-    await _frames.close();
-    await _events.close();
+  void send(List<int> frame) {
+    final server = _listener?.server;
+    if (_connection == null || server == null) {
+      throw StateError('Concord is not connected');
+    }
+    server.send(message: frame);
+  }
+
+  @override
+  Future<void> close() => _closing ??= _close();
+
+  Future<void> _close() async {
+    _bindAttempt++;
+    _clearHandshake();
+    _token = null;
+    _peerAttached = false;
+    _peerPid = null;
+    _connection = null;
+    _address = null;
+    _state = DesktopTransportState.closed;
+    try {
+      await _dropServer();
+    } finally {
+      await _frames.close();
+      await _events.close();
+    }
   }
 }
 
@@ -304,28 +523,4 @@ final class ConcordHelperLease implements CoreProcessLease {
     }
     return _lease.stop(timeout);
   }
-}
-
-Uint8List _frame(List<int> body) {
-  final frame = Uint8List(4 + body.length);
-  ByteData.sublistView(frame).setUint32(0, body.length, Endian.little);
-  frame.setRange(4, frame.length, body);
-  return frame;
-}
-
-Future<Uint8List?> _readFrame(ChunkedStreamReader<int> input, int limit) async {
-  final header = await input.readBytes(4);
-  if (header.isEmpty) return null;
-  if (header.length != 4) {
-    throw const FormatException('Truncated Concord frame header');
-  }
-  final length = ByteData.sublistView(header).getUint32(0, Endian.little);
-  if (length == 0 || length > limit) {
-    throw const FormatException('Invalid Concord frame length');
-  }
-  final body = await input.readBytes(length);
-  if (body.length != length) {
-    throw const FormatException('Truncated Concord frame');
-  }
-  return body;
 }

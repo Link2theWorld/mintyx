@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -9,9 +10,10 @@ import 'package:flutter_test/flutter_test.dart';
 /// Answers by host; a host it does not know cannot be reached, and one with an
 /// empty answer never replies.
 class _Hosts implements HttpClientAdapter {
-  _Hosts(this.answers);
+  _Hosts(this.answers, {this.headers = const {}});
 
   final Map<String, String> answers;
+  final Map<String, Map<String, List<String>>> headers;
   final asked = <Uri>[];
 
   @override
@@ -33,7 +35,13 @@ class _Hosts implements HttpClientAdapter {
       );
     }
     if (answer.isEmpty) return Completer<ResponseBody>().future;
-    return ResponseBody.fromString(answer, 200);
+    final responseHeaders =
+        headers.entries
+            .where((entry) => host.endsWith(entry.key))
+            .firstOrNull
+            ?.value ??
+        const <String, List<String>>{};
+    return ResponseBody.fromString(answer, 200, headers: responseHeaders);
   }
 
   @override
@@ -129,5 +137,51 @@ void main() {
       names,
       everyElement(matches(r'^https://[0-9a-f]{32}\.edns\.ip-api\.com/json$')),
     );
+  });
+
+  test(
+    'measures the clock against the Date header as the answer comes in',
+    () async {
+      final behind = DateTime.now().subtract(const Duration(minutes: 5));
+      final proxied = _Hosts(
+        {'api4.ipify.org': '203.0.113.8'},
+        headers: {
+          'api4.ipify.org': {
+            'date': [HttpDate.format(behind)],
+          },
+        },
+      );
+      final exposure = await probeExposure(
+        direct: _dio(_Hosts({'api4.ipify.org': '198.51.100.4'})),
+        proxied: _dio(proxied),
+        cancelToken: CancelToken(),
+      );
+
+      expect(
+        exposure.clockSkew,
+        allOf(
+          greaterThanOrEqualTo(const Duration(minutes: 5)),
+          lessThan(const Duration(minutes: 6)),
+        ),
+      );
+    },
+  );
+
+  test('ignores malformed HTTP Date response headers', () async {
+    final proxied = _Hosts(
+      {'api4.ipify.org': '203.0.113.8'},
+      headers: {
+        'api4.ipify.org': {
+          'date': ['not-a-valid-date'],
+        },
+      },
+    );
+    final exposure = await probeExposure(
+      direct: _dio(_Hosts({'api4.ipify.org': '198.51.100.4'})),
+      proxied: _dio(proxied),
+      cancelToken: CancelToken(),
+    );
+
+    expect(exposure.clockSkew, isNull);
   });
 }

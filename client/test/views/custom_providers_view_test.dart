@@ -239,6 +239,61 @@ void main() {
     );
   });
 
+  testWidgets(
+    'adding skipCertVerify defaults it to false and saves explicit toggles',
+    (tester) async {
+      await pumpView(
+        tester,
+        groups: const [
+          ProxyGroup(id: 1, name: 'g', type: GroupType.Selector, use: ['sub']),
+        ],
+      );
+      final l = currentAppLocalizations;
+
+      await tester.tap(find.byTooltip(l.edit));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l.addSettingEntry));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text(l.skipCertVerify));
+      await tester.pump();
+      await tester.tap(find.text(l.skipCertVerify));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      final row = find.widgetWithText(FormRow, l.skipCertVerify);
+      final toggle = find.descendant(of: row, matching: find.byType(Switch));
+      expect(tester.widget<Switch>(toggle).value, isFalse);
+
+      await tester.tap(find.widgetWithText(TextButton, l.save));
+      await tester.pumpAndSettle();
+      expect(
+        overrides().proxyProviders['sub'],
+        const ProxyProviderOptions(
+          proxyOverride: ProviderOverride(skipCertVerify: false),
+        ),
+      );
+
+      await tester.tap(find.byTooltip(l.edit));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.widgetWithText(FormRow, l.skipCertVerify),
+          matching: find.byType(Switch),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, l.save));
+      await tester.pumpAndSettle();
+      expect(
+        overrides().proxyProviders['sub'],
+        const ProxyProviderOptions(
+          proxyOverride: ProviderOverride(skipCertVerify: true),
+        ),
+      );
+    },
+  );
+
   testWidgets('text options left empty stay after reopening', (tester) async {
     await pumpView(
       tester,

@@ -154,34 +154,11 @@ TargetPlan planZip(PackageContext context) {
     form: ReleaseForm.portable,
   );
   final bundle = windowsBundlePath(context);
-  final staging = context.stagingPath('uninstaller');
-  final uninstaller = p.join(staging, concordWindowsUninstaller);
   return TargetPlan(
     steps: [
-      if (context.concord) ...[
-        Task('create $staging', () => recreateDirectory(staging)),
-        Command(
-          'go',
-          [
-            'build',
-            '-trimpath',
-            '-ldflags=-s',
-            '-o',
-            uninstaller,
-            './cmd/repair',
-          ],
-          workingDirectory: context.path('core'),
-          environment: {
-            'CGO_ENABLED': '0',
-            'GOOS': 'windows',
-            'GOARCH': context.arch.name,
-          },
-        ),
-      ],
       Task(
         'zip the contents of $bundle into ${context.outputPath(name)}',
         () async {
-          if (context.concord) verifyConcordBundle(bundle, context.os);
           const level = ZipFileEncoder.gzip;
           final encoder = ZipFileEncoder()
             ..create(context.outputPath(name), level: level);
@@ -190,15 +167,7 @@ TargetPlan planZip(PackageContext context) {
             includeDirName: false,
             level: level,
           );
-          if (context.concord) {
-            await encoder.addFile(
-              File(uninstaller),
-              concordWindowsUninstaller,
-              level,
-            );
-          }
           await encoder.close();
-          if (context.concord) verifyConcordZip(context.outputPath(name));
         },
       ),
     ],

@@ -8,8 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/metacubex/mihomo/component/age"
@@ -23,7 +21,7 @@ var profileBaseSections = []string{"proxies", "proxy-groups", "sub-rules"}
 
 func handleGetProfileBase(params PathParams) (*ProfileBase, error) {
 	defer scheduleLoadMemoryRelease()
-	buf, err := os.ReadFile(params.Path)
+	buf, err := readHomeFile(params.Path)
 	if err != nil {
 		return nil, err
 	}
@@ -51,7 +49,7 @@ func handleGetProfileBase(params PathParams) (*ProfileBase, error) {
 
 func handleGetProfileOutbounds(params PathParams) (*ProfileOutbounds, error) {
 	defer scheduleLoadMemoryRelease()
-	buf, err := os.ReadFile(params.Path)
+	buf, err := readHomeFile(params.Path)
 	if err != nil {
 		return nil, err
 	}
@@ -80,16 +78,7 @@ func handleBuildProfile(base *SetupBase) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	dir, err := makeSpilledResponseDir()
-	if err != nil {
-		return "", err
-	}
-	path, err := writeDocumentFile(dir, "*.yaml", document)
-	if err != nil {
-		return "", err
-	}
-	scheduleReclaimOwnership()
-	return path, nil
+	return createHomeTempFile(spilledResponseDirName, "", ".yaml", 0o600, writeDocumentToWriter(document))
 }
 
 // Mirrors Rule.parse in Dart, which reads the type from the first field.
@@ -114,6 +103,9 @@ func loadConfigWithBase(base *SetupBase, configPath string) (*config.Config, err
 	noteNodeWarnings(raw.Proxy)
 	stripGeoConfig(raw)
 	lockdownRaw(raw)
+	if err := confineRawProviderPaths(raw); err != nil {
+		return nil, err
+	}
 	cfg, err := config.ParseRawConfig(raw)
 	if err != nil {
 		return nil, err
@@ -126,7 +118,7 @@ func loadConfigWithBase(base *SetupBase, configPath string) (*config.Config, err
 }
 
 func mergeProfileBase(base *SetupBase) (*yaml.Node, error) {
-	buf, err := os.ReadFile(base.Path)
+	buf, err := readHomeFile(base.Path)
 	if err != nil {
 		return nil, err
 	}
@@ -260,36 +252,18 @@ func isNull(node *yaml.Node) bool {
 // config.yaml is read again without this process: by the Android service
 // starting on its own and by mihomo's own reload through the controller.
 func writeConfigDocument(path string, document *yaml.Node) error {
-	temporary, err := writeDocumentFile(filepath.Dir(path), ".config-*.yaml", document)
-	if err != nil {
-		return err
-	}
-	if err := os.Rename(temporary, path); err != nil {
-		_ = os.Remove(temporary)
-		return err
-	}
-	scheduleReclaimOwnership()
-	return nil
+	return writeHomeFileStream(path, 0o600, writeDocumentToWriter(document))
 }
 
-func writeDocumentFile(dir, pattern string, document *yaml.Node) (string, error) {
-	inlineAliases(document)
-	file, err := os.CreateTemp(dir, pattern)
-	if err != nil {
-		return "", err
+func writeDocumentToWriter(document *yaml.Node) func(io.Writer) error {
+	return func(w io.Writer) error {
+		inlineAliases(document)
+		writer := bufio.NewWriterSize(w, 1<<20)
+		return errors.Join(
+			encodeConfigMapping(writer, document.Content[0]),
+			writer.Flush(),
+		)
 	}
-	writer := bufio.NewWriterSize(file, 1<<20)
-	err = errors.Join(
-		encodeConfigMapping(writer, document.Content[0]),
-		writer.Flush(),
-		file.Close(),
-		os.Chmod(file.Name(), 0o644),
-	)
-	if err != nil {
-		_ = os.Remove(file.Name())
-		return "", err
-	}
-	return file.Name(), nil
 }
 
 // One Encode call keeps every event it emitted until it returns, several times

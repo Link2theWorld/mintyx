@@ -16,7 +16,6 @@ mod unix;
 #[cfg_attr(not(windows), allow(dead_code))]
 pub mod update;
 #[cfg(all(feature = "windows-service", target_os = "windows"))]
-#[cfg_attr(concord_edition, allow(dead_code))]
 pub mod updater;
 #[cfg(all(feature = "windows-service", target_os = "windows"))]
 pub mod windows;

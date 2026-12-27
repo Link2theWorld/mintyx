@@ -161,17 +161,15 @@ an on toggle and none of an off one. That release had no custom profiles, so its
 ## Listener Exposure
 
 `_makeRealProfileTask` in `lib/common/task.dart` writes `mixed-port`, `allow-lan`, and `external-controller` into every
-generated profile. With `allow-lan` off, mihomo's `genAddr` binds each listener to `127.0.0.1`; the external controller is
-`ExternalControllerStatus.close` by default and never binds anywhere but loopback. The task also clears
-`external-controller-tls`, `-unix` and `-pipe` in every mode: the unix and pipe controllers answer without a secret, and
-the unix one unlinks whatever file sits at its path before opening it to everyone, so a profile may not choose them.
-Outside safe mode, profiles retain `listeners`, `tunnels`, `ss-config`, `vmess-config`, `tuic-server`, `iptables`,
-`dns.listen` and `ntp.write-to-system`. Extra inbounds can bypass the app's LAN and authentication settings, and a TUN
-listener can change routing independently of the app's TUN toggle. These network and clock effects are an accepted
-boundary; they are not treated as arbitrary filesystem modification. The task disables `iptables` when its
-`inbound-interface` contains a space, because mihomo interpolates it into commands and splits their arguments on spaces.
-Safe mode clears these extra inbounds and iptables, closes DNS listening and disables NTP system time writes even after
-local overrides. The editor omits disabled alternate controllers and keeps listener completion.
+generated profile. With `allow-lan` off, it forces `bind-address: '127.0.0.1'` and mihomo's `genAddr` binds each
+listener to `127.0.0.1`; the external controller is `ExternalControllerStatus.close` by default and never binds anywhere
+but loopback. The task clears `external-controller-tls`, `-unix`, and `-pipe` in every mode: the unix and pipe
+controllers answer without a secret, and the unix one unlinks whatever file sits at its path before opening it to
+everyone, so a profile may not choose them. In every mode (including outside safe mode), both `_makeRealProfileTask` and
+`lockdownRaw` unconditionally clear `listeners`, `tunnels`, `ss-config`, `vmess-config`, `tuic-server`, `iptables`,
+`dns.listen`, and `ntp.write-to-system`, preventing subscriptions from opening extra inbounds, altering host routing
+tables, listening on DNS, or modifying the system clock even after local overrides. The editor omits disabled alternate
+controllers and keeps listener completion.
 
 An open external controller always has a secret, because mihomo serves a controller with an empty one to every local
 user and, through CORS, to any page the user visits. `PatchClashConfig.secret` is that secret and it belongs to Myntra,
@@ -218,11 +216,11 @@ the installed copy (`coreDirOf`), whose host comes from its root-only record: ru
 one it replaced, it would look for its host beside the link. Extra hard links to the copy, which any account can
 make, are harmless for the same reason, and the copy a reinstall replaces loses its mode first, so a link cannot keep
 it setuid. The check names a file, not who wrote it, so it is no stronger than the permissions on the app's
-own files, which the Windows portable zip, a folder the user picked and the self-updating macOS app all leave to the
-user. On Windows, where those files are an administrator's, a same-account process can therefore no longer start a Core
-against a pipe of its own and drive it, which is how it could lift the kill switch or read any path through `core.init`,
-`config.read`, `profile.base`, `profile.outbounds` and a `config.setup` or `profile.build` base. macOS has no such case:
-the check there does not hold against a same-account program, wherever the app is installed.
+own files, which the self-updating macOS app leaves to the user. On Windows, where those files are an administrator's, a
+same-account process can therefore no longer start a Core against a pipe of its own and drive it, which is how it could
+lift the kill switch or read any path through `core.init`, `config.read`, `profile.base`, `profile.outbounds` and a
+`config.setup` or `profile.build` base. macOS has no such case: the check there does not hold against a same-account
+program, wherever the app is installed.
 `MyntraCore --release-kill-switch`,
 `--allow-direct` and `--strict-off` on macOS run only with a real uid of 0, so the setuid bit alone does not release the
 block or loosen strict mode; the app asks for an administrator through `osascript` instead. What no per-connection check
@@ -238,19 +236,14 @@ The Windows Helper registers whichever copy runs `install`: `register_service`
 (`services/helper/src/service/windows.rs`) makes its own executable an auto-start LocalSystem service. Before it
 touches the service manager, `ensure_only_trusted_can_swap` reads the owner and DACL of that executable, its folder and
 every folder above it, refuses a link among them, and refuses to register when any account other than SYSTEM,
-Administrators, TrustedInstaller and the owner SID could swap the executable
-(`services/helper/src/service/image_access.rs`). On the executable and its folder that is any write, delete or
+Administrators and TrustedInstaller could swap the executable (`services/helper/src/service/image_access.rs`). On the executable and its folder that is any write, delete or
 permission right, since Windows also loads a DLL added to that folder; on a folder above, only delete, delete-child and
 permission rights count, since every signed-in account may add folders to the root of a drive. A folder made at that
 root inherits Modify for Authenticated Users, so a copy unpacked or installed there is refused rather than handing
-SYSTEM to every other account. Unlike the Linux `ensure_root_owned`, the owner's own account is allowed: where that user
-can write the executable or its folder (the portable zip, a folder the user picked) a same-account process can still
-gain SYSTEM without passing either host check. Only a new registration is checked; one made before the check keeps
-running from where it was registered. A portable app uses no Helper registered for another folder, since
-`HelperClient` and the Helper each require the other beside it, so authorizing TUN registers the service from the
-portable folder instead, even where Myntra is installed. Concord's portable zip carries `Uninstall Myntra.exe` for that
-registration (see Concord's Kill Switch); the standard edition's zip has none, so deleting it leaves the registration
-until `MyntraHelperService.exe uninstall` runs as an administrator.
+SYSTEM to every other account, and one in the owner's own folder is refused too, since any process of theirs could swap
+it. The service checks again each time it starts (`ensure_install_tree_trusted`), so a registration from before the
+check stops where it no longer passes. A portable copy never passes, so the app asks for no Helper from one
+(`registerWindowsService`), and Concord ships none since 4.5.0.
 
 Closing the same-account case requires limiting what a hijacked Core can do. Keeping the main Core unprivileged and
 moving host changes into narrow platform helpers requires architectural work, but need not introduce repeated prompts
@@ -458,7 +451,11 @@ while the file and every directory above it are root's alone. A record the Core 
 What passes the block: loopback, DHCP and neighbour discovery, the TUN, the LAN allowlist, and the Core itself. DHCP
 passes only to `dhcpServers` (the broadcast address, the private ranges, `ff02::1:2` and link-local), since any user
 program can bind the client ports 68 and 546 and would otherwise reach any address; a renewal to a server elsewhere
-waits for the broadcast rebind. On Windows the Core is matched by its app ID and by `FWPM_CONDITION_ALE_USER_ID`
+waits for the broadcast rebind. What comes in is blocked as well, on Windows at `ALE_AUTH_RECV_ACCEPT`, so what this
+computer serves is out of reach but for the LAN allowlist, with two exceptions. A DHCP answer passes whoever sends it,
+since some networks lease from a public or shared address. And this computer goes on leasing addresses to guests on it
+(WSL, Hyper-V, shared networking) and answering their names from the private ranges, which on macOS takes a LAN
+allowlist. On Windows the Core is matched by its app ID and by `FWPM_CONDITION_ALE_USER_ID`
 against a descriptor granting SYSTEM and elevated administrators only, so a copy of `MyntraCore.exe` the user starts is
 blocked like any other program; wf takes that descriptor in absolute form and fails `FwpmFilterAdd` with "parameter is
 incorrect" on a self-relative one. On macOS the Core passes as `user root group <n>`, a group no account uses that only
@@ -581,8 +578,6 @@ Known gaps, where traffic still leaves outside the block or the block opens with
   includes it, lets any program ask it for the public IP over UPnP IGD or NAT-PMP. The setting says so, and adding an
   entry that holds a router from the routing table (`localRouters`), or a whole subnet, asks first. Strict mode keeps
   the list inside the one it was turned on with.
-- Only `ALE_AUTH_CONNECT` is filtered: a connection accepted inbound, and its replies, pass neither the TUN nor the
-  block.
 - Groups no pin refers to keep their `DIRECT` and `type: direct` members, whose health checks and delay tests leave
   from the adapter (`core/pinned_rules.go`) for whatever URL the group names.
 - The geodata download falls back to a direct connection when no tunnel is up yet (`component/http/http.go` in the
@@ -680,6 +675,15 @@ Concord has no block of its own, so on Windows and macOS its edition's Helper ke
   a launchd daemon that runs from root-owned copies of itself and the Core in
   `/Library/Application Support/Myntra Concord`. An app update makes those copies stale, so the next start installs
   them again and asks for an administrator.
+- A block an earlier Helper or Core wrote blocks only what goes out. It still counts as a block, so an update never reads
+  it as paused, and the Helper replaces it as it starts (`BlockRead::is_outdated`, `blocks_out`).
+- On Windows the app and the Helper talk over a named pipe that has the service's name. The Helper lets the owner open it
+  but not add an instance to it (`CLIENT_ACCESS` in `peer.rs`), and the app sends nothing until the process serving it is
+  the one the service manager runs under that name (`ensure_served_by_service` in `helper_pipe/windows.rs`), since any
+  program can take the name while the Helper is not running.
+- The Windows installer runs the Helper by itself to check the folder (`check-install-dir`), so the Helper links the C++
+  runtime in. A folder other accounts can change is only warned about: the Helper refuses to register from it, and an
+  update has to go where the app already is.
 - Both editions share the pf anchor, the Windows filters and the strict record. The one that wrote the block last owns
   it while it is still installed: `foreign` in the Helper's status and `killswitch.Foreign` in the Go core name the
   other's, which a launch, a stop and a quit leave alone. On macOS the boot script tells whose it is by the file name of
@@ -694,9 +698,9 @@ Concord has no block of its own, so on Windows and macOS its edition's Helper ke
   until then. A quiet minute starts the count over. `Kept` is the block it goes by; opening or releasing the block
   clears it. `--release-kill-switch` runs in a process of its own, so it removes the boot script before it empties the
   anchor, and the watchdog leaves a block with no boot script alone.
-- Concord's portable zip has no `unins000.exe`. `planZip` adds `Uninstall Myntra.exe`, which is the repair tool
-  (`core/cmd/repair`) under another name: beside a `MyntraConcordHelper.exe` and no `unins000.exe` it runs that Helper's
-  `uninstall` and `--release-kill-switch`, in the order of `concord.iss`, stops at the first that fails, and reads the
+- Concord's portable zips of 4.4.0 to 4.4.5 have no `unins000.exe`. They carry `Uninstall Myntra.exe`, which is the
+  repair tool (`core/cmd/repair`) under another name: beside a `MyntraConcordHelper.exe` and no `unins000.exe` it runs
+  that Helper's `uninstall` and `--release-kill-switch`, in the order of `concord.iss`, stops at the first that fails, and reads the
   filters and the strict record back before it reports success. A Helper registered from another folder that still
   holds its app belongs to another copy (`plan.Uninstall`): Concord's keeps everything, the standard edition's keeps
   the block and strict mode. It never ends the app, only asks for it to be quit. Anywhere else the same program is
@@ -2408,8 +2412,8 @@ local and CI alike. Bump it whenever the submodule moves onto a new upstream rel
 
 `tool/package.dart` (sources in `tool/src/package/`) replaced the forked `flutter_distributor`. It runs one
 `flutter build` per platform, then the native tool of each format: Inno Setup's `ISCC` for the installer, `appdmg`,
-`dpkg-deb`, `rpmbuild` and `appimagetool`; the portable zip is written in Dart. `--dry-run` prints every artifact name
-and step without building, for any platform.
+`dpkg-deb`, `rpmbuild` and `appimagetool`; the portable zip, which Concord does not ship, is written in Dart.
+`--dry-run` prints every artifact name and step without building, for any platform.
 
 - Inputs stay per format in `<os>/packaging/<format>/make_config.yaml`; the packager reads only the keys it uses. The
   Linux binary name and window class come from `BINARY_NAME` and `APPLICATION_ID` in `linux/CMakeLists.txt`.

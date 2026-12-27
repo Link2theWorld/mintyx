@@ -245,6 +245,9 @@ final class DesktopCoreLifecycle implements DesktopCoreLifecycleController {
       if (listening == null) {
         return;
       }
+      if (verifyPeerPid) {
+        transport.armExpectedPeerPid();
+      }
       final launchEpoch = _revision;
       final launcher = await launcherResolver.resolve();
       if (!_wantsCore) {
@@ -261,6 +264,9 @@ final class DesktopCoreLifecycle implements DesktopCoreLifecycleController {
           revision: revision,
           lease: lease,
         );
+      }
+      if (verifyPeerPid) {
+        transport.setExpectedPeerPid(lease.pid);
       }
       final connection = await _whileWanted(
         transport.waitUntilConnected(timeouts.connection),

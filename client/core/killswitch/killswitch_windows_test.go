@@ -53,7 +53,7 @@ func (s *fakeSession) checkBlocked() {
 	if !s.guard {
 		return
 	}
-	for _, layer := range both.layers() {
+	for _, layer := range layers(both, dirBoth) {
 		if !s.blocks(layer) {
 			s.t.Fatalf("after %d adds, layer %v has no block", s.adds, layer)
 		}
@@ -62,12 +62,12 @@ func (s *fakeSession) checkBlocked() {
 
 func ruleSet(lan ...string) func(*filters) {
 	return func(f *filters) {
-		f.add("loopback", weightOwn, wf.ActionPermit, both, &wf.Match{Field: wf.FieldFlags, Op: wf.MatchTypeFlagsAllSet, Value: wf.ConditionFlagIsLoopback})
+		f.add("loopback", weightOwn, wf.ActionPermit, both, dirBoth, &wf.Match{Field: wf.FieldFlags, Op: wf.MatchTypeFlagsAllSet, Value: wf.ConditionFlagIsLoopback})
 		for _, entry := range lan {
 			prefix := netip.MustParsePrefix(entry)
-			f.add("lan "+entry, weightKnown, wf.ActionPermit, familyOf(prefix), match(wf.FieldIPRemoteAddress, prefix))
+			f.add("lan "+entry, weightKnown, wf.ActionPermit, familyOf(prefix), dirBoth, match(wf.FieldIPRemoteAddress, prefix))
 		}
-		f.add("everything else", weightBlock, wf.ActionBlock, both)
+		f.add("everything else", weightBlock, wf.ActionBlock, both, dirBoth)
 	}
 }
 
@@ -102,8 +102,88 @@ func TestSwapNeverLeavesTheMachineWithoutABlock(t *testing.T) {
 	if err := swap(session, ruleSet("192.168.1.0/24", "10.0.0.0/8", "fe80::/10")); err != nil {
 		t.Fatal(err)
 	}
-	if got := len(session.rules); got != 2+3+2 {
-		t.Fatalf("%d rules after the swap, want only the new set of 7", got)
+	if got := len(session.rules); got != 4+6+4 {
+		t.Fatalf("%d rules after the swap, want only the new set of 14", got)
+	}
+}
+
+func TestBuildRulesCoversOutboundAndInboundLayers(t *testing.T) {
+	session := &fakeSession{t: t}
+	luid := uint64(42)
+	lan := []netip.Prefix{
+		netip.MustParsePrefix("192.168.1.0/24"),
+		netip.MustParsePrefix("fd00::/64"),
+	}
+	if err := swap(session, buildRules(&luid, true, lan, coreUntilRestart, "core.exe", nil)); err != nil {
+		t.Fatal(err)
+	}
+	has := func(name string, layer wf.LayerID, action wf.Action, persistent bool) bool {
+		return slices.ContainsFunc(session.rules, func(rule *wf.Rule) bool {
+			return rule.Name == "Myntra: "+name && rule.Layer == layer && rule.Action == action && rule.Persistent == persistent
+		})
+	}
+	for _, layer := range layers(both, dirBoth) {
+		if !has("core", layer, wf.ActionPermit, false) {
+			t.Errorf("core permit missing on %v", layer)
+		}
+		if !has("tun", layer, wf.ActionPermit, false) {
+			t.Errorf("tun permit missing on %v", layer)
+		}
+		if !has("open", layer, wf.ActionPermit, false) {
+			t.Errorf("open permit missing on %v", layer)
+		}
+		if !has("loopback", layer, wf.ActionPermit, true) {
+			t.Errorf("loopback permit missing on %v", layer)
+		}
+		if !has("dns outside the tun", layer, wf.ActionBlock, true) {
+			t.Errorf("dns remote-port block missing on %v", layer)
+		}
+		if !has("everything else", layer, wf.ActionBlock, true) {
+			t.Errorf("catch-all block missing on %v", layer)
+		}
+	}
+	for _, name := range []string{"dhcp reply", "dhcp guest", "dns guest 10.0.0.0/8", "dns guest 172.16.0.0/12", "dns guest 192.168.0.0/16"} {
+		if !has(name, wf.LayerALEAuthRecvAcceptV4, wf.ActionPermit, true) ||
+			has(name, wf.LayerALEAuthConnectV4, wf.ActionPermit, true) {
+			t.Errorf("%s must be inbound only", name)
+		}
+	}
+	if !has("dhcp 255.255.255.255/32", wf.LayerALEAuthConnectV4, wf.ActionPermit, true) ||
+		has("dhcp 255.255.255.255/32", wf.LayerALEAuthRecvAcceptV4, wf.ActionPermit, true) {
+		t.Error("broadcast DHCPv4 must be outbound only")
+	}
+	for _, prefix := range []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"} {
+		if !has("dhcp "+prefix, wf.LayerALEAuthConnectV4, wf.ActionPermit, true) {
+			t.Errorf("dhcp %s missing", prefix)
+		}
+	}
+	if !has("dhcp ff02::1:2/128", wf.LayerALEAuthConnectV6, wf.ActionPermit, true) ||
+		has("dhcp ff02::1:2/128", wf.LayerALEAuthRecvAcceptV6, wf.ActionPermit, true) {
+		t.Error("multicast DHCPv6 must be outbound only")
+	}
+	for _, layer := range layers(v6, dirBoth) {
+		if !has("dhcp fe80::/10", layer, wf.ActionPermit, true) {
+			t.Errorf("dhcp fe80::/10 missing on %v", layer)
+		}
+		if !has("ndp 135", layer, wf.ActionPermit, true) || !has("ndp 136", layer, wf.ActionPermit, true) {
+			t.Errorf("ndp 135/136 missing on %v", layer)
+		}
+		if !has("lan fd00::/64", layer, wf.ActionPermit, true) {
+			t.Errorf("lan fd00::/64 missing on %v", layer)
+		}
+	}
+	for _, layer := range layers(v4, dirBoth) {
+		if !has("lan 192.168.1.0/24", layer, wf.ActionPermit, true) {
+			t.Errorf("lan 192.168.1.0/24 missing on %v", layer)
+		}
+	}
+	if !has("ndp 133", wf.LayerALEAuthConnectV6, wf.ActionPermit, true) ||
+		has("ndp 133", wf.LayerALEAuthRecvAcceptV6, wf.ActionPermit, true) {
+		t.Error("ndp 133 must be outbound only")
+	}
+	if !has("ndp 134", wf.LayerALEAuthRecvAcceptV6, wf.ActionPermit, true) ||
+		has("ndp 134", wf.LayerALEAuthConnectV6, wf.ActionPermit, true) {
+		t.Error("ndp 134 must be inbound only")
 	}
 }
 

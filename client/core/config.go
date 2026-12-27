@@ -2,7 +2,6 @@ package core
 
 import (
 	"errors"
-	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -48,7 +47,7 @@ func handleReadConfig(params PathParams) (*config.RawConfig, error) {
 
 func readRawConfig(path string) (*config.RawConfig, error) {
 	defer scheduleLoadMemoryRelease()
-	buf, err := os.ReadFile(path)
+	buf, err := readHomeFile(path)
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +87,7 @@ func handleValidateConfig(params PathParams) *string {
 }
 
 func handleDecryptConfig(params DecryptConfigParams) (string, error) {
-	buf, err := os.ReadFile(params.Path)
+	buf, err := readHomeFile(params.Path)
 	if err != nil {
 		return "", err
 	}
@@ -104,7 +103,7 @@ func handleDecryptConfig(params DecryptConfigParams) (string, error) {
 var systemTimeWritable = runtime.GOOS != "android"
 
 func loadConfig(path string) (*config.Config, error) {
-	buf, err := os.ReadFile(path)
+	buf, err := readHomeFile(path)
 	if err != nil {
 		return nil, err
 	}
@@ -116,6 +115,9 @@ func loadConfig(path string) (*config.Config, error) {
 	noteNodeWarnings(raw.Proxy)
 	stripGeoConfig(raw)
 	lockdownRaw(raw)
+	if err := confineRawProviderPaths(raw); err != nil {
+		return nil, err
+	}
 	cfg, err := config.ParseRawConfig(raw)
 	if err != nil {
 		return nil, err

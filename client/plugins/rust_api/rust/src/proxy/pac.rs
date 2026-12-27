@@ -1,43 +1,85 @@
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 use std::time::Duration;
 
 use super::PAC_PATH;
 
 const MAX_REQUEST_BYTES: usize = 16 * 1024;
+const WAKEUP_CONNECT_TIMEOUT: Duration = Duration::from_millis(200);
+
+struct PacServer {
+    address: SocketAddr,
+    stopping: Arc<AtomicBool>,
+    worker: Option<JoinHandle<()>>,
+}
 
 static SCRIPT: Mutex<String> = Mutex::new(String::new());
 static REVISION: AtomicU64 = AtomicU64::new(0);
+static SERVER: Mutex<Option<PacServer>> = Mutex::new(None);
 
-/// Serves `script` and returns its URL. The listener stays up for the life of
-/// the process; each call gets a fresh query so systems that cache a PAC file
-/// by URL fetch the new script.
 pub fn serve(script: String) -> Option<String> {
     *SCRIPT
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = script;
-    let address = (*listener_address())?;
+    let address = ensure_listener()?;
     let revision = REVISION.fetch_add(1, Ordering::SeqCst);
     Some(format!("http://{address}{PAC_PATH}?v={revision}"))
 }
 
-fn listener_address() -> &'static Option<SocketAddr> {
-    static ADDRESS: OnceLock<Option<SocketAddr>> = OnceLock::new();
-    ADDRESS.get_or_init(|| {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).ok()?;
-        let address = listener.local_addr().ok()?;
-        std::thread::Builder::new()
-            .name("system-proxy-pac".into())
-            .spawn(move || accept(listener))
-            .ok()?;
-        Some(address)
-    })
+pub fn stop() {
+    let server = SERVER
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .take();
+    SCRIPT
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clear();
+    if let Some(mut server) = server {
+        server.stopping.store(true, Ordering::Release);
+        let _ = TcpStream::connect_timeout(&server.address, WAKEUP_CONNECT_TIMEOUT);
+        if let Some(worker) = server.worker.take() {
+            let _ = worker.join();
+        }
+    }
 }
 
-fn accept(listener: TcpListener) {
-    for stream in listener.incoming().flatten() {
+fn ensure_listener() -> Option<SocketAddr> {
+    let mut guard = SERVER
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(server) = guard.as_ref() {
+        if !server.stopping.load(Ordering::Acquire) {
+            return Some(server.address);
+        }
+    }
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).ok()?;
+    let address = listener.local_addr().ok()?;
+    let stopping = Arc::new(AtomicBool::new(false));
+    let worker_stopping = Arc::clone(&stopping);
+    let worker = std::thread::Builder::new()
+        .name("system-proxy-pac".into())
+        .spawn(move || accept(listener, worker_stopping))
+        .ok()?;
+    *guard = Some(PacServer {
+        address,
+        stopping,
+        worker: Some(worker),
+    });
+    Some(address)
+}
+
+fn accept(listener: TcpListener, stopping: Arc<AtomicBool>) {
+    for stream in listener.incoming() {
+        if stopping.load(Ordering::Acquire) {
+            break;
+        }
+        let Ok(stream) = stream else {
+            continue;
+        };
         let _ = std::thread::Builder::new()
             .name("system-proxy-pac-request".into())
             .spawn(move || respond(stream));
@@ -128,16 +170,24 @@ mod tests {
         assert!(text(response("POST /flclash.pac HTTP/1.1\r\n", "abc")).starts_with("HTTP/1.1 405"));
     }
 
+    fn address_of(url: &str) -> String {
+        url.strip_prefix("http://")
+            .and_then(|rest| rest.split_once('/'))
+            .map(|(address, _)| address.to_owned())
+            .unwrap()
+    }
+
+    static SERVER_TEST_LOCK: Mutex<()> = Mutex::new(());
+
     #[test]
     fn serves_the_latest_script_over_loopback() {
+        let _guard = SERVER_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let first = serve("first".into()).unwrap();
         let second = serve("second".into()).unwrap();
         assert_ne!(first, second);
-        let address = second
-            .strip_prefix("http://")
-            .and_then(|rest| rest.split_once('/'))
-            .map(|(address, _)| address.to_owned())
-            .unwrap();
+        let address = address_of(&second);
         let mut stream = TcpStream::connect(address).unwrap();
         stream
             .write_all(b"GET /flclash.pac HTTP/1.1\r\nHost: x\r\n\r\n")
@@ -145,5 +195,31 @@ mod tests {
         let mut reply = String::new();
         stream.read_to_string(&mut reply).unwrap();
         assert!(reply.ends_with("\r\n\r\nsecond"));
+        stop();
+    }
+
+    #[test]
+    fn stopping_closes_the_listening_port_and_allows_restarting() {
+        let _guard = SERVER_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let first = serve("first".into()).unwrap();
+        let address = address_of(&first);
+        assert!(TcpStream::connect(&address).is_ok());
+
+        stop();
+        assert!(TcpStream::connect(&address).is_err());
+
+        let restarted = serve("restarted".into()).unwrap();
+        let next_address = address_of(&restarted);
+        let mut stream = TcpStream::connect(&next_address).unwrap();
+        stream
+            .write_all(b"GET /flclash.pac HTTP/1.1\r\nHost: x\r\n\r\n")
+            .unwrap();
+        let mut reply = String::new();
+        stream.read_to_string(&mut reply).unwrap();
+        assert!(reply.ends_with("\r\n\r\nrestarted"));
+        stop();
+        assert!(TcpStream::connect(&next_address).is_err());
     }
 }

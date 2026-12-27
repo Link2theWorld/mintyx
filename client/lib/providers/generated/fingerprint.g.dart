@@ -57,6 +57,54 @@ final class SystemIdentityHostProvider
 String _$systemIdentityHostHash() =>
     r'46c078fc5e7c99874a6783a9e97134cfa5bd2314';
 
+@ProviderFor(hostDiagnosticsReader)
+final hostDiagnosticsReaderProvider = HostDiagnosticsReaderProvider._();
+
+final class HostDiagnosticsReaderProvider
+    extends
+        $FunctionalProvider<
+          HostDiagnosticsReader?,
+          HostDiagnosticsReader?,
+          HostDiagnosticsReader?
+        >
+    with $Provider<HostDiagnosticsReader?> {
+  HostDiagnosticsReaderProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'hostDiagnosticsReaderProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$hostDiagnosticsReaderHash();
+
+  @$internal
+  @override
+  $ProviderElement<HostDiagnosticsReader?> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  HostDiagnosticsReader? create(Ref ref) {
+    return hostDiagnosticsReader(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(HostDiagnosticsReader? value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<HostDiagnosticsReader?>(value),
+    );
+  }
+}
+
+String _$hostDiagnosticsReaderHash() =>
+    r'ed30db2b40ecdfce2f418331a92f224d5d128566';
+
 @ProviderFor(icu)
 final icuProvider = IcuProvider._();
 
@@ -253,7 +301,7 @@ final class SystemIdentityStateProvider
 }
 
 String _$systemIdentityStateHash() =>
-    r'da145a8fdaba2930e40d464ee9f6a166f4eeebe1';
+    r'e007ce793166287f4352d60d779d4676afa9c51a';
 
 abstract class _$SystemIdentityState extends $AsyncNotifier<SystemIdentity> {
   FutureOr<SystemIdentity> build();
@@ -620,6 +668,52 @@ abstract class _$BrowserFingerprintCheck
   }
 }
 
+@ProviderFor(HostDiagnosticsState)
+final hostDiagnosticsStateProvider = HostDiagnosticsStateProvider._();
+
+final class HostDiagnosticsStateProvider
+    extends $AsyncNotifierProvider<HostDiagnosticsState, HostDiagnostics?> {
+  HostDiagnosticsStateProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'hostDiagnosticsStateProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$hostDiagnosticsStateHash();
+
+  @$internal
+  @override
+  HostDiagnosticsState create() => HostDiagnosticsState();
+}
+
+String _$hostDiagnosticsStateHash() =>
+    r'3db30dce1759a55344a93a06c869086587718ee7';
+
+abstract class _$HostDiagnosticsState extends $AsyncNotifier<HostDiagnostics?> {
+  FutureOr<HostDiagnostics?> build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref =
+        this.ref as $Ref<AsyncValue<HostDiagnostics?>, HostDiagnostics?>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<AsyncValue<HostDiagnostics?>, HostDiagnostics?>,
+              AsyncValue<HostDiagnostics?>,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
+}
+
 @ProviderFor(systemVersion)
 final systemVersionProvider = SystemVersionProvider._();
 
@@ -706,4 +800,4 @@ final class FingerprintReportProvider
   }
 }
 
-String _$fingerprintReportHash() => r'69b297fbb06caff66da2ec1bb9718714f926f7f5';
+String _$fingerprintReportHash() => r'a12506ffc4292712912136b07f3bb54e0f7ab845';

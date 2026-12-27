@@ -28,18 +28,21 @@ abstract interface class MintyxDeployRunner {
   Future<MintyxDeployResult> deploy(
     MintyxDeployRequest request, {
     MintyxStepReport? onStep,
+    MintyxHostKeyPrompt? onTrustHostKey,
     MintyxHostKeyPrompt? onHostKeyChanged,
     PairingHandler? onPair,
   });
 
   Future<MintyxRepairResult> repairPairing(
     MintyxRepairRequest request, {
+    MintyxHostKeyPrompt? onTrustHostKey,
     MintyxHostKeyPrompt? onHostKeyChanged,
     required PairingHandler onPair,
   });
 
   Future<MintyxUpgradeResult> upgradeServer(
     MintyxUpgradeRequest request, {
+    MintyxHostKeyPrompt? onTrustHostKey,
     MintyxHostKeyPrompt? onHostKeyChanged,
   });
 
@@ -48,7 +51,9 @@ abstract interface class MintyxDeployRunner {
     int port = 22,
     String user = 'root',
     required MintyxSshAuth auth,
+    String? expectedHostKeyFingerprint,
     bool disableTotp = false,
+    MintyxHostKeyPrompt? onTrustHostKey,
     MintyxHostKeyPrompt? onHostKeyChanged,
   });
 }
@@ -60,12 +65,14 @@ class _DefaultMintyxDeployRunner implements MintyxDeployRunner {
   Future<MintyxDeployResult> deploy(
     MintyxDeployRequest request, {
     MintyxStepReport? onStep,
+    MintyxHostKeyPrompt? onTrustHostKey,
     MintyxHostKeyPrompt? onHostKeyChanged,
     PairingHandler? onPair,
   }) {
     return MintyxDeployer().deploy(
       request,
       onStep: onStep,
+      onTrustHostKey: onTrustHostKey,
       onHostKeyChanged: onHostKeyChanged,
       onPair: onPair,
     );
@@ -74,11 +81,13 @@ class _DefaultMintyxDeployRunner implements MintyxDeployRunner {
   @override
   Future<MintyxRepairResult> repairPairing(
     MintyxRepairRequest request, {
+    MintyxHostKeyPrompt? onTrustHostKey,
     MintyxHostKeyPrompt? onHostKeyChanged,
     required PairingHandler onPair,
   }) {
     return MintyxDeployer().repairPairing(
       request,
+      onTrustHostKey: onTrustHostKey,
       onHostKeyChanged: onHostKeyChanged,
       onPair: onPair,
     );
@@ -87,10 +96,12 @@ class _DefaultMintyxDeployRunner implements MintyxDeployRunner {
   @override
   Future<MintyxUpgradeResult> upgradeServer(
     MintyxUpgradeRequest request, {
+    MintyxHostKeyPrompt? onTrustHostKey,
     MintyxHostKeyPrompt? onHostKeyChanged,
   }) {
     return MintyxDeployer().upgradeServer(
       request,
+      onTrustHostKey: onTrustHostKey,
       onHostKeyChanged: onHostKeyChanged,
     );
   }
@@ -101,7 +112,9 @@ class _DefaultMintyxDeployRunner implements MintyxDeployRunner {
     int port = 22,
     String user = 'root',
     required MintyxSshAuth auth,
+    String? expectedHostKeyFingerprint,
     bool disableTotp = false,
+    MintyxHostKeyPrompt? onTrustHostKey,
     MintyxHostKeyPrompt? onHostKeyChanged,
   }) {
     return MintyxDeployer().resetPassword(
@@ -109,7 +122,9 @@ class _DefaultMintyxDeployRunner implements MintyxDeployRunner {
       port: port,
       user: user,
       auth: auth,
+      expectedHostKeyFingerprint: expectedHostKeyFingerprint,
       disableTotp: disableTotp,
+      onTrustHostKey: onTrustHostKey,
       onHostKeyChanged: onHostKeyChanged,
     );
   }
@@ -200,6 +215,8 @@ String mintyxDeployErrorMessage(Object error, AppLocalizations l) {
     MintyxDeployErrorCode.unreachable => l.mintyxErrorUnreachable,
     MintyxDeployErrorCode.authFailed => l.mintyxErrorAuthFailed,
     MintyxDeployErrorCode.hostKeyChanged => l.mintyxErrorHostKeyChanged,
+    MintyxDeployErrorCode.hostKeyUntrusted => l.mintyxErrorHostKeyUntrusted,
+    MintyxDeployErrorCode.hostKeyMismatch => l.mintyxErrorHostKeyMismatch,
     MintyxDeployErrorCode.needsRoot => l.mintyxErrorNeedsRoot,
     MintyxDeployErrorCode.passphraseRequired => l.mintyxErrorPassphraseRequired,
     MintyxDeployErrorCode.passphraseWrong => l.mintyxErrorPassphraseWrong,
@@ -249,6 +266,28 @@ String _formatHostEndpoint(String host, int port) {
       ? '[$host]'
       : host;
   return port == 22 ? formattedHost : '$formattedHost:$port';
+}
+
+Future<bool> confirmMintyxNewHostKey({
+  required String host,
+  required int port,
+  required String keyType,
+  required String fingerprint,
+  String? previousFingerprint,
+}) async {
+  final l = currentAppLocalizations;
+  final accepted = await dialogs.showMessage(
+    title: l.mintyxHostKeyTrustTitle,
+    message: TextSpan(
+      text: l.mintyxHostKeyTrustDesc(
+        _formatHostEndpoint(host, port),
+        keyType,
+        _shownHostKey(fingerprint, l),
+      ),
+    ),
+    confirmText: l.trust,
+  );
+  return accepted == true;
 }
 
 Future<bool> confirmMintyxHostKeyChange({
@@ -343,7 +382,29 @@ typedef _ValidatedSshInput = ({
   int port,
   String user,
   MintyxSshAuth auth,
+  String? expectedHostKeyFingerprint,
 });
+
+String? _resolveExpectedHostKeyForServer(
+  PanelServer server,
+  _ValidatedSshInput input,
+) {
+  if (input.expectedHostKeyFingerprint != null) {
+    return input.expectedHostKeyFingerprint;
+  }
+  final savedHostKey = server.sshHostKey.trim();
+  if (savedHostKey.isEmpty ||
+      normalizeMintyxHostKeyExpectation(savedHostKey) == null) {
+    return null;
+  }
+  final serverHost = normalizeSshHost(server.sshHost);
+  if (serverHost != null &&
+      serverHost.toLowerCase() == input.host.toLowerCase() &&
+      server.sshPort == input.port) {
+    return savedHostKey;
+  }
+  return null;
+}
 
 class _SshInputControllers {
   _SshInputControllers({
@@ -355,7 +416,8 @@ class _SshInputControllers {
        user = TextEditingController(text: initialUser),
        password = TextEditingController(),
        privateKey = TextEditingController(),
-       passphrase = TextEditingController();
+       passphrase = TextEditingController(),
+       expectedHostKey = TextEditingController();
 
   final TextEditingController host;
   final TextEditingController port;
@@ -363,6 +425,7 @@ class _SshInputControllers {
   final TextEditingController password;
   final TextEditingController privateKey;
   final TextEditingController passphrase;
+  final TextEditingController expectedHostKey;
   var authMode = _SshAuthMode.password;
 
   ({_ValidatedSshInput? value, String? error}) validate(AppLocalizations l) {
@@ -397,12 +460,21 @@ class _SshInputControllers {
           passphrase: phrase.isEmpty ? null : phrase,
         );
     }
+    final rawExpectedHostKey = expectedHostKey.text.trim();
+    String? validatedExpectedHostKey;
+    if (rawExpectedHostKey.isNotEmpty) {
+      if (normalizeMintyxHostKeyExpectation(rawExpectedHostKey) == null) {
+        return (value: null, error: l.mintyxInvalidHostKeyFingerprint);
+      }
+      validatedExpectedHostKey = rawExpectedHostKey;
+    }
     return (
       value: (
         host: normalizedHost,
         port: parsedPort,
         user: trimmedUser,
         auth: auth,
+        expectedHostKeyFingerprint: validatedExpectedHostKey,
       ),
       error: null,
     );
@@ -418,6 +490,7 @@ class _SshInputControllers {
     password.dispose();
     privateKey.dispose();
     passphrase.dispose();
+    expectedHostKey.dispose();
   }
 }
 
@@ -729,6 +802,14 @@ class _SshConnectionSection extends StatelessWidget {
             ),
           ),
         ],
+        _skyTextField(
+          context,
+          controller: controllers.expectedHostKey,
+          hint: l.mintyxExpectedHostKeyHint,
+          enabled: !busy,
+          monospace: true,
+          onChanged: (_) => onChanged(),
+        ),
       ],
     );
   }
@@ -953,6 +1034,7 @@ class _DeployPanelServerSheetState
         port: value.port,
         user: value.user,
         auth: value.auth,
+        expectedHostKeyFingerprint: value.expectedHostKeyFingerprint,
         serverName: _serverName.text.trim(),
         region: _region,
         domain: cleanedDomain,
@@ -965,6 +1047,7 @@ class _DeployPanelServerSheetState
           .deploy(
             request,
             onStep: _handleStep,
+            onTrustHostKey: confirmMintyxNewHostKey,
             onHostKeyChanged: confirmMintyxHostKeyChange,
             onPair: _pairingHandlerOf(ref),
           );
@@ -1485,6 +1568,10 @@ class _RepairPanelServerSheetState
         port: value.port,
         user: value.user,
         auth: value.auth,
+        expectedHostKeyFingerprint: _resolveExpectedHostKeyForServer(
+          widget.server,
+          value,
+        ),
         serverName: name.isEmpty ? value.host : name,
         previousTokenSha256: previous.tokenSha256,
         previousPublicKey: previous.publicKey,
@@ -1493,6 +1580,7 @@ class _RepairPanelServerSheetState
           .read(mintyxDeployRunnerProvider)
           .repairPairing(
             request,
+            onTrustHostKey: confirmMintyxNewHostKey,
             onHostKeyChanged: confirmMintyxHostKeyChange,
             onPair: _pairingHandlerOf(ref),
           );
@@ -1642,8 +1730,13 @@ class _UpgradePanelServerSheetState
               port: value.port,
               user: value.user,
               auth: value.auth,
+              expectedHostKeyFingerprint: _resolveExpectedHostKeyForServer(
+                widget.server,
+                value,
+              ),
               updateGeo: _updateGeo,
             ),
+            onTrustHostKey: confirmMintyxNewHostKey,
             onHostKeyChanged: confirmMintyxHostKeyChange,
           );
       ref
@@ -1902,7 +1995,12 @@ class _ResetPanelPasswordSheetState
             port: value.port,
             user: value.user,
             auth: value.auth,
+            expectedHostKeyFingerprint: _resolveExpectedHostKeyForServer(
+              widget.server,
+              value,
+            ),
             disableTotp: _disableTotp,
+            onTrustHostKey: confirmMintyxNewHostKey,
             onHostKeyChanged: confirmMintyxHostKeyChange,
           );
       if (result.totpDisabled) {

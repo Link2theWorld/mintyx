@@ -7,6 +7,8 @@ const _concordAppName = 'Myntra Concord';
 const _concordDavRootName = 'Myntra-Concord';
 const _standardSecretStoreService = 'Myntra panel';
 const _concordSecretStoreService = 'Myntra Concord panel';
+const _standardProfileSecretStoreService = 'Myntra profile';
+const _concordProfileSecretStoreService = 'Myntra Concord profile';
 
 bool? _concordEditionOverride;
 
@@ -37,6 +39,11 @@ String secretStoreServiceName({bool? isConcord}) =>
     (isConcord ?? concordEdition)
     ? _concordSecretStoreService
     : _standardSecretStoreService;
+
+String profileSecretStoreServiceName({bool? isConcord}) =>
+    (isConcord ?? concordEdition)
+    ? _concordProfileSecretStoreService
+    : _standardProfileSecretStoreService;
 
 String pairingInboxAppFolder({bool? isConcord}) =>
     appDisplayName(isConcord: isConcord);

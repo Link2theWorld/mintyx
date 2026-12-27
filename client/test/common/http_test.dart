@@ -3,7 +3,9 @@ import 'dart:typed_data';
 
 import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/common/http.dart';
+import 'package:fl_clash/common/system.dart';
 import 'package:fl_clash/core/controller.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
@@ -106,6 +108,35 @@ void main() {
       'PROXY localhost:7891',
     );
   });
+
+  test(
+    'uses DIRECT on standard desktop when local port is closed and TUN is active',
+    () {
+      final guarded = buildContainer(mixedPort: 7891);
+      guarded.read(coreGuardStateProvider.notifier).value =
+          GuardState.protected;
+      expect(
+        FlClashHttpOverrides.findProxyFor(guarded, remote),
+        system.isDesktop ? 'DIRECT' : 'PROXY localhost:7891',
+      );
+
+      final tunOn = buildContainer(mixedPort: 7891);
+      tunOn.read(authorizedTunEnableProvider.notifier).value =
+          TunAuthorizationState.authorized;
+      expect(
+        FlClashHttpOverrides.findProxyFor(tunOn, remote),
+        system.isDesktop ? 'DIRECT' : 'PROXY localhost:7891',
+      );
+
+      tunOn
+          .read(networkSettingProvider.notifier)
+          .update((state) => state.copyWith(localPort: true));
+      expect(
+        FlClashHttpOverrides.findProxyFor(tunOn, remote),
+        'PROXY localhost:7891',
+      );
+    },
+  );
 
   test('carries credentials when local authentication is enabled', () {
     final container = buildContainer();

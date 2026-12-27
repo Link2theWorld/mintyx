@@ -166,7 +166,8 @@ pub fn open_pause() -> io::Result<GuardStatus> {
     dispatch(platform::open_pause)
 }
 
-/// A Helper that crashed took its Core along without closing the block.
+/// A Helper that crashed took its Core along without closing the block, and one
+/// before an update may have left a block this Helper would not call whole.
 pub fn hold_left_behind(core: &Path) -> io::Result<()> {
     dispatch(|| {
         let status = platform::status()?;
@@ -414,23 +415,104 @@ enum Mode {
 }
 
 #[cfg(any(target_os = "windows", test))]
+const LAYER_CONNECT_V4: u8 = 1 << 0;
+#[cfg(any(target_os = "windows", test))]
+const LAYER_CONNECT_V6: u8 = 1 << 1;
+#[cfg(any(target_os = "windows", test))]
+const LAYER_RECV_V4: u8 = 1 << 2;
+#[cfg(any(target_os = "windows", test))]
+const LAYER_RECV_V6: u8 = 1 << 3;
+#[cfg(any(target_os = "windows", test))]
+const OUTBOUND_LAYERS: u8 = LAYER_CONNECT_V4 | LAYER_CONNECT_V6;
+#[cfg(any(target_os = "windows", test))]
+const ALL_LAYERS: u8 = LAYER_CONNECT_V4 | LAYER_CONNECT_V6 | LAYER_RECV_V4 | LAYER_RECV_V6;
+
+#[cfg(any(target_os = "windows", test))]
+#[derive(Default)]
+struct BlockRead {
+    settings: Option<Settings>,
+    block_layers: u8,
+    block_mismatch: bool,
+    tun_luid: Option<u64>,
+    tun_layers: u8,
+    tun_mismatch: bool,
+    paused: bool,
+}
+
+#[cfg(any(target_os = "windows", test))]
+impl BlockRead {
+    fn record_block(&mut self, layer: u8, settings: Settings) {
+        match &self.settings {
+            Some(existing) if existing != &settings => self.block_mismatch = true,
+            Some(_) => {}
+            None => self.settings = Some(settings),
+        }
+        self.block_layers |= layer;
+    }
+
+    fn record_tun(&mut self, layer: u8, luid: u64) {
+        match self.tun_luid {
+            Some(existing) if existing != luid => self.tun_mismatch = true,
+            Some(_) => {}
+            None => self.tun_luid = Some(luid),
+        }
+        self.tun_layers |= layer;
+    }
+
+    fn record_pause(&mut self) {
+        self.paused = true;
+    }
+
+    fn block_complete(&self) -> bool {
+        !self.block_mismatch && self.block_layers == ALL_LAYERS
+    }
+
+    /// Earlier Helpers blocked only what goes out, and their block still stands
+    /// after an update until this Helper replaces it.
+    fn is_outdated(&self) -> bool {
+        self.settings.is_some() && !self.block_complete() && !self.paused
+    }
+
+    fn active_tun(&self, foreign: bool) -> Option<u64> {
+        let required = if foreign { OUTBOUND_LAYERS } else { ALL_LAYERS };
+        (!self.tun_mismatch && (self.tun_layers & required) == required)
+            .then_some(self.tun_luid)
+            .flatten()
+    }
+
+    fn has_tun(&self) -> bool {
+        self.tun_layers != 0
+    }
+}
+
+#[cfg(any(target_os = "windows", test))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Condition {
     Core,
     Tun(u64),
     Loopback,
     RemotePort(u16),
+    LocalPort(u16, IpNet),
     Dhcp(IpNet),
+    Udp { local: u16, remote: u16 },
     Neighbor(u16),
     Lan(IpNet),
     Any,
 }
 
 #[cfg(any(target_os = "windows", test))]
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Family {
     V4,
     V6,
+    Both,
+}
+
+#[cfg(any(target_os = "windows", test))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Direction {
+    Outbound,
+    Inbound,
     Both,
 }
 
@@ -439,6 +521,7 @@ enum Family {
 struct Rule {
     condition: Condition,
     family: Family,
+    direction: Direction,
     weight: u8,
     permit: bool,
     persistent: bool,
@@ -447,44 +530,58 @@ struct Rule {
 #[cfg(any(target_os = "windows", test))]
 fn plan(mode: Mode, lan: &[IpNet]) -> Vec<Rule> {
     use Condition::*;
+    use Direction::{Inbound, Outbound};
     use Family::*;
     let mut rules = Vec::new();
-    let mut add = |condition, family, weight, permit, persistent| {
+    let mut add = |condition, family, direction, weight, permit, persistent| {
         rules.push(Rule {
             condition,
             family,
+            direction,
             weight,
             permit,
             persistent,
         });
     };
     if let Mode::Engage(luid) = mode {
-        add(Core, Both, 13, true, false);
-        add(Tun(luid), Both, 15, true, false);
+        add(Core, Both, Direction::Both, 13, true, false);
+        add(Tun(luid), Both, Direction::Both, 15, true, false);
     }
     if mode == Mode::Pause {
-        add(Any, Both, 15, true, false);
+        add(Any, Both, Direction::Both, 15, true, false);
     }
-    add(Loopback, Both, 13, true, true);
-    add(RemotePort(53), Both, 14, false, true);
-    for prefix in [
-        LOCAL_PREFIXES[5],
-        LOCAL_PREFIXES[0],
-        LOCAL_PREFIXES[1],
-        LOCAL_PREFIXES[2],
-        "ff02::1:2/128",
-        LOCAL_PREFIXES[6],
+    add(Loopback, Both, Direction::Both, 13, true, true);
+    add(RemotePort(53), Both, Direction::Both, 14, false, true);
+    for (prefix, direction) in [
+        (LOCAL_PREFIXES[5], Outbound),
+        (LOCAL_PREFIXES[0], Outbound),
+        (LOCAL_PREFIXES[1], Outbound),
+        (LOCAL_PREFIXES[2], Outbound),
+        ("ff02::1:2/128", Outbound),
+        (LOCAL_PREFIXES[6], Direction::Both),
     ] {
         let net = prefix.parse().unwrap();
-        add(Dhcp(net), family(net), 12, true, true);
+        add(Dhcp(net), family(net), direction, 12, true, true);
     }
-    for kind in [133, 135, 136] {
-        add(Neighbor(kind), V6, 12, true, true);
+    // A lease can come from a public or shared address. WSL and Hyper-V guests
+    // lease theirs from this computer, before they have one, and ask it for names;
+    // neither brings anything of this computer's out.
+    for (local, remote) in [(68, 67), (67, 68)] {
+        add(Udp { local, remote }, V4, Inbound, 12, true, true);
+    }
+    for prefix in &LOCAL_PREFIXES[..3] {
+        let net = prefix.parse().unwrap();
+        add(LocalPort(53, net), V4, Inbound, 12, true, true);
+    }
+    add(Neighbor(133), V6, Outbound, 12, true, true);
+    add(Neighbor(134), V6, Inbound, 12, true, true);
+    for kind in [135, 136] {
+        add(Neighbor(kind), V6, Direction::Both, 12, true, true);
     }
     for &net in lan {
-        add(Lan(net), family(net), 12, true, true);
+        add(Lan(net), family(net), Direction::Both, 12, true, true);
     }
-    add(Any, Both, 0, false, true);
+    add(Any, Both, Direction::Both, 0, false, true);
     rules
 }
 
@@ -617,8 +714,12 @@ mod tests {
 
     #[test]
     fn only_blocks_and_local_services_survive_restart() {
+        let lan: [IpNet; 2] = [
+            "192.168.1.0/24".parse().unwrap(),
+            "fd00::/64".parse().unwrap(),
+        ];
         for mode in [Mode::Hold, Mode::Engage(42), Mode::Pause] {
-            let rules = plan(mode, &[]);
+            let rules = plan(mode, &lan);
             assert_eq!(
                 rules.iter().filter(|rule| !rule.persistent).count(),
                 match mode {
@@ -627,17 +728,161 @@ mod tests {
                     Mode::Engage(_) => 2,
                 }
             );
+            assert!(rules.iter().any(|rule| rule.weight == 13
+                && rule.permit
+                && rule.persistent
+                && rule.direction == Direction::Both
+                && rule.condition == Condition::Loopback));
             assert!(rules.iter().any(|rule| rule.weight == 14
                 && !rule.permit
+                && rule.direction == Direction::Both
                 && rule.condition == Condition::RemotePort(53)));
+            for net in ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"] {
+                assert!(rules.iter().any(|rule| rule.permit
+                    && rule.persistent
+                    && rule.direction == Direction::Inbound
+                    && rule.condition == Condition::LocalPort(53, net.parse().unwrap())));
+            }
+            for (local, remote) in [(68, 67), (67, 68)] {
+                assert!(rules.iter().any(|rule| rule.permit
+                    && rule.persistent
+                    && rule.family == Family::V4
+                    && rule.direction == Direction::Inbound
+                    && rule.condition == Condition::Udp { local, remote }));
+            }
             assert!(rules.iter().any(|rule| rule.weight == 0
                 && !rule.permit
                 && rule.persistent
+                && rule.direction == Direction::Both
                 && rule.condition == Condition::Any));
-            assert!(rules.iter().any(
-                |rule| rule.condition == Condition::Neighbor(135) && rule.family == Family::V6
-            ));
+            assert!(rules.iter().any(|rule| rule.condition
+                == Condition::Dhcp("255.255.255.255/32".parse().unwrap())
+                && rule.family == Family::V4
+                && rule.direction == Direction::Outbound));
+            assert!(rules.iter().any(|rule| rule.condition
+                == Condition::Dhcp("192.168.0.0/16".parse().unwrap())
+                && rule.family == Family::V4
+                && rule.direction == Direction::Outbound));
+            assert!(rules.iter().any(|rule| rule.condition
+                == Condition::Dhcp("ff02::1:2/128".parse().unwrap())
+                && rule.family == Family::V6
+                && rule.direction == Direction::Outbound));
+            assert!(rules.iter().any(|rule| rule.condition
+                == Condition::Dhcp("fe80::/10".parse().unwrap())
+                && rule.family == Family::V6
+                && rule.direction == Direction::Both));
+            assert!(rules
+                .iter()
+                .any(|rule| rule.condition == Condition::Neighbor(133)
+                    && rule.family == Family::V6
+                    && rule.direction == Direction::Outbound));
+            assert!(rules
+                .iter()
+                .any(|rule| rule.condition == Condition::Neighbor(134)
+                    && rule.family == Family::V6
+                    && rule.direction == Direction::Inbound));
+            assert!(rules
+                .iter()
+                .any(|rule| rule.condition == Condition::Neighbor(135)
+                    && rule.family == Family::V6
+                    && rule.direction == Direction::Both));
+            assert!(rules
+                .iter()
+                .any(|rule| rule.condition == Condition::Neighbor(136)
+                    && rule.family == Family::V6
+                    && rule.direction == Direction::Both));
+            for net in lan {
+                assert!(rules
+                    .iter()
+                    .any(|rule| rule.condition == Condition::Lan(net)
+                        && rule.family == family(net)
+                        && rule.direction == Direction::Both
+                        && rule.permit));
+            }
+            if let Mode::Engage(luid) = mode {
+                assert!(rules.iter().any(|rule| rule.condition == Condition::Core
+                    && rule.direction == Direction::Both
+                    && !rule.persistent));
+                assert!(rules
+                    .iter()
+                    .any(|rule| rule.condition == Condition::Tun(luid)
+                        && rule.direction == Direction::Both
+                        && !rule.persistent));
+            }
+            if mode == Mode::Pause {
+                assert!(rules.iter().any(|rule| rule.condition == Condition::Any
+                    && rule.permit
+                    && rule.direction == Direction::Both
+                    && !rule.persistent));
+            }
         }
+    }
+
+    #[test]
+    fn block_read_requires_all_four_wfp_layers() {
+        let settings = Settings {
+            lan: vec!["192.168.1.0/24".parse().unwrap()],
+        };
+        let mut legacy = BlockRead::default();
+        for layer in [LAYER_CONNECT_V4, LAYER_CONNECT_V6] {
+            legacy.record_block(layer, settings.clone());
+            legacy.record_tun(layer, 7);
+        }
+        assert!(!legacy.block_complete());
+        assert!(legacy.is_outdated());
+        assert!(!BlockRead::default().is_outdated());
+        assert_eq!(legacy.active_tun(false), None);
+        assert_eq!(legacy.active_tun(true), Some(7));
+        assert!(legacy.has_tun());
+
+        let mut duplicates = BlockRead::default();
+        for layer in [
+            LAYER_CONNECT_V4,
+            LAYER_CONNECT_V4,
+            LAYER_CONNECT_V6,
+            LAYER_CONNECT_V6,
+        ] {
+            duplicates.record_block(layer, settings.clone());
+            duplicates.record_tun(layer, 7);
+        }
+        assert!(!duplicates.block_complete());
+        assert_eq!(duplicates.active_tun(false), None);
+
+        let mut full = BlockRead::default();
+        for layer in [
+            LAYER_CONNECT_V4,
+            LAYER_CONNECT_V6,
+            LAYER_RECV_V4,
+            LAYER_RECV_V6,
+        ] {
+            full.record_block(layer, settings.clone());
+            full.record_tun(layer, 7);
+        }
+        assert!(full.block_complete());
+        assert!(!full.is_outdated());
+        assert_eq!(full.active_tun(false), Some(7));
+        assert_eq!(
+            guard_state(full.active_tun(false).is_some(), full.paused),
+            GuardState::Protected
+        );
+        full.record_pause();
+        assert_eq!(
+            guard_state(full.active_tun(false).is_some(), full.paused),
+            GuardState::Exposed
+        );
+
+        let mut mismatch = BlockRead::default();
+        for (layer, luid) in [
+            (LAYER_CONNECT_V4, 7),
+            (LAYER_CONNECT_V6, 7),
+            (LAYER_RECV_V4, 7),
+            (LAYER_RECV_V6, 8),
+        ] {
+            mismatch.record_block(layer, settings.clone());
+            mismatch.record_tun(layer, luid);
+        }
+        assert!(mismatch.block_complete());
+        assert_eq!(mismatch.active_tun(false), None);
     }
 
     #[test]

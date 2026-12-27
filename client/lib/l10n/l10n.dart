@@ -8580,6 +8580,12 @@ abstract class AppLocalizations {
   /// **'The system credential store could not be used'**
   String get panelSecretStoreFailed;
 
+  /// No description provided for @profileSecretUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The link of “{label}” is kept in the system credential store, which could not be read. Unlock it and try again, or enter the link again under Edit.'**
+  String profileSecretUnavailable(Object label);
+
   /// No description provided for @panelUnreachable.
   ///
   /// In en, this message translates to:
@@ -14430,6 +14436,34 @@ abstract class AppLocalizations {
   /// **'Paste or import an SSH private key.'**
   String get mintyxPrivateKeyRequired;
 
+  /// No description provided for @mintyxExpectedHostKeyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Expected SSH host key or SHA256 fingerprint (optional)'**
+  String get mintyxExpectedHostKeyHint;
+
+  /// No description provided for @mintyxInvalidHostKeyFingerprint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid SHA256:... fingerprint or OpenSSH host public key.'**
+  String get mintyxInvalidHostKeyFingerprint;
+
+  /// No description provided for @mintyxHostKeyTrustTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify SSH host key'**
+  String get mintyxHostKeyTrustTitle;
+
+  /// No description provided for @mintyxHostKeyTrustDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'First connection to {endpoint} ({keyType}). Compare this SHA-256 fingerprint with your VPS console before sending credentials:\n\n{fingerprint}\n\nTrust this host key and continue?'**
+  String mintyxHostKeyTrustDesc(
+    String endpoint,
+    String keyType,
+    String fingerprint,
+  );
+
   /// No description provided for @mintyxHostKeyChangedTitle.
   ///
   /// In en, this message translates to:
@@ -14686,6 +14720,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The server\'s SSH host key changed and was not accepted.'**
   String get mintyxErrorHostKeyChanged;
+
+  /// No description provided for @mintyxErrorHostKeyUntrusted.
+  ///
+  /// In en, this message translates to:
+  /// **'The server\'s SSH host key was not trusted.'**
+  String get mintyxErrorHostKeyUntrusted;
+
+  /// No description provided for @mintyxErrorHostKeyMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'The server\'s SSH host key did not match the expected fingerprint.'**
+  String get mintyxErrorHostKeyMismatch;
 
   /// No description provided for @mintyxErrorNeedsRoot.
   ///
@@ -18982,6 +19028,360 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Connect an existing Mintyx panel'**
   String get addServerPanel;
+
+  /// No description provided for @fingerprintGroupNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Network & proxy'**
+  String get fingerprintGroupNetwork;
+
+  /// No description provided for @fingerprintGroupSecurity.
+  ///
+  /// In en, this message translates to:
+  /// **'System & security'**
+  String get fingerprintGroupSecurity;
+
+  /// No description provided for @fingerprintHostsFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Hosts file'**
+  String get fingerprintHostsFile;
+
+  /// No description provided for @fingerprintListeningPorts.
+  ///
+  /// In en, this message translates to:
+  /// **'Listening ports'**
+  String get fingerprintListeningPorts;
+
+  /// No description provided for @fingerprintProxyEnv.
+  ///
+  /// In en, this message translates to:
+  /// **'Proxy variables'**
+  String get fingerprintProxyEnv;
+
+  /// No description provided for @fingerprintAdapterDns.
+  ///
+  /// In en, this message translates to:
+  /// **'Adapter & DNS'**
+  String get fingerprintAdapterDns;
+
+  /// No description provided for @fingerprintNtp.
+  ///
+  /// In en, this message translates to:
+  /// **'Time sync'**
+  String get fingerprintNtp;
+
+  /// No description provided for @fingerprintRemoteAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Remote access'**
+  String get fingerprintRemoteAccess;
+
+  /// No description provided for @fingerprintWindowsSecurity.
+  ///
+  /// In en, this message translates to:
+  /// **'Windows Security'**
+  String get fingerprintWindowsSecurity;
+
+  /// No description provided for @fingerprintWindowsLicense.
+  ///
+  /// In en, this message translates to:
+  /// **'Windows activation'**
+  String get fingerprintWindowsLicense;
+
+  /// No description provided for @fingerprintWindowsDevInsider.
+  ///
+  /// In en, this message translates to:
+  /// **'Developer & Insider'**
+  String get fingerprintWindowsDevInsider;
+
+  /// No description provided for @fingerprintSecuritySoftware.
+  ///
+  /// In en, this message translates to:
+  /// **'Security software'**
+  String get fingerprintSecuritySoftware;
+
+  /// No description provided for @fingerprintAccountSession.
+  ///
+  /// In en, this message translates to:
+  /// **'Account & UAC'**
+  String get fingerprintAccountSession;
+
+  /// No description provided for @fingerprintHardwareProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'Hardware & TPM'**
+  String get fingerprintHardwareProfile;
+
+  /// No description provided for @fingerprintClean.
+  ///
+  /// In en, this message translates to:
+  /// **'Clean'**
+  String get fingerprintClean;
+
+  /// No description provided for @fingerprintLocalPortOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Local port open'**
+  String get fingerprintLocalPortOpen;
+
+  /// No description provided for @fingerprintClockSkew.
+  ///
+  /// In en, this message translates to:
+  /// **'{seconds}s skew'**
+  String fingerprintClockSkew(int seconds);
+
+  /// No description provided for @fingerprintNtpOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Not syncing'**
+  String get fingerprintNtpOff;
+
+  /// No description provided for @fingerprintRemoteSession.
+  ///
+  /// In en, this message translates to:
+  /// **'Remote session'**
+  String get fingerprintRemoteSession;
+
+  /// No description provided for @fingerprintTestSigning.
+  ///
+  /// In en, this message translates to:
+  /// **'Test signing'**
+  String get fingerprintTestSigning;
+
+  /// No description provided for @fingerprintKernelDebug.
+  ///
+  /// In en, this message translates to:
+  /// **'Kernel debug'**
+  String get fingerprintKernelDebug;
+
+  /// No description provided for @fingerprintCodeIntegrityOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Code integrity off'**
+  String get fingerprintCodeIntegrityOff;
+
+  /// No description provided for @fingerprintSecureBootOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Secure Boot off'**
+  String get fingerprintSecureBootOff;
+
+  /// No description provided for @fingerprintDefenderOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Defender stopped'**
+  String get fingerprintDefenderOff;
+
+  /// No description provided for @fingerprintDefenderRtpOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Real-time protection off'**
+  String get fingerprintDefenderRtpOff;
+
+  /// No description provided for @fingerprintDefenderTamperOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Tamper protection off'**
+  String get fingerprintDefenderTamperOff;
+
+  /// No description provided for @fingerprintDefenderSigStale.
+  ///
+  /// In en, this message translates to:
+  /// **'Signatures {days}d old'**
+  String fingerprintDefenderSigStale(int days);
+
+  /// No description provided for @fingerprintKmsDetected.
+  ///
+  /// In en, this message translates to:
+  /// **'KMS configured'**
+  String get fingerprintKmsDetected;
+
+  /// No description provided for @fingerprintWindowsUnactivated.
+  ///
+  /// In en, this message translates to:
+  /// **'Not activated'**
+  String get fingerprintWindowsUnactivated;
+
+  /// No description provided for @fingerprintDevMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Developer Mode'**
+  String get fingerprintDevMode;
+
+  /// No description provided for @fingerprintInsider.
+  ///
+  /// In en, this message translates to:
+  /// **'Insider Preview'**
+  String get fingerprintInsider;
+
+  /// No description provided for @fingerprintBuiltinAdmin.
+  ///
+  /// In en, this message translates to:
+  /// **'Built-in Administrator'**
+  String get fingerprintBuiltinAdmin;
+
+  /// No description provided for @fingerprintUacDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'UAC disabled'**
+  String get fingerprintUacDisabled;
+
+  /// No description provided for @fingerprintVmDetected.
+  ///
+  /// In en, this message translates to:
+  /// **'Virtual machine'**
+  String get fingerprintVmDetected;
+
+  /// No description provided for @fingerprintTpmMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'No TPM 2.0'**
+  String get fingerprintTpmMissing;
+
+  /// No description provided for @fingerprintVirtualDisplay.
+  ///
+  /// In en, this message translates to:
+  /// **'Virtual display'**
+  String get fingerprintVirtualDisplay;
+
+  /// No description provided for @fingerprintUptimeHours.
+  ///
+  /// In en, this message translates to:
+  /// **'Uptime {hours} h'**
+  String fingerprintUptimeHours(int hours);
+
+  /// No description provided for @fingerprintPowerBattery.
+  ///
+  /// In en, this message translates to:
+  /// **'Battery present'**
+  String get fingerprintPowerBattery;
+
+  /// No description provided for @fingerprintPowerAc.
+  ///
+  /// In en, this message translates to:
+  /// **'AC only'**
+  String get fingerprintPowerAc;
+
+  /// No description provided for @fingerprintOpenFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Open folder'**
+  String get fingerprintOpenFolder;
+
+  /// No description provided for @fingerprintListeningPortsCloseOwn.
+  ///
+  /// In en, this message translates to:
+  /// **'Close local port'**
+  String get fingerprintListeningPortsCloseOwn;
+
+  /// No description provided for @fingerprintProxyEnvClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove user proxy variables'**
+  String get fingerprintProxyEnvClear;
+
+  /// No description provided for @fingerprintHostsTip.
+  ///
+  /// In en, this message translates to:
+  /// **'The system hosts file redirects monitored domains. Remove entries you don’t need and inspect the file in the folder below.'**
+  String get fingerprintHostsTip;
+
+  /// No description provided for @fingerprintListeningPortsTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Listening proxy, debugging, or remote-access ports are visible to every program on this computer. Close ports you don’t need while the tunnel handles traffic.'**
+  String get fingerprintListeningPortsTip;
+
+  /// No description provided for @fingerprintProxyEnvTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Environment variables override proxy, TLS, or AI API settings for local tools. Clear unused user proxy variables or check system environment variables.'**
+  String get fingerprintProxyEnvTip;
+
+  /// No description provided for @fingerprintAdapterDnsTip.
+  ///
+  /// In en, this message translates to:
+  /// **'A physical network adapter uses a mainland China DNS server, or an extra virtual VPN/proxy adapter is active alongside the tunnel.'**
+  String get fingerprintAdapterDnsTip;
+
+  /// No description provided for @fingerprintNtpChinaTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Windows time sync points to a mainland China NTP server. Switch to a global time server such as time.windows.com in Date & time settings.'**
+  String get fingerprintNtpChinaTip;
+
+  /// No description provided for @fingerprintNtpOffTip.
+  ///
+  /// In en, this message translates to:
+  /// **'System time sync is off or the clock differs from network time by more than 30 seconds. Sync the clock in Date & time settings.'**
+  String get fingerprintNtpOffTip;
+
+  /// No description provided for @fingerprintRemoteSessionTip.
+  ///
+  /// In en, this message translates to:
+  /// **'High risk: this session is running over Remote Desktop or another remote protocol. Programs can see that you are not at the local console.'**
+  String get fingerprintRemoteSessionTip;
+
+  /// No description provided for @fingerprintRemoteAccessTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Remote Desktop, OpenSSH, a remote-control tool, or enterprise domain join is active on this computer.'**
+  String get fingerprintRemoteAccessTip;
+
+  /// No description provided for @fingerprintWindowsSecurityTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Core Windows security protections are weakened or off. Review Secure Boot, Windows Security, and code integrity settings.'**
+  String get fingerprintWindowsSecurityTip;
+
+  /// No description provided for @fingerprintWindowsLicenseTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Windows uses a KMS activation server or is not genuinely activated. Check Activation in system settings.'**
+  String get fingerprintWindowsLicenseTip;
+
+  /// No description provided for @fingerprintWindowsDevInsiderTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Developer Mode or Windows Insider Preview is enabled. Non-standard release channels stand out from typical consumer PCs.'**
+  String get fingerprintWindowsDevInsiderTip;
+
+  /// No description provided for @fingerprintSecuritySoftwareTip.
+  ///
+  /// In en, this message translates to:
+  /// **'A global DLL hook or third-party security suite was detected. Hooked DLLs and invasive antivirus tools alter app processes and stand out.'**
+  String get fingerprintSecuritySoftwareTip;
+
+  /// No description provided for @fingerprintAccountSessionTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Running daily under the built-in Administrator account, with UAC disabled, or with a CJK Windows username stands out to local checks.'**
+  String get fingerprintAccountSessionTip;
+
+  /// No description provided for @fingerprintHardwareProfileTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Virtual machine indicators, missing TPM 2.0, or a virtual/headless display were detected. Risk checks treat virtualized environments more strictly.'**
+  String get fingerprintHardwareProfileTip;
+
+  /// No description provided for @aiLockedWork.
+  ///
+  /// In en, this message translates to:
+  /// **'Kept running while screen was locked'**
+  String get aiLockedWork;
+
+  /// No description provided for @aiRemoteSessionWork.
+  ///
+  /// In en, this message translates to:
+  /// **'Running in a remote session'**
+  String get aiRemoteSessionWork;
+
+  /// No description provided for @aiMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} min'**
+  String aiMinutes(int count);
 }
 
 class _AppLocalizationsDelegate

@@ -4972,6 +4972,11 @@ class AppLocalizationsRu extends AppLocalizations {
       'Не удалось воспользоваться системным хранилищем учётных данных';
 
   @override
+  String profileSecretUnavailable(Object label) {
+    return 'Ссылка «$label» хранится в системном хранилище учётных данных, но прочитать её не удалось. Разблокируйте хранилище и повторите попытку или введите ссылку заново при редактировании.';
+  }
+
+  @override
   String get panelUnreachable => 'Недоступен';
 
   @override
@@ -8572,6 +8577,26 @@ class AppLocalizationsRu extends AppLocalizations {
       'Вставьте или выберите приватный SSH-ключ.';
 
   @override
+  String get mintyxExpectedHostKeyHint =>
+      'Ожидаемый ключ SSH-хоста или отпечаток SHA256 (необязательно)';
+
+  @override
+  String get mintyxInvalidHostKeyFingerprint =>
+      'Введите корректный отпечаток SHA256:... или публичный ключ OpenSSH.';
+
+  @override
+  String get mintyxHostKeyTrustTitle => 'Проверка ключа SSH-хоста';
+
+  @override
+  String mintyxHostKeyTrustDesc(
+    String endpoint,
+    String keyType,
+    String fingerprint,
+  ) {
+    return 'Первое подключение к $endpoint ($keyType). Сверьте этот отпечаток SHA-256 с консолью VPS перед отправкой учётных данных:\n\n$fingerprint\n\nДоверять этому ключу хоста и продолжить?';
+  }
+
+  @override
   String get mintyxHostKeyChangedTitle => 'Ключ SSH-хоста изменился';
 
   @override
@@ -8719,6 +8744,14 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get mintyxErrorHostKeyChanged =>
       'Ключ SSH-хоста изменился и не был подтверждён.';
+
+  @override
+  String get mintyxErrorHostKeyUntrusted =>
+      'Ключ SSH-хоста сервера не подтверждён.';
+
+  @override
+  String get mintyxErrorHostKeyMismatch =>
+      'Ключ SSH-хоста сервера не совпал с ожидаемым отпечатком.';
 
   @override
   String get mintyxErrorNeedsRoot =>
@@ -11337,4 +11370,204 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get addServerPanel => 'Подключить существующую панель Mintyx';
+
+  @override
+  String get fingerprintGroupNetwork => 'Сеть и прокси';
+
+  @override
+  String get fingerprintGroupSecurity => 'Система и безопасность';
+
+  @override
+  String get fingerprintHostsFile => 'Файл hosts';
+
+  @override
+  String get fingerprintListeningPorts => 'Открытые порты';
+
+  @override
+  String get fingerprintProxyEnv => 'Переменные прокси';
+
+  @override
+  String get fingerprintAdapterDns => 'Адаптер и DNS';
+
+  @override
+  String get fingerprintNtp => 'Синхронизация времени';
+
+  @override
+  String get fingerprintRemoteAccess => 'Удалённый доступ';
+
+  @override
+  String get fingerprintWindowsSecurity => 'Безопасность Windows';
+
+  @override
+  String get fingerprintWindowsLicense => 'Активация Windows';
+
+  @override
+  String get fingerprintWindowsDevInsider => 'Режим разработчика и Insider';
+
+  @override
+  String get fingerprintSecuritySoftware => 'Защитное ПО и хуки';
+
+  @override
+  String get fingerprintAccountSession => 'Учётная запись и UAC';
+
+  @override
+  String get fingerprintHardwareProfile => 'Оборудование и TPM';
+
+  @override
+  String get fingerprintClean => 'В норме';
+
+  @override
+  String get fingerprintLocalPortOpen => 'Локальный порт открыт';
+
+  @override
+  String fingerprintClockSkew(int seconds) {
+    return 'Сдвиг $seconds с';
+  }
+
+  @override
+  String get fingerprintNtpOff => 'Не синхронизируется';
+
+  @override
+  String get fingerprintRemoteSession => 'Удалённая сессия';
+
+  @override
+  String get fingerprintTestSigning => 'Тестовая подпись';
+
+  @override
+  String get fingerprintKernelDebug => 'Отладка ядра';
+
+  @override
+  String get fingerprintCodeIntegrityOff => 'Целостность кода отключена';
+
+  @override
+  String get fingerprintSecureBootOff => 'Secure Boot отключён';
+
+  @override
+  String get fingerprintDefenderOff => 'Defender остановлен';
+
+  @override
+  String get fingerprintDefenderRtpOff => 'Защита в реальном времени откл.';
+
+  @override
+  String get fingerprintDefenderTamperOff => 'Защита от подделки откл.';
+
+  @override
+  String fingerprintDefenderSigStale(int days) {
+    return 'Базы устарели на $days дн.';
+  }
+
+  @override
+  String get fingerprintKmsDetected => 'Настроен KMS';
+
+  @override
+  String get fingerprintWindowsUnactivated => 'Не активирована';
+
+  @override
+  String get fingerprintDevMode => 'Режим разработчика';
+
+  @override
+  String get fingerprintInsider => 'Insider Preview';
+
+  @override
+  String get fingerprintBuiltinAdmin => 'Встроенный администратор';
+
+  @override
+  String get fingerprintUacDisabled => 'UAC отключён';
+
+  @override
+  String get fingerprintVmDetected => 'Виртуальная машина';
+
+  @override
+  String get fingerprintTpmMissing => 'Нет TPM 2.0';
+
+  @override
+  String get fingerprintVirtualDisplay => 'Виртуальный дисплей';
+
+  @override
+  String fingerprintUptimeHours(int hours) {
+    return 'Аптайм $hours ч';
+  }
+
+  @override
+  String get fingerprintPowerBattery => 'Есть батарея';
+
+  @override
+  String get fingerprintPowerAc => 'Только сеть';
+
+  @override
+  String get fingerprintOpenFolder => 'Открыть папку';
+
+  @override
+  String get fingerprintListeningPortsCloseOwn => 'Закрыть локальный порт';
+
+  @override
+  String get fingerprintProxyEnvClear =>
+      'Удалить пользовательские переменные прокси';
+
+  @override
+  String get fingerprintHostsTip =>
+      'Системный файл hosts перенаправляет отслеживаемые домены. Откройте папку и удалите лишние записи.';
+
+  @override
+  String get fingerprintListeningPortsTip =>
+      'Прослушиваемые порты прокси, отладки или удалённого доступа видны всем программам на компьютере. Закройте ненужные порты, пока трафик идёт через туннель.';
+
+  @override
+  String get fingerprintProxyEnvTip =>
+      'Переменные среды переопределяют прокси, TLS или API ИИ для локальных программ. Удалите неиспользуемые переменные прокси пользователя или проверьте системные.';
+
+  @override
+  String get fingerprintAdapterDnsTip =>
+      'Физический адаптер использует DNS материкового Китая либо рядом с туннелем активен лишний виртуальный VPN/прокси-адаптер.';
+
+  @override
+  String get fingerprintNtpChinaTip =>
+      'Синхронизация времени Windows указывает на китайский NTP-сервер. Переключите её на глобальный сервер вроде time.windows.com в настройках даты и времени.';
+
+  @override
+  String get fingerprintNtpOffTip =>
+      'Синхронизация времени отключена или часы расходятся с сетевым временем более чем на 30 секунд. Синхронизируйте время в настройках.';
+
+  @override
+  String get fingerprintRemoteSessionTip =>
+      'Высокий риск: эта сессия запущена через удалённый рабочий стол или другой удалённый протокол. Программы видят, что вы работаете не за локальной консолью.';
+
+  @override
+  String get fingerprintRemoteAccessTip =>
+      'На компьютере активны удалённый рабочий стол, OpenSSH, утилита удалённого управления или доменная привязка.';
+
+  @override
+  String get fingerprintWindowsSecurityTip =>
+      'Базовые механизмы защиты Windows ослаблены или отключены. Проверьте Secure Boot, Безопасность Windows и целостность кода.';
+
+  @override
+  String get fingerprintWindowsLicenseTip =>
+      'Windows использует сервер активации KMS или не активирована подлинной лицензией. Проверьте раздел «Активация» в параметрах системы.';
+
+  @override
+  String get fingerprintWindowsDevInsiderTip =>
+      'Включён режим разработчика или программа Windows Insider. Нестандартные каналы выделяются среди обычных ПК.';
+
+  @override
+  String get fingerprintSecuritySoftwareTip =>
+      'Обнаружен глобальный DLL-хук или сторонний антивирус. Они вмешиваются в процессы приложений и выделяют систему.';
+
+  @override
+  String get fingerprintAccountSessionTip =>
+      'Повседневная работа под встроенным Administrator, отключённый UAC или имя пользователя с иероглифами CJK заметны локальным проверкам.';
+
+  @override
+  String get fingerprintHardwareProfileTip =>
+      'Обнаружены признаки виртуальной машины, отсутствие TPM 2.0 или виртуальный/отсутствующий дисплей. Виртуализированные среды проверяются строже.';
+
+  @override
+  String get aiLockedWork => 'Продолжал работу при заблокированном экране';
+
+  @override
+  String get aiRemoteSessionWork => 'Работает в удалённой сессии';
+
+  @override
+  String aiMinutes(int count) {
+    return '$count мин';
+  }
 }

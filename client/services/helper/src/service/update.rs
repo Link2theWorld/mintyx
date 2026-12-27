@@ -21,9 +21,10 @@ pub const UPDATE_SIGNING_PUBLIC_KEY: &str = "dfpGI7tdP1xuhdwyzHCH70IoSmcky1XgCYM
 const RELEASE_FILE_PREFIX: &str = "Myntra";
 #[cfg(concord_edition)]
 const RELEASE_FILE_PREFIX: &str = "Myntra-Concord";
-/// Written by windows/packaging/exe/inno_setup.iss, where only administrators
-/// can write, so a caller cannot claim an older install to get a downgrade.
+#[cfg(not(concord_edition))]
 pub const RELEASE_VERSION_KEY: &str = r"SOFTWARE\Link2theWorld\Myntra";
+#[cfg(concord_edition)]
+pub const RELEASE_VERSION_KEY: &str = r"SOFTWARE\Link2theWorld\Myntra Concord";
 pub const RELEASE_VERSION_VALUE: &str = "ReleaseVersion";
 #[cfg(target_arch = "aarch64")]
 const RELEASE_ARCH: &str = "arm64";
@@ -1002,7 +1003,10 @@ mod tests {
 
     #[test]
     fn reads_what_the_installer_writes_and_reopens_what_it_installs() {
+        #[cfg(not(concord_edition))]
         let script = include_str!("../../../../windows/packaging/exe/inno_setup.iss");
+        #[cfg(concord_edition)]
+        let script = include_str!("../../../../windows/packaging/exe/concord.iss");
         let config = include_str!("../../../../windows/packaging/exe/make_config.yaml");
 
         assert!(script.contains(&format!(

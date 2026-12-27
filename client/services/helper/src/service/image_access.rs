@@ -65,6 +65,20 @@ pub fn places(image: &Path) -> impl Iterator<Item = (Place, &Path)> {
         })
 }
 
+pub fn dir_places(folder: &Path) -> impl Iterator<Item = (Place, &Path)> {
+    folder
+        .ancestors()
+        .filter(|path| !path.as_os_str().is_empty())
+        .enumerate()
+        .map(|(depth, path)| {
+            let place = match depth {
+                0 => Place::Folder,
+                _ => Place::Above,
+            };
+            (place, path)
+        })
+}
+
 /// An entry that allows; entries that only deny never let anyone in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Grant {
@@ -80,16 +94,9 @@ pub struct Security {
     pub grants: Option<Vec<Grant>>,
 }
 
-/// The service runs as SYSTEM for `owner_sid`, who may already change a copy
-/// in a folder of their own; any other account that could swap it would gain
-/// SYSTEM through it.
-pub fn ensure_only_trusted_writers(
-    place: Place,
-    security: &Security,
-    owner_sid: &str,
-) -> Result<()> {
+pub fn ensure_only_trusted_writers(place: Place, security: &Security) -> Result<()> {
     let trusted = |sid: &str| {
-        [SYSTEM, ADMINISTRATORS, TRUSTED_INSTALLER, owner_sid]
+        [SYSTEM, ADMINISTRATORS, TRUSTED_INSTALLER]
             .iter()
             .any(|trusted| same_sid(sid, trusted))
     };
@@ -158,7 +165,7 @@ mod tests {
     }
 
     fn allows(place: Place, security: &Security) -> bool {
-        ensure_only_trusted_writers(place, security, OWNER).is_ok()
+        ensure_only_trusted_writers(place, security).is_ok()
     }
 
     /// `C:\`, which lets every signed-in account add a folder.
@@ -218,7 +225,9 @@ mod tests {
 
         assert!(allows(Place::Image, &installed));
         assert!(allows(Place::Folder, &installed));
+        assert!(allows(Place::Folder, &program_files));
         assert!(allows(Place::Above, &program_files));
+        assert!(!allows(Place::Folder, &drive_root()));
         assert!(allows(Place::Above, &drive_root()));
     }
 
@@ -234,14 +243,14 @@ mod tests {
     #[test]
     fn names_the_account_that_could_swap_the_helper() {
         let error =
-            ensure_only_trusted_writers(Place::Image, &inherited_from_drive_root(OWNER), OWNER)
+            ensure_only_trusted_writers(Place::Image, &inherited_from_drive_root(ADMINISTRATORS))
                 .unwrap_err();
 
         assert!(error.to_string().contains(AUTHENTICATED_USERS), "{error}");
     }
 
     #[test]
-    fn accepts_a_portable_copy_only_its_owner_and_administrators_can_change() {
+    fn refuses_a_copy_its_owner_can_change() {
         let downloads = owned_by(
             OWNER,
             vec![
@@ -251,12 +260,22 @@ mod tests {
             ],
         );
 
-        assert!(allows(Place::Image, &downloads));
-        assert!(allows(Place::Folder, &downloads));
-        assert!(
-            ensure_only_trusted_writers(Place::Folder, &downloads, OTHER_USER).is_err(),
-            "a copy in one account's folder serves no other account",
+        let image_err = ensure_only_trusted_writers(Place::Image, &downloads).unwrap_err();
+        let folder_err = ensure_only_trusted_writers(Place::Folder, &downloads).unwrap_err();
+        assert!(image_err.to_string().contains(OWNER), "{image_err}");
+        assert!(folder_err.to_string().contains(OWNER), "{folder_err}");
+
+        let admin_owned_user_writable = owned_by(
+            ADMINISTRATORS,
+            vec![
+                grant(SYSTEM, FULL_CONTROL),
+                grant(ADMINISTRATORS, FULL_CONTROL),
+                grant(OWNER, FULL_CONTROL),
+            ],
         );
+        let grant_err =
+            ensure_only_trusted_writers(Place::Folder, &admin_owned_user_writable).unwrap_err();
+        assert!(grant_err.to_string().contains(OWNER), "{grant_err}");
     }
 
     #[test]
@@ -336,6 +355,20 @@ mod tests {
             walked,
             vec![
                 (Place::Image, Path::new("/opt/myntra/MyntraHelperService")),
+                (Place::Folder, Path::new("/opt/myntra")),
+                (Place::Above, Path::new("/opt")),
+                (Place::Above, Path::new("/")),
+            ],
+        );
+    }
+
+    #[test]
+    fn walks_from_an_install_folder_up_to_the_root() {
+        let walked: Vec<(Place, &Path)> = dir_places(Path::new("/opt/myntra")).collect();
+
+        assert_eq!(
+            walked,
+            vec![
                 (Place::Folder, Path::new("/opt/myntra")),
                 (Place::Above, Path::new("/opt")),
                 (Place::Above, Path::new("/")),

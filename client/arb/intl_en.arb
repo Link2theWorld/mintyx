@@ -1752,6 +1752,7 @@
   },
   "panelTokenMissing": "This device no longer holds the token for this panel; add it again",
   "panelSecretStoreFailed": "The system credential store could not be used",
+  "profileSecretUnavailable": "The link of “{label}” is kept in the system credential store, which could not be read. Unlock it and try again, or enter the link again under Edit.",
   "panelUnreachable": "Unreachable",
   "panelNeedsPairing": "Needs pairing again",
   "panelNeedsPairingSsh": "Open the Mintyx deployer, connect to this server (address {host}, SSH port {port}), choose Myntra as the client, tick “Re-pair only” and click “Deploy”. The accounts and lines on the server stay as they are.",
@@ -3702,6 +3703,23 @@
   "mintyxInvalidUser": "Enter a valid SSH username without spaces.",
   "mintyxPasswordRequired": "Enter the SSH password.",
   "mintyxPrivateKeyRequired": "Paste or import an SSH private key.",
+  "mintyxExpectedHostKeyHint": "Expected SSH host key or SHA256 fingerprint (optional)",
+  "mintyxInvalidHostKeyFingerprint": "Enter a valid SHA256:... fingerprint or OpenSSH host public key.",
+  "mintyxHostKeyTrustTitle": "Verify SSH host key",
+  "mintyxHostKeyTrustDesc": "First connection to {endpoint} ({keyType}). Compare this SHA-256 fingerprint with your VPS console before sending credentials:\n\n{fingerprint}\n\nTrust this host key and continue?",
+  "@mintyxHostKeyTrustDesc": {
+    "placeholders": {
+      "endpoint": {
+        "type": "String"
+      },
+      "keyType": {
+        "type": "String"
+      },
+      "fingerprint": {
+        "type": "String"
+      }
+    }
+  },
   "mintyxHostKeyChangedTitle": "SSH host key changed",
   "mintyxHostKeyChangedDesc": "The SSH host key for {endpoint} ({keyType}) does not match the saved key, for example after reinstalling the VPS.\n\nNow: {previous}\nNew: {presented}\n\nReplace the saved key and continue?",
   "@mintyxHostKeyChangedDesc": {
@@ -3767,6 +3785,8 @@
   "mintyxErrorUnreachable": "Could not reach the server over SSH. Check the IP address, port, and firewall.",
   "mintyxErrorAuthFailed": "SSH authentication failed. Check the username and password or private key.",
   "mintyxErrorHostKeyChanged": "The server's SSH host key changed and was not accepted.",
+  "mintyxErrorHostKeyUntrusted": "The server's SSH host key was not trusted.",
+  "mintyxErrorHostKeyMismatch": "The server's SSH host key did not match the expected fingerprint.",
   "mintyxErrorNeedsRoot": "This SSH user could not run commands with root privileges via sudo.",
   "mintyxErrorPassphraseRequired": "This SSH private key is encrypted. Enter its passphrase.",
   "mintyxErrorPassphraseWrong": "Incorrect passphrase for the SSH private key.",
@@ -5182,5 +5202,92 @@
   "addServerMore": "More ways",
   "addServerFile": "Choose a file",
   "addServerManual": "Fill in by hand",
-  "addServerPanel": "Connect an existing Mintyx panel"
+  "addServerPanel": "Connect an existing Mintyx panel",
+  "fingerprintGroupNetwork": "Network & proxy",
+  "fingerprintGroupSecurity": "System & security",
+  "fingerprintHostsFile": "Hosts file",
+  "fingerprintListeningPorts": "Listening ports",
+  "fingerprintProxyEnv": "Proxy variables",
+  "fingerprintAdapterDns": "Adapter & DNS",
+  "fingerprintNtp": "Time sync",
+  "fingerprintRemoteAccess": "Remote access",
+  "fingerprintWindowsSecurity": "Windows Security",
+  "fingerprintWindowsLicense": "Windows activation",
+  "fingerprintWindowsDevInsider": "Developer & Insider",
+  "fingerprintSecuritySoftware": "Security software",
+  "fingerprintAccountSession": "Account & UAC",
+  "fingerprintHardwareProfile": "Hardware & TPM",
+  "fingerprintClean": "Clean",
+  "fingerprintLocalPortOpen": "Local port open",
+  "fingerprintClockSkew": "{seconds}s skew",
+  "@fingerprintClockSkew": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "fingerprintNtpOff": "Not syncing",
+  "fingerprintRemoteSession": "Remote session",
+  "fingerprintTestSigning": "Test signing",
+  "fingerprintKernelDebug": "Kernel debug",
+  "fingerprintCodeIntegrityOff": "Code integrity off",
+  "fingerprintSecureBootOff": "Secure Boot off",
+  "fingerprintDefenderOff": "Defender stopped",
+  "fingerprintDefenderRtpOff": "Real-time protection off",
+  "fingerprintDefenderTamperOff": "Tamper protection off",
+  "fingerprintDefenderSigStale": "Signatures {days}d old",
+  "@fingerprintDefenderSigStale": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "fingerprintKmsDetected": "KMS configured",
+  "fingerprintWindowsUnactivated": "Not activated",
+  "fingerprintDevMode": "Developer Mode",
+  "fingerprintInsider": "Insider Preview",
+  "fingerprintBuiltinAdmin": "Built-in Administrator",
+  "fingerprintUacDisabled": "UAC disabled",
+  "fingerprintVmDetected": "Virtual machine",
+  "fingerprintTpmMissing": "No TPM 2.0",
+  "fingerprintVirtualDisplay": "Virtual display",
+  "fingerprintUptimeHours": "Uptime {hours} h",
+  "@fingerprintUptimeHours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "fingerprintPowerBattery": "Battery present",
+  "fingerprintPowerAc": "AC only",
+  "fingerprintOpenFolder": "Open folder",
+  "fingerprintListeningPortsCloseOwn": "Close local port",
+  "fingerprintProxyEnvClear": "Remove user proxy variables",
+  "fingerprintHostsTip": "The system hosts file redirects monitored domains. Remove entries you don’t need and inspect the file in the folder below.",
+  "fingerprintListeningPortsTip": "Listening proxy, debugging, or remote-access ports are visible to every program on this computer. Close ports you don’t need while the tunnel handles traffic.",
+  "fingerprintProxyEnvTip": "Environment variables override proxy, TLS, or AI API settings for local tools. Clear unused user proxy variables or check system environment variables.",
+  "fingerprintAdapterDnsTip": "A physical network adapter uses a mainland China DNS server, or an extra virtual VPN/proxy adapter is active alongside the tunnel.",
+  "fingerprintNtpChinaTip": "Windows time sync points to a mainland China NTP server. Switch to a global time server such as time.windows.com in Date & time settings.",
+  "fingerprintNtpOffTip": "System time sync is off or the clock differs from network time by more than 30 seconds. Sync the clock in Date & time settings.",
+  "fingerprintRemoteSessionTip": "High risk: this session is running over Remote Desktop or another remote protocol. Programs can see that you are not at the local console.",
+  "fingerprintRemoteAccessTip": "Remote Desktop, OpenSSH, a remote-control tool, or enterprise domain join is active on this computer.",
+  "fingerprintWindowsSecurityTip": "Core Windows security protections are weakened or off. Review Secure Boot, Windows Security, and code integrity settings.",
+  "fingerprintWindowsLicenseTip": "Windows uses a KMS activation server or is not genuinely activated. Check Activation in system settings.",
+  "fingerprintWindowsDevInsiderTip": "Developer Mode or Windows Insider Preview is enabled. Non-standard release channels stand out from typical consumer PCs.",
+  "fingerprintSecuritySoftwareTip": "A global DLL hook or third-party security suite was detected. Hooked DLLs and invasive antivirus tools alter app processes and stand out.",
+  "fingerprintAccountSessionTip": "Running daily under the built-in Administrator account, with UAC disabled, or with a CJK Windows username stands out to local checks.",
+  "fingerprintHardwareProfileTip": "Virtual machine indicators, missing TPM 2.0, or a virtual/headless display were detected. Risk checks treat virtualized environments more strictly.",
+  "aiLockedWork": "Kept running while screen was locked",
+  "aiRemoteSessionWork": "Running in a remote session",
+  "aiMinutes": "{count} min",
+  "@aiMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

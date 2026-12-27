@@ -133,13 +133,81 @@ begin
   Result := Pos(Lowercase(AddBackslash(ExpandConstant('{app}'))), Lowercase(Value)) > 0;
 end;
 
-procedure UnregisterHelperService;
+function IsReparsePoint(Path: String): Boolean;
 var
-  HelperPath: String;
+  Found: TFindRec;
+begin
+  Result := False;
+  if FindFirst(RemoveBackslashUnlessRoot(Path), Found) then
+  begin
+    Result := (Found.Attributes and FileAttributeReparsePoint) <> 0;
+    FindClose(Found);
+  end;
+end;
+
+function QuoteDirArg(Dir: String): String;
+begin
+  Dir := RemoveBackslashUnlessRoot(Dir);
+  if (Length(Dir) > 0) and (Dir[Length(Dir)] = '\') then
+    Dir := Dir + '\';
+  Result := '"' + Dir + '"';
+end;
+
+function TempHelperPath: String;
+begin
+  Result := ExpandConstant('{tmp}\MyntraHelperService.exe');
+  if not FileExists(Result) then
+    ExtractTemporaryFile('MyntraHelperService.exe');
+end;
+
+// Without a handler of ours, Inno Setup 6.7.1 shows the Helper's console.
+procedure LogHelperOutput(const S: String; const Error, FirstLine: Boolean);
+begin
+  Log(S);
+end;
+
+function HelperTrustsDir(Dir: String): Boolean;
+var
   ResultCode: Integer;
 begin
+  Result := False;
+  try
+    Result := ExecAndLogOutput(TempHelperPath, 'check-install-dir ' + QuoteDirArg(Dir), '',
+      SW_HIDE, ewWaitUntilTerminated, ResultCode, @LogHelperOutput) and (ResultCode = 0);
+    Log(Format('The Helper checked %s: %d', [Dir, ResultCode]));
+  except
+    Log('The Helper could not check ' + Dir + ': ' + GetExceptionMessage);
+  end;
+end;
+
+// The Helper refuses to register from such a folder on its own, so this only
+// says it in time. An update has to go where the app already is.
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  if (CurPageID = wpSelectDir) and not HelperTrustsDir(WizardDirValue) then
+    Result := SuppressibleMsgBox(
+      'Other accounts on this computer can change this folder, so TUN mode and the kill switch will not work from it.' + #13#10#13#10 +
+      'To use them, choose Program Files or a folder only administrators can change. Install here anyway?',
+      mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDYES) = IDYES;
+end;
+
+procedure UnregisterHelperServiceFromTemp;
+var
+  ResultCode: Integer;
+begin
+  Exec(TempHelperPath, 'uninstall', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  HelperUnregistered := True;
+end;
+
+procedure UnregisterHelperService;
+var
+  AppDir, HelperPath: String;
+  ResultCode: Integer;
+begin
+  AppDir := ExpandConstant('{app}');
   HelperPath := ExpandConstant('{app}\\MyntraHelperService.exe');
-  if FileExists(HelperPath) then
+  if not IsReparsePoint(AppDir) and FileExists(HelperPath) and not IsReparsePoint(HelperPath) then
   begin
     Exec(HelperPath, 'uninstall', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
     HelperUnregistered := True;
@@ -177,14 +245,15 @@ end;
 
 procedure RestoreHelperService;
 var
-  HelperPath: String;
+  AppDir, HelperPath: String;
   ResultCode: Integer;
 begin
   if (HelperOwnerSid = '') or HelperRestored then
     Exit;
   HelperRestored := True;
+  AppDir := ExpandConstant('{app}');
   HelperPath := ExpandConstant('{app}\\MyntraHelperService.exe');
-  if FileExists(HelperPath) then
+  if not IsReparsePoint(AppDir) and FileExists(HelperPath) and not IsReparsePoint(HelperPath) then
   begin
     Exec(HelperPath, 'install --owner-sid ' + HelperOwnerSid, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   end;
@@ -195,15 +264,16 @@ end;
 // to the settings it had.
 procedure ReleaseKillSwitch;
 var
-  CorePath: String;
+  AppDir, CorePath: String;
   ResultCode: Integer;
 begin
   // Both editions keep one block and one strict mode, so they stay with the
   // Concord one while its service is there.
   if RegKeyExists(HKLM, ConcordServiceKey) then
     Exit;
+  AppDir := ExpandConstant('{app}');
   CorePath := ExpandConstant('{app}\\MyntraCore.exe');
-  if FileExists(CorePath) then
+  if not IsReparsePoint(AppDir) and FileExists(CorePath) and not IsReparsePoint(CorePath) then
   begin
     Exec(CorePath, '--release-kill-switch', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
     Exec(CorePath, '--remove-wsl-guard', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
@@ -212,16 +282,19 @@ begin
   RegDeleteKeyIncludingSubkeys(HKLM64, 'SOFTWARE\Myntra\Strict');
 end;
 
-procedure ClearStaleProxy;
+procedure ClearStaleProxy(AsOriginalUser: Boolean);
 var
-  AppPath: String;
+  AppDir, AppPath: String;
   ResultCode: Integer;
 begin
+  AppDir := ExpandConstant('{app}');
   AppPath := ExpandConstant('{app}\\{{EXECUTABLE_NAME}}');
-  if FileExists(AppPath) then
-  begin
+  if IsReparsePoint(AppDir) or not FileExists(AppPath) or IsReparsePoint(AppPath) then
+    Exit;
+  if AsOriginalUser then
+    ExecAsOriginalUser(AppPath, '--clear-stale-proxy', '', SW_HIDE, ewWaitUntilTerminated, ResultCode)
+  else
     Exec(AppPath, '--clear-stale-proxy', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  end;
 end;
 
 // The value name is appName, which DISPLAY_NAME follows, and the schemes are
@@ -252,7 +325,7 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   WaitForUpdatingApp;
   HelperOwnerSid := ReadHelperOwnerSid;
-  UnregisterHelperService;
+  UnregisterHelperServiceFromTemp;
   KillProcesses;
   Result := '';
 end;
@@ -261,8 +334,8 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
   begin
-    if not IsHelperUpdate then
-      ClearStaleProxy;
+    if not IsHelperUpdate and IsUpdatingUser then
+      ClearStaleProxy(True);
     RestoreHelperService;
   end;
 end;
@@ -273,18 +346,6 @@ procedure DeinitializeSetup;
 begin
   if HelperUnregistered then
     RestoreHelperService;
-end;
-
-function IsReparsePoint(Path: String): Boolean;
-var
-  Found: TFindRec;
-begin
-  Result := False;
-  if FindFirst(Path, Found) then
-  begin
-    Result := (Found.Attributes and FileAttributeReparsePoint) <> 0;
-    FindClose(Found);
-  end;
 end;
 
 // The installers the Helper kept for a rollback (updater.rs).
@@ -318,7 +379,7 @@ begin
     UnregisterHelperService;
     KillProcesses;
     ReleaseKillSwitch;
-    ClearStaleProxy;
+    ClearStaleProxy(False);
   end;
   if CurUninstallStep = usPostUninstall then
   begin
@@ -341,7 +402,8 @@ english.RemoveUserData=Also delete your profiles and settings?
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 [Files]
-Source: "{{SOURCE_DIR}}\\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{{SOURCE_DIR}}\\MyntraHelperService.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{{SOURCE_DIR}}\\*"; DestDir: "{app}"; Excludes: "MyntraHelperService.exe"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; NOTE: Don't use "Flags: ignoreversion" on any shared system files
 
 [Registry]
@@ -357,5 +419,5 @@ Root: HKLM; Subkey: "Software\Classes\myntra"; ValueType: string; ValueName: "UR
 Root: HKLM; Subkey: "Software\Classes\myntra\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{{EXECUTABLE_NAME}}"" ""%1"""
 
 [Run]
-Filename: "{app}\\{{EXECUTABLE_NAME}}"; Description: "{cm:LaunchProgram,{{DISPLAY_NAME}}}"; Flags: runascurrentuser nowait postinstall skipifsilent
-Filename: "{app}\\{{EXECUTABLE_NAME}}"; Flags: runascurrentuser nowait; Check: RelaunchAfterUpdate
+Filename: "{app}\\{{EXECUTABLE_NAME}}"; Description: "{cm:LaunchProgram,{{DISPLAY_NAME}}}"; Flags: runasoriginaluser nowait postinstall skipifsilent
+Filename: "{app}\\{{EXECUTABLE_NAME}}"; Flags: runasoriginaluser nowait; Check: RelaunchAfterUpdate

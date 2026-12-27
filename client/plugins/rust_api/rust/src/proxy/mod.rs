@@ -47,10 +47,13 @@ pub fn start(port: u32, bypass_domain: &[String], pac_script: Option<&str>) -> b
         _ => return false,
     };
     let target = match pac_script {
-        None => Target::Manual {
-            port,
-            bypass_domain,
-        },
+        None => {
+            platform::stop_pac();
+            Target::Manual {
+                port,
+                bypass_domain,
+            }
+        }
         Some(script) => {
             let script = script.replace(PAC_PORT_PLACEHOLDER, &port.to_string());
             match platform::serve_pac(script) {
@@ -63,7 +66,9 @@ pub fn start(port: u32, bypass_domain: &[String], pac_script: Option<&str>) -> b
 }
 
 pub fn stop() -> bool {
-    platform::stop()
+    let stopped = platform::stop();
+    platform::stop_pac();
+    stopped
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
@@ -72,7 +77,7 @@ mod platform {
     pub use super::linux::{start, stop};
     #[cfg(target_os = "macos")]
     pub use super::macos::{start, stop};
-    pub use super::pac::serve as serve_pac;
+    pub use super::pac::{serve as serve_pac, stop as stop_pac};
     #[cfg(windows)]
     pub use super::windows::{start, stop};
 }
@@ -82,6 +87,8 @@ mod platform {
     pub fn serve_pac(_script: String) -> Option<String> {
         None
     }
+
+    pub fn stop_pac() {}
 
     pub fn start(_target: &super::Target) -> bool {
         false

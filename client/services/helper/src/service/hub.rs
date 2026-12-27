@@ -37,15 +37,23 @@ use windows_sys::Win32::System::JobObjects::{
     target_os = "macos"
 )))]
 const LISTEN_PORT: u16 = 47890;
-#[cfg(not(any(target_os = "linux", concord_edition)))]
+#[cfg(all(not(target_os = "linux"), not(concord_edition)))]
 const CORE_PIPE_PREFIX: &str = r"\\.\pipe\MyntraCore_";
-#[cfg(all(target_os = "linux", not(concord_edition)))]
+#[cfg(all(windows, concord_edition))]
+const CORE_PIPE_PREFIX: &str = r"\\.\pipe\MyntraConcord_";
+#[cfg(any(
+    all(target_os = "linux", not(concord_edition)),
+    all(not(windows), concord_edition)
+))]
 const CORE_SOCKET_PREFIX: &str = "MyntraSocket_";
-#[cfg(all(target_os = "linux", not(concord_edition)))]
+#[cfg(any(
+    all(target_os = "linux", not(concord_edition)),
+    all(not(windows), concord_edition)
+))]
 const CORE_SOCKET_SUFFIX: &str = ".sock";
 const PROTOCOL_VERSION_HEADER: &str = "x-flclash-helper-protocol";
 #[cfg(windows)]
-const PROTOCOL_VERSION: &str = "8";
+const PROTOCOL_VERSION: &str = "9";
 #[cfg(not(windows))]
 const PROTOCOL_VERSION: &str = "7";
 const LOG_CAPACITY: usize = 100;
@@ -238,6 +246,7 @@ impl VerifiedCore {
             .current_dir(&self.directory)
             .stderr(Stdio::piped())
             .arg(&params.address);
+        configure_core_environment(&mut command)?;
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         adopt_core_owner(&mut command)?;
         #[cfg(concord_edition)]
@@ -245,6 +254,28 @@ impl VerifiedCore {
         #[cfg(not(concord_edition))]
         command.spawn()
     }
+}
+
+fn configure_core_environment(command: &mut Command) -> Result<(), Error> {
+    #[cfg(all(windows, feature = "windows-service"))]
+    configure_windows_owner_sid_env(command, super::windows::core_owner_sid())?;
+    command
+        .env_remove("SKIP_SAFE_PATH_CHECK")
+        .env_remove("SAFE_PATHS");
+    Ok(())
+}
+
+#[cfg(all(windows, feature = "windows-service"))]
+fn configure_windows_owner_sid_env(
+    command: &mut Command,
+    owner_sid: Option<&str>,
+) -> Result<(), Error> {
+    let owner_sid = owner_sid.ok_or_else(|| Error::other("Helper has no owner SID for Core"))?;
+    #[cfg(concord_edition)]
+    command.env("CONCORD_HOME_OWNER_SID", owner_sid);
+    #[cfg(not(concord_edition))]
+    command.env("MYNTRA_HOME_OWNER_SID", owner_sid);
+    Ok(())
 }
 
 /// Concord proves itself to the app with the session, which it reads from a
@@ -397,15 +428,7 @@ fn open_verified_core(path: &Path, expected_sha256: &str) -> Result<File, Error>
     Ok(core_file)
 }
 
-/// Concord takes digits for a loopback port and anything else for a socket or
-/// pipe, so only digits pass.
-#[cfg(concord_edition)]
-fn is_allowed_core_address(address: &str) -> bool {
-    address.bytes().all(|byte| byte.is_ascii_digit())
-        && address.parse::<u16>().is_ok_and(|port| port != 0)
-}
-
-#[cfg(not(any(target_os = "linux", concord_edition)))]
+#[cfg(any(windows, all(not(target_os = "linux"), not(concord_edition))))]
 fn is_allowed_core_address(address: &str) -> bool {
     let Some(suffix) = address.strip_prefix(CORE_PIPE_PREFIX) else {
         return false;
@@ -413,8 +436,10 @@ fn is_allowed_core_address(address: &str) -> bool {
     is_valid_session_id(suffix)
 }
 
-/// The folders are checked once the socket is there, by `owner_socket_address`.
-#[cfg(all(target_os = "linux", not(concord_edition)))]
+#[cfg(any(
+    all(target_os = "linux", not(concord_edition)),
+    all(not(windows), concord_edition)
+))]
 fn is_allowed_core_address(address: &str) -> bool {
     use std::path::Component;
 
@@ -561,7 +586,7 @@ fn start(start_params: StartParams) -> warp::reply::Response {
             StatusCode::BAD_REQUEST,
         );
     }
-    #[cfg(all(target_os = "linux", not(concord_edition)))]
+    #[cfg(target_os = "linux")]
     let start_params = match super::linux::owner_socket_address(&start_params.address) {
         Ok(address) => StartParams {
             address,
@@ -695,11 +720,11 @@ fn stop_core(stop_params: StopParams) -> warp::reply::Response {
     }
 }
 
-/// Only the Windows standard service and Linux Concord service update;
+/// Only the Windows service and Linux Concord service update;
 /// elsewhere `/update` answers as an endpoint this Helper does not have.
 #[cfg_attr(
     not(any(
-        all(feature = "windows-service", not(concord_edition)),
+        all(feature = "windows-service", target_os = "windows"),
         all(target_os = "linux", concord_edition)
     )),
     allow(dead_code)
@@ -1239,11 +1264,14 @@ mod tests {
             .unwrap_or_else(|error| error.into_inner())
     }
 
-    #[cfg(concord_edition)]
-    const ALLOWED_CORE_ADDRESS: &str = "49152";
-    #[cfg(not(any(target_os = "linux", concord_edition)))]
+    #[cfg(all(windows, concord_edition))]
+    const ALLOWED_CORE_ADDRESS: &str = r"\\.\pipe\MyntraConcord_0123456789abcdef0123456789abcdef";
+    #[cfg(all(not(target_os = "linux"), not(concord_edition)))]
     const ALLOWED_CORE_ADDRESS: &str = r"\\.\pipe\MyntraCore_0123456789abcdef0123456789abcdef";
-    #[cfg(all(target_os = "linux", not(concord_edition)))]
+    #[cfg(any(
+        all(target_os = "linux", not(concord_edition)),
+        all(not(windows), concord_edition)
+    ))]
     const ALLOWED_CORE_ADDRESS: &str =
         "/run/user/1000/MyntraSocket_0123456789abcdef0123456789abcdef.sock";
 
@@ -1290,10 +1318,47 @@ mod tests {
 
     #[test]
     fn protocol_uses_lowercase_session_ownership() {
-        assert_eq!(PROTOCOL_VERSION, if cfg!(windows) { "8" } else { "7" });
+        assert_eq!(PROTOCOL_VERSION, if cfg!(windows) { "9" } else { "7" });
         assert!(is_valid_session_id("0123456789abcdef0123456789abcdef"));
         assert!(!is_valid_session_id("ABCDEF0123456789abcdef0123456789"));
         assert!(!is_valid_session_id("0123456789abcdef"));
+    }
+
+    #[cfg(not(all(windows, feature = "windows-service")))]
+    #[test]
+    fn core_environment_strips_safe_path_overrides() {
+        let mut command = Command::new("true");
+        command.env("SKIP_SAFE_PATH_CHECK", "1");
+        command.env("SAFE_PATHS", "/");
+
+        configure_core_environment(&mut command).unwrap();
+
+        let envs: Vec<_> = command.get_envs().collect();
+        assert!(envs
+            .iter()
+            .any(|(k, v)| *k == std::ffi::OsStr::new("SKIP_SAFE_PATH_CHECK") && v.is_none()));
+        assert!(envs
+            .iter()
+            .any(|(k, v)| *k == std::ffi::OsStr::new("SAFE_PATHS") && v.is_none()));
+    }
+
+    #[cfg(all(windows, feature = "windows-service"))]
+    #[test]
+    fn windows_core_environment_requires_and_forwards_owner_sid() {
+        let mut missing = Command::new("cmd");
+        assert!(configure_windows_owner_sid_env(&mut missing, None).is_err());
+
+        let mut command = Command::new("cmd");
+        let sid = "S-1-5-21-1-2-3-1001";
+        configure_windows_owner_sid_env(&mut command, Some(sid)).unwrap();
+        let expected_key = if cfg!(concord_edition) {
+            "CONCORD_HOME_OWNER_SID"
+        } else {
+            "MYNTRA_HOME_OWNER_SID"
+        };
+        assert!(command.get_envs().any(|(k, v)| {
+            k == std::ffi::OsStr::new(expected_key) && v == Some(std::ffi::OsStr::new(sid))
+        }));
     }
 
     #[test]
@@ -1920,18 +1985,21 @@ mod tests {
         assert_eq!(body["code"], "guardUnsupported");
     }
 
-    #[cfg(concord_edition)]
+    #[cfg(all(windows, concord_edition))]
     #[test]
-    fn only_accepts_a_loopback_port() {
-        assert!(is_allowed_core_address("49152"));
+    fn only_accepts_random_concord_pipe_namespace() {
+        assert!(is_allowed_core_address(
+            r"\\.\pipe\MyntraConcord_0123456789abcdef0123456789abcdef"
+        ));
         for refused in [
             "",
-            "0",
-            "+49152",
-            "65536",
+            "49152",
             "127.0.0.1:49152",
-            "/tmp/core.sock",
+            "/tmp/MyntraSocket_0123456789abcdef0123456789abcdef.sock",
             r"\\.\pipe\MyntraCore_0123456789abcdef0123456789abcdef",
+            r"\\.\pipe\MyntraConcord",
+            r"\\.\pipe\MyntraConcord_0123456789abcdef",
+            r"\\.\pipe\MyntraConcord_ABCDEF0123456789abcdef0123456789",
         ] {
             assert!(!is_allowed_core_address(refused), "{refused}");
         }
@@ -1947,7 +2015,7 @@ mod tests {
         assert_eq!(output.stdout, b"0123456789abcdef0123456789abcdef\n");
     }
 
-    #[cfg(not(any(target_os = "linux", concord_edition)))]
+    #[cfg(all(not(target_os = "linux"), not(concord_edition)))]
     #[test]
     fn only_accepts_random_core_pipe_namespace() {
         assert!(is_allowed_core_address(
@@ -1968,7 +2036,10 @@ mod tests {
         ));
     }
 
-    #[cfg(all(target_os = "linux", not(concord_edition)))]
+    #[cfg(any(
+        all(target_os = "linux", not(concord_edition)),
+        all(not(windows), concord_edition)
+    ))]
     #[test]
     fn only_accepts_a_random_core_socket_name() {
         const SESSION: &str = "0123456789abcdef0123456789abcdef";
@@ -1978,6 +2049,10 @@ mod tests {
         )));
         assert!(is_allowed_core_address(&format!(
             "/tmp/MyntraAb3dE9/MyntraSocket_{SESSION}.sock"
+        )));
+        assert!(!is_allowed_core_address("49152"));
+        assert!(!is_allowed_core_address(&format!(
+            r"\\.\pipe\MyntraConcord_{SESSION}"
         )));
         assert!(!is_allowed_core_address("/tmp/MyntraSocket_4821.sock"));
         assert!(!is_allowed_core_address(

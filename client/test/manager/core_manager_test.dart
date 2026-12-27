@@ -451,7 +451,7 @@ void main() {
 
     container
         .read(patchClashConfigProvider.notifier)
-        .update((state) => state.copyWith(mode: Mode.global, mixedPort: 8899));
+        .update((state) => state.copyWith(mode: Mode.rule));
     await tester.pump();
 
     expect(setupAction.updates, 1);

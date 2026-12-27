@@ -1,14 +1,11 @@
+use crate::edition::{
+    LINUX_APP_EXECUTABLES as APP_EXECUTABLES, LINUX_OWNER_GID_ENV as OWNER_GID_ENV,
+    LINUX_OWNER_UID_ENV as OWNER_UID_ENV, LINUX_RUNTIME_DIR_NAME as RUNTIME_DIR_NAME,
+    LINUX_SERVICE_NAME as SERVICE_NAME, LINUX_SOCKET_MODE as SOCKET_MODE,
+    LINUX_SOCKET_PATH as SOCKET_PATH, LINUX_UNIT_PATH as UNIT_PATH,
+};
 #[cfg(concord_edition)]
-use crate::edition::{
-    LINUX_APP_EXECUTABLES as APP_EXECUTABLES, LINUX_STATE_DIR_NAME as STATE_DIR_NAME,
-    SERVICE_NAME as HELPER_BINARY_NAME,
-};
-use crate::edition::{
-    LINUX_OWNER_GID_ENV as OWNER_GID_ENV, LINUX_OWNER_UID_ENV as OWNER_UID_ENV,
-    LINUX_RUNTIME_DIR_NAME as RUNTIME_DIR_NAME, LINUX_SERVICE_NAME as SERVICE_NAME,
-    LINUX_SOCKET_MODE as SOCKET_MODE, LINUX_SOCKET_PATH as SOCKET_PATH,
-    LINUX_UNIT_PATH as UNIT_PATH,
-};
+use crate::edition::{LINUX_STATE_DIR_NAME as STATE_DIR_NAME, SERVICE_NAME as HELPER_BINARY_NAME};
 #[cfg(concord_edition)]
 use crate::killswitch::linux::{
     BOOT_GUARD_SERVICE, BOOT_GUARD_UNIT, BOOT_RULES_DIR, RUNTIME_DIR, STATE_DIR,
@@ -29,24 +26,27 @@ use crate::service::unix::AuthorizedIncoming;
 use crate::service::update::{ReleaseVersion, UpdateKind};
 
 use anyhow::{bail, Context, Result};
-#[cfg(concord_edition)]
 use once_cell::sync::OnceCell;
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::io::{Error, ErrorKind};
 #[cfg(not(concord_edition))]
-use std::os::unix::fs::FileTypeExt;
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::fs::{File, OpenOptions};
+#[cfg(not(concord_edition))]
+use std::io::Write;
+use std::io::{Error, ErrorKind};
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
+use std::os::unix::ffi::OsStrExt;
+#[cfg(not(concord_edition))]
+use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-#[cfg(concord_edition)]
 use tokio::net::UnixStream;
 use tokio::runtime::Runtime;
 use tokio::signal::unix::{signal, SignalKind};
 
 const OWNER_UID_FLAG: &str = "--owner-uid";
 
-#[cfg(concord_edition)]
 static APP_DIR: OnceCell<PathBuf> = OnceCell::new();
 
 #[derive(Debug, PartialEq, Eq)]
@@ -76,7 +76,6 @@ struct Owner {
 
 pub fn main() -> Result<()> {
     let command = service_command(std::env::args_os().skip(1))?;
-    #[cfg(concord_edition)]
     if unsafe { libc::getuid() != 0 || libc::geteuid() != 0 } {
         bail!("the helper needs an administrator");
     }
@@ -156,7 +155,6 @@ pub(super) fn core_owner() -> Result<(u32, u32), Error> {
     Ok((owner.uid, owner.gid))
 }
 
-#[cfg(not(concord_edition))]
 pub(super) fn owner_socket_address(address: &str) -> Result<String, Error> {
     let owner = owner_from_env().map_err(Error::other)?;
     private_socket(Path::new(address), owner.uid)?
@@ -167,7 +165,6 @@ pub(super) fn owner_socket_address(address: &str) -> Result<String, Error> {
 
 /// Dialling the folder's real path leaves no link to repoint; a shared folder
 /// above is safe only when sticky, as nobody else may then move what is in it.
-#[cfg(not(concord_edition))]
 fn private_socket(address: &Path, owner_uid: u32) -> Result<PathBuf, Error> {
     let (Some(folder), Some(name)) = (address.parent(), address.file_name()) else {
         return Err(Error::other("Core address names no socket"));
@@ -292,7 +289,6 @@ fn unit_contents(executable: &Path, owner: Owner) -> String {
          [Service]\n\
          Type=simple\n\
          ExecStart={executable}\n\
-         Group={gid}\n\
          Environment={OWNER_UID_ENV}={uid}\n\
          Environment={OWNER_GID_ENV}={gid}\n\
          RuntimeDirectory={RUNTIME_DIR_NAME}\n\
@@ -337,19 +333,11 @@ fn unit_contents(executable: &Path, owner: Owner) -> String {
     )
 }
 
-/// The unit runs this binary as root at every boot, so one the invoking user
-/// could overwrite would turn a single polkit approval into standing root.
 fn ensure_root_owned(executable: &Path) -> Result<()> {
     let directory = executable
         .parent()
         .context("helper executable has no parent directory")?;
-    #[cfg(concord_edition)]
-    let paths: Vec<&Path> = std::iter::once(executable)
-        .chain(directory.ancestors())
-        .collect();
-    #[cfg(not(concord_edition))]
-    let paths = [executable, directory];
-    for path in paths {
+    for path in std::iter::once(executable).chain(directory.ancestors()) {
         let metadata =
             fs::symlink_metadata(path).with_context(|| format!("inspect {}", path.display()))?;
         if metadata.file_type().is_symlink() || metadata.uid() != 0 || metadata.mode() & 0o022 != 0
@@ -362,6 +350,48 @@ fn ensure_root_owned(executable: &Path) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(not(concord_edition))]
+fn write_unit_root(path: &str, content: &str, mode: u32) -> Result<()> {
+    let path = Path::new(path);
+    let parent = path.parent().context("unit path has no parent directory")?;
+    for ancestor in parent.ancestors() {
+        let metadata = fs::symlink_metadata(ancestor)
+            .with_context(|| format!("inspect {}", ancestor.display()))?;
+        if metadata.file_type().is_symlink()
+            || !metadata.is_dir()
+            || metadata.uid() != 0
+            || metadata.mode() & 0o022 != 0
+        {
+            bail!("{} is not a trusted root directory", ancestor.display());
+        }
+    }
+    if let Ok(metadata) = fs::symlink_metadata(path) {
+        if metadata.file_type().is_symlink() || metadata.is_dir() {
+            bail!("{} is not a regular file", path.display());
+        }
+    }
+    let temp = path.with_extension(format!("{}.tmp", std::process::id()));
+    let _ = fs::remove_file(&temp);
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(mode)
+        .open(&temp)
+        .with_context(|| format!("create {}", temp.display()))?;
+    let write_result = file
+        .write_all(content.as_bytes())
+        .and_then(|_| file.sync_all())
+        .and_then(|_| fs::set_permissions(&temp, fs::Permissions::from_mode(mode)))
+        .and_then(|_| fs::rename(&temp, path));
+    if write_result.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    write_result.with_context(|| format!("write {}", path.display()))?;
+    File::open(parent)
+        .and_then(|dir| dir.sync_all())
+        .with_context(|| format!("sync {}", parent.display()))
 }
 
 fn installed_owner_uid(unit: &str) -> Option<u32> {
@@ -391,7 +421,6 @@ fn ensure_unit_is_free_for(owner: Owner) -> Result<()> {
 }
 
 fn install_service(explicit_owner_uid: Option<u32>) -> Result<()> {
-    #[cfg(concord_edition)]
     unsafe {
         libc::umask(0o022);
     }
@@ -404,11 +433,7 @@ fn install_service(explicit_owner_uid: Option<u32>) -> Result<()> {
     #[cfg(concord_edition)]
     write_root(UNIT_PATH, contents, 0o644).with_context(|| format!("write {UNIT_PATH}"))?;
     #[cfg(not(concord_edition))]
-    {
-        fs::write(UNIT_PATH, contents).with_context(|| format!("write {UNIT_PATH}"))?;
-        fs::set_permissions(UNIT_PATH, fs::Permissions::from_mode(0o644))
-            .with_context(|| format!("secure {UNIT_PATH}"))?;
-    }
+    write_unit_root(UNIT_PATH, &contents, 0o644)?;
 
     run_systemctl(&["daemon-reload"])?;
     run_systemctl(&["enable", SERVICE_NAME])?;
@@ -481,56 +506,146 @@ fn run_systemctl(arguments: &[&str]) -> Result<()> {
     Ok(())
 }
 
-#[cfg(concord_edition)]
-fn from_the_app(stream: &UnixStream) -> bool {
-    APP_DIR
-        .get()
-        .is_some_and(|dir| peer_program(stream).is_ok_and(|program| is_app_program(&program, dir)))
+struct PeerExecutable {
+    path: PathBuf,
+    dev: u64,
+    ino: u64,
 }
 
-#[cfg(concord_edition)]
+fn is_deleted_exe(path: &Path) -> bool {
+    path.as_os_str().as_bytes().ends_with(b" (deleted)")
+}
+
+fn peer_pidfd(stream: &UnixStream) -> Result<Option<OwnedFd>, Error> {
+    let mut fd: RawFd = -1;
+    let mut length = std::mem::size_of::<RawFd>() as libc::socklen_t;
+    let rc = unsafe {
+        libc::getsockopt(
+            stream.as_raw_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_PEERPIDFD,
+            (&mut fd as *mut RawFd).cast(),
+            &mut length,
+        )
+    };
+    if rc == 0 {
+        if length as usize != std::mem::size_of::<RawFd>() || fd < 0 {
+            if fd >= 0 {
+                unsafe {
+                    libc::close(fd);
+                }
+            }
+            return Err(Error::other("SO_PEERPIDFD returned an invalid descriptor"));
+        }
+        return Ok(Some(unsafe { OwnedFd::from_raw_fd(fd) }));
+    }
+    let error = Error::last_os_error();
+    if matches!(
+        error.raw_os_error(),
+        Some(libc::ENOPROTOOPT | libc::EOPNOTSUPP | libc::EINVAL)
+    ) {
+        return Ok(None);
+    }
+    Err(error)
+}
+
+fn parse_fdinfo_pid(fdinfo: &str) -> Option<i32> {
+    fdinfo
+        .lines()
+        .find_map(|line| line.strip_prefix("Pid:"))
+        .and_then(|value| value.trim().parse::<i32>().ok())
+        .filter(|pid| *pid > 0)
+}
+
+fn pid_from_pidfd(pidfd: &OwnedFd) -> Result<i32, Error> {
+    let fdinfo = fs::read_to_string(format!("/proc/self/fdinfo/{}", pidfd.as_raw_fd()))?;
+    parse_fdinfo_pid(&fdinfo).ok_or_else(|| Error::other("peer process exited before verification"))
+}
+
+fn peer_executable(stream: &UnixStream) -> Result<PeerExecutable, Error> {
+    let pidfd = peer_pidfd(stream)?;
+    let pid = match &pidfd {
+        Some(fd) => pid_from_pidfd(fd)?,
+        None => stream
+            .peer_cred()?
+            .pid()
+            .filter(|pid| *pid > 0)
+            .ok_or_else(|| Error::other("peer connection has no process ID"))?,
+    };
+    let exe_link = format!("/proc/{pid}/exe");
+    let path = fs::read_link(&exe_link)?;
+    let metadata = fs::metadata(&exe_link)?;
+    if let Some(fd) = &pidfd {
+        if pid_from_pidfd(fd)? != pid {
+            return Err(Error::other("peer process changed during verification"));
+        }
+    }
+    if is_deleted_exe(&path) {
+        return Err(Error::other("peer executable was deleted"));
+    }
+    Ok(PeerExecutable {
+        path,
+        dev: metadata.dev(),
+        ino: metadata.ino(),
+    })
+}
+
+fn matches_app_executable(peer: &PeerExecutable, dir: &Path) -> bool {
+    if is_deleted_exe(&peer.path) {
+        return false;
+    }
+    APP_EXECUTABLES
+        .iter()
+        .map(|name| dir.join(name))
+        .any(|app| {
+            let path_matches = app == peer.path
+                || fs::canonicalize(&app).is_ok_and(|resolved| resolved == peer.path);
+            path_matches
+                && fs::metadata(&app)
+                    .is_ok_and(|meta| meta.dev() == peer.dev && meta.ino() == peer.ino)
+        })
+}
+
+fn from_the_app(stream: &UnixStream) -> bool {
+    APP_DIR.get().is_some_and(|dir| {
+        peer_executable(stream).is_ok_and(|peer| matches_app_executable(&peer, dir))
+    })
+}
+
+#[cfg_attr(not(concord_edition), allow(dead_code))]
 pub(super) fn is_app_program(program: &Path, dir: &Path) -> bool {
+    if is_deleted_exe(program) {
+        return false;
+    }
     APP_EXECUTABLES
         .iter()
         .map(|name| dir.join(name))
         .any(|app| app == program || fs::canonicalize(&app).is_ok_and(|app| app == program))
 }
 
-#[cfg(concord_edition)]
-fn peer_program(stream: &UnixStream) -> Result<PathBuf, Error> {
-    let pid = stream
-        .peer_cred()?
-        .pid()
-        .filter(|pid| *pid > 0)
-        .ok_or_else(|| Error::other("peer connection has no process ID"))?;
-    fs::read_link(format!("/proc/{pid}/exe"))
-}
-
 fn run_service() -> Result<()> {
-    #[cfg(concord_edition)]
     unsafe {
         libc::umask(0o022);
     }
     ensure_core_sha256_configured()?;
     let owner = owner_from_env()?;
-    #[cfg(concord_edition)]
-    {
-        let helper = std::env::current_exe().context("resolve helper executable path")?;
-        if let Some(dir) = helper.parent() {
-            let _ = APP_DIR.set(dir.to_owned());
-            register_update_host(Box::new(LinuxUpdateHost::new(
-                owner.uid,
-                owner.gid,
-                dir.to_owned(),
-            )));
-        }
-        if let Some(socket_dir) = Path::new(SOCKET_PATH).parent() {
-            if !socket_dir.exists() {
-                fs::create_dir(socket_dir)
-                    .with_context(|| format!("create {}", socket_dir.display()))?;
-                fs::set_permissions(socket_dir, fs::Permissions::from_mode(0o755))
-                    .with_context(|| format!("secure {}", socket_dir.display()))?;
-            }
+    let helper = std::env::current_exe().context("resolve helper executable path")?;
+    ensure_root_owned(&helper)?;
+    if let Some(dir) = helper.parent() {
+        let _ = APP_DIR.set(dir.to_owned());
+        #[cfg(concord_edition)]
+        register_update_host(Box::new(LinuxUpdateHost::new(
+            owner.uid,
+            owner.gid,
+            dir.to_owned(),
+        )));
+    }
+    if let Some(socket_dir) = Path::new(SOCKET_PATH).parent() {
+        if !socket_dir.exists() {
+            fs::create_dir(socket_dir)
+                .with_context(|| format!("create {}", socket_dir.display()))?;
+            fs::set_permissions(socket_dir, fs::Permissions::from_mode(0o755))
+                .with_context(|| format!("secure {}", socket_dir.display()))?;
         }
     }
     let runtime = Runtime::new().context("create helper runtime")?;
@@ -543,25 +658,18 @@ fn run_service() -> Result<()> {
                 _ = interrupt.recv() => {}
             }
         };
-        #[cfg(concord_edition)]
-        let admit: fn(&UnixStream) -> bool = from_the_app;
-        #[cfg(not(concord_edition))]
-        let admit: fn(&tokio::net::UnixStream) -> bool = |_| true;
         let incoming =
-            AuthorizedIncoming::bind(Path::new(SOCKET_PATH), SOCKET_MODE, owner.uid, admit)?;
+            AuthorizedIncoming::bind(Path::new(SOCKET_PATH), SOCKET_MODE, owner.uid, from_the_app)?;
+        std::os::unix::fs::chown(SOCKET_PATH, Some(owner.uid), None)
+            .with_context(|| format!("hand over {SOCKET_PATH}"))?;
         #[cfg(concord_edition)]
-        {
-            std::os::unix::fs::chown(SOCKET_PATH, Some(owner.uid), None)
-                .with_context(|| format!("hand over {SOCKET_PATH}"))?;
-            serve_guard();
-        }
+        serve_guard();
         warp::serve(routes())
             .serve_incoming_with_graceful_shutdown(incoming, shutdown)
             .await;
         #[cfg(concord_edition)]
         stop_watchdog();
         release_managed_core_on_shutdown();
-        #[cfg(concord_edition)]
         let _ = fs::remove_file(SOCKET_PATH);
         Ok(())
     })
@@ -696,7 +804,7 @@ mod tests {
         );
 
         assert!(unit.contains("ExecStart=\"/opt/FlClash/FlClashHelperService\"\n"));
-        assert!(unit.contains("Group=1001\n"));
+        assert!(!unit.contains("\nGroup="));
         assert!(unit.contains("Environment=FLCLASH_HELPER_OWNER_UID=1000\n"));
         assert!(unit.contains("Environment=FLCLASH_HELPER_OWNER_GID=1001\n"));
         assert!(unit.contains("RuntimeDirectory=flclash\n"));
@@ -752,29 +860,86 @@ mod tests {
         assert_eq!(installed_owner_uid("[Unit]\n"), None);
     }
 
-    #[cfg(concord_edition)]
     #[tokio::test]
     async fn peer_program_resolves_the_running_executable() {
         let (stream, _other) = UnixStream::pair().unwrap();
         let own = fs::canonicalize(std::env::current_exe().unwrap()).unwrap();
-        assert_eq!(peer_program(&stream).unwrap(), own);
+        let own_meta = fs::metadata(&own).unwrap();
+        let peer = peer_executable(&stream).unwrap();
+        assert_eq!(peer.path, own);
+        assert_eq!(peer.dev, own_meta.dev());
+        assert_eq!(peer.ino, own_meta.ino());
         assert!(!from_the_app(&stream));
     }
 
-    #[cfg(concord_edition)]
     #[test]
-    fn only_the_concord_app_beside_the_helper_is_admitted() {
+    fn only_the_app_beside_the_helper_is_admitted() {
         let dir = Path::new("/usr/libexec/myntra-concord");
         for name in APP_EXECUTABLES {
             assert!(is_app_program(&dir.join(name), dir));
+            assert!(!is_app_program(
+                &PathBuf::from(format!("{} (deleted)", dir.join(name).display())),
+                dir
+            ));
         }
         assert!(!is_app_program(&dir.join("concord"), dir));
         assert!(!is_app_program(&dir.join("MyntraConcordHelper"), dir));
         assert!(!is_app_program(Path::new("/tmp/myntra-concord"), dir));
     }
 
-    #[cfg(not(concord_edition))]
-    mod standard_socket_tests {
+    #[test]
+    fn matches_app_executable_requires_matching_inode_and_live_path() {
+        let dir = Path::new("/tmp").join(format!("myntra-app-ino-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir(&dir).unwrap();
+        let app = dir.join(APP_EXECUTABLES[0]);
+        fs::write(&app, b"app").unwrap();
+        let meta = fs::metadata(&app).unwrap();
+        let valid = PeerExecutable {
+            path: app.clone(),
+            dev: meta.dev(),
+            ino: meta.ino(),
+        };
+        let wrong_ino = PeerExecutable {
+            path: app.clone(),
+            dev: meta.dev(),
+            ino: meta.ino().wrapping_add(1),
+        };
+        let deleted = PeerExecutable {
+            path: PathBuf::from(format!("{} (deleted)", app.display())),
+            dev: meta.dev(),
+            ino: meta.ino(),
+        };
+
+        assert!(matches_app_executable(&valid, &dir));
+        assert!(!matches_app_executable(&wrong_ino, &dir));
+        assert!(!matches_app_executable(&deleted, &dir));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parses_pid_from_pidfd_fdinfo() {
+        assert_eq!(
+            parse_fdinfo_pid("pos:\t0\nPid:\t4242\nNSpid:\t4242\n"),
+            Some(4242)
+        );
+        assert_eq!(parse_fdinfo_pid("Pid:\t0\n"), None);
+        assert_eq!(parse_fdinfo_pid("Pid:\t-1\n"), None);
+        assert_eq!(parse_fdinfo_pid("pos:\t0\n"), None);
+    }
+
+    #[test]
+    fn rejects_untrusted_ancestor_directory() {
+        let base = Path::new("/tmp").join(format!("myntra-anc-{}", std::process::id()));
+        let nested = base.join("a").join("b").join("helper");
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(nested.parent().unwrap()).unwrap();
+        fs::write(&nested, b"helper").unwrap();
+        assert!(ensure_root_owned(&nested).is_err());
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    mod private_socket_tests {
         use super::*;
 
         const SOCKET_NAME: &str = "MyntraSocket_0123456789abcdef0123456789abcdef.sock";

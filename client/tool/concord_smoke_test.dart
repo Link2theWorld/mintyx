@@ -33,6 +33,8 @@ void main() {
   }
   late Directory appHome;
   setUpAll(() async {
+    // The app and its Core talk through the Rust library.
+    await initEditorNative();
     appHome = await Directory.systemTemp.createTemp('concord-shell-');
     AppPath.configureConcord(appHome);
   });

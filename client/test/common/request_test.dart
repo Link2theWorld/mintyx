@@ -135,7 +135,7 @@ void main() {
     // flutter_test's mocked HttpClient answers every request with HTTP 400,
     // which Dio surfaces as a badResponse DioException.
     await expectLater(
-      request.getTextResponseForUrl('http://127.0.0.1/anything'),
+      Request().getTextResponseForUrl('http://127.0.0.1/anything'),
       throwsA(
         isA<DioException>().having(
           (e) => e.type,
@@ -148,7 +148,7 @@ void main() {
 
   test('getFileResponseForUrl propagates the typed DioException', () async {
     await expectLater(
-      request.getFileResponseForUrl('http://127.0.0.1/anything'),
+      Request().getFileResponseForUrl('http://127.0.0.1/anything'),
       throwsA(
         isA<DioException>().having(
           (e) => e.type,
@@ -516,10 +516,18 @@ void main() {
 
     test('keeps a file matching the published digest', () async {
       final request = await requestServing('$digest  $name\n', asset: package);
+      String? captured;
 
-      final path = await download(request);
+      final path = await request.downloadVerifiedRelease(
+        tag: 'v1.2.3',
+        name: name,
+        directory: directory.path,
+        timeout: const Duration(seconds: 10),
+        onVerifiedSha256: (sha) => captured = sha,
+      );
 
       expect(await File(path).readAsBytes(), package);
+      expect(captured, digest);
     });
 
     test('refuses a file that does not match', () async {
@@ -527,11 +535,18 @@ void main() {
         '$digest  $name\n',
         asset: utf8.encode('x'),
       );
+      String? captured;
 
       await expectLater(
-        download(request),
+        request.downloadVerifiedRelease(
+          tag: 'v1.2.3',
+          name: name,
+          directory: directory.path,
+          onVerifiedSha256: (sha) => captured = sha,
+        ),
         throwsA(isA<ReleaseNotVerifiedException>()),
       );
+      expect(captured, isNull);
     });
 
     test('refuses a release whose signature is missing', () async {
@@ -540,11 +555,18 @@ void main() {
         asset: package,
         signed: false,
       );
+      String? captured;
 
       await expectLater(
-        download(request),
+        request.downloadVerifiedRelease(
+          tag: 'v1.2.3',
+          name: name,
+          directory: directory.path,
+          onVerifiedSha256: (sha) => captured = sha,
+        ),
         throwsA(isA<ReleaseNotVerifiedException>()),
       );
+      expect(captured, isNull);
       expect(directory.listSync(), isEmpty);
     });
 

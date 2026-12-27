@@ -92,7 +92,7 @@ class Migration {
 
   /// One-off setting changes for upgrades, apart from [currentVersion], which
   /// backups carry and an older app refuses when it is newer than its own.
-  static const upgradeVersion = 7;
+  static const upgradeVersion = 8;
 
   static const Map<int, Config Function(Config config)> _upgrades = {
     1: _resetThemeColors,
@@ -102,6 +102,7 @@ class Migration {
     5: _fixFormerDefaultHosts,
     6: _replayTipsForTheLanBlock,
     7: _turnOnLiquidGlass,
+    8: _dropFormerChinaBypassDefaults,
   };
 
   static const _unset = Object();
@@ -319,6 +320,23 @@ Config _turnOnLiquidGlass(Config config) =>
         ),
       )
     : config;
+
+const _formerChinaBypassDefaults = <String, List<String>>{
+  '*zhihu.com': [],
+  '*zhimg.com': [],
+  '*jd.com': [],
+  '100ime-iat-api.xfyun.cn': [],
+  '*360buyimg.com': [],
+};
+
+Config _dropFormerChinaBypassDefaults(Config config) => config.copyWith(
+  networkProps: config.networkProps.copyWith(
+    bypassDomain: _replacing(
+      config.networkProps.bypassDomain,
+      _formerChinaBypassDefaults,
+    ),
+  ),
+);
 
 bool _savesGlass(Map<String, Object?> configMap) =>
     switch (configMap['themeProps']) {

@@ -632,37 +632,47 @@ DOMAIN,c.example,REJECT
     );
   });
 
-  test('makeRealProfileTask keeps safe mode off the host', () async {
-    Future<YamlMap> build({required bool safeMode}) async {
-      final result = await makeRealProfileTask(
-        MakeRealProfileState(
-          profilesPath: '/profiles',
-          profileId: 14,
-          rawConfig: {
-            'dns': {'enable': true, 'listen': '0.0.0.0:53'},
-            'ntp': {'enable': true, 'write-to-system': true},
-          },
-          realPatchConfig: const PatchClashConfig(),
-          appendSystemDns: false,
-          proxyGroups: const [],
-          rules: const [],
-          addedRules: const [],
-          defaultUA: 'FlClash-Test',
-          safeMode: safeMode,
-        ),
-      );
-      return loadYaml(result.yaml) as YamlMap;
-    }
+  test(
+    'makeRealProfileTask disables DNS listen and NTP system writes in all modes',
+    () async {
+      Future<YamlMap> build({required bool safeMode}) async {
+        final result = await makeRealProfileTask(
+          MakeRealProfileState(
+            profilesPath: '/profiles',
+            profileId: 14,
+            rawConfig: {
+              'dns': {'enable': true, 'listen': '0.0.0.0:53'},
+              'ntp': {'enable': true, 'write-to-system': true},
+            },
+            realPatchConfig: const PatchClashConfig(),
+            appendSystemDns: false,
+            proxyGroups: const [],
+            rules: const [],
+            addedRules: const [],
+            defaultUA: 'FlClash-Test',
+            safeMode: safeMode,
+          ),
+        );
+        return loadYaml(result.yaml) as YamlMap;
+      }
 
-    final normal = await build(safeMode: false);
-    expect(normal['dns']['listen'], '0.0.0.0:53');
-    expect(normal['ntp']['write-to-system'], true);
-
-    final safe = await build(safeMode: true);
-    expect(safe['dns']['listen'], '');
-    expect(safe['ntp']['write-to-system'], false);
-    expect(safe['ntp']['enable'], true);
-  });
+      for (final safeMode in [false, true]) {
+        final config = await build(safeMode: safeMode);
+        expect(config['dns']['listen'], '', reason: 'safeMode=$safeMode');
+        expect(
+          config['ntp']['write-to-system'],
+          false,
+          reason: 'safeMode=$safeMode',
+        );
+        expect(config['ntp']['enable'], true, reason: 'safeMode=$safeMode');
+        expect(
+          config['bind-address'],
+          '127.0.0.1',
+          reason: 'safeMode=$safeMode',
+        );
+      }
+    },
+  );
 
   test(
     'makeRealProfileTask does not let a profile open a controller',
@@ -740,7 +750,7 @@ DOMAIN,c.example,REJECT
   );
 
   test(
-    'profile listeners and host changes are disabled only in safe mode',
+    'profile listeners and host changes are unconditionally disabled',
     () async {
       for (final safeMode in [false, true]) {
         final result = await makeRealProfileTask(
@@ -748,6 +758,7 @@ DOMAIN,c.example,REJECT
             profilesPath: '/profiles',
             profileId: 14,
             rawConfig: {
+              'bind-address': '0.0.0.0',
               'listeners': [
                 {'type': 'mixed', 'name': 'extra', 'port': 1234},
                 {'type': 'tun', 'name': 'extra-tun', 'auto-route': true},
@@ -779,76 +790,48 @@ DOMAIN,c.example,REJECT
           ),
         );
         final config = loadYaml(result.yaml) as YamlMap;
-        if (safeMode) {
-          expect(config['listeners'], isEmpty);
-          expect(config['tunnels'], isEmpty);
-          expect(config['ss-config'], '');
-          expect(config['vmess-config'], '');
-          expect(config['tuic-server']['enable'], false);
-          expect(config['iptables']['enable'], false);
-          expect(config['dns']['listen'], '');
-          expect(config['ntp']['write-to-system'], false);
-        } else {
-          expect(config['listeners'], [
-            {'type': 'mixed', 'name': 'extra', 'port': 1234},
-            {'type': 'tun', 'name': 'extra-tun', 'auto-route': true},
-          ]);
-          expect(config['tunnels'], [
-            {
-              'network': ['tcp'],
-              'address': '0.0.0.0:1234',
-              'target': 'example.test:443',
-            },
-          ]);
-          expect(config['ss-config'], 'ss://cipher:password@:1234');
-          expect(config['vmess-config'], 'vmess://uuid@:1234');
-          expect(config['tuic-server'], {
-            'enable': true,
-            'listen': '0.0.0.0:1234',
-          });
-          expect(config['iptables'], {'enable': true, 'dns-redirect': true});
-          expect(config['dns']['listen'], '0.0.0.0:53');
-          expect(config['ntp']['write-to-system'], true);
-        }
+        expect(config['bind-address'], '127.0.0.1');
+        expect(config['listeners'], isEmpty);
+        expect(config['tunnels'], isEmpty);
+        expect(config['ss-config'], '');
+        expect(config['vmess-config'], '');
+        expect(config['tuic-server']['enable'], false);
+        expect(config['iptables']['enable'], false);
+        expect(config['dns']['listen'], '');
+        expect(config['ntp']['write-to-system'], false);
         expect(config['external-controller'], safeMode ? '' : '127.0.0.1:9090');
       }
     },
   );
 
-  test('iptables interface names cannot add command arguments', () async {
-    for (final interfaceName in ['br-lan.10', 'lo -M /tmp/extra']) {
-      final result = await makeRealProfileTask(
-        MakeRealProfileState(
-          profilesPath: '/profiles',
-          profileId: 14,
-          rawConfig: {
-            'iptables': {
-              'enable': true,
-              'inbound-interface': interfaceName,
-              'bypass': ['192.168.0.0/16'],
-            },
-          },
-          realPatchConfig: const PatchClashConfig(),
-          appendSystemDns: false,
-          proxyGroups: const [],
-          rules: const [],
-          addedRules: const [],
-          defaultUA: 'FlClash-Test',
-        ),
-      );
-      final config = loadYaml(result.yaml) as YamlMap;
-      expect(
-        config['iptables'],
-        interfaceName == 'br-lan.10'
-            ? {
+  test(
+    'iptables is unconditionally disabled regardless of interface',
+    () async {
+      for (final interfaceName in ['br-lan.10', 'lo -M /tmp/extra']) {
+        final result = await makeRealProfileTask(
+          MakeRealProfileState(
+            profilesPath: '/profiles',
+            profileId: 14,
+            rawConfig: {
+              'iptables': {
                 'enable': true,
                 'inbound-interface': interfaceName,
                 'bypass': ['192.168.0.0/16'],
-              }
-            : {'enable': false},
-      );
-    }
-  });
+              },
+            },
+            realPatchConfig: const PatchClashConfig(),
+            appendSystemDns: false,
+            proxyGroups: const [],
+            rules: const [],
+            addedRules: const [],
+            defaultUA: 'FlClash-Test',
+          ),
+        );
+        final config = loadYaml(result.yaml) as YamlMap;
+        expect(config['iptables'], {'enable': false});
+      }
+    },
+  );
 
   group('makeRealProfileTask interface-name mode', () {
     Future<YamlMap> runWith(PatchClashConfig realPatchConfig) async {

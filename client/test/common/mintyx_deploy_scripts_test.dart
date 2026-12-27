@@ -167,25 +167,75 @@ void main() {
       expect(parseSha256SumsForAsset(content, 'mintyx-linux-386'), isNull);
     });
 
-    test('builds release asset URLs for pinned tags and latest releases', () {
+    test('builds release asset URLs for pinned tags and rejects unpinned', () {
       const base = 'https://github.com/Link2theWorld/mintyx/releases/download/';
       expect(
         mintyxReleaseAssetUrl(
           releaseBase: base,
-          releaseTag: 'v2.1.2',
+          releaseTag: 'v1.0.0',
           assetName: 'mintyx-linux-amd64',
         ),
-        'https://github.com/Link2theWorld/mintyx/releases/download/v2.1.2/mintyx-linux-amd64',
+        'https://github.com/Link2theWorld/mintyx/releases/download/v1.0.0/mintyx-linux-amd64',
       );
-      expect(
-        mintyxReleaseAssetUrl(
-          releaseBase: base,
-          releaseTag: '',
-          assetName: 'SHA256SUMS.txt',
-        ),
-        'https://github.com/Link2theWorld/mintyx/releases/latest/download/SHA256SUMS.txt',
-      );
+      for (final badTag in ['', '   ', 'latest', ' latest ']) {
+        expect(
+          () => mintyxReleaseAssetUrl(
+            releaseBase: base,
+            releaseTag: badTag,
+            assetName: 'mintyx-linux-amd64',
+          ),
+          throwsArgumentError,
+          reason: 'tag=$badTag',
+        );
+      }
     });
+
+    test(
+      'mintyxPanelDownloadBody never fetches SUMS_URL and requires PINNED',
+      () async {
+        expect(mintyxPanelDownloadBody, isNot(contains('SUMS_URL')));
+        expect(mintyxPanelDownloadBody, isNot(contains('SHA256SUMS.txt')));
+
+        if (Platform.isWindows) {
+          return;
+        }
+        final tempDir = await Directory.systemTemp.createTemp(
+          'mintyx_panel_dl_',
+        );
+        addTearDown(() => tempDir.delete(recursive: true));
+        final dest = p.join(tempDir.path, 'mintyx');
+
+        for (final badPinned in [
+          '',
+          'abc',
+          'A' * 64,
+          'g' * 64,
+          '0' * 63,
+          '0' * 65,
+        ]) {
+          final proc = await Process.start('/bin/sh', ['-s']);
+          proc.stdin.write(
+            MintyxScript(
+              name: 'panel-download',
+              body: mintyxPanelDownloadBody,
+              vars: [
+                ('DEST', dest),
+                ('ASSET_URL', 'https://example.invalid/mintyx-linux-amd64'),
+                ('PINNED', badPinned),
+              ],
+            ).render(),
+          );
+          await proc.stdin.close();
+          final out = await utf8.decoder.bind(proc.stdout).join();
+          expect(await proc.exitCode, 15, reason: 'PINNED=$badPinned');
+          expect(
+            MintyxCommandOutput(stdout: out, stderr: '').values['problem'],
+            'no-checksum',
+            reason: 'PINNED=$badPinned',
+          );
+        }
+      },
+    );
   });
 
   group('Panel info and authorized_keys formatting', () {

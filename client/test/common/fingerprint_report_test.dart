@@ -2,6 +2,7 @@ import 'package:fl_clash/common/browser_fingerprint.dart';
 import 'package:fl_clash/common/exposure_probe.dart';
 import 'package:fl_clash/common/fingerprint_marks.dart';
 import 'package:fl_clash/common/fingerprint_report.dart';
+import 'package:fl_clash/common/host_diagnostics.dart';
 import 'package:fl_clash/common/root_certificates.dart';
 import 'package:fl_clash/common/system_identity.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -760,6 +761,317 @@ void main() {
       expect(
         verdictOf(_expect('US'), 'KR', 'Asia/Seoul'),
         CheckVerdict.neutral,
+      );
+    });
+  });
+
+  group('host diagnostics', () {
+    final now = DateTime.utc(2026, 12, 27, 12, 0, 0);
+    const cleanWindows = HostDiagnostics(
+      ntp: NtpStatus(
+        serviceRunning: true,
+        syncType: 'NTP',
+        server: 'time.windows.com,0x9',
+      ),
+      remoteAccess: RemoteAccessStatus(
+        rdpEnabled: false,
+        sshdRunning: false,
+        domainJoin: DomainJoinStatus.workgroup,
+      ),
+      security: WindowsSecurityPosture(
+        secureBoot: true,
+        defenderRunning: true,
+        defenderRtpEnabled: true,
+        defenderTamperEnabled: true,
+        defenderSigAgeDays: 1,
+        codeIntegrityEnabled: true,
+        isGenuine: true,
+        developerMode: false,
+      ),
+      hardware: WindowsHardwarePosture(
+        tpmPresent: true,
+        tpmVersion: 2,
+        activeDisplays: 1,
+        uptimeHours: 6,
+        hasBattery: true,
+      ),
+    );
+
+    test('omits network and security groups when diagnostics are absent', () {
+      final report = FingerprintReport.of(isMacOS: true, now: now);
+
+      expect(report.of(FingerprintGroup.network), isEmpty);
+      expect(report.of(FingerprintGroup.security), isEmpty);
+    });
+
+    test(
+      'macOS/Linux shows only hostsFile and proxyEnv and hides security',
+      () {
+        final report = FingerprintReport.of(
+          diagnostics: const HostDiagnostics(
+            hostsOverrides: [
+              HostOverride(domain: 'claude.ai', ip: '127.0.0.1', line: 7),
+            ],
+            envFlags: [
+              EnvFlag(
+                name: 'HTTPS_PROXY',
+                scope: EnvScope.process,
+                category: EnvFlagCategory.proxy,
+                redactedPreview: 'http://127.0.0.1:7890',
+              ),
+            ],
+          ),
+          myntraLocalPortOpen: true,
+          isMacOS: true,
+          now: now,
+        );
+
+        expect(report.of(FingerprintGroup.network).map((item) => item.check), [
+          FingerprintCheck.hostsFile,
+          FingerprintCheck.proxyEnv,
+        ]);
+        expect(report.verdictOf(FingerprintCheck.hostsFile), CheckVerdict.risk);
+        expect(
+          report.verdictOf(FingerprintCheck.proxyEnv),
+          CheckVerdict.notice,
+        );
+        expect(report.of(FingerprintGroup.security), isEmpty);
+      },
+    );
+
+    test('clean Windows host reports all 12 checks as good', () {
+      final report = FingerprintReport.of(
+        diagnostics: cleanWindows,
+        exposure: const Exposure(
+          v4: (direct: null, proxied: _exitIp),
+          v6: (direct: null, proxied: null),
+          clockSkew: Duration(seconds: 5),
+        ),
+        isMacOS: false,
+        now: now,
+      );
+
+      expect(report.of(FingerprintGroup.network), hasLength(6));
+      expect(report.of(FingerprintGroup.security), hasLength(6));
+      expect(report.count(CheckVerdict.good), 12);
+      expect(report.count(CheckVerdict.notice), 0);
+      expect(report.count(CheckVerdict.risk), 0);
+    });
+
+    test('evaluates all 6 network verdicts including clock skew', () {
+      final skewed = FingerprintReport.of(
+        diagnostics: const HostDiagnostics(
+          hostsOverrides: [
+            HostOverride(domain: 'api.anthropic.com', ip: '127.0.0.1', line: 3),
+          ],
+          listeningPorts: [
+            ListeningPort(
+              port: 9222,
+              address: '127.0.0.1',
+              pid: 100,
+              processName: 'chrome.exe',
+              category: ListeningPortCategory.debugAutomation,
+            ),
+          ],
+          envFlags: [
+            EnvFlag(
+              name: 'NODE_TLS_REJECT_UNAUTHORIZED',
+              scope: EnvScope.user,
+              category: EnvFlagCategory.tlsOverride,
+              redactedPreview: '0',
+            ),
+          ],
+          chineseDnsServers: [
+            AdapterDns(adapter: 'Ethernet', servers: ['223.5.5.5']),
+          ],
+          ntp: NtpStatus(
+            serviceRunning: true,
+            syncType: 'NTP',
+            server: 'ntp.aliyun.com,0x9',
+            isChineseNtp: true,
+          ),
+          remoteAccess: RemoteAccessStatus(isRemoteSession: true),
+        ),
+        exposure: const Exposure(
+          v4: (direct: null, proxied: _exitIp),
+          v6: (direct: null, proxied: null),
+          clockSkew: Duration(seconds: 90),
+        ),
+        isMacOS: false,
+        now: now,
+      );
+
+      expect(skewed.verdictOf(FingerprintCheck.hostsFile), CheckVerdict.risk);
+      expect(
+        skewed.verdictOf(FingerprintCheck.listeningPorts),
+        CheckVerdict.risk,
+      );
+      expect(skewed.verdictOf(FingerprintCheck.proxyEnv), CheckVerdict.risk);
+      expect(
+        skewed.verdictOf(FingerprintCheck.adapterDns),
+        CheckVerdict.notice,
+      );
+      expect(skewed.verdictOf(FingerprintCheck.ntp), CheckVerdict.notice);
+      expect(
+        skewed.items.firstWhere((i) => i.check == FingerprintCheck.ntp).marks,
+        {FingerprintMark.china},
+      );
+      expect(
+        skewed.items.firstWhere((i) => i.check == FingerprintCheck.ntp).value,
+        contains('skew:90'),
+      );
+      expect(
+        skewed.verdictOf(FingerprintCheck.remoteAccess),
+        CheckVerdict.risk,
+      );
+
+      final noticeOnly = FingerprintReport.of(
+        diagnostics: const HostDiagnostics(
+          listeningPorts: [
+            ListeningPort(
+              port: 7890,
+              address: '127.0.0.1',
+              pid: 55,
+              processName: 'clash.exe',
+              category: ListeningPortCategory.proxyTunnel,
+            ),
+          ],
+          extraVirtualAdapters: ['Clash'],
+          ntp: NtpStatus(serviceRunning: false),
+          remoteAccess: RemoteAccessStatus(
+            rdpEnabled: true,
+            domainJoin: DomainJoinStatus.entraId,
+            remoteToolsRunning: ['ToDesk'],
+          ),
+        ),
+        isMacOS: false,
+        now: now,
+      );
+      expect(
+        noticeOnly.verdictOf(FingerprintCheck.listeningPorts),
+        CheckVerdict.notice,
+      );
+      expect(
+        noticeOnly.verdictOf(FingerprintCheck.adapterDns),
+        CheckVerdict.notice,
+      );
+      expect(noticeOnly.verdictOf(FingerprintCheck.ntp), CheckVerdict.notice);
+      expect(
+        noticeOnly.verdictOf(FingerprintCheck.remoteAccess),
+        CheckVerdict.notice,
+      );
+
+      final ownPortRisk = FingerprintReport.of(
+        diagnostics: cleanWindows,
+        myntraLocalPortOpen: true,
+        isMacOS: false,
+        now: now,
+      );
+      expect(
+        ownPortRisk.verdictOf(FingerprintCheck.listeningPorts),
+        CheckVerdict.risk,
+      );
+    });
+
+    test('surfaces severe clock skew even without host diagnostics', () {
+      final report = FingerprintReport.of(
+        exposure: const Exposure(
+          v4: (direct: null, proxied: _exitIp),
+          v6: (direct: null, proxied: null),
+          clockSkew: Duration(seconds: 120),
+        ),
+        isMacOS: true,
+        now: now,
+      );
+
+      expect(report.of(FingerprintGroup.network).map((i) => i.check), [
+        FingerprintCheck.ntp,
+      ]);
+      expect(report.verdictOf(FingerprintCheck.ntp), CheckVerdict.notice);
+    });
+
+    test('evaluates all 6 Windows security and hardware verdicts', () {
+      final risky = FingerprintReport.of(
+        diagnostics: const HostDiagnostics(
+          security: WindowsSecurityPosture(
+            secureBoot: false,
+            defenderRunning: false,
+            defenderSigAgeDays: 20,
+            testSigning: true,
+            kmsHost: '127.0.0.1:1688',
+            isLocalKms: true,
+            developerMode: true,
+            insiderRing: 'Dev',
+            thirdPartyAv: [SecuritySuite(name: '360Safe', isChinese: true)],
+            injectedHooks: ['AppInit_DLLs: hook.dll'],
+            username: '张三',
+            isBuiltinAdmin: true,
+            uacDisabled: true,
+            hasCjkUsername: true,
+          ),
+          hardware: WindowsHardwarePosture(
+            vmIndicators: ['VMware'],
+            tpmPresent: false,
+            activeDisplays: 0,
+            hasVirtualDisplayOnly: true,
+            uptimeHours: 3,
+            hasBattery: false,
+          ),
+        ),
+        isMacOS: false,
+        now: now,
+      );
+
+      expect(
+        risky.verdictOf(FingerprintCheck.windowsSecurity),
+        CheckVerdict.risk,
+      );
+      expect(
+        risky.verdictOf(FingerprintCheck.windowsLicense),
+        CheckVerdict.notice,
+      );
+      expect(
+        risky.verdictOf(FingerprintCheck.windowsDevInsider),
+        CheckVerdict.notice,
+      );
+      expect(
+        risky.verdictOf(FingerprintCheck.securitySoftware),
+        CheckVerdict.risk,
+      );
+      expect(
+        risky.verdictOf(FingerprintCheck.accountSession),
+        CheckVerdict.notice,
+      );
+      expect(
+        risky.verdictOf(FingerprintCheck.hardwareProfile),
+        CheckVerdict.notice,
+      );
+
+      final defenderWarn = FingerprintReport.of(
+        diagnostics: const HostDiagnostics(
+          security: WindowsSecurityPosture(
+            secureBoot: false,
+            defenderRunning: true,
+            defenderRtpEnabled: false,
+            thirdPartyAv: [SecuritySuite(name: 'Huorong', isChinese: true)],
+            username: '李四',
+            hasCjkUsername: true,
+          ),
+        ),
+        isMacOS: false,
+        now: now,
+      );
+      expect(
+        defenderWarn.verdictOf(FingerprintCheck.windowsSecurity),
+        CheckVerdict.notice,
+      );
+      expect(
+        defenderWarn.verdictOf(FingerprintCheck.securitySoftware),
+        CheckVerdict.notice,
+      );
+      expect(
+        defenderWarn.verdictOf(FingerprintCheck.accountSession),
+        CheckVerdict.notice,
       );
     });
   });

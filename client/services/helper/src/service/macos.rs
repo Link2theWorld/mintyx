@@ -144,12 +144,26 @@ fn run(owner: u32) -> Result<()> {
     })
 }
 
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct AuditToken {
+    val: [libc::c_uint; 8],
+}
+
+#[link(name = "bsm")]
+extern "C" {
+    fn audit_token_to_euid(atoken: AuditToken) -> libc::uid_t;
+    fn audit_token_to_pid(atoken: AuditToken) -> libc::pid_t;
+}
+
 /// Only the app this copy came from, as the standard edition's Core checks, so
 /// no other program of the account can open the block or start the Core.
 fn from_the_app(stream: &UnixStream) -> bool {
-    APP_DIR
-        .get()
-        .is_some_and(|dir| peer_program(stream).is_ok_and(|program| is_app_program(&program, dir)))
+    let (Some(&(owner, _)), Some(dir)) = (OWNER.get(), APP_DIR.get()) else {
+        return false;
+    };
+    peer_identity(stream)
+        .is_ok_and(|(euid, program)| euid == owner && is_app_program(&program, dir))
 }
 
 fn is_app_program(program: &Path, dir: &Path) -> bool {
@@ -159,20 +173,28 @@ fn is_app_program(program: &Path, dir: &Path) -> bool {
         .any(|app| app == program || fs::canonicalize(&app).is_ok_and(|app| app == program))
 }
 
-fn peer_program(stream: &UnixStream) -> io::Result<PathBuf> {
-    let mut pid: libc::pid_t = 0;
-    let mut length = std::mem::size_of::<libc::pid_t>() as libc::socklen_t;
+fn peer_identity(stream: &UnixStream) -> io::Result<(u32, PathBuf)> {
+    let mut token = AuditToken { val: [0; 8] };
+    let mut length = std::mem::size_of::<AuditToken>() as libc::socklen_t;
     // SAFETY: the buffers outlive both calls, which write at most their lengths.
     unsafe {
         if libc::getsockopt(
             stream.as_raw_fd(),
             libc::SOL_LOCAL,
-            libc::LOCAL_PEERPID,
-            (&mut pid as *mut libc::pid_t).cast(),
+            libc::LOCAL_PEERTOKEN,
+            (&mut token as *mut AuditToken).cast(),
             &mut length,
         ) != 0
         {
             return Err(io::Error::last_os_error());
+        }
+        if length as usize != std::mem::size_of::<AuditToken>() {
+            return Err(io::Error::other("unexpected peer audit token size"));
+        }
+        let euid = audit_token_to_euid(token);
+        let pid = audit_token_to_pid(token);
+        if pid <= 0 {
+            return Err(io::Error::other("peer audit token has no process ID"));
         }
         let mut path = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
         let written = libc::proc_pidpath(pid, path.as_mut_ptr().cast(), path.len() as u32);
@@ -180,7 +202,7 @@ fn peer_program(stream: &UnixStream) -> io::Result<PathBuf> {
             return Err(io::Error::last_os_error());
         }
         path.truncate(written as usize);
-        Ok(PathBuf::from(OsString::from_vec(path)))
+        Ok((euid, PathBuf::from(OsString::from_vec(path))))
     }
 }
 
@@ -277,9 +299,19 @@ mod tests {
 
     #[tokio::test]
     async fn the_peer_program_is_the_running_executable() {
-        let (stream, _other) = UnixStream::pair().unwrap();
+        let path =
+            std::env::temp_dir().join(format!("myntra-peer-token-{}.sock", std::process::id()));
+        let _ = fs::remove_file(&path);
+        let listener = tokio::net::UnixListener::bind(&path).unwrap();
+        let _client = UnixStream::connect(&path).await.unwrap();
+        let (stream, _) = listener.accept().await.unwrap();
+        let _ = fs::remove_file(&path);
+
         let own = fs::canonicalize(std::env::current_exe().unwrap()).unwrap();
-        assert_eq!(peer_program(&stream).unwrap(), own);
+        let own_euid = unsafe { libc::geteuid() };
+        let (euid, program) = peer_identity(&stream).unwrap();
+        assert_eq!(euid, own_euid);
+        assert_eq!(program, own);
         assert!(!from_the_app(&stream));
     }
 

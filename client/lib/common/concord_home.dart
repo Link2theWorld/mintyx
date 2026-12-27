@@ -25,18 +25,63 @@ final _chmod = Platform.isMacOS || Platform.isIOS
         int Function(Pointer<Utf8>, int)
       >('chmod');
 
+const _sensitiveHomeFiles = [
+  'database.sqlite',
+  'database.sqlite-wal',
+  'database.sqlite-shm',
+  'database.sqlite-journal',
+  'shared_preferences.json',
+  'config.yaml',
+  'mintyx_known_hosts.json',
+];
+
+void _chmodBestEffort(String path, int mode, FileSystemEntityType expected) {
+  if (FileSystemEntity.typeSync(path, followLinks: false) != expected) {
+    return;
+  }
+  using((arena) => _chmod(path.toNativeUtf8(allocator: arena), mode));
+}
+
+void _tightenUnixHomeEntries(Directory home) {
+  final profilesDir = p.join(home.path, 'profiles');
+  if (FileSystemEntity.typeSync(profilesDir, followLinks: false) ==
+      FileSystemEntityType.directory) {
+    _chmodBestEffort(profilesDir, 0x1c0, FileSystemEntityType.directory);
+    try {
+      for (final entity in Directory(
+        profilesDir,
+      ).listSync(followLinks: false)) {
+        if (entity is File && entity.path.endsWith('.yaml')) {
+          using(
+            (arena) =>
+                _chmod(entity.path.toNativeUtf8(allocator: arena), 0x180),
+          );
+        }
+      }
+    } on FileSystemException {
+      // Directory itself is already 0700.
+    }
+  }
+  for (final name in _sensitiveHomeFiles) {
+    _chmodBestEffort(p.join(home.path, name), 0x180, FileSystemEntityType.file);
+  }
+}
+
 /// The Helper runs the Core as SYSTEM on Windows, so that account gets in too.
 /// `Set-Acl` would not load in a session started from PowerShell 7, which
 /// passes its own module path on.
-Future<void> protectConcordHome(Directory home) async {
-  final exitCode = Platform.isWindows
-      ? (await Process.run(
-          concordPowerShellPath(Platform.environment['SystemRoot']),
-          [
-            '-NoProfile',
-            '-NonInteractive',
-            '-Command',
-            r'''
+Future<void> protectAppHome(Directory home) async {
+  if (Platform.isAndroid || Platform.isIOS) {
+    return;
+  }
+  if (Platform.isWindows) {
+    final exitCode = (await Process.run(
+      concordPowerShellPath(Platform.environment['SystemRoot']),
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        r'''
 $ErrorActionPreference = 'Stop'
 $acl = [System.Security.AccessControl.DirectorySecurity]::new()
 $acl.SetAccessRuleProtection($true, $false)
@@ -48,13 +93,21 @@ foreach ($sid in $user, $system) {
 }
 [System.IO.Directory]::SetAccessControl($env:MYNTRA_CONCORD_SESSION_HOME, $acl)
 ''',
-          ],
-          environment: {'MYNTRA_CONCORD_SESSION_HOME': home.path},
-        )).exitCode
-      : using(
-          (arena) => _chmod(home.path.toNativeUtf8(allocator: arena), 0x1c0),
-        );
-  if (exitCode != 0) {
-    throw const FileSystemException('Could not protect Concord home');
+      ],
+      environment: {'MYNTRA_CONCORD_SESSION_HOME': home.path},
+    )).exitCode;
+    if (exitCode != 0) {
+      throw const FileSystemException('Could not protect app home');
+    }
+    return;
   }
+  final exitCode = using(
+    (arena) => _chmod(home.path.toNativeUtf8(allocator: arena), 0x1c0),
+  );
+  if (exitCode != 0) {
+    throw const FileSystemException('Could not protect app home');
+  }
+  _tightenUnixHomeEntries(home);
 }
+
+Future<void> protectConcordHome(Directory home) => protectAppHome(home);

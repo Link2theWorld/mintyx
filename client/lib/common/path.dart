@@ -37,6 +37,9 @@ class AppPath {
   static Future<Directory?> Function() downloadDirectory =
       getDownloadsDirectory;
 
+  @visibleForTesting
+  static Future<void> Function(Directory) protectHome = protectAppHome;
+
   AppPath._internal([this._concordRoot]) {
     _bind();
   }
@@ -65,7 +68,7 @@ class AppPath {
     if (root != null) {
       _dataDir = ResolveOnce(() async {
         await root.create(recursive: true);
-        await protectConcordHome(root);
+        await protectHome(root);
         return root;
       });
       _privateDir = _dataDir;
@@ -80,11 +83,25 @@ class AppPath {
       );
       return;
     }
-    _dataDir = ResolveOnce(supportDirectory);
+    _dataDir = ResolveOnce(() async {
+      final directory = await supportDirectory();
+      if (system.isDesktop) {
+        await directory.create(recursive: true);
+        await protectHome(directory);
+      }
+      return directory;
+    });
     _privateDir = ResolveOnce(privateDirectory);
     _downloadDir = ResolveOnce(downloadDirectory);
     _tempDir = ResolveOnce(temporaryDirectory);
-    _cacheDir = ResolveOnce(cacheDirectory);
+    _cacheDir = ResolveOnce(() async {
+      final directory = await cacheDirectory();
+      if (system.isDesktop) {
+        await directory.create(recursive: true);
+        await protectHome(directory);
+      }
+      return directory;
+    });
   }
 
   factory AppPath() {

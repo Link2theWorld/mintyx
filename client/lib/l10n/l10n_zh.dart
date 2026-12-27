@@ -4634,6 +4634,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get panelSecretStoreFailed => '无法使用系统的凭据存储';
 
   @override
+  String profileSecretUnavailable(Object label) {
+    return '“$label”的链接保存在系统的凭据存储里，这次没能读出来。请解锁后重试，或在编辑里重新填写链接。';
+  }
+
+  @override
   String get panelUnreachable => '无法连接';
 
   @override
@@ -7946,6 +7951,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mintyxPrivateKeyRequired => '请粘贴或导入 SSH 私钥。';
 
   @override
+  String get mintyxExpectedHostKeyHint => '预期 SSH 主机密钥或 SHA256 指纹（可选）';
+
+  @override
+  String get mintyxInvalidHostKeyFingerprint =>
+      '请输入有效的 SHA256:... 指纹或 OpenSSH 主机公钥。';
+
+  @override
+  String get mintyxHostKeyTrustTitle => '验证 SSH 主机密钥';
+
+  @override
+  String mintyxHostKeyTrustDesc(
+    String endpoint,
+    String keyType,
+    String fingerprint,
+  ) {
+    return '首次连接到 $endpoint（$keyType）。发送密码或密钥前，请先与 VPS 控制台核对此 SHA-256 指纹：\n\n$fingerprint\n\n要信任此主机密钥并继续吗？';
+  }
+
+  @override
   String get mintyxHostKeyChangedTitle => 'SSH 主机密钥已变更';
 
   @override
@@ -8082,6 +8106,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mintyxErrorHostKeyChanged => '服务器 SSH 主机密钥已变更且未获确认。';
+
+  @override
+  String get mintyxErrorHostKeyUntrusted => '未信任服务器的 SSH 主机密钥。';
+
+  @override
+  String get mintyxErrorHostKeyMismatch => '服务器的 SSH 主机密钥与预期指纹不匹配。';
 
   @override
   String get mintyxErrorNeedsRoot => '该 SSH 用户无法通过 sudo 获取 root 权限。';
@@ -10465,4 +10495,201 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get addServerPanel => '连接已有的 Mintyx 面板';
+
+  @override
+  String get fingerprintGroupNetwork => '网络与代理';
+
+  @override
+  String get fingerprintGroupSecurity => '系统与安全';
+
+  @override
+  String get fingerprintHostsFile => 'Hosts 文件';
+
+  @override
+  String get fingerprintListeningPorts => '监听端口';
+
+  @override
+  String get fingerprintProxyEnv => '代理环境变量';
+
+  @override
+  String get fingerprintAdapterDns => '网卡与 DNS';
+
+  @override
+  String get fingerprintNtp => '时间同步';
+
+  @override
+  String get fingerprintRemoteAccess => '远程访问';
+
+  @override
+  String get fingerprintWindowsSecurity => 'Windows 安全';
+
+  @override
+  String get fingerprintWindowsLicense => '系统激活';
+
+  @override
+  String get fingerprintWindowsDevInsider => '开发者与预览版';
+
+  @override
+  String get fingerprintSecuritySoftware => '安全软件与注入';
+
+  @override
+  String get fingerprintAccountSession => '账户与权限';
+
+  @override
+  String get fingerprintHardwareProfile => '硬件与 TPM';
+
+  @override
+  String get fingerprintClean => '正常';
+
+  @override
+  String get fingerprintLocalPortOpen => '本地端口已开启';
+
+  @override
+  String fingerprintClockSkew(int seconds) {
+    return '偏差 $seconds 秒';
+  }
+
+  @override
+  String get fingerprintNtpOff => '未同步';
+
+  @override
+  String get fingerprintRemoteSession => '远程会话';
+
+  @override
+  String get fingerprintTestSigning => '测试签名已开启';
+
+  @override
+  String get fingerprintKernelDebug => '内核调试已开启';
+
+  @override
+  String get fingerprintCodeIntegrityOff => '代码完整性已关闭';
+
+  @override
+  String get fingerprintSecureBootOff => '安全启动未开启';
+
+  @override
+  String get fingerprintDefenderOff => 'Defender 未运行';
+
+  @override
+  String get fingerprintDefenderRtpOff => '实时保护已关闭';
+
+  @override
+  String get fingerprintDefenderTamperOff => '篡改保护已关闭';
+
+  @override
+  String fingerprintDefenderSigStale(int days) {
+    return '病毒库已过时 $days 天';
+  }
+
+  @override
+  String get fingerprintKmsDetected => '检测到 KMS';
+
+  @override
+  String get fingerprintWindowsUnactivated => '未激活';
+
+  @override
+  String get fingerprintDevMode => '开发者模式';
+
+  @override
+  String get fingerprintInsider => '预览体验计划';
+
+  @override
+  String get fingerprintBuiltinAdmin => '内置管理员';
+
+  @override
+  String get fingerprintUacDisabled => 'UAC 已关闭';
+
+  @override
+  String get fingerprintVmDetected => '虚拟机特征';
+
+  @override
+  String get fingerprintTpmMissing => '缺少 TPM 2.0';
+
+  @override
+  String get fingerprintVirtualDisplay => '虚拟显示器';
+
+  @override
+  String fingerprintUptimeHours(int hours) {
+    return '已运行 $hours 小时';
+  }
+
+  @override
+  String get fingerprintPowerBattery => '配有电池';
+
+  @override
+  String get fingerprintPowerAc => '仅电源供电';
+
+  @override
+  String get fingerprintOpenFolder => '打开文件夹';
+
+  @override
+  String get fingerprintListeningPortsCloseOwn => '关闭本地端口';
+
+  @override
+  String get fingerprintProxyEnvClear => '清除用户代理变量';
+
+  @override
+  String get fingerprintHostsTip =>
+      '系统 hosts 文件重定向了受监控的域名。请打开所在文件夹检查并清理不需要的条目。';
+
+  @override
+  String get fingerprintListeningPortsTip =>
+      '正在监听的代理、调试或远程访问端口对本机所有程序可见。隧道接管流量后，建议关闭不需要的本地端口。';
+
+  @override
+  String get fingerprintProxyEnvTip =>
+      '环境变量覆盖了本地工具的代理、TLS 或 AI 接口配置。请清理不再使用的用户代理变量或检查系统环境变量。';
+
+  @override
+  String get fingerprintAdapterDnsTip => '物理网卡配置了中国大陆 DNS 服务器，或同时存在多余的第三方虚拟网卡。';
+
+  @override
+  String get fingerprintNtpChinaTip =>
+      'Windows 时间同步指向中国大陆 NTP 服务器。建议在“日期和时间”设置中切换为 time.windows.com 等国际服务器。';
+
+  @override
+  String get fingerprintNtpOffTip =>
+      '系统时间同步未开启，或本机时钟与网络时间偏差超过 30 秒。请在“日期和时间”设置中立即同步。';
+
+  @override
+  String get fingerprintRemoteSessionTip =>
+      '高风险：当前会话通过远程桌面或其他远程协议运行，本机程序可以看到你不在本地控制台操作。';
+
+  @override
+  String get fingerprintRemoteAccessTip => '本机开启了远程桌面、OpenSSH、远程控制软件，或加入了企业域。';
+
+  @override
+  String get fingerprintWindowsSecurityTip =>
+      'Windows 核心安全防护被削弱或关闭。请检查安全启动、Windows 安全中心及代码完整性设置。';
+
+  @override
+  String get fingerprintWindowsLicenseTip =>
+      '系统配置了 KMS 激活服务器或未处于正版激活状态，请在系统设置的“激活”页面检查。';
+
+  @override
+  String get fingerprintWindowsDevInsiderTip =>
+      '系统启用了开发者模式或 Windows 预览体验计划，与普通消费级电脑特征不同。';
+
+  @override
+  String get fingerprintSecuritySoftwareTip =>
+      '检测到全局 DLL 注入钩子或第三方安全软件。它们会修改应用进程环境并留下明显特征。';
+
+  @override
+  String get fingerprintAccountSessionTip =>
+      '日常使用内置 Administrator 账户、关闭 UAC 或使用中文等 CJK 用户名，容易被本地环境检查识别。';
+
+  @override
+  String get fingerprintHardwareProfileTip =>
+      '检测到虚拟机特征、缺少 TPM 2.0 或仅使用虚拟/无头显示器，风控系统通常会更严格地审查虚拟化环境。';
+
+  @override
+  String get aiLockedWork => '锁屏后仍在运行';
+
+  @override
+  String get aiRemoteSessionWork => '在远程会话中运行';
+
+  @override
+  String aiMinutes(int count) {
+    return '$count 分钟';
+  }
 }

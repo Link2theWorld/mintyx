@@ -1,46 +1,34 @@
-use crate::edition::APP_EXECUTABLE;
-use crate::edition::PORT_KEY;
+use crate::edition::{APP_EXECUTABLE, WINDOWS_PIPE_NAME};
 use crate::service::hub::{
     beside_helper, ensure_core_sha256_configured, log_message, release_managed_core_on_shutdown,
     routes, serve_guard,
 };
-use crate::service::owner::{client_pid, same_image_path, same_sid, TcpConnection};
+use crate::service::owner::{same_image_path, same_sid};
+use crate::service::updater::SecurityDescriptor;
 
 use std::ffi::c_void;
 use std::future::Future;
 use std::io::{Error, Result as IoResult};
-use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
+use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::ptr::{null, null_mut};
+use std::ptr::null_mut;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::{Context, Poll};
 use std::time::Duration;
-use tokio::net::{TcpListener, TcpStream};
-use tokio::time::Sleep;
+use tokio::net::windows::named_pipe::{NamedPipeServer, PipeMode, ServerOptions};
 use tokio_stream::Stream;
-use windows_sys::Win32::Foundation::{
-    CloseHandle, LocalFree, ERROR_INSUFFICIENT_BUFFER, ERROR_SUCCESS, HANDLE, NO_ERROR,
-};
-use windows_sys::Win32::NetworkManagement::IpHelper::{
-    GetExtendedTcpTable, MIB_TCPTABLE_OWNER_PID, TCP_TABLE_OWNER_PID_ALL,
-};
+use windows_sys::Win32::Foundation::{CloseHandle, LocalFree, HANDLE};
 use windows_sys::Win32::Security::Authorization::ConvertSidToStringSidW;
-use windows_sys::Win32::Security::{GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER};
-use windows_sys::Win32::System::Registry::{
-    RegCloseKey, RegCreateKeyExW, RegDeleteKeyW, RegSetValueExW, HKEY, HKEY_LOCAL_MACHINE,
-    KEY_SET_VALUE, REG_DWORD, REG_OPTION_VOLATILE,
+use windows_sys::Win32::Security::{
+    GetTokenInformation, TokenUser, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER,
 };
+use windows_sys::Win32::System::Pipes::GetNamedPipeClientProcessId;
 use windows_sys::Win32::System::Threading::{
     OpenProcess, OpenProcessToken, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
     PROCESS_QUERY_LIMITED_INFORMATION,
 };
 
-const AF_INET: u32 = 2;
-/// In `PORT_KEY`: Hyper-V and WinNAT reserve ranges that can cover any fixed
-/// port. Only admins write that volatile key, and a reboot clears it.
-const PORT_VALUE: &str = "Port";
-const TABLE_ATTEMPTS: usize = 5;
 const ACCEPT_RETRY_DELAY: Duration = Duration::from_secs(1);
 const MAX_IMAGE_PATH: usize = 32_768;
 
@@ -50,7 +38,6 @@ pub(super) struct Handle(pub(super) HANDLE);
 
 impl Drop for Handle {
     fn drop(&mut self) {
-        // SAFETY: the handle came from a successful Open* call.
         unsafe {
             CloseHandle(self.0);
         }
@@ -70,7 +57,6 @@ pub fn process_sid(pid: u32) -> IoResult<String> {
 }
 
 fn process_account(process: &Handle) -> IoResult<String> {
-    // SAFETY: the token is owned by a Handle.
     unsafe {
         let mut token: HANDLE = 0;
         if OpenProcessToken(process.0, TOKEN_QUERY, &mut token) == 0 {
@@ -82,8 +68,6 @@ fn process_account(process: &Handle) -> IoResult<String> {
 }
 
 pub(super) fn token_sid(token: HANDLE) -> IoResult<String> {
-    // SAFETY: the caller owns the token; the u64 buffer gives the
-    // pointer-bearing TOKEN_USER the alignment it needs.
     unsafe {
         let mut length = 0u32;
         GetTokenInformation(token, TokenUser, null_mut(), 0, &mut length);
@@ -109,7 +93,6 @@ pub(super) fn token_sid(token: HANDLE) -> IoResult<String> {
 fn process_image(process: &Handle) -> IoResult<String> {
     let mut buffer = vec![0u16; MAX_IMAGE_PATH];
     let mut length = buffer.len() as u32;
-    // SAFETY: `length` is the buffer's capacity in UTF-16 units, which bounds the write.
     let status = unsafe {
         QueryFullProcessImageNameW(
             process.0,
@@ -148,61 +131,60 @@ pub(super) unsafe fn sid_to_string(sid: *mut c_void) -> IoResult<String> {
     Ok(value)
 }
 
-fn tcp_connections() -> IoResult<Vec<TcpConnection>> {
-    let mut size = 0u32;
-    for _ in 0..TABLE_ATTEMPTS {
-        let mut buffer = vec![0u32; (size as usize).div_ceil(4)];
-        let pointer = if buffer.is_empty() {
-            null_mut()
-        } else {
-            buffer.as_mut_ptr() as *mut c_void
-        };
-        let status = unsafe {
-            GetExtendedTcpTable(pointer, &mut size, 0, AF_INET, TCP_TABLE_OWNER_PID_ALL, 0)
-        };
-        match status {
-            NO_ERROR => return Ok(read_table(&buffer)),
-            ERROR_INSUFFICIENT_BUFFER => continue,
-            other => return Err(Error::from_raw_os_error(other as i32)),
-        }
-    }
-    Err(Error::other("the TCP table kept growing"))
+/// Reading and writing without FILE_CREATE_PIPE_INSTANCE, which GENERIC_WRITE
+/// brings along: with it the owner's programs could serve this pipe themselves.
+/// The app opens it with these rights by name (`helper_pipe/windows.rs`).
+const CLIENT_ACCESS: u32 = 0x0012_019b;
+
+fn owner_entry(owner_sid: &str) -> String {
+    format!("(A;;{CLIENT_ACCESS:#x};;;{owner_sid})")
 }
 
-fn read_table(buffer: &[u32]) -> Vec<TcpConnection> {
-    // SAFETY: a successful call left `dwNumEntries` rows in the buffer it was
-    // sized for.
+fn pipe_sddl(owner_sid: &str) -> String {
+    format!("D:P(A;;GA;;;SY)(A;;GA;;;BA){}", owner_entry(owner_sid))
+}
+
+fn create_pipe_instance(
+    pipe_name: &str,
+    owner_sid: &str,
+    first_instance: bool,
+) -> IoResult<NamedPipeServer> {
+    create_pipe(pipe_name, &pipe_sddl(owner_sid), first_instance)
+}
+
+fn create_pipe(pipe_name: &str, sddl: &str, first_instance: bool) -> IoResult<NamedPipeServer> {
+    let descriptor = SecurityDescriptor::parse(sddl)?;
+    let mut attributes = SECURITY_ATTRIBUTES {
+        nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+        lpSecurityDescriptor: descriptor.as_ptr(),
+        bInheritHandle: 0,
+    };
+    let mut options = ServerOptions::new();
+    options
+        .first_pipe_instance(first_instance)
+        .reject_remote_clients(true)
+        .pipe_mode(PipeMode::Byte);
     unsafe {
-        let table = &*(buffer.as_ptr() as *const MIB_TCPTABLE_OWNER_PID);
-        std::slice::from_raw_parts(table.table.as_ptr(), table.dwNumEntries as usize)
-            .iter()
-            .map(|row| TcpConnection {
-                local: socket_address(row.dwLocalAddr, row.dwLocalPort),
-                remote: socket_address(row.dwRemoteAddr, row.dwRemotePort),
-                pid: row.dwOwningPid,
-            })
-            .collect()
+        options.create_with_security_attributes_raw(
+            pipe_name,
+            (&mut attributes as *mut SECURITY_ATTRIBUTES).cast(),
+        )
     }
 }
 
-/// Network byte order, with the port in the low 16 bits.
-fn socket_address(address: u32, port: u32) -> SocketAddrV4 {
-    SocketAddrV4::new(
-        Ipv4Addr::from(u32::from_be(address)),
-        u16::from_be(port as u16),
-    )
+fn pipe_client_pid(server: &NamedPipeServer) -> IoResult<u32> {
+    let mut pid = 0u32;
+    if unsafe { GetNamedPipeClientProcessId(server.as_raw_handle() as HANDLE, &mut pid) } == 0 {
+        return Err(Error::last_os_error());
+    }
+    if pid == 0 {
+        return Err(Error::other("pipe client has no process ID"));
+    }
+    Ok(pid)
 }
 
-fn is_owner_connection(stream: &TcpStream, owner_sid: &str, app_image: &Path) -> bool {
-    let (Ok(SocketAddr::V4(client)), Ok(SocketAddr::V4(server))) =
-        (stream.peer_addr(), stream.local_addr())
-    else {
-        return false;
-    };
-    let Ok(connections) = tcp_connections() else {
-        return false;
-    };
-    let Some(pid) = client_pid(&connections, client, server) else {
+fn is_owner_pipe(server: &NamedPipeServer, owner_sid: &str, app_image: &Path) -> bool {
+    let Ok(pid) = pipe_client_pid(server) else {
         return false;
     };
     let Ok(process) = open_process(pid) else {
@@ -212,101 +194,102 @@ fn is_owner_connection(stream: &TcpStream, owner_sid: &str, app_image: &Path) ->
         && matches!(process_image(&process), Ok(image) if is_app_image(&image, app_image))
 }
 
-/// Loopback TCP has no peer credential, so the TCP table names the process
-/// holding the client end, and that process must run as the account the Helper
-/// was installed for and be the app installed beside it.
-struct AuthorizedIncoming {
-    listener: TcpListener,
+async fn wait_for_authorized_client(
+    mut server: NamedPipeServer,
+    pipe_name: String,
     owner_sid: String,
     app_image: PathBuf,
-    retry: Option<Pin<Box<Sleep>>>,
+) -> (NamedPipeServer, NamedPipeServer) {
+    loop {
+        match server.connect().await {
+            Ok(()) => {
+                let next = match create_pipe_instance(&pipe_name, &owner_sid, false) {
+                    Ok(next) => next,
+                    Err(error) => {
+                        log_message(format!(
+                            "Helper could not create the next pipe instance: {error}"
+                        ));
+                        let _ = server.disconnect();
+                        tokio::time::sleep(ACCEPT_RETRY_DELAY).await;
+                        continue;
+                    }
+                };
+                if is_owner_pipe(&server, &owner_sid, &app_image) {
+                    return (server, next);
+                }
+                if !REJECTION_LOGGED.swap(true, Ordering::Relaxed) {
+                    log_message(
+                        "Helper refused a connection from a process other than its owner's app"
+                            .to_string(),
+                    );
+                }
+                let _ = server.disconnect();
+                drop(server);
+                server = next;
+            }
+            Err(error) => {
+                log_message(format!("Helper could not accept a connection: {error}"));
+                tokio::time::sleep(ACCEPT_RETRY_DELAY).await;
+                match create_pipe_instance(&pipe_name, &owner_sid, false) {
+                    Ok(replacement) => {
+                        drop(server);
+                        server = replacement;
+                    }
+                    Err(create_error) => {
+                        log_message(format!(
+                            "Helper could not recreate the pipe instance: {create_error}"
+                        ));
+                    }
+                }
+            }
+        }
+    }
 }
 
-impl Stream for AuthorizedIncoming {
-    type Item = IoResult<TcpStream>;
+struct AuthorizedPipeIncoming {
+    pipe_name: String,
+    owner_sid: String,
+    app_image: PathBuf,
+    pending: Pin<Box<dyn Future<Output = (NamedPipeServer, NamedPipeServer)> + Send>>,
+}
 
-    /// hyper ends the whole server on an accept error, so retry after a pause.
+impl AuthorizedPipeIncoming {
+    fn new(
+        initial: NamedPipeServer,
+        pipe_name: String,
+        owner_sid: String,
+        app_image: PathBuf,
+    ) -> Self {
+        let pending = Box::pin(wait_for_authorized_client(
+            initial,
+            pipe_name.clone(),
+            owner_sid.clone(),
+            app_image.clone(),
+        ));
+        Self {
+            pipe_name,
+            owner_sid,
+            app_image,
+            pending,
+        }
+    }
+}
+
+impl Stream for AuthorizedPipeIncoming {
+    type Item = IoResult<NamedPipeServer>;
+
     fn poll_next(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Option<Self::Item>> {
-        loop {
-            if let Some(retry) = self.retry.as_mut() {
-                match retry.as_mut().poll(context) {
-                    Poll::Ready(()) => self.retry = None,
-                    Poll::Pending => return Poll::Pending,
-                }
+        match self.pending.as_mut().poll(context) {
+            Poll::Ready((connected, next)) => {
+                self.pending = Box::pin(wait_for_authorized_client(
+                    next,
+                    self.pipe_name.clone(),
+                    self.owner_sid.clone(),
+                    self.app_image.clone(),
+                ));
+                Poll::Ready(Some(Ok(connected)))
             }
-            match self.listener.poll_accept(context) {
-                Poll::Ready(Ok((stream, _))) => {
-                    if is_owner_connection(&stream, &self.owner_sid, &self.app_image) {
-                        return Poll::Ready(Some(Ok(stream)));
-                    }
-                    if !REJECTION_LOGGED.swap(true, Ordering::Relaxed) {
-                        log_message(
-                            "Helper refused a connection from a process other than its owner's app"
-                                .to_string(),
-                        );
-                    }
-                }
-                Poll::Ready(Err(error)) => {
-                    log_message(format!("Helper could not accept a connection: {error}"));
-                    self.retry = Some(Box::pin(tokio::time::sleep(ACCEPT_RETRY_DELAY)));
-                }
-                Poll::Pending => return Poll::Pending,
-            }
-        }
-    }
-}
-
-fn wide(value: &str) -> Vec<u16> {
-    value.encode_utf16().chain(std::iter::once(0)).collect()
-}
-
-struct PublishedPort;
-
-impl PublishedPort {
-    fn publish(port: u16) -> IoResult<Self> {
-        let key_path = wide(PORT_KEY);
-        let value_name = wide(PORT_VALUE);
-        let data = u32::from(port).to_le_bytes();
-        // SAFETY: the buffers outlive the calls, and the opened key is closed.
-        let status = unsafe {
-            let mut key: HKEY = 0;
-            let status = RegCreateKeyExW(
-                HKEY_LOCAL_MACHINE,
-                key_path.as_ptr(),
-                0,
-                null(),
-                REG_OPTION_VOLATILE,
-                KEY_SET_VALUE,
-                null(),
-                &mut key,
-                null_mut(),
-            );
-            if status != ERROR_SUCCESS {
-                return Err(Error::from_raw_os_error(status as i32));
-            }
-            let status = RegSetValueExW(
-                key,
-                value_name.as_ptr(),
-                0,
-                REG_DWORD,
-                data.as_ptr(),
-                data.len() as u32,
-            );
-            RegCloseKey(key);
-            status
-        };
-        if status != ERROR_SUCCESS {
-            return Err(Error::from_raw_os_error(status as i32));
-        }
-        Ok(Self)
-    }
-}
-
-impl Drop for PublishedPort {
-    fn drop(&mut self) {
-        let key_path = wide(PORT_KEY);
-        unsafe {
-            RegDeleteKeyW(HKEY_LOCAL_MACHINE, key_path.as_ptr());
+            Poll::Pending => Poll::Pending,
         }
     }
 }
@@ -323,28 +306,15 @@ where
     ensure_core_sha256_configured()?;
     let app_image = beside_helper(APP_EXECUTABLE)
         .map_err(|error| anyhow::anyhow!("locate the app beside the helper: {error}"))?;
-
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
-        .await
-        .map_err(|error| anyhow::anyhow!("bind helper server: {error}"))?;
-    let port = listener
-        .local_addr()
-        .map_err(|error| anyhow::anyhow!("read helper server port: {error}"))?
-        .port();
-    let published = PublishedPort::publish(port)
-        .map_err(|error| anyhow::anyhow!("publish helper server port: {error}"))?;
+    let initial = create_pipe_instance(WINDOWS_PIPE_NAME, &owner_sid, true)
+        .map_err(|error| anyhow::anyhow!("bind helper pipe {WINDOWS_PIPE_NAME}: {error}"))?;
     serve_guard();
     on_started()?;
-    let incoming = AuthorizedIncoming {
-        listener,
-        owner_sid,
-        app_image,
-        retry: None,
-    };
+    let incoming =
+        AuthorizedPipeIncoming::new(initial, WINDOWS_PIPE_NAME.to_string(), owner_sid, app_image);
     warp::serve(routes())
         .serve_incoming_with_graceful_shutdown(incoming, shutdown)
         .await;
-    drop(published);
     release_managed_core_on_shutdown();
 
     Ok(())
@@ -353,28 +323,35 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn v4(address: SocketAddr) -> SocketAddrV4 {
-        match address {
-            SocketAddr::V4(address) => address,
-            SocketAddr::V6(_) => panic!("expected an IPv4 address"),
-        }
-    }
+    use tokio::net::windows::named_pipe::ClientOptions;
 
     #[test]
-    fn the_tcp_table_names_this_process_on_its_own_loopback_connection() {
-        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-        let server = v4(listener.local_addr().unwrap());
-        let client = std::net::TcpStream::connect(server).unwrap();
-        let _accepted = listener.accept().unwrap();
-        let client = v4(client.local_addr().unwrap());
-
-        let connections = tcp_connections().unwrap();
-
+    fn pipe_sddl_grants_system_admins_and_owner_only() {
+        let sddl = pipe_sddl("S-1-5-21-1-2-3-1001");
         assert_eq!(
-            client_pid(&connections, client, server),
-            Some(std::process::id())
+            sddl,
+            "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x12019b;;;S-1-5-21-1-2-3-1001)"
         );
+        assert!(SecurityDescriptor::parse(&sddl).is_ok());
+    }
+
+    /// The tests run as an administrator, so the owner's entry stands alone here.
+    #[tokio::test]
+    async fn the_owner_may_talk_to_the_pipe_but_not_serve_it() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let owner = process_sid(std::process::id()).unwrap();
+        let sddl = format!("D:P{}", owner_entry(&owner));
+        let pipe_name = format!(r"\\.\pipe\MyntraHelperOwnerTest_{}", std::process::id());
+        let server = create_pipe(&pipe_name, &sddl, true).unwrap();
+
+        let refused = create_pipe(&pipe_name, &sddl, false).unwrap_err();
+        assert_eq!(refused.kind(), std::io::ErrorKind::PermissionDenied);
+        let _client = std::fs::OpenOptions::new()
+            .access_mode(CLIENT_ACCESS)
+            .open(&pipe_name)
+            .unwrap();
+        server.connect().await.unwrap();
     }
 
     #[test]
@@ -399,19 +376,17 @@ mod tests {
 
     #[tokio::test]
     async fn admits_only_the_owners_app() {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
-        let _client = std::net::TcpStream::connect(listener.local_addr().unwrap()).unwrap();
-        let (accepted, _) = listener.accept().await.unwrap();
         let owner = process_sid(std::process::id()).unwrap();
+        let pipe_name = format!(r"\\.\pipe\MyntraHelperPeerTest_{}", std::process::id());
+        let server = create_pipe_instance(&pipe_name, &owner, true).unwrap();
+        let _client = ClientOptions::new().open(&pipe_name).unwrap();
+        server.connect().await.unwrap();
         let own_image = std::env::current_exe().unwrap();
         let app_image = beside_helper(APP_EXECUTABLE).unwrap();
 
-        assert!(is_owner_connection(&accepted, &owner, &own_image));
-        assert!(!is_owner_connection(
-            &accepted,
-            "S-1-5-21-1-2-3-1001",
-            &own_image
-        ));
-        assert!(!is_owner_connection(&accepted, &owner, &app_image));
+        assert_eq!(pipe_client_pid(&server).unwrap(), std::process::id());
+        assert!(is_owner_pipe(&server, &owner, &own_image));
+        assert!(!is_owner_pipe(&server, "S-1-5-21-1-2-3-1001", &own_image));
+        assert!(!is_owner_pipe(&server, &owner, &app_image));
     }
 }

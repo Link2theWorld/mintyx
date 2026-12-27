@@ -83,4 +83,67 @@ void main() {
     }
     expect(work.recent(now), isNull);
   });
+
+  group('LockedWork', () {
+    late LockedWork locked;
+
+    setUp(() {
+      locked = LockedWork();
+      now = start;
+    });
+
+    void step(
+      int minutes, {
+      required bool isLocked,
+      List<AiVendor> working = const [AiVendor.claude],
+    }) {
+      for (var i = 0; i < minutes; i++) {
+        now = now.add(const Duration(minutes: 1));
+        locked.look(now: now, isScreenLocked: isLocked, working: working);
+      }
+    }
+
+    test('says nothing while unlocked or locked for less than 10 minutes', () {
+      step(30, isLocked: false);
+      step(9, isLocked: true);
+      expect(locked.recent(now), isNull);
+    });
+
+    test('reports work after 10 minutes locked and remembers after unlock', () {
+      step(1, isLocked: false);
+      step(12, isLocked: true);
+      expect(locked.recent(now), (
+        vendor: AiVendor.claude,
+        span: const Duration(minutes: 12),
+      ));
+
+      step(30, isLocked: false);
+      expect(locked.recent(now), (
+        vendor: AiVendor.claude,
+        span: const Duration(minutes: 12),
+      ));
+
+      now = now.add(const Duration(hours: 24));
+      expect(locked.recent(now), isNull);
+    });
+
+    test('ignores sleep gaps beyond 3 minutes and picks longest vendor', () {
+      step(1, isLocked: false);
+      step(10, isLocked: true);
+      now = now.add(const Duration(hours: 2));
+      step(5, isLocked: true, working: const [AiVendor.claude, AiVendor.codex]);
+      expect(locked.recent(now), (
+        vendor: AiVendor.claude,
+        span: const Duration(minutes: 14),
+      ));
+    });
+
+    test('a newer locked stretch replaces an earlier one', () {
+      step(1, isLocked: false);
+      step(25, isLocked: true, working: const [AiVendor.claude]);
+      step(5, isLocked: false);
+      step(12, isLocked: true, working: const [AiVendor.codex]);
+      expect(locked.recent(now)?.vendor, AiVendor.codex);
+    });
+  });
 }

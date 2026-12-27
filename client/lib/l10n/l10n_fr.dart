@@ -5026,6 +5026,11 @@ class AppLocalizationsFr extends AppLocalizations {
       'Impossible d\'utiliser le magasin d\'identifiants du système';
 
   @override
+  String profileSecretUnavailable(Object label) {
+    return 'Le lien de « $label » est conservé dans le magasin d\'identifiants du système, qui n\'a pas pu être lu. Déverrouillez-le et réessayez, ou saisissez à nouveau le lien dans la modification.';
+  }
+
+  @override
   String get panelUnreachable => 'Injoignable';
 
   @override
@@ -8675,6 +8680,26 @@ class AppLocalizationsFr extends AppLocalizations {
       'Collez ou importez une clé privée SSH.';
 
   @override
+  String get mintyxExpectedHostKeyHint =>
+      'Clé d’hôte SSH ou empreinte SHA256 attendue (facultatif)';
+
+  @override
+  String get mintyxInvalidHostKeyFingerprint =>
+      'Saisissez une empreinte SHA256:... ou une clé publique OpenSSH valide.';
+
+  @override
+  String get mintyxHostKeyTrustTitle => 'Vérifier la clé d’hôte SSH';
+
+  @override
+  String mintyxHostKeyTrustDesc(
+    String endpoint,
+    String keyType,
+    String fingerprint,
+  ) {
+    return 'Première connexion à $endpoint ($keyType). Comparez cette empreinte SHA-256 avec la console de votre VPS avant d’envoyer vos identifiants :\n\n$fingerprint\n\nFaire confiance à cette clé d’hôte et continuer ?';
+  }
+
+  @override
   String get mintyxHostKeyChangedTitle => 'Clé d’hôte SSH modifiée';
 
   @override
@@ -8823,6 +8848,14 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get mintyxErrorHostKeyChanged =>
       'La clé d’hôte SSH du serveur a changé et n’a pas été acceptée.';
+
+  @override
+  String get mintyxErrorHostKeyUntrusted =>
+      'La clé d’hôte SSH du serveur n’a pas été approuvée.';
+
+  @override
+  String get mintyxErrorHostKeyMismatch =>
+      'La clé d’hôte SSH du serveur ne correspond pas à l’empreinte attendue.';
 
   @override
   String get mintyxErrorNeedsRoot =>
@@ -11437,4 +11470,205 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get addServerPanel => 'Connecter un panneau Mintyx existant';
+
+  @override
+  String get fingerprintGroupNetwork => 'Réseau et proxy';
+
+  @override
+  String get fingerprintGroupSecurity => 'Système et sécurité';
+
+  @override
+  String get fingerprintHostsFile => 'Fichier hosts';
+
+  @override
+  String get fingerprintListeningPorts => 'Ports en écoute';
+
+  @override
+  String get fingerprintProxyEnv => 'Variables de proxy';
+
+  @override
+  String get fingerprintAdapterDns => 'Carte et DNS';
+
+  @override
+  String get fingerprintNtp => 'Synchronisation horaire';
+
+  @override
+  String get fingerprintRemoteAccess => 'Accès à distance';
+
+  @override
+  String get fingerprintWindowsSecurity => 'Sécurité Windows';
+
+  @override
+  String get fingerprintWindowsLicense => 'Activation Windows';
+
+  @override
+  String get fingerprintWindowsDevInsider => 'Développeur et Insider';
+
+  @override
+  String get fingerprintSecuritySoftware => 'Logiciels de sécurité';
+
+  @override
+  String get fingerprintAccountSession => 'Compte et UAC';
+
+  @override
+  String get fingerprintHardwareProfile => 'Matériel et TPM';
+
+  @override
+  String get fingerprintClean => 'Conforme';
+
+  @override
+  String get fingerprintLocalPortOpen => 'Port local ouvert';
+
+  @override
+  String fingerprintClockSkew(int seconds) {
+    return 'Écart de $seconds s';
+  }
+
+  @override
+  String get fingerprintNtpOff => 'Non synchronisé';
+
+  @override
+  String get fingerprintRemoteSession => 'Session à distance';
+
+  @override
+  String get fingerprintTestSigning => 'Signature de test active';
+
+  @override
+  String get fingerprintKernelDebug => 'Débogage noyau actif';
+
+  @override
+  String get fingerprintCodeIntegrityOff => 'Intégrité du code désactivée';
+
+  @override
+  String get fingerprintSecureBootOff => 'Démarrage sécurisé désactivé';
+
+  @override
+  String get fingerprintDefenderOff => 'Defender arrêté';
+
+  @override
+  String get fingerprintDefenderRtpOff => 'Protection temps réel désactivée';
+
+  @override
+  String get fingerprintDefenderTamperOff =>
+      'Protection contre les falsifications désactivée';
+
+  @override
+  String fingerprintDefenderSigStale(int days) {
+    return 'Signatures vieilles de $days j';
+  }
+
+  @override
+  String get fingerprintKmsDetected => 'KMS configuré';
+
+  @override
+  String get fingerprintWindowsUnactivated => 'Non activé';
+
+  @override
+  String get fingerprintDevMode => 'Mode développeur';
+
+  @override
+  String get fingerprintInsider => 'Insider Preview';
+
+  @override
+  String get fingerprintBuiltinAdmin => 'Administrateur intégré';
+
+  @override
+  String get fingerprintUacDisabled => 'UAC désactivé';
+
+  @override
+  String get fingerprintVmDetected => 'Machine virtuelle';
+
+  @override
+  String get fingerprintTpmMissing => 'TPM 2.0 absent';
+
+  @override
+  String get fingerprintVirtualDisplay => 'Écran virtuel';
+
+  @override
+  String fingerprintUptimeHours(int hours) {
+    return 'Actif $hours h';
+  }
+
+  @override
+  String get fingerprintPowerBattery => 'Batterie présente';
+
+  @override
+  String get fingerprintPowerAc => 'Secteur uniquement';
+
+  @override
+  String get fingerprintOpenFolder => 'Ouvrir le dossier';
+
+  @override
+  String get fingerprintListeningPortsCloseOwn => 'Fermer le port local';
+
+  @override
+  String get fingerprintProxyEnvClear =>
+      'Supprimer les variables proxy utilisateur';
+
+  @override
+  String get fingerprintHostsTip =>
+      'Le fichier hosts système redirige des domaines surveillés. Ouvrez le dossier pour vérifier et supprimer les entrées inutiles.';
+
+  @override
+  String get fingerprintListeningPortsTip =>
+      'Les ports en écoute de proxy, de débogage ou d’accès distant sont visibles par tous les programmes. Fermez ceux dont vous n’avez pas besoin lorsque le tunnel gère le trafic.';
+
+  @override
+  String get fingerprintProxyEnvTip =>
+      'Des variables d’environnement modifient le proxy, TLS ou l’API IA des outils locaux. Supprimez les variables proxy utilisateur inutiles ou vérifiez celles du système.';
+
+  @override
+  String get fingerprintAdapterDnsTip =>
+      'Une carte physique utilise un DNS de Chine continentale ou une carte virtuelle VPN/proxy supplémentaire est active en parallèle du tunnel.';
+
+  @override
+  String get fingerprintNtpChinaTip =>
+      'La synchronisation horaire Windows pointe vers un serveur NTP de Chine continentale. Passez à un serveur mondial comme time.windows.com dans Date et heure.';
+
+  @override
+  String get fingerprintNtpOffTip =>
+      'La synchronisation horaire est désactivée ou l’horloge diffère de plus de 30 secondes de l’heure réseau. Synchronisez-la dans Date et heure.';
+
+  @override
+  String get fingerprintRemoteSessionTip =>
+      'Risque élevé : cette session passe par le Bureau à distance ou un autre protocole distant. Les programmes voient que vous n’êtes pas sur la console locale.';
+
+  @override
+  String get fingerprintRemoteAccessTip =>
+      'Le Bureau à distance, OpenSSH, un outil de contrôle à distance ou une jonction de domaine d’entreprise est actif sur cet ordinateur.';
+
+  @override
+  String get fingerprintWindowsSecurityTip =>
+      'Des protections essentielles de Windows sont affaiblies ou désactivées. Vérifiez le démarrage sécurisé, Sécurité Windows et l’intégrité du code.';
+
+  @override
+  String get fingerprintWindowsLicenseTip =>
+      'Windows utilise un serveur d’activation KMS ou n’est pas authentiquement activé. Vérifiez Activation dans les paramètres système.';
+
+  @override
+  String get fingerprintWindowsDevInsiderTip =>
+      'Le mode développeur ou Windows Insider Preview est activé. Ces canaux non standard se distinguent d’un PC grand public classique.';
+
+  @override
+  String get fingerprintSecuritySoftwareTip =>
+      'Un hook DLL global ou une suite de sécurité tierce a été détecté. Ils modifient les processus applicatifs et se font remarquer.';
+
+  @override
+  String get fingerprintAccountSessionTip =>
+      'Utiliser quotidiennement le compte Administrateur intégré, désactiver l’UAC ou employer un nom d’utilisateur CJK ressort lors des vérifications locales.';
+
+  @override
+  String get fingerprintHardwareProfileTip =>
+      'Des indices de machine virtuelle, l’absence de TPM 2.0 ou un écran virtuel/sans moniteur ont été détectés. Les environnements virtualisés sont évalués plus strictement.';
+
+  @override
+  String get aiLockedWork => 'A continué de tourner écran verrouillé';
+
+  @override
+  String get aiRemoteSessionWork => 'En cours dans une session à distance';
+
+  @override
+  String aiMinutes(int count) {
+    return '$count min';
+  }
 }

@@ -2,11 +2,14 @@ import 'dart:async';
 
 import 'package:collection/collection.dart';
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/common/profile_secrets.dart';
 import 'package:fl_clash/database/database.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:prism_ui/banner.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+
+export 'package:fl_clash/common/profile_secrets.dart';
 
 part 'generated/database.g.dart';
 
@@ -158,18 +161,64 @@ class Profiles extends _$Profiles {
   List<Profile> build() {
     ref.listen(profilesStreamProvider, (_, next) {
       if (_writes.admit()) {
-        state = next.value ?? [];
+        _applyRows(next.value ?? []);
       }
     });
-    return ref.read(profilesStreamProvider).value ?? [];
+    final initial = ref.read(profilesStreamProvider).value ?? [];
+    final secrets = ref.read(profileSecretsProvider);
+    if (secrets.hasUncachedSentinel(initial)) {
+      unawaited(_hydrateAndApply(initial));
+    }
+    return secrets.hydrateSync(initial);
+  }
+
+  void _applyRows(List<Profile> rows) {
+    final secrets = ref.read(profileSecretsProvider);
+    if (!secrets.hasUncachedSentinel(rows)) {
+      state = secrets.hydrateSync(rows);
+      return;
+    }
+    unawaited(_hydrateAndApply(rows));
+  }
+
+  Future<void> _hydrateAndApply(List<Profile> rows) async {
+    final since = _writes.started;
+    try {
+      final hydrated = await ref.read(profileSecretsProvider).hydrate(rows);
+      if (!ref.mounted) {
+        return;
+      }
+      if (_writes.admit(since: since)) {
+        state = hydrated;
+      } else if (_writes.idle) {
+        _reread();
+      }
+    } catch (error, stackTrace) {
+      _reportReread(error, stackTrace);
+    }
   }
 
   void _reread() {
-    database.profilesDao.query().get().then((rows) {
-      if (ref.mounted && _writes.admit()) {
-        state = rows;
-      }
-    }, onError: _reportReread);
+    final since = _writes.started;
+    unawaited(
+      database.profilesDao
+          .query()
+          .get()
+          .then((rows) async {
+            final hydrated = await ref
+                .read(profileSecretsProvider)
+                .hydrate(rows);
+            if (!ref.mounted) {
+              return;
+            }
+            if (_writes.admit(since: since)) {
+              state = hydrated;
+            } else if (_writes.idle) {
+              _reread();
+            }
+          })
+          .catchError(_reportReread),
+    );
   }
 
   void _optimistic(List<Profile> next, FutureOr<void> Function() action) {
@@ -189,9 +238,11 @@ class Profiles extends _$Profiles {
   }
 
   Future<void> _putLatest(Iterable<int> ids) async {
+    final secrets = ref.read(profileSecretsProvider);
     for (final id in ids) {
       if (state.getProfile(id) case final profile?) {
-        await database.profiles.put(profile.toCompanion());
+        final scrubbed = await secrets.prepareForDb(profile);
+        await database.profiles.put(scrubbed.toCompanion());
       }
     }
   }
@@ -210,6 +261,33 @@ class Profiles extends _$Profiles {
       ),
     );
   }
+
+  /// [profile] with the link and key an earlier read of the store left out.
+  /// Throws [ProfileSecretUnavailableException] when they still cannot be read.
+  Future<Profile> recoverSecrets(Profile profile) async {
+    final recovered = await ref.read(profileSecretsProvider).recover(profile);
+    if (recovered == profile || !ref.mounted) {
+      return recovered;
+    }
+    state = [
+      for (final item in state)
+        if (item.id == profile.id)
+          item.copyWith(
+            url: recovered.url,
+            ageSecretKey: recovered.ageSecretKey,
+          )
+        else
+          item,
+    ];
+    return recovered;
+  }
+
+  /// Runs behind the writes already queued, so none puts a sentinel back.
+  Future<void> exposeSecrets() =>
+      _serial(() => ref.read(profileSecretsProvider).exposeSecrets(database));
+
+  Future<void> concealSecrets() =>
+      _serial(() => ref.read(profileSecretsProvider).concealSecrets(database));
 
   Profile labeled(Profile profile) => state.optimizeLabel(profile);
 
@@ -271,6 +349,7 @@ class Profiles extends _$Profiles {
         await _serial(
           () => database.transaction(() async {
             final changes = await body();
+            final secrets = ref.read(profileSecretsProvider);
             final current = state;
             final next = [
               for (final item in current) changes[item.id]?.call(item) ?? item,
@@ -279,16 +358,19 @@ class Profiles extends _$Profiles {
             state = next;
             for (final (index, item) in next.indexed) {
               if (item != current[index]) {
-                await database.profiles.put(item.toCompanion());
+                final scrubbed = await secrets.prepareForDb(item);
+                await database.profiles.put(scrubbed.toCompanion());
               }
             }
             for (final MapEntry(key: id, value: change) in changes.entries) {
               if (current.getProfile(id) != null) {
                 continue;
               }
-              if (await database.profilesDao.get(id) case final row?) {
+              if (await database.profilesDao.get(id) case final raw?) {
+                final row = (await secrets.hydrate([raw])).single;
                 if (change(row) case final changed when changed != row) {
-                  await database.profiles.put(changed.toCompanion());
+                  final scrubbed = await secrets.prepareForDb(changed);
+                  await database.profiles.put(scrubbed.toCompanion());
                 }
               }
             }
@@ -309,7 +391,10 @@ class Profiles extends _$Profiles {
   Future<void> del(int id) {
     return _optimisticAsync(
       state.where((e) => e.id != id).toList(),
-      () => _serial(() => database.deleteProfile(id)),
+      () => _serial(() async {
+        await database.deleteProfile(id);
+        await ref.read(profileSecretsProvider).delete(id);
+      }),
     );
   }
 

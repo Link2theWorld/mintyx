@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:fl_clash/common/ai_software.dart';
 import 'package:fl_clash/common/ai_talks.dart';
+import 'package:fl_clash/common/host_diagnostics.dart';
 import 'package:fl_clash/core/event.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
@@ -150,6 +151,44 @@ void main() {
       await pumpEventQueue();
       expect(coreEventManager.hasListeners, isFalse);
       expect(container.read(aiActivityStateProvider).isAbsent, isTrue);
+    });
+
+    testWidgets('tracks remote session and degrades on session read failure', (
+      tester,
+    ) async {
+      var session = const SessionActivity(isRemoteSession: true);
+      var fail = false;
+      final container = ProviderContainer(
+        overrides: [
+          aiMachineReaderProvider.overrideWithValue(
+            () async => const AiMachine(
+              talks: {
+                AiVendor.claude: (talks: 1, subtasks: 0),
+                AiVendor.codex: (talks: 3, subtasks: 0),
+              },
+            ),
+          ),
+          userIdleReaderProvider.overrideWithValue(() => null),
+          sessionActivityReaderProvider.overrideWithValue(
+            () async => fail ? throw StateError('session err') : session,
+          ),
+        ],
+      );
+      container.read(aiActivityStateProvider.notifier).watch();
+      await tester.pump();
+      expect(
+        container.read(aiActivityStateProvider).remoteSession,
+        AiVendor.codex,
+      );
+
+      session = const SessionActivity();
+      await tester.pump(const Duration(seconds: 5));
+      expect(container.read(aiActivityStateProvider).remoteSession, isNull);
+
+      fail = true;
+      await tester.pump(const Duration(seconds: 5));
+      expect(container.read(aiActivityStateProvider).most, 3);
+      container.dispose();
     });
   });
 }

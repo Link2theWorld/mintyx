@@ -49,6 +49,16 @@ impl IpcServer {
     }
 
     #[frb(sync)]
+    pub fn expect_peer_pid_pending(&self) {
+        self.server.expect_peer_pid_pending();
+    }
+
+    #[frb(sync)]
+    pub fn set_expected_pid(&self, pid: Option<u32>) {
+        self.server.set_expected_pid(pid);
+    }
+
+    #[frb(sync)]
     pub fn send(&self, message: Vec<u8>) -> Result<(), String> {
         self.server
             .send(&message)

@@ -51,6 +51,11 @@ class RustBuilder {
         checkoutDir: rootDir,
         toolchainDir: _helperPath,
         targetTriple: triple,
+        // The installer runs the Helper by itself, before the C++ runtime that
+        // ships beside it is in place.
+        rustflags: [
+          if (triple.endsWith('-msvc')) '-Ctarget-feature=+crt-static',
+        ],
       ),
     };
 

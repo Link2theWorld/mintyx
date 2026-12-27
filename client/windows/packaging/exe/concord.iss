@@ -27,6 +27,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Code]
 const
+  FileAttributeReparsePoint = $400;
   HelperServiceKey = 'SYSTEM\CurrentControlSet\Services\MyntraConcordHelper';
   StandardServiceKey = 'SYSTEM\CurrentControlSet\Services\MyntraHelperService';
   HelperOwnerFlag = ' --owner-sid ';
@@ -56,17 +57,86 @@ var
   User: String;
 begin
   User := ExpandConstant('{param:updatefor|}');
-  Result := (UpdatingAppPid > 0) and (User <> '') and (CompareText(User, GetUserNameString) = 0);
+  Result := (UpdatingAppPid > 0) and (User <> '') and
+    (CompareText(User, GetUserNameString) = 0) and
+    (ExpandConstant('{param:relaunch|}') = '');
+end;
+
+function IsReparsePoint(Path: String): Boolean;
+var
+  Found: TFindRec;
+begin
+  Result := False;
+  if FindFirst(RemoveBackslashUnlessRoot(Path), Found) then
+  begin
+    Result := (Found.Attributes and FileAttributeReparsePoint) <> 0;
+    FindClose(Found);
+  end;
+end;
+
+function QuoteDirArg(Dir: String): String;
+begin
+  Dir := RemoveBackslashUnlessRoot(Dir);
+  if (Length(Dir) > 0) and (Dir[Length(Dir)] = '\') then
+    Dir := Dir + '\';
+  Result := '"' + Dir + '"';
+end;
+
+function TempHelperPath: String;
+begin
+  Result := ExpandConstant('{tmp}\MyntraConcordHelper.exe');
+  if not FileExists(Result) then
+    ExtractTemporaryFile('MyntraConcordHelper.exe');
+end;
+
+function RunTempHelper(Arguments: String): Boolean;
+var
+  ResultCode: Integer;
+begin
+  Result := Exec(TempHelperPath, Arguments, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0);
+end;
+
+// Without a handler of ours, Inno Setup 6.7.1 shows the Helper's console.
+procedure LogHelperOutput(const S: String; const Error, FirstLine: Boolean);
+begin
+  Log(S);
+end;
+
+function HelperTrustsDir(Dir: String): Boolean;
+var
+  ResultCode: Integer;
+begin
+  Result := False;
+  try
+    Result := ExecAndLogOutput(TempHelperPath, 'check-install-dir ' + QuoteDirArg(Dir), '',
+      SW_HIDE, ewWaitUntilTerminated, ResultCode, @LogHelperOutput) and (ResultCode = 0);
+    Log(Format('The Helper checked %s: %d', [Dir, ResultCode]));
+  except
+    Log('The Helper could not check ' + Dir + ': ' + GetExceptionMessage);
+  end;
+end;
+
+// The Helper refuses to register from such a folder on its own, so this only
+// says it in time. An update has to go where the app already is.
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  if (CurPageID = wpSelectDir) and not HelperTrustsDir(WizardDirValue) then
+    Result := SuppressibleMsgBox(
+      'Other accounts on this computer can change this folder, so TUN mode and the kill switch will not work from it.' + #13#10#13#10 +
+      'To use them, choose Program Files or a folder only administrators can change. Install here anyway?',
+      mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDYES) = IDYES;
 end;
 
 function RunHelper(Arguments: String): Boolean;
 var
-  HelperPath: String;
+  AppDir, HelperPath: String;
   ResultCode: Integer;
 begin
+  AppDir := ExpandConstant('{app}');
   HelperPath := ExpandConstant('{app}\MyntraConcordHelper.exe');
   Result := False;
-  if FileExists(HelperPath) then
+  if not IsReparsePoint(AppDir) and FileExists(HelperPath) and not IsReparsePoint(HelperPath) then
     Result := Exec(HelperPath, Arguments, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
@@ -131,7 +201,7 @@ begin
   if Result <> '' then
     Exit;
   HelperOwnerSid := ReadHelperOwnerSid;
-  HelperUnregistered := RunHelper('uninstall');
+  HelperUnregistered := RunTempHelper('uninstall');
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -147,10 +217,26 @@ begin
     RestoreHelperService;
 end;
 
+procedure RemoveUpdateStore;
+var
+  Dir: String;
+begin
+  Dir := ExpandConstant('{commonappdata}\Myntra Concord');
+  if IsReparsePoint(Dir) or IsReparsePoint(Dir + '\Update') then
+    Exit;
+  DelTree(Dir + '\Update', True, True, True);
+  RemoveDir(Dir);
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   ResultCode: Integer;
 begin
+  if CurUninstallStep = usPostUninstall then
+  begin
+    RemoveUpdateStore;
+    Exit;
+  end;
   if CurUninstallStep <> usUninstall then
     Exit;
   RunHelper('uninstall');
@@ -177,7 +263,11 @@ begin
 end;
 
 [Files]
-Source: "{{SOURCE_DIR}}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{{SOURCE_DIR}}\MyntraConcordHelper.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{{SOURCE_DIR}}\*"; DestDir: "{app}"; Excludes: "MyntraConcordHelper.exe"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Registry]
+Root: HKLM; Subkey: "SOFTWARE\Link2theWorld\Myntra Concord"; ValueType: string; ValueName: "ReleaseVersion"; ValueData: "{{RELEASE_VERSION}}"; Flags: uninsdeletevalue uninsdeletekeyifempty
 
 [Icons]
 Name: "{autoprograms}\{{DISPLAY_NAME}}"; Filename: "{app}\{{EXECUTABLE_NAME}}"

@@ -56,6 +56,8 @@ extension FingerprintGroupLabel on FingerprintGroup {
     FingerprintGroup.exposure => l.fingerprintGroupExposure,
     FingerprintGroup.system => l.fingerprintGroupSystem,
     FingerprintGroup.privacy => l.fingerprintGroupPrivacy,
+    FingerprintGroup.network => l.fingerprintGroupNetwork,
+    FingerprintGroup.security => l.fingerprintGroupSecurity,
     FingerprintGroup.browser => l.fingerprintGroupBrowser,
   };
 }
@@ -84,6 +86,18 @@ extension FingerprintCheckLabel on FingerprintCheck {
     FingerprintCheck.inputMethod => l.fingerprintInputMethod,
     FingerprintCheck.adTracking => l.fingerprintAdTracking,
     FingerprintCheck.rootCertificates => l.fingerprintRoots,
+    FingerprintCheck.hostsFile => l.fingerprintHostsFile,
+    FingerprintCheck.listeningPorts => l.fingerprintListeningPorts,
+    FingerprintCheck.proxyEnv => l.fingerprintProxyEnv,
+    FingerprintCheck.adapterDns => l.fingerprintAdapterDns,
+    FingerprintCheck.ntp => l.fingerprintNtp,
+    FingerprintCheck.remoteAccess => l.fingerprintRemoteAccess,
+    FingerprintCheck.windowsSecurity => l.fingerprintWindowsSecurity,
+    FingerprintCheck.windowsLicense => l.fingerprintWindowsLicense,
+    FingerprintCheck.windowsDevInsider => l.fingerprintWindowsDevInsider,
+    FingerprintCheck.securitySoftware => l.fingerprintSecuritySoftware,
+    FingerprintCheck.accountSession => l.fingerprintAccountSession,
+    FingerprintCheck.hardwareProfile => l.fingerprintHardwareProfile,
     FingerprintCheck.browserInterface => l.fingerprintInterfaceLanguage,
     FingerprintCheck.webRtc => l.fingerprintWebRtc,
     FingerprintCheck.userAgent => l.fingerprintUserAgent,
@@ -119,6 +133,18 @@ extension FingerprintCheckLabel on FingerprintCheck {
     FingerprintCheck.inputMethod => AppGlyphs.keyboard,
     FingerprintCheck.adTracking => AppGlyphs.eye,
     FingerprintCheck.rootCertificates => AppGlyphs.certificate,
+    FingerprintCheck.hostsFile => AppGlyphs.profiles,
+    FingerprintCheck.listeningPorts => AppGlyphs.connections,
+    FingerprintCheck.proxyEnv => AppGlyphs.terminal,
+    FingerprintCheck.adapterDns => AppGlyphs.routeGraph,
+    FingerprintCheck.ntp => AppGlyphs.autoCheckUpdate,
+    FingerprintCheck.remoteAccess => AppGlyphs.openExternal,
+    FingerprintCheck.windowsSecurity => AppGlyphs.lock,
+    FingerprintCheck.windowsLicense => AppGlyphs.key,
+    FingerprintCheck.windowsDevInsider => AppGlyphs.code,
+    FingerprintCheck.securitySoftware => AppGlyphs.puzzle,
+    FingerprintCheck.accountSession => AppGlyphs.account,
+    FingerprintCheck.hardwareProfile => AppGlyphs.cpu,
     FingerprintCheck.browserInterface => AppGlyphs.appsList,
     FingerprintCheck.browserAddress => AppGlyphs.eye,
     FingerprintCheck.webRtc => AppGlyphs.camera,
@@ -183,7 +209,87 @@ class FingerprintWording {
       FingerprintCheck.region =>
         value.split(', ').map((tag) => languageNameOf(l, icu, tag)).join(', '),
       FingerprintCheck.salesCountry => countryNameOf(l, value),
+      FingerprintCheck.ntp => _mapLines(value, _formatNtpLine),
+      FingerprintCheck.remoteAccess => _mapLines(value, _formatRemoteLine),
+      FingerprintCheck.windowsSecurity => _mapLines(value, _formatSecurityLine),
+      FingerprintCheck.windowsLicense => _mapLines(value, _formatLicenseLine),
+      FingerprintCheck.windowsDevInsider => _mapLines(value, _formatDevLine),
+      FingerprintCheck.accountSession => _mapLines(value, _formatAccountLine),
+      FingerprintCheck.hardwareProfile => _mapLines(value, _formatHardwareLine),
       _ => value,
+    };
+  }
+
+  String _mapLines(String raw, String Function(String line) format) =>
+      raw.split('\n').map(format).join('\n');
+
+  String _formatNtpLine(String line) {
+    if (line.startsWith('skew:')) {
+      final seconds = int.tryParse(line.substring(5)) ?? 0;
+      return l.fingerprintClockSkew(seconds);
+    }
+    return line;
+  }
+
+  String _formatRemoteLine(String line) =>
+      line == 'remote_session' ? l.fingerprintRemoteSession : line;
+
+  String _formatSecurityLine(String line) {
+    if (line.startsWith('defender_sig_stale:')) {
+      final days = int.tryParse(line.substring(19)) ?? 0;
+      return l.fingerprintDefenderSigStale(days);
+    }
+    return switch (line) {
+      'test_signing' => l.fingerprintTestSigning,
+      'kernel_debug' => l.fingerprintKernelDebug,
+      'code_integrity_off' => l.fingerprintCodeIntegrityOff,
+      'secure_boot_off' => l.fingerprintSecureBootOff,
+      'defender_off' => l.fingerprintDefenderOff,
+      'defender_rtp_off' => l.fingerprintDefenderRtpOff,
+      'defender_tamper_off' => l.fingerprintDefenderTamperOff,
+      _ => line,
+    };
+  }
+
+  String _formatLicenseLine(String line) {
+    if (line.startsWith('kms:')) {
+      return '${l.fingerprintKmsDetected} (${line.substring(4)})';
+    }
+    return line == 'unactivated' ? l.fingerprintWindowsUnactivated : line;
+  }
+
+  String _formatDevLine(String line) {
+    if (line.startsWith('insider:')) {
+      return '${l.fingerprintInsider} (${line.substring(8)})';
+    }
+    return line == 'dev_mode' ? l.fingerprintDevMode : line;
+  }
+
+  String _formatAccountLine(String line) {
+    if (line.startsWith('user:')) {
+      return hideAddresses ? _hiddenAddress : line.substring(5);
+    }
+    return switch (line) {
+      'builtin_admin' => l.fingerprintBuiltinAdmin,
+      'uac_disabled' => l.fingerprintUacDisabled,
+      _ => line,
+    };
+  }
+
+  String _formatHardwareLine(String line) {
+    if (line.startsWith('vm:')) {
+      return '${l.fingerprintVmDetected}: ${line.substring(3)}';
+    }
+    if (line.startsWith('uptime:')) {
+      final hours = int.tryParse(line.substring(7)) ?? 0;
+      return l.fingerprintUptimeHours(hours);
+    }
+    return switch (line) {
+      'tpm_missing' => l.fingerprintTpmMissing,
+      'virtual_display' => l.fingerprintVirtualDisplay,
+      'power:battery' => l.fingerprintPowerBattery,
+      'power:ac' => l.fingerprintPowerAc,
+      _ => line,
     };
   }
 
@@ -238,6 +344,56 @@ class FingerprintWording {
         text: fit == CheckVerdict.risk
             ? l.fingerprintRootChannel
             : l.fingerprintRootsAdded(value.split('\n').length),
+      ),
+      FingerprintCheck.hostsFile => (
+        country: null,
+        text: value.split('\n').first.split(' → ').first,
+      ),
+      FingerprintCheck.listeningPorts ||
+      FingerprintCheck.adapterDns ||
+      FingerprintCheck.securitySoftware => (
+        country: null,
+        text: value.split('\n').first,
+      ),
+      FingerprintCheck.proxyEnv => (
+        country: null,
+        text: value.split('\n').first.split(' ').first,
+      ),
+      FingerprintCheck.ntp => (
+        country: null,
+        text: _formatNtpLine(value.split('\n').first),
+      ),
+      FingerprintCheck.remoteAccess => (
+        country: null,
+        text: _formatRemoteLine(value.split('\n').first),
+      ),
+      FingerprintCheck.windowsSecurity => (
+        country: null,
+        text: _formatSecurityLine(value.split('\n').first),
+      ),
+      FingerprintCheck.windowsLicense => (
+        country: null,
+        text: value.split('\n').first.startsWith('kms:')
+            ? l.fingerprintKmsDetected
+            : _formatLicenseLine(value.split('\n').first),
+      ),
+      FingerprintCheck.windowsDevInsider => (
+        country: null,
+        text: value.split('\n').first.startsWith('insider:')
+            ? l.fingerprintInsider
+            : _formatDevLine(value.split('\n').first),
+      ),
+      FingerprintCheck.accountSession => (
+        country: null,
+        text: _formatAccountLine(value.split('\n').first),
+      ),
+      FingerprintCheck.hardwareProfile => (
+        country: null,
+        text: good
+            ? l.fingerprintClean
+            : value.split('\n').first.startsWith('vm:')
+            ? l.fingerprintVmDetected
+            : _formatHardwareLine(value.split('\n').first),
       ),
       FingerprintCheck.userAgent => (
         country: null,
@@ -315,6 +471,27 @@ class FingerprintWording {
           verdict == CheckVerdict.good ? l.disabled : l.enabled,
         FingerprintCheck.inputMethod ||
         FingerprintCheck.rootCertificates => l.fingerprintNotFound,
+        FingerprintCheck.hostsFile ||
+        FingerprintCheck.proxyEnv ||
+        FingerprintCheck.adapterDns ||
+        FingerprintCheck.remoteAccess ||
+        FingerprintCheck.windowsSecurity ||
+        FingerprintCheck.windowsLicense ||
+        FingerprintCheck.windowsDevInsider ||
+        FingerprintCheck.securitySoftware ||
+        FingerprintCheck.accountSession ||
+        FingerprintCheck.hardwareProfile when verdict == CheckVerdict.good =>
+          l.fingerprintClean,
+        FingerprintCheck.listeningPorts => switch (verdict) {
+          CheckVerdict.good => l.fingerprintClean,
+          CheckVerdict.risk => l.fingerprintLocalPortOpen,
+          _ => l.fingerprintUnknown,
+        },
+        FingerprintCheck.ntp => switch (verdict) {
+          CheckVerdict.good => l.fingerprintClean,
+          CheckVerdict.notice => l.fingerprintNtpOff,
+          _ => l.fingerprintUnknown,
+        },
         _ => l.fingerprintUnknown,
       };
 
@@ -330,13 +507,26 @@ class FingerprintWording {
     final tips = [
       ?_misfitTip(item),
       for (final mark in item.marks)
-        switch (mark) {
+        ?switch (mark) {
           FingerprintMark.china => switch (item.check) {
             FingerprintCheck.salesCountry => l.fingerprintChineseModelTip,
             FingerprintCheck.browser ||
             FingerprintCheck.userAgent => l.fingerprintChineseBrowserTip,
             FingerprintCheck.language => l.fingerprintChineseLanguageTip,
             FingerprintCheck.inputMethod => l.fingerprintChineseInputTip,
+            FingerprintCheck.ntp => l.fingerprintNtpChinaTip,
+            FingerprintCheck.adapterDns =>
+              item.fit == CheckVerdict.notice
+                  ? null
+                  : l.fingerprintAdapterDnsTip,
+            FingerprintCheck.securitySoftware =>
+              item.fit == CheckVerdict.notice || item.fit == CheckVerdict.risk
+                  ? null
+                  : l.fingerprintSecuritySoftwareTip,
+            FingerprintCheck.accountSession =>
+              item.fit == CheckVerdict.notice
+                  ? null
+                  : l.fingerprintAccountSessionTip,
             _ => l.fingerprintChinaTip,
           },
           FingerprintMark.outdated => l.fingerprintOutdatedTip,
@@ -432,6 +622,21 @@ class FingerprintWording {
       FingerprintCheck.webRtc => l.fingerprintWebRtcTip,
       FingerprintCheck.userAgent => l.fingerprintUserAgentTip,
       FingerprintCheck.automation => l.fingerprintAutomationTip,
+      FingerprintCheck.hostsFile => l.fingerprintHostsTip,
+      FingerprintCheck.listeningPorts => l.fingerprintListeningPortsTip,
+      FingerprintCheck.proxyEnv => l.fingerprintProxyEnvTip,
+      FingerprintCheck.adapterDns => l.fingerprintAdapterDnsTip,
+      FingerprintCheck.ntp => l.fingerprintNtpOffTip,
+      FingerprintCheck.remoteAccess =>
+        item.fit == CheckVerdict.risk
+            ? l.fingerprintRemoteSessionTip
+            : l.fingerprintRemoteAccessTip,
+      FingerprintCheck.windowsSecurity => l.fingerprintWindowsSecurityTip,
+      FingerprintCheck.windowsLicense => l.fingerprintWindowsLicenseTip,
+      FingerprintCheck.windowsDevInsider => l.fingerprintWindowsDevInsiderTip,
+      FingerprintCheck.securitySoftware => l.fingerprintSecuritySoftwareTip,
+      FingerprintCheck.accountSession => l.fingerprintAccountSessionTip,
+      FingerprintCheck.hardwareProfile => l.fingerprintHardwareProfileTip,
       FingerprintCheck.gpu => l.fingerprintGpuTip,
       _ => null,
     };

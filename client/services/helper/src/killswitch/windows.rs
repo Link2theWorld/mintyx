@@ -1,6 +1,7 @@
 use super::{
-    guard_state, lan_within, parse_lan_prefixes, plan, wsl, Condition, Family, GuardState,
-    GuardStatus, Mode, Rule, Settings,
+    guard_state, lan_within, parse_lan_prefixes, plan, wsl, BlockRead, Condition, Direction,
+    Family, GuardState, GuardStatus, Mode, Rule, Settings, LAYER_CONNECT_V4, LAYER_CONNECT_V6,
+    LAYER_RECV_V4, LAYER_RECV_V6,
 };
 use ipnet::IpNet;
 use std::ffi::c_void;
@@ -108,11 +109,59 @@ impl Drop for LocalMemory {
     }
 }
 
+fn layer_bit(layer: GUID) -> u8 {
+    if same_guid(layer, FWPM_LAYER_ALE_AUTH_CONNECT_V4) {
+        LAYER_CONNECT_V4
+    } else if same_guid(layer, FWPM_LAYER_ALE_AUTH_CONNECT_V6) {
+        LAYER_CONNECT_V6
+    } else if same_guid(layer, FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4) {
+        LAYER_RECV_V4
+    } else if same_guid(layer, FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6) {
+        LAYER_RECV_V6
+    } else {
+        0
+    }
+}
+
+fn layers(family: Family, direction: Direction) -> &'static [GUID] {
+    match (family, direction) {
+        (Family::V4, Direction::Outbound) => &[FWPM_LAYER_ALE_AUTH_CONNECT_V4],
+        (Family::V6, Direction::Outbound) => &[FWPM_LAYER_ALE_AUTH_CONNECT_V6],
+        (Family::Both, Direction::Outbound) => &[
+            FWPM_LAYER_ALE_AUTH_CONNECT_V4,
+            FWPM_LAYER_ALE_AUTH_CONNECT_V6,
+        ],
+        (Family::V4, Direction::Inbound) => &[FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4],
+        (Family::V6, Direction::Inbound) => &[FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6],
+        (Family::Both, Direction::Inbound) => &[
+            FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4,
+            FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6,
+        ],
+        (Family::V4, Direction::Both) => &[
+            FWPM_LAYER_ALE_AUTH_CONNECT_V4,
+            FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4,
+        ],
+        (Family::V6, Direction::Both) => &[
+            FWPM_LAYER_ALE_AUTH_CONNECT_V6,
+            FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6,
+        ],
+        (Family::Both, Direction::Both) => &[
+            FWPM_LAYER_ALE_AUTH_CONNECT_V4,
+            FWPM_LAYER_ALE_AUTH_CONNECT_V6,
+            FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4,
+            FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6,
+        ],
+    }
+}
+
 #[derive(Default)]
 struct Installed {
     ids: Vec<u64>,
     settings: Option<Settings>,
+    complete: bool,
+    outdated: bool,
     active: Option<u64>,
+    tun_present: bool,
     paused: bool,
     foreign: bool,
 }
@@ -192,7 +241,7 @@ impl Engine {
         check(unsafe { FwpmFilterCreateEnumHandle0(self.0, null(), &mut handle) })?;
         let enumeration = Enumeration(self.0, handle);
         let mut state = Installed::default();
-        let (mut blocks, mut tun, mut pauses) = (0, 0, 0);
+        let mut read = BlockRead::default();
         loop {
             let mut entries = null_mut();
             let mut count = 0;
@@ -223,27 +272,21 @@ impl Engine {
                         standard_marker(filter)
                     }
                 };
+                let layer = layer_bit(filter.layerKey);
                 match marker {
                     Marker::Rule => {}
-                    Marker::Block(settings) => {
-                        state.settings = Some(settings);
-                        blocks += 1;
-                    }
-                    Marker::Tun(luid) => {
-                        state.active = Some(luid);
-                        tun += 1;
-                    }
-                    Marker::Pause => pauses += 1,
+                    Marker::Block(settings) => read.record_block(layer, settings),
+                    Marker::Tun(luid) => read.record_tun(layer, luid),
+                    Marker::Pause => read.record_pause(),
                 }
             }
         }
-        if blocks != 2 {
-            state.settings = None;
-        }
-        if tun != 2 {
-            state.active = None;
-        }
-        state.paused = pauses != 0;
+        state.complete = read.block_complete();
+        state.outdated = read.is_outdated();
+        state.active = read.active_tun(state.foreign);
+        state.tun_present = read.has_tun();
+        state.paused = read.paused;
+        state.settings = read.settings;
         Ok(state)
     }
 
@@ -327,14 +370,7 @@ impl Engine {
             };
             let mut metadata = PREFIX.to_vec();
             serde_json::to_writer(&mut metadata, &marker)?;
-            for layer in match rule.family {
-                Family::V4 => &[FWPM_LAYER_ALE_AUTH_CONNECT_V4][..],
-                Family::V6 => &[FWPM_LAYER_ALE_AUTH_CONNECT_V6][..],
-                Family::Both => &[
-                    FWPM_LAYER_ALE_AUTH_CONNECT_V4,
-                    FWPM_LAYER_ALE_AUTH_CONNECT_V6,
-                ][..],
-            } {
+            for layer in layers(rule.family, rule.direction) {
                 self.add_rule(&rule, *layer, core_blob, &mut user_blob, &mut metadata)?;
             }
         }
@@ -398,16 +434,15 @@ impl Engine {
             Condition::RemotePort(port) => {
                 conditions.push(port_condition(FWPM_CONDITION_IP_REMOTE_PORT, port))
             }
-            Condition::Dhcp(net) | Condition::Lan(net) => {
-                if matches!(rule.condition, Condition::Dhcp(_)) {
-                    let (local, remote) = if matches!(net, IpNet::V4(_)) {
-                        (68, 67)
-                    } else {
-                        (546, 547)
-                    };
-                    conditions.push(protocol(17));
-                    conditions.push(port_condition(FWPM_CONDITION_IP_LOCAL_PORT, local));
-                    conditions.push(port_condition(FWPM_CONDITION_IP_REMOTE_PORT, remote));
+            Condition::Udp { local, remote } => conditions.extend(udp_ports(local, remote)),
+            Condition::Dhcp(net) | Condition::Lan(net) | Condition::LocalPort(_, net) => {
+                match rule.condition {
+                    Condition::Dhcp(IpNet::V4(_)) => conditions.extend(udp_ports(68, 67)),
+                    Condition::Dhcp(IpNet::V6(_)) => conditions.extend(udp_ports(546, 547)),
+                    Condition::LocalPort(port, _) => {
+                        conditions.push(port_condition(FWPM_CONDITION_IP_LOCAL_PORT, port))
+                    }
+                    _ => {}
                 }
                 let (ty, value) = match net {
                     IpNet::V4(net) => {
@@ -497,6 +532,14 @@ fn protocol(protocol: u8) -> FWPM_FILTER_CONDITION0 {
 
 fn port_condition(field: GUID, port: u16) -> FWPM_FILTER_CONDITION0 {
     condition(field, FWP_UINT16, FWP_CONDITION_VALUE0_0 { uint16: port })
+}
+
+fn udp_ports(local: u16, remote: u16) -> [FWPM_FILTER_CONDITION0; 3] {
+    [
+        protocol(17),
+        port_condition(FWPM_CONDITION_IP_LOCAL_PORT, local),
+        port_condition(FWPM_CONDITION_IP_REMOTE_PORT, remote),
+    ]
 }
 
 pub fn strict_lan() -> io::Result<Option<Vec<IpNet>>> {
@@ -595,7 +638,8 @@ pub fn engage(
 }
 
 pub fn run_left_behind() -> io::Result<bool> {
-    Ok(Engine::open()?.read()?.active.is_some())
+    let installed = Engine::open()?.read()?;
+    Ok(installed.tun_present || installed.outdated)
 }
 
 pub fn hold(lan: Option<Vec<IpNet>>, _: &Path) -> io::Result<GuardStatus> {
@@ -770,7 +814,7 @@ fn status_with(wsl: impl FnOnce() -> Option<wsl::Status>) -> io::Result<GuardSta
     let foreign = installed.foreign && standard_installed();
     Ok(GuardStatus {
         foreign,
-        state: if installed.settings.is_some() || foreign {
+        state: if (installed.settings.is_some() && installed.complete) || foreign {
             guard_state(active, installed.paused)
         } else {
             GuardState::Exposed

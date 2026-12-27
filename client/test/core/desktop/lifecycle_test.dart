@@ -801,6 +801,112 @@ void main() {
 
     await expectLater(lifecycle.start(), throwsA(_hasCode('lifecycle_closed')));
   });
+
+  test(
+    'arms expected peer PID before launching and sets lease PID after launch',
+    () async {
+      final order = <String>[];
+      final transport = FakeDesktopCoreTransport()
+        ..onArmExpectedPeerPid = () {
+          order.add('arm');
+        }
+        ..onSetExpectedPeerPid = (pid) {
+          order.add('pid:$pid');
+        };
+      final launcher = FakeLauncher(owner: CoreProcessOwner.helper, pid: 42)
+        ..startGate = Completer<void>();
+      final lifecycle = _createLifecycle(
+        transport: transport,
+        resolver: MutableLauncherResolver(launcher),
+      );
+
+      final start = lifecycle.start();
+      transport.ready();
+      await launcher.started;
+      order.add('started');
+      expect(order, ['arm', 'started']);
+
+      launcher.startGate!.complete();
+      await pumpEventQueue();
+      expect(order, ['arm', 'started', 'pid:42']);
+
+      transport.connect(pid: 42, generation: 1);
+      await start;
+      expect(transport.armExpectedPeerPidCount, 1);
+      expect(transport.expectedPeerPids, [42]);
+      await _closeRunning(lifecycle, transport, launcher.lease, 1);
+    },
+  );
+
+  test(
+    're-arms expected peer PID before launching a replacement on restart',
+    () async {
+      final transport = FakeDesktopCoreTransport();
+      final direct = FakeLauncher(owner: CoreProcessOwner.direct, pid: 42);
+      final helper = FakeLauncher(owner: CoreProcessOwner.helper, pid: 84);
+      final resolver = MutableLauncherResolver(direct);
+      final lifecycle = _createLifecycle(
+        transport: transport,
+        resolver: resolver,
+      );
+      await _startConnected(lifecycle, transport, direct, pid: 42);
+      resolver.launcher = helper;
+
+      final restart = lifecycle.restart();
+      await direct.lease.stopStarted;
+      transport.disconnect(1);
+      await helper.started;
+      transport.connect(pid: 84, generation: 2);
+      await restart;
+
+      expect(transport.armExpectedPeerPidCount, 2);
+      expect(transport.expectedPeerPids, [42, 84]);
+      await _closeRunning(lifecycle, transport, helper.lease, 2);
+    },
+  );
+
+  test('skips peer PID gating when verifyPeerPid is disabled', () async {
+    final transport = FakeDesktopCoreTransport();
+    final launcher = FakeLauncher(owner: CoreProcessOwner.direct, pid: 42);
+    final lifecycle = DesktopCoreLifecycle(
+      transport: transport,
+      launcherResolver: MutableLauncherResolver(launcher),
+      sessionIdFactory: () => _sessionId,
+      verifyPeerPid: false,
+    );
+
+    final start = lifecycle.start();
+    transport.ready();
+    await launcher.started;
+    transport.connect(pid: 99, generation: 1);
+    await start;
+
+    expect(transport.armExpectedPeerPidCount, 0);
+    expect(transport.expectedPeerPids, isEmpty);
+    await _closeRunning(lifecycle, transport, launcher.lease, 1);
+  });
+
+  test('does not authorize lease PID when session ID mismatches', () async {
+    final transport = FakeDesktopCoreTransport();
+    final launcher = FakeLauncher.withLease(
+      FakeProcessLease(
+        owner: CoreProcessOwner.helper,
+        pid: 42,
+        sessionId: 'fedcba9876543210fedcba9876543210',
+      ),
+    );
+    final lifecycle = _createLifecycle(
+      transport: transport,
+      resolver: MutableLauncherResolver(launcher),
+    );
+
+    final start = lifecycle.start();
+    transport.ready();
+    await expectLater(start, throwsA(_hasCode('session_mismatch')));
+    expect(transport.armExpectedPeerPidCount, 1);
+    expect(transport.expectedPeerPids, isEmpty);
+    await lifecycle.close();
+  });
 }
 
 Matcher _hasCode(String code) {

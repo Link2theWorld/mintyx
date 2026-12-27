@@ -21,6 +21,9 @@ final unixSocketPath = coreSocketPath(
   Platform.environment[Platform.isMacOS ? 'TMPDIR' : 'XDG_RUNTIME_DIR'],
 );
 final windowsPipeName = '\\\\.\\pipe\\MyntraCore_${_randomPipeId()}';
+const concordWindowsPipePrefix = r'\\.\pipe\MyntraConcord_';
+const windowsHelperPipeName = r'\\.\pipe\MyntraHelperService';
+const concordWindowsHelperPipeName = r'\\.\pipe\MyntraConcordHelper';
 const releaseKillSwitchFlag = '--release-kill-switch';
 const allowDirectFlag = '--allow-direct';
 const strictOffFlag = '--strict-off';
@@ -35,16 +38,14 @@ const linuxConcordHelperUnit =
 const linuxConcordBootGuardUnit =
     '/etc/systemd/system/myntra-concord-bootguard.service';
 const linuxConcordTunDevice = 'myntra0';
-const concordHelperPortKey =
-    'SYSTEM\\CurrentControlSet\\Services\\$concordHelperService\\Runtime';
-const helperPort = 47890;
-const helperPortKey =
-    'SYSTEM\\CurrentControlSet\\Services\\$appHelperService\\Runtime';
-const helperPortValue = 'Port';
 const helperSocketPath = '/run/flclash/helper.sock';
 const helperUnitPath = '/etc/systemd/system/flclash-helper.service';
 const helperProtocolVersionHeader = 'x-flclash-helper-protocol';
-final helperProtocolVersion = Platform.isWindows ? '8' : '7';
+const windowsHelperProtocolVersion = '9';
+const unixHelperProtocolVersion = '7';
+final helperProtocolVersion = Platform.isWindows
+    ? windowsHelperProtocolVersion
+    : unixHelperProtocolVersion;
 const maxTextScale = 1.4;
 const minTextScale = 0.8;
 
@@ -66,6 +67,15 @@ String _randomPipeId() {
     (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
   ).join();
 }
+
+String freshConcordPipeName() => '$concordWindowsPipePrefix${_randomPipeId()}';
+
+String freshConcordUnixSocketPath() => coreSocketPath(
+  Platform.environment[Platform.isMacOS ? 'TMPDIR' : 'XDG_RUNTIME_DIR'],
+);
+
+String freshConcordIpcAddress() =>
+    Platform.isWindows ? freshConcordPipeName() : freshConcordUnixSocketPath();
 
 /// macOS holds a socket's path in 104 bytes, the closing NUL included.
 const _maxSocketPathBytes = 103;

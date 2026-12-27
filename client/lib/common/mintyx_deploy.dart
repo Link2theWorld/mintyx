@@ -15,6 +15,7 @@ import 'package:fl_clash/common/panel.dart';
 import 'package:fl_clash/common/panel_client.dart';
 import 'package:fl_clash/common/panel_ssh.dart';
 import 'package:fl_clash/common/path.dart';
+import 'package:fl_clash/common/release_signature.dart';
 import 'package:fl_clash/common/request.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' as p;
@@ -25,6 +26,9 @@ const mintyxDefaultLinuxAmd64Sha256 = String.fromEnvironment(
 );
 const mintyxDefaultLinuxArm64Sha256 = String.fromEnvironment(
   'MINTYX_LINUX_ARM64_SHA256',
+);
+const mintyxDefaultSigningPublicKey = String.fromEnvironment(
+  'MINTYX_SIGNING_PUBLIC_KEY',
 );
 const mintyxDefaultReleaseBase = String.fromEnvironment(
   'MINTYX_RELEASE_BASE',
@@ -90,6 +94,7 @@ class MintyxDeployRequest {
     this.port = 22,
     this.user = 'root',
     required this.auth,
+    this.expectedHostKeyFingerprint,
     this.serverName = '',
     this.region = '',
     this.domain = '',
@@ -108,6 +113,7 @@ class MintyxDeployRequest {
   final int port;
   final String user;
   final MintyxSshAuth auth;
+  final String? expectedHostKeyFingerprint;
   final String serverName;
   final String region;
   final String domain;
@@ -168,6 +174,7 @@ class MintyxRepairRequest {
     this.port = 22,
     this.user = 'root',
     required this.auth,
+    this.expectedHostKeyFingerprint,
     required this.serverName,
     this.noClient = true,
     this.previousTokenSha256,
@@ -178,6 +185,7 @@ class MintyxRepairRequest {
   final int port;
   final String user;
   final MintyxSshAuth auth;
+  final String? expectedHostKeyFingerprint;
   final String serverName;
   final bool noClient;
   final String? previousTokenSha256;
@@ -206,6 +214,7 @@ class MintyxUpgradeRequest {
     this.port = 22,
     this.user = 'root',
     required this.auth,
+    this.expectedHostKeyFingerprint,
     this.updateGeo = false,
     this.localPanelBinaryPath,
   });
@@ -214,6 +223,7 @@ class MintyxUpgradeRequest {
   final int port;
   final String user;
   final MintyxSshAuth auth;
+  final String? expectedHostKeyFingerprint;
   final bool updateGeo;
   final String? localPanelBinaryPath;
 }
@@ -249,6 +259,8 @@ enum MintyxDeployErrorCode {
   unreachable,
   authFailed,
   hostKeyChanged,
+  hostKeyUntrusted,
+  hostKeyMismatch,
   needsRoot,
   passphraseRequired,
   passphraseWrong,
@@ -650,6 +662,82 @@ String canonicalSshKeyType(String negotiatedType) => switch (negotiatedType) {
   'rsa-sha2-512' || 'rsa-sha2-256' => 'ssh-rsa',
   _ => negotiatedType,
 };
+
+final _sha256Base64Pattern = RegExp(r'^[A-Za-z0-9+/]{43}=?$');
+final _sha256RawHexPattern = RegExp(r'^[0-9a-fA-F]{64}$');
+final _sha256ColonHexPattern = RegExp(
+  r'^(?:[0-9a-fA-F]{2}:){31}[0-9a-fA-F]{2}$',
+);
+final _digitsOnlyPattern = RegExp(r'^\d+$');
+
+String? _normalizeSha256Token(String token) {
+  if (token.length <= 7 || token.substring(0, 7).toUpperCase() != 'SHA256:') {
+    return null;
+  }
+  final body = token.substring(7);
+  if (!_sha256Base64Pattern.hasMatch(body)) {
+    return null;
+  }
+  final Uint8List bytes;
+  try {
+    bytes = base64.decode(base64.normalize(body));
+  } on FormatException {
+    return null;
+  }
+  if (bytes.length != 32) {
+    return null;
+  }
+  final canonicalBody = base64.encode(bytes).replaceAll('=', '');
+  if (canonicalBody != body.replaceAll('=', '')) {
+    return null;
+  }
+  return 'SHA256:$canonicalBody';
+}
+
+({String fingerprint, String? keyType})? normalizeMintyxHostKeyExpectation(
+  String raw,
+) {
+  if (raw.contains('\n') || raw.contains('\r')) {
+    return null;
+  }
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) {
+    return null;
+  }
+  final pinned = PinnedHostKey.tryParse(trimmed);
+  if (pinned != null) {
+    return (
+      fingerprint: utf8.decode(pinned.sha256FingerprintBytes),
+      keyType: pinned.type,
+    );
+  }
+  final direct = _normalizeSha256Token(trimmed);
+  if (direct != null) {
+    return (fingerprint: direct, keyType: null);
+  }
+  final tokens = trimmed.split(RegExp(r'\s+'));
+  if (tokens.length >= 2 && _digitsOnlyPattern.hasMatch(tokens[0])) {
+    final fromKeygen = _normalizeSha256Token(tokens[1]);
+    if (fromKeygen != null) {
+      return (fingerprint: fromKeygen, keyType: null);
+    }
+  }
+  String? hex;
+  if (_sha256RawHexPattern.hasMatch(trimmed)) {
+    hex = trimmed;
+  } else if (_sha256ColonHexPattern.hasMatch(trimmed)) {
+    hex = trimmed.replaceAll(':', '');
+  }
+  if (hex != null) {
+    final bytes = Uint8List(32);
+    for (var i = 0; i < 32; i++) {
+      bytes[i] = int.parse(hex.substring(i * 2, i * 2 + 2), radix: 16);
+    }
+    final encoded = base64.encode(bytes).replaceAll('=', '');
+    return (fingerprint: 'SHA256:$encoded', keyType: null);
+  }
+  return null;
+}
 
 @visibleForTesting
 List<PinnedHostKey> extractPreNewKeysHostKeys(Uint8List serverBytes) {
@@ -1415,6 +1503,7 @@ class MintyxDeployer {
   MintyxDeployer({
     PanelProxyResolver? findProxy,
     MintyxKnownHosts? knownHosts,
+    this.onTrustHostKey,
     this.onHostKeyChanged,
     this.onPair,
     Dio? downloadDio,
@@ -1426,6 +1515,7 @@ class MintyxDeployer {
     this.releaseTag = mintyxDefaultReleaseTag,
     this.linuxAmd64Sha256 = mintyxDefaultLinuxAmd64Sha256,
     this.linuxArm64Sha256 = mintyxDefaultLinuxArm64Sha256,
+    this.signingPublicKey = mintyxDefaultSigningPublicKey,
     DateTime Function()? now,
     @visibleForTesting MintyxSshConnector? sshConnector,
     @visibleForTesting SshSocketOpener? socketOpener,
@@ -1439,9 +1529,11 @@ class MintyxDeployer {
   static const _maxLabelRunes = 64;
   static const _reloadRetryWindow = Duration(seconds: 5);
   static const _reloadRetryStep = Duration(milliseconds: 100);
+  static final _sha256Hex = RegExp(r'^[0-9a-f]{64}$');
 
   final PanelProxyResolver _findProxy;
   final MintyxKnownHosts _knownHosts;
+  final MintyxHostKeyPrompt? onTrustHostKey;
   final MintyxHostKeyPrompt? onHostKeyChanged;
   final PairingHandler? onPair;
   final Dio? _downloadDio;
@@ -1453,6 +1545,7 @@ class MintyxDeployer {
   final String releaseTag;
   final String linuxAmd64Sha256;
   final String linuxArm64Sha256;
+  final String signingPublicKey;
   final DateTime Function() _now;
   final MintyxSshConnector? _sshConnector;
   final SshSocketOpener? _socketOpener;
@@ -1471,6 +1564,7 @@ class MintyxDeployer {
     MintyxDeployRequest deployRequest, {
     MintyxStepReport? onStep,
     PairingHandler? onPair,
+    MintyxHostKeyPrompt? onTrustHostKey,
     MintyxHostKeyPrompt? onHostKeyChanged,
   }) async {
     final host = _validateHost(deployRequest.host);
@@ -1551,6 +1645,8 @@ class MintyxDeployer {
       port: port,
       user: user,
       auth: deployRequest.auth,
+      expectedHostKeyFingerprint: deployRequest.expectedHostKeyFingerprint,
+      onTrustHostKey: onTrustHostKey ?? this.onTrustHostKey,
       onHostKeyChanged: onHostKeyChanged ?? this.onHostKeyChanged,
     );
     try {
@@ -1774,6 +1870,7 @@ class MintyxDeployer {
   Future<MintyxRepairResult> repairPairing(
     MintyxRepairRequest repairRequest, {
     PairingHandler? onPair,
+    MintyxHostKeyPrompt? onTrustHostKey,
     MintyxHostKeyPrompt? onHostKeyChanged,
   }) async {
     final host = _validateHost(repairRequest.host);
@@ -1793,6 +1890,8 @@ class MintyxDeployer {
       port: port,
       user: user,
       auth: repairRequest.auth,
+      expectedHostKeyFingerprint: repairRequest.expectedHostKeyFingerprint,
+      onTrustHostKey: onTrustHostKey ?? this.onTrustHostKey,
       onHostKeyChanged: onHostKeyChanged ?? this.onHostKeyChanged,
     );
     try {
@@ -1816,6 +1915,7 @@ class MintyxDeployer {
   Future<MintyxUpgradeResult> upgradeServer(
     MintyxUpgradeRequest upgradeRequest, {
     MintyxStepReport? onStep,
+    MintyxHostKeyPrompt? onTrustHostKey,
     MintyxHostKeyPrompt? onHostKeyChanged,
   }) async {
     final host = _validateHost(upgradeRequest.host);
@@ -1838,6 +1938,8 @@ class MintyxDeployer {
       port: port,
       user: user,
       auth: upgradeRequest.auth,
+      expectedHostKeyFingerprint: upgradeRequest.expectedHostKeyFingerprint,
+      onTrustHostKey: onTrustHostKey ?? this.onTrustHostKey,
       onHostKeyChanged: onHostKeyChanged ?? this.onHostKeyChanged,
     );
     try {
@@ -1997,7 +2099,9 @@ class MintyxDeployer {
     int port = 22,
     String user = 'root',
     required MintyxSshAuth auth,
+    String? expectedHostKeyFingerprint,
     bool disableTotp = false,
+    MintyxHostKeyPrompt? onTrustHostKey,
     MintyxHostKeyPrompt? onHostKeyChanged,
   }) async {
     final normalizedHost = _validateHost(host);
@@ -2009,6 +2113,8 @@ class MintyxDeployer {
       port: validatedPort,
       user: validatedUser,
       auth: auth,
+      expectedHostKeyFingerprint: expectedHostKeyFingerprint,
+      onTrustHostKey: onTrustHostKey ?? this.onTrustHostKey,
       onHostKeyChanged: onHostKeyChanged ?? this.onHostKeyChanged,
     );
     try {
@@ -2181,52 +2287,213 @@ class MintyxDeployer {
     }
   }
 
-  Future<_DeploySshConnection> _connectSsh({
+  static List<SSHHostkeyType>? _hostkeyAlgorithmsOrNull(String? keyType) {
+    if (keyType == null || keyType.isEmpty) {
+      return null;
+    }
+    try {
+      return sshHostkeyAlgorithmsFor(keyType);
+    } on PanelSshException {
+      return null;
+    }
+  }
+
+  static bool _matchesPinnedHostKey({
+    required String expectedType,
+    required String expectedFingerprint,
+    required String negotiatedType,
+    required Uint8List presentedFingerprint,
+  }) {
+    return canonicalSshKeyType(negotiatedType) == expectedType &&
+        constantTimeBytesEqual(
+          utf8.encode(expectedFingerprint),
+          presentedFingerprint,
+        );
+  }
+
+  Future<_DeploySshConnection> _dialPinnedAndRemember({
     required String host,
     required int port,
     required String user,
-    required MintyxSshAuth auth,
-    required MintyxHostKeyPrompt? onHostKeyChanged,
+    required String address,
+    required ({
+      List<SSHKeyPair>? identities,
+      String? password,
+      String? sudoPassword,
+    })
+    resolvedAuth,
+    required String expectedType,
+    required String expectedFingerprint,
+    required PinnedHostKey? initialWireKey,
   }) async {
-    final resolvedAuth = _resolveAuth(auth);
-    final address = mintyxKnownHostAddress(host, port);
-    final known = await _knownHosts.lookup(address);
-
-    if (known == null) {
-      String? seenType;
-      String? seenFp;
-      PinnedHostKey? seenWireKey;
-      final handle = await _dialOnce(
+    final pinnedAlgos = _hostkeyAlgorithmsOrNull(expectedType);
+    var verifiedWireKey = initialWireKey;
+    final MintyxSshSessionHandle handle;
+    try {
+      handle = await _dialOnce(
         host: host,
         port: port,
         user: user,
         identities: resolvedAuth.identities,
         password: resolvedAuth.password,
-        hostkeyAlgorithms: null,
+        hostkeyAlgorithms: pinnedAlgos,
         onVerifyHostKey: (negotiatedType, fingerprint, wireHostKey) {
-          seenType = canonicalSshKeyType(negotiatedType);
-          seenFp = utf8.decode(fingerprint, allowMalformed: true);
-          seenWireKey = wireHostKey;
-          return true;
+          final ok = _matchesPinnedHostKey(
+            expectedType: expectedType,
+            expectedFingerprint: expectedFingerprint,
+            negotiatedType: negotiatedType,
+            presentedFingerprint: fingerprint,
+          );
+          if (ok && wireHostKey != null) {
+            verifiedWireKey = wireHostKey;
+          }
+          return ok;
         },
       );
-      if (seenType != null && seenFp != null) {
-        await _knownHosts.remember(
-          address,
-          MintyxKnownHostEntry(
-            keyType: seenType!,
-            fingerprint: seenFp!,
-            addedAt: _now().toUtc(),
-            hostKey: seenWireKey?.canonical,
-          ),
+    } on _AlgorithmMismatchOnPinnedHostKey {
+      throw MintyxDeployException(
+        MintyxDeployErrorCode.hostKeyChanged,
+        'The host key of $address changed before authentication',
+      );
+    }
+    await _knownHosts.remember(
+      address,
+      MintyxKnownHostEntry(
+        keyType: expectedType,
+        fingerprint: expectedFingerprint,
+        addedAt: _now().toUtc(),
+        hostKey: verifiedWireKey?.canonical,
+      ),
+    );
+    return _DeploySshConnection(
+      host: host,
+      port: port,
+      user: user,
+      sudoPassword: resolvedAuth.sudoPassword,
+      handle: handle,
+    );
+  }
+
+  Future<_DeploySshConnection> _connectWithTwoStepVerification({
+    required String host,
+    required int port,
+    required String user,
+    required String address,
+    required ({
+      List<SSHKeyPair>? identities,
+      String? password,
+      String? sudoPassword,
+    })
+    resolvedAuth,
+    required ({String fingerprint, String? keyType})? expected,
+    required MintyxHostKeyPrompt? onTrustHostKey,
+  }) async {
+    final probed = await _probeUnpinnedHostKey(
+      host: host,
+      port: port,
+      user: user,
+      hostkeyAlgorithms: _hostkeyAlgorithmsOrNull(expected?.keyType),
+    );
+    if (expected != null) {
+      final typeOk =
+          expected.keyType == null || expected.keyType == probed.keyType;
+      final fpOk = constantTimeBytesEqual(
+        utf8.encode(expected.fingerprint),
+        utf8.encode(probed.fingerprint),
+      );
+      if (!typeOk || !fpOk) {
+        throw MintyxDeployException(
+          MintyxDeployErrorCode.hostKeyMismatch,
+          'Expected ${expected.fingerprint}, server presented '
+          '${probed.fingerprint}',
         );
       }
-      return _DeploySshConnection(
+    } else {
+      if (onTrustHostKey == null) {
+        throw MintyxDeployException(
+          MintyxDeployErrorCode.hostKeyUntrusted,
+          'Host key for $address is not trusted yet',
+        );
+      }
+      final trusted = await onTrustHostKey(
+        host: host,
+        port: port,
+        keyType: probed.keyType,
+        fingerprint: probed.fingerprint,
+        previousFingerprint: null,
+      );
+      if (!trusted) {
+        throw MintyxDeployException(
+          MintyxDeployErrorCode.hostKeyUntrusted,
+          'Host key for $address was not trusted',
+        );
+      }
+    }
+    return _dialPinnedAndRemember(
+      host: host,
+      port: port,
+      user: user,
+      address: address,
+      resolvedAuth: resolvedAuth,
+      expectedType: probed.keyType,
+      expectedFingerprint: probed.fingerprint,
+      initialWireKey: probed.wireKey,
+    );
+  }
+
+  Future<_DeploySshConnection> _connectSsh({
+    required String host,
+    required int port,
+    required String user,
+    required MintyxSshAuth auth,
+    required String? expectedHostKeyFingerprint,
+    required MintyxHostKeyPrompt? onTrustHostKey,
+    required MintyxHostKeyPrompt? onHostKeyChanged,
+  }) async {
+    final trimmedExpected = expectedHostKeyFingerprint?.trim() ?? '';
+    final ({String fingerprint, String? keyType})? expected;
+    if (trimmedExpected.isNotEmpty) {
+      expected = normalizeMintyxHostKeyExpectation(trimmedExpected);
+      if (expected == null) {
+        throw const MintyxDeployException(
+          MintyxDeployErrorCode.invalidInput,
+          'Invalid expected SSH host key fingerprint',
+        );
+      }
+    } else {
+      expected = null;
+    }
+
+    final resolvedAuth = _resolveAuth(auth);
+    final address = mintyxKnownHostAddress(host, port);
+    final known = await _knownHosts.lookup(address);
+
+    if (known == null) {
+      return _connectWithTwoStepVerification(
         host: host,
         port: port,
         user: user,
-        sudoPassword: resolvedAuth.sudoPassword,
-        handle: handle,
+        address: address,
+        resolvedAuth: resolvedAuth,
+        expected: expected,
+        onTrustHostKey: onTrustHostKey,
+      );
+    }
+
+    if (expected != null &&
+        (!constantTimeBytesEqual(
+              utf8.encode(expected.fingerprint),
+              utf8.encode(known.fingerprint),
+            ) ||
+            (expected.keyType != null && expected.keyType != known.keyType))) {
+      return _connectWithTwoStepVerification(
+        host: host,
+        port: port,
+        user: user,
+        address: address,
+        resolvedAuth: resolvedAuth,
+        expected: expected,
+        onTrustHostKey: onTrustHostKey,
       );
     }
 
@@ -2234,12 +2501,7 @@ class MintyxDeployer {
     String? mismatchedFp;
     PinnedHostKey? mismatchedWireKey;
     var hostKeyRejected = false;
-    List<SSHHostkeyType>? pinnedAlgos;
-    try {
-      pinnedAlgos = sshHostkeyAlgorithmsFor(known.keyType);
-    } on PanelSshException {
-      pinnedAlgos = null;
-    }
+    final pinnedAlgos = _hostkeyAlgorithmsOrNull(known.keyType);
 
     try {
       final handle = await _dialOnce(
@@ -2250,13 +2512,17 @@ class MintyxDeployer {
         password: resolvedAuth.password,
         hostkeyAlgorithms: pinnedAlgos,
         onVerifyHostKey: (negotiatedType, fingerprint, wireHostKey) {
-          final fp = utf8.decode(fingerprint, allowMalformed: true);
-          if (fp == known.fingerprint) {
+          if (_matchesPinnedHostKey(
+            expectedType: known.keyType,
+            expectedFingerprint: known.fingerprint,
+            negotiatedType: negotiatedType,
+            presentedFingerprint: fingerprint,
+          )) {
             return true;
           }
           hostKeyRejected = true;
           mismatchedType = canonicalSshKeyType(negotiatedType);
-          mismatchedFp = fp;
+          mismatchedFp = utf8.decode(fingerprint, allowMalformed: true);
           mismatchedWireKey = wireHostKey;
           return false;
         },
@@ -2273,8 +2539,6 @@ class MintyxDeployer {
         host: host,
         port: port,
         user: user,
-        identities: resolvedAuth.identities,
-        password: resolvedAuth.password,
       );
       hostKeyRejected = true;
       mismatchedType = probed.keyType;
@@ -2305,38 +2569,15 @@ class MintyxDeployer {
       );
     }
 
-    await _knownHosts.remember(
-      address,
-      MintyxKnownHostEntry(
-        keyType: newType,
-        fingerprint: newFp,
-        addedAt: _now().toUtc(),
-        hostKey: mismatchedWireKey?.canonical,
-      ),
-    );
-
-    List<SSHHostkeyType>? updatedAlgos;
-    try {
-      updatedAlgos = sshHostkeyAlgorithmsFor(newType);
-    } on PanelSshException {
-      updatedAlgos = null;
-    }
-    final reconnected = await _dialOnce(
+    return _dialPinnedAndRemember(
       host: host,
       port: port,
       user: user,
-      identities: resolvedAuth.identities,
-      password: resolvedAuth.password,
-      hostkeyAlgorithms: updatedAlgos,
-      onVerifyHostKey: (_, fingerprint, _) =>
-          utf8.decode(fingerprint, allowMalformed: true) == newFp,
-    );
-    return _DeploySshConnection(
-      host: host,
-      port: port,
-      user: user,
-      sudoPassword: resolvedAuth.sudoPassword,
-      handle: reconnected,
+      address: address,
+      resolvedAuth: resolvedAuth,
+      expectedType: newType,
+      expectedFingerprint: newFp,
+      initialWireKey: mismatchedWireKey,
     );
   }
 
@@ -2345,8 +2586,7 @@ class MintyxDeployer {
     required String host,
     required int port,
     required String user,
-    required List<SSHKeyPair>? identities,
-    required String? password,
+    List<SSHHostkeyType>? hostkeyAlgorithms,
   }) async {
     String? probedType;
     String? probedFp;
@@ -2356,9 +2596,9 @@ class MintyxDeployer {
         host: host,
         port: port,
         user: user,
-        identities: identities,
-        password: password,
-        hostkeyAlgorithms: null,
+        identities: null,
+        password: null,
+        hostkeyAlgorithms: hostkeyAlgorithms,
         onVerifyHostKey: (negotiatedType, fingerprint, wireHostKey) {
           probedType = canonicalSshKeyType(negotiatedType);
           probedFp = utf8.decode(fingerprint, allowMalformed: true);
@@ -2367,6 +2607,12 @@ class MintyxDeployer {
         },
       );
       await handle.close();
+    } on _AlgorithmMismatchOnPinnedHostKey {
+      throw MintyxDeployException(
+        MintyxDeployErrorCode.hostKeyMismatch,
+        'The host key of ${mintyxKnownHostAddress(host, port)} did not match '
+        'the expected key algorithm',
+      );
     } on MintyxDeployException catch (error) {
       if (error.code != MintyxDeployErrorCode.hostKeyChanged) {
         rethrow;
@@ -2577,6 +2823,114 @@ class MintyxDeployer {
     _ => '',
   };
 
+  Future<({String assetName, String assetUrl, String expectedSha256})>
+  _resolveVerifiedPanelRelease(String arch) async {
+    final tag = releaseTag.trim();
+    if (tag.isEmpty || tag == 'latest') {
+      throw const MintyxDeployException(
+        MintyxDeployErrorCode.noPayload,
+        'Mintyx release tag is not pinned in this build',
+      );
+    }
+    final assetName = 'mintyx-linux-$arch';
+    final assetUrl = mintyxReleaseAssetUrl(
+      releaseBase: releaseBase,
+      releaseTag: tag,
+      assetName: assetName,
+    );
+    final pinned = _pinnedPanelSha256For(arch);
+    if (pinned.isNotEmpty) {
+      if (!_sha256Hex.hasMatch(pinned)) {
+        throw MintyxDeployException(
+          MintyxDeployErrorCode.noPayload,
+          'Pinned Mintyx checksum for $assetName is invalid',
+        );
+      }
+      return (assetName: assetName, assetUrl: assetUrl, expectedSha256: pinned);
+    }
+    final publicKey = signingPublicKey.trim();
+    if (publicKey.isEmpty) {
+      throw MintyxDeployException(
+        MintyxDeployErrorCode.noPayload,
+        'Mintyx panel release checksums are not pinned in this build for '
+        '$assetName',
+      );
+    }
+
+    final sumsUrl = mintyxReleaseAssetUrl(
+      releaseBase: releaseBase,
+      releaseTag: tag,
+      assetName: 'SHA256SUMS.txt',
+    );
+    final sigUrl = mintyxReleaseAssetUrl(
+      releaseBase: releaseBase,
+      releaseTag: tag,
+      assetName: 'SHA256SUMS.txt.sig',
+    );
+    final ownedDio = _downloadDio == null ? _buildProxyDio(_findProxy) : null;
+    final dio = _downloadDio ?? ownedDio!;
+    try {
+      final List<int> sumsBytes;
+      try {
+        final resp = await dio.get<List<int>>(
+          sumsUrl,
+          options: Options(responseType: ResponseType.bytes),
+        );
+        final data = resp.data;
+        if (data == null || data.isEmpty) {
+          throw const FormatException('Empty SHA256SUMS.txt');
+        }
+        sumsBytes = data;
+      } catch (error) {
+        throw MintyxDeployException(
+          MintyxDeployErrorCode.noPayload,
+          'Could not fetch Mintyx release checksums for $tag: $error',
+        );
+      }
+
+      final String sigText;
+      try {
+        final resp = await dio.get<String>(
+          sigUrl,
+          options: Options(responseType: ResponseType.plain),
+        );
+        sigText = resp.data ?? '';
+      } catch (error) {
+        throw MintyxDeployException(
+          MintyxDeployErrorCode.uploadCorrupt,
+          'Mintyx release checksums failed Ed25519 signature verification: '
+          '$error',
+        );
+      }
+
+      final verified = await verifyReleaseChecksums(
+        sumsBytes,
+        sigText,
+        publicKey: publicKey,
+      );
+      if (!verified) {
+        throw const MintyxDeployException(
+          MintyxDeployErrorCode.uploadCorrupt,
+          'Mintyx release checksums failed Ed25519 signature verification',
+        );
+      }
+
+      final parsed = parseSha256SumsForAsset(
+        utf8.decode(sumsBytes, allowMalformed: true),
+        assetName,
+      );
+      if (parsed == null || !_sha256Hex.hasMatch(parsed)) {
+        throw MintyxDeployException(
+          MintyxDeployErrorCode.noPayload,
+          'Verified SHA256SUMS.txt holds no checksum for $assetName',
+        );
+      }
+      return (assetName: assetName, assetUrl: assetUrl, expectedSha256: parsed);
+    } finally {
+      ownedDio?.close(force: true);
+    }
+  }
+
   Future<({String detail, bool changed})> _installPanelBinary(
     _DeploySshConnection conn, {
     required String arch,
@@ -2599,18 +2953,7 @@ class MintyxDeployer {
       return (detail: 'uploaded', changed: true);
     }
 
-    final assetName = 'mintyx-linux-$arch';
-    final pinnedSha256 = _pinnedPanelSha256For(arch);
-    final assetUrl = mintyxReleaseAssetUrl(
-      releaseBase: releaseBase,
-      releaseTag: releaseTag,
-      assetName: assetName,
-    );
-    final sumsUrl = mintyxReleaseAssetUrl(
-      releaseBase: releaseBase,
-      releaseTag: releaseTag,
-      assetName: 'SHA256SUMS.txt',
-    );
+    final release = await _resolveVerifiedPanelRelease(arch);
 
     try {
       final out = await conn.runRoot(
@@ -2619,10 +2962,8 @@ class MintyxDeployer {
           body: mintyxPanelDownloadBody,
           vars: [
             ('DEST', destPath),
-            ('ASSET', assetName),
-            ('ASSET_URL', assetUrl),
-            ('SUMS_URL', sumsUrl),
-            ('PINNED', pinnedSha256),
+            ('ASSET_URL', release.assetUrl),
+            ('PINNED', release.expectedSha256),
           ],
         ),
       );
@@ -2639,10 +2980,9 @@ class MintyxDeployer {
       }
       return _fallbackClientPanelUpload(
         conn,
-        assetName: assetName,
-        assetUrl: assetUrl,
-        sumsUrl: sumsUrl,
-        pinnedSha256: pinnedSha256,
+        assetName: release.assetName,
+        assetUrl: release.assetUrl,
+        expectedSha256: release.expectedSha256,
         destPath: destPath,
         remoteFailure: remoteErr,
       );
@@ -2653,40 +2993,19 @@ class MintyxDeployer {
     _DeploySshConnection conn, {
     required String assetName,
     required String assetUrl,
-    required String sumsUrl,
-    required String pinnedSha256,
+    required String expectedSha256,
     required String destPath,
     required Object remoteFailure,
   }) async {
+    if (!_sha256Hex.hasMatch(expectedSha256)) {
+      throw MintyxDeployException(
+        MintyxDeployErrorCode.noPayload,
+        'Missing verified checksum for $assetName',
+      );
+    }
     final ownedDio = _downloadDio == null ? _buildProxyDio(_findProxy) : null;
     final dio = _downloadDio ?? ownedDio!;
     try {
-      var expectedSha256 = pinnedSha256;
-      if (expectedSha256.isEmpty) {
-        final String sumsText;
-        try {
-          final resp = await dio.get<String>(
-            sumsUrl,
-            options: Options(responseType: ResponseType.plain),
-          );
-          sumsText = resp.data ?? '';
-        } catch (error) {
-          throw MintyxDeployException(
-            MintyxDeployErrorCode.noPayload,
-            'Server could not download $assetName ($remoteFailure) and client '
-            'could not fetch release checksums: $error',
-          );
-        }
-        final parsed = parseSha256SumsForAsset(sumsText, assetName);
-        if (parsed == null) {
-          throw MintyxDeployException(
-            MintyxDeployErrorCode.noPayload,
-            'Release SHA256SUMS.txt holds no checksum for $assetName',
-          );
-        }
-        expectedSha256 = parsed;
-      }
-
       final remoteHave = await conn.remoteSha256(destPath);
       if (remoteHave == expectedSha256) {
         return (detail: 'unchanged', changed: false);

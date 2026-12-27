@@ -317,6 +317,8 @@ String userFacingErrorMessage(Object error, AppLocalizations appLocalizations) {
           appLocalizations.panelSshKeyInvalid,
         PanelSshException() => appLocalizations.panelSshConnectFailed,
         SecretStoreException() => appLocalizations.panelSecretStoreFailed,
+        ProfileSecretUnavailableException(:final label) =>
+          appLocalizations.profileSecretUnavailable(label),
         LoginKeyCancelledException() => appLocalizations.loginKeyCancelled,
         LoginKeyException(code: 'denied') => appLocalizations.loginKeyDenied,
         LoginKeyException(:final message) => appLocalizations.loginKeyFailed(

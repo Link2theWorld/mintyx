@@ -181,4 +181,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(container.read(aiLimitsProvider), (calm: 6, busy: 7));
   });
+
+  testWidgets('renders locked-screen minutes and remote-session notices', (
+    tester,
+  ) async {
+    const withMinutes = AiActivity(
+      machine: AiMachine(talks: {AiVendor.claude: (talks: 1, subtasks: 0)}),
+      locked: (vendor: AiVendor.claude, span: Duration(minutes: 25)),
+      remoteSession: AiVendor.claude,
+    );
+    await _pump(tester, withMinutes, child: const AiActivityView());
+    final l = tester.element(find.byType(AiActivityView)).appLocalizations;
+    expect(find.byType(AiLockedWorkNotice), findsOneWidget);
+    expect(find.byType(AiRemoteSessionNotice), findsOneWidget);
+    expect(find.text(l.aiLockedWork), findsOneWidget);
+    expect(find.text(l.aiMinutes(25)), findsOneWidget);
+    expect(find.text(l.aiRemoteSessionWork), findsOneWidget);
+    expect(find.text(l.fingerprintRemoteSession), findsOneWidget);
+  });
+
+  testWidgets('renders locked-screen hours notice without remote session', (
+    tester,
+  ) async {
+    const withHours = AiActivity(
+      machine: AiMachine(talks: {AiVendor.codex: (talks: 1, subtasks: 0)}),
+      locked: (vendor: AiVendor.codex, span: Duration(minutes: 90)),
+    );
+    await _pump(tester, withHours, child: const AiActivityView());
+    final l = tester.element(find.byType(AiActivityView)).appLocalizations;
+    expect(find.byType(AiLockedWorkNotice), findsOneWidget);
+    expect(find.byType(AiRemoteSessionNotice), findsNothing);
+    expect(find.text(l.aiHours(1)), findsOneWidget);
+  });
 }

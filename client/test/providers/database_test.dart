@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:drift/native.dart';
 // `Profiles`, `Scripts` and `ProxyGroups` name both a drift table and a
@@ -12,6 +13,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/fake_panel.dart';
 
 /// Every notifier in `lib/providers/database.dart` writes optimistically: the
 /// in-memory state is mutated first and the row is persisted afterwards through
@@ -431,6 +434,202 @@ void main() {
 
       await failure;
       expect(read().map((item) => item.id), [1, 2], reason: 'rolled back');
+    });
+  });
+
+  group('Profiles with SecretStore', () {
+    late FakeSecretStore secretStore;
+    late ProviderContainer secretContainer;
+    late Profiles notifier;
+
+    setUp(() async {
+      secretStore = FakeSecretStore();
+      secretContainer = ProviderContainer(
+        overrides: [
+          profileSecretsProvider.overrideWithValue(
+            ProfileSecrets(store: secretStore),
+          ),
+        ],
+      );
+      secretContainer.listen(profilesProvider, (_, _) {});
+      await pumpEventQueue();
+      notifier = secretContainer.read(profilesProvider.notifier);
+    });
+
+    tearDown(() {
+      secretContainer.dispose();
+    });
+
+    List<Profile> read() => secretContainer.read(profilesProvider);
+
+    test(
+      'put and updateProfile store sentinels in SQLite and real secrets in state',
+      () async {
+        const firstUrl = 'https://sub.example.com/secret-1';
+        const firstAgeKey = 'AGE-SECRET-KEY-1FIRST';
+        notifier.put(
+          profile(1, label: 'Sub').copyWith(
+            type: ProfileType.url,
+            url: firstUrl,
+            ageSecretKey: firstAgeKey,
+          ),
+        );
+        await pumpEventQueue();
+
+        expect(read().single.url, firstUrl);
+        expect(read().single.ageSecretKey, firstAgeKey);
+
+        final dbRow = (await testDatabase.profilesDao.query().get()).single;
+        expect(dbRow.url, profileSecretSentinel);
+        expect(dbRow.ageSecretKey, profileSecretSentinel);
+        expect(jsonDecode(secretStore.secrets['profile_1']!), {
+          'url': firstUrl,
+          'ageSecretKey': firstAgeKey,
+        });
+
+        const updatedUrl = 'https://sub.example.com/secret-2';
+        notifier.updateProfile(1, (item) => item.copyWith(url: updatedUrl));
+        await pumpEventQueue();
+
+        expect(read().single.url, updatedUrl);
+        expect(read().single.ageSecretKey, firstAgeKey);
+        final updatedRow =
+            (await testDatabase.profilesDao.query().get()).single;
+        expect(updatedRow.url, profileSecretSentinel);
+        expect(updatedRow.ageSecretKey, profileSecretSentinel);
+        expect(jsonDecode(secretStore.secrets['profile_1']!), {
+          'url': updatedUrl,
+          'ageSecretKey': firstAgeKey,
+        });
+      },
+    );
+
+    test(
+      'del removes stored secret on success and keeps it on DB failure',
+      () async {
+        notifier.put(
+          profile(1, label: 'Sub').copyWith(
+            type: ProfileType.url,
+            url: 'https://sub.example.com/removable',
+          ),
+        );
+        await pumpEventQueue();
+        expect(secretStore.secrets.containsKey('profile_1'), isTrue);
+
+        await breakTable('profiles');
+        await expectLater(notifier.del(1), throwsA(isA<Exception>()));
+        expect(secretStore.secrets.containsKey('profile_1'), isTrue);
+
+        await testDatabase.close();
+        testDatabase = db.Database(NativeDatabase.memory());
+        db.database = testDatabase;
+        final freshStore = FakeSecretStore();
+        final fresh = ProviderContainer(
+          overrides: [
+            profileSecretsProvider.overrideWithValue(
+              ProfileSecrets(store: freshStore),
+            ),
+          ],
+        );
+        addTearDown(fresh.dispose);
+        fresh.listen(profilesProvider, (_, _) {});
+        await pumpEventQueue();
+
+        fresh
+            .read(profilesProvider.notifier)
+            .put(
+              profile(2, label: 'Delete').copyWith(
+                type: ProfileType.url,
+                url: 'https://sub.example.com/gone',
+              ),
+            );
+        await pumpEventQueue();
+        expect(freshStore.secrets.containsKey('profile_2'), isTrue);
+
+        await fresh.read(profilesProvider.notifier).del(2);
+        await pumpEventQueue();
+        expect(freshStore.secrets.containsKey('profile_2'), isFalse);
+      },
+    );
+
+    test(
+      'hydrates pre-existing sentinel rows from SecretStore on cold read',
+      () async {
+        const storedUrl = 'https://sub.example.com/cold-load';
+        const storedKey = 'AGE-SECRET-KEY-1COLDLOAD';
+        final coldStore = FakeSecretStore()
+          ..secrets['profile_7'] = jsonEncode({
+            'url': storedUrl,
+            'ageSecretKey': storedKey,
+          });
+        await testDatabase.profiles.put(
+          profile(7, label: 'Cold')
+              .copyWith(
+                type: ProfileType.url,
+                url: profileSecretSentinel,
+                ageSecretKey: profileSecretSentinel,
+              )
+              .toCompanion(),
+        );
+
+        final cold = ProviderContainer(
+          overrides: [
+            profileSecretsProvider.overrideWithValue(
+              ProfileSecrets(store: coldStore),
+            ),
+          ],
+        );
+        addTearDown(cold.dispose);
+        cold.listen(profilesProvider, (_, _) {});
+        await pumpEventQueue();
+
+        final loaded = cold.read(profilesProvider).single;
+        expect(loaded.url, storedUrl);
+        expect(loaded.ageSecretKey, storedKey);
+      },
+    );
+
+    test('a store that cannot be read costs no link', () async {
+      const storedUrl = 'https://sub.example.com/locked';
+      final lockedStore = FakeSecretStore()
+        ..secrets['profile_8'] = jsonEncode({'url': storedUrl})
+        ..declined.add('profile_8');
+      await testDatabase.profiles.put(
+        profile(8, label: 'Locked')
+            .copyWith(type: ProfileType.url, url: profileSecretSentinel)
+            .toCompanion(),
+      );
+      final locked = ProviderContainer(
+        overrides: [
+          profileSecretsProvider.overrideWithValue(
+            ProfileSecrets(store: lockedStore),
+          ),
+        ],
+      );
+      addTearDown(locked.dispose);
+      locked.listen(profilesProvider, (_, _) {});
+      await pumpEventQueue();
+      final profiles = locked.read(profilesProvider.notifier);
+      expect(locked.read(profilesProvider).single.url, isEmpty);
+
+      profiles.put(locked.read(profilesProvider).single);
+      profiles.updateProfile(
+        8,
+        (item) => item.copyWith(selectedMap: const {'Proxy': 'HK'}),
+      );
+      await pumpEventQueue();
+
+      final row = (await testDatabase.profilesDao.query().get()).single;
+      expect(row.selectedMap, const {'Proxy': 'HK'});
+      expect(row.url, profileSecretSentinel);
+      expect(lockedStore.reads, hasLength(1));
+
+      lockedStore.declined.clear();
+      final recovered = await profiles.recoverSecrets(
+        locked.read(profilesProvider).single,
+      );
+      expect(recovered.url, storedUrl);
+      expect(locked.read(profilesProvider).single.url, storedUrl);
     });
   });
 

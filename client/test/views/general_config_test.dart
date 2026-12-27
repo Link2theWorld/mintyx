@@ -208,9 +208,17 @@ void main() {
   });
 
   group('the local port', () {
-    testWidgets('has no switch where nothing else takes the traffic', (
-      tester,
-    ) async {
+    testWidgets('has no switch in safe mode or when unguarded', (tester) async {
+      container.dispose();
+      container = ProviderContainer(
+        overrides: [
+          profilesProvider.overrideWith(TestProfiles.new),
+          safeModeProvider.overrideWithValue(true),
+        ],
+      );
+      globalState.container = container;
+      container.read(viewSizeProvider.notifier).value = const Size(1000, 3000);
+
       await pumpGeneralView(tester);
       final l = currentAppLocalizations;
       expect(find.text(l.localPort), findsNothing);
@@ -218,7 +226,30 @@ void main() {
       expect(container.read(updateParamsProvider).mixedPort, defaultMixedPort);
     });
 
-    testWidgets('is closed until it is turned on', (tester) async {
+    testWidgets('is closed on standard desktop until it is turned on', (
+      tester,
+    ) async {
+      await pumpGeneralView(tester);
+      final l = currentAppLocalizations;
+      if (!system.isDesktop) {
+        expect(find.text(l.localPort), findsNothing);
+        expect(find.text(l.port), findsOneWidget);
+        return;
+      }
+      expect(find.text(l.localPort), findsOneWidget);
+      expect(find.text(l.port), findsNothing);
+      expect(container.read(updateParamsProvider).mixedPort, 0);
+
+      await tester.tap(find.text(l.localPort));
+      await tester.pumpAndSettle();
+      expect(container.read(networkSettingProvider).localPort, isTrue);
+      expect(find.text(l.port), findsOneWidget);
+      expect(container.read(updateParamsProvider).mixedPort, defaultMixedPort);
+    });
+
+    testWidgets('is closed on guarded Concord until it is turned on', (
+      tester,
+    ) async {
       guard();
       await pumpGeneralView(tester);
       final l = currentAppLocalizations;

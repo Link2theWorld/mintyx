@@ -28,6 +28,7 @@ var adminActions = map[string]func() error{
 }
 
 func main() {
+	core.ScrubElevatedEnv()
 	args := os.Args
 	if len(args) <= 1 {
 		fmt.Fprintln(os.Stderr, "Arguments error")

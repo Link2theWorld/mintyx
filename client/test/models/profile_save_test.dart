@@ -8,6 +8,7 @@ import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:path/path.dart' as p;
 
 import '../helpers/app_paths.dart';
 
@@ -128,6 +129,57 @@ void main() {
       );
 
       expect(ageSecretKey, 'AGE-SECRET-KEY-1A');
+    });
+
+    test('stages inside homeDir/tmp on desktop and cleans up', () async {
+      final homeDir = Directory(p.join(tempDir.path, 'isolated_home'))
+        ..createSync(recursive: true);
+      final osTempDir = Directory(p.join(tempDir.path, 'isolated_os_tmp'))
+        ..createSync(recursive: true);
+      AppPath.supportDirectory = () async => homeDir;
+      AppPath.temporaryDirectory = () async => osTempDir;
+      AppPath.cacheDirectory = () async => osTempDir;
+      AppPath.downloadDirectory = () async => osTempDir;
+      await appPath.rebind();
+      addTearDown(() => useAppPaths(tempDir));
+
+      final profile = Profile.normal(label: 'desktop-stage');
+      final bytes = Uint8List.fromList(utf8.encode('proxies: []'));
+      final expectedTmpDir = p.join(homeDir.path, 'tmp');
+      late String successStagingPath;
+
+      await profile.saveFile(
+        bytes,
+        validate: (path, _) async {
+          successStagingPath = path;
+          expect(File(path).existsSync(), isTrue);
+          return null;
+        },
+      );
+
+      if (system.isDesktop) {
+        expect(p.dirname(successStagingPath), expectedTmpDir);
+        expect(p.isWithin(osTempDir.path, successStagingPath), isFalse);
+      }
+      expect(File(successStagingPath).existsSync(), isFalse);
+
+      late String failedStagingPath;
+      await expectLater(
+        profile.saveFile(
+          bytes,
+          validate: (path, _) async {
+            failedStagingPath = path;
+            return 'rejected';
+          },
+        ),
+        throwsA(isA<MessageException>()),
+      );
+
+      if (system.isDesktop) {
+        expect(p.dirname(failedStagingPath), expectedTmpDir);
+        expect(p.isWithin(osTempDir.path, failedStagingPath), isFalse);
+      }
+      expect(File(failedStagingPath).existsSync(), isFalse);
     });
   });
 }

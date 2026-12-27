@@ -211,7 +211,11 @@ void main() {
   });
 
   group('file import', () {
-    setUp(() => useAppPaths(Directory.systemTemp));
+    setUp(() async {
+      final home = Directory.systemTemp.createTempSync('icon_sets_view_');
+      addTearDown(() => home.deleteSync(recursive: true));
+      await useAppPaths(home);
+    });
 
     testWidgets(
       'shows an error when the selected icon-set file cannot be read',

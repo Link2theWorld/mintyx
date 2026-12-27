@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:dio/io.dart';
 import 'package:fl_clash/common/http.dart';
 import 'package:fl_clash/common/request.dart';
 import 'package:fl_clash/core/desktop/concord_service.dart';
@@ -131,7 +130,10 @@ class LoopbackHttpOverrides extends FlClashHttpOverrides {
   void install() {
     final previous = HttpOverrides.current;
     HttpOverrides.global = this;
-    request.dio.httpClientAdapter = IOHttpClientAdapter();
-    addTearDown(() => HttpOverrides.global = previous);
+    request.resetHttpClients();
+    addTearDown(() {
+      HttpOverrides.global = previous;
+      request.resetHttpClients();
+    });
   }
 }

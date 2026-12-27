@@ -269,15 +269,14 @@ String mintyxReleaseAssetUrl({
     base = base.substring(0, base.length - 1);
   }
   final tag = releaseTag.trim();
-  if (tag.isNotEmpty && tag != 'latest') {
-    return '$base/$tag/$assetName';
+  if (tag.isEmpty || tag == 'latest') {
+    throw ArgumentError.value(
+      releaseTag,
+      'releaseTag',
+      'must be a pinned release tag',
+    );
   }
-  const downloadSuffix = '/releases/download';
-  if (base.endsWith(downloadSuffix)) {
-    final prefix = base.substring(0, base.length - downloadSuffix.length);
-    return '$prefix/releases/latest/download/$assetName';
-  }
-  return '$base/latest/$assetName';
+  return '$base/$tag/$assetName';
 }
 
 typedef MintyxDiscoveredPanelInfo = ({
@@ -582,7 +581,14 @@ const mintyxPanelDownloadBody =
     mintyxShFetch +
     r'''
 expected="$PINNED"
-if [ -n "$expected" ] && [ -f "$DEST" ] && [ "$(sha256_of "$DEST")" = "$expected" ]; then
+case "$expected" in
+  ''|*[!0123456789abcdef]*) echo "problem=no-checksum"; exit 15 ;;
+esac
+if [ "${#expected}" -ne 64 ]; then
+  echo "problem=no-checksum"
+  exit 15
+fi
+if [ -f "$DEST" ] && [ "$(sha256_of "$DEST")" = "$expected" ]; then
   echo "panel=unchanged"
   exit 0
 fi
@@ -593,31 +599,6 @@ fi
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"; rm -f "$DEST.new"' EXIT
-
-if [ -z "$expected" ]; then
-  fetch "$SUMS_URL" "$work/SHA256SUMS.txt" || { echo "problem=download"; exit 11; }
-  expected=$(awk -v asset="$ASSET" '
-    /^[[:space:]]*#/ || NF < 2 { next }
-    {
-      sum = tolower($1)
-      file = $2
-      sub(/^\*/, "", file)
-      sub(/^\.\//, "", file)
-      if (file == asset && length(sum) == 64 && sum ~ /^[0-9a-f]+$/) {
-        print sum
-        exit
-      }
-    }
-  ' "$work/SHA256SUMS.txt" | tr -d ' \r')
-  if [ -z "$expected" ]; then
-    echo "problem=no-checksum"
-    exit 15
-  fi
-  if [ -f "$DEST" ] && [ "$(sha256_of "$DEST")" = "$expected" ]; then
-    echo "panel=unchanged"
-    exit 0
-  fi
-fi
 
 fetch "$ASSET_URL" "$work/mintyx" || { echo "problem=download"; exit 11; }
 actual=$(sha256_of "$work/mintyx")

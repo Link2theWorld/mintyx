@@ -22,7 +22,7 @@ A system proxy, or a variable such as `HTTP_PROXY`, works only for programs that
 
 ## Set up the computer
 
-1. **On Windows, use the installer.** `Myntra-Concord-<version>-windows-amd64-setup.exe` goes into `Program Files`. The portable zip sits in a folder that programs running as you can change; see [Limits](#limits).
+1. **On Windows, use the installer.** `Myntra-Concord-<version>-windows-amd64-setup.exe` goes into `Program Files`; keep it there, since TUN and the kill switch do not work from a folder that programs running as you can change. See [Limits](#limits).
 2. **Use a standard user account.** Do not run the agent or its terminal as administrator or `root`.
 3. **Keep routing on `Global`.** In `China direct` mode, mainland-China sites and the overseas Tencent servers WeChat uses see your real IP address, also when an agent opens them.
    - If Chinese sites do not open in `Global` mode, the server is probably blocking them. Turn off **Block traffic to mainland China** on the **Servers** page, under **Manage › Panel settings › Traffic rules**, on every Mintyx server along the way.

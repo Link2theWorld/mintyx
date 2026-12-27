@@ -164,7 +164,7 @@ func TestLoadConfigWithBasePutsTheAddedRulesFirstAndTheOverlayOverTheRest(t *tes
 		"mixed-port": 7890,
 		"dns":        map[string]any{"enable": true, "nameserver": []string{"1.1.1.1"}},
 	})
-	configPath := filepath.Join(t.TempDir(), "config.yaml")
+	configPath := filepath.Join(withEmptyHomeDir(t), "config.yaml")
 
 	cfg, err := loadConfigWithBase(&SetupBase{Path: path, Overlay: overlay}, configPath)
 
@@ -204,7 +204,7 @@ func TestLoadConfigWithBaseWritesAConfigThatLoadsAlone(t *testing.T) {
 	if err != nil {
 		t.Fatalf("handleGetProfileBase = %v", err)
 	}
-	configPath := filepath.Join(t.TempDir(), "config.yaml")
+	configPath := filepath.Join(withEmptyHomeDir(t), "config.yaml")
 	cfg, err := loadConfigWithBase(
 		&SetupBase{Path: path, Overlay: overlayOf(t, base, []string{"DOMAIN,added.test,DIRECT"}, nil)},
 		configPath,
@@ -243,7 +243,7 @@ func TestLoadConfigWithBaseKeepsAnEmptyProfileOnTheDefaults(t *testing.T) {
 
 	cfg, err := loadConfigWithBase(
 		&SetupBase{Path: path, Overlay: `{"rules": ["MATCH,DIRECT"]}`},
-		filepath.Join(t.TempDir(), "config.yaml"),
+		filepath.Join(withEmptyHomeDir(t), "config.yaml"),
 	)
 
 	if err != nil {
@@ -256,7 +256,7 @@ func TestLoadConfigWithBaseKeepsAnEmptyProfileOnTheDefaults(t *testing.T) {
 
 func TestLoadConfigWithBaseRejectsAProfileThatIsNotAMapping(t *testing.T) {
 	path := writeBaseProfile(t, "- a\n- b\n")
-	configPath := filepath.Join(t.TempDir(), "config.yaml")
+	configPath := filepath.Join(withEmptyHomeDir(t), "config.yaml")
 
 	if _, err := loadConfigWithBase(&SetupBase{Path: path, Overlay: "{}"}, configPath); err == nil {
 		t.Fatal("loadConfigWithBase accepted a list as a config")

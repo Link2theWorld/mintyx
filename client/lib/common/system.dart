@@ -1,8 +1,10 @@
+import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:io' as io show exit;
 import 'dart:isolate';
 
+import 'package:crypto/crypto.dart';
 import 'package:ffi/ffi.dart';
 import 'package:fl_clash/common/boot_record.dart';
 import 'package:fl_clash/common/common.dart';
@@ -151,7 +153,18 @@ class System {
   @visibleForTesting
   static String linuxElevationShell(String corePath) {
     final path = _shellEscape(corePath);
-    return 'group=\$(id -g "\${PKEXEC_UID:-\$SUDO_UID}") && '
+    return 'uid="\${PKEXEC_UID:-\$SUDO_UID}" && '
+        '[ -n "\$uid" ] && '
+        'user=\$(id -un "\$uid") && '
+        'group=\$(id -g "\$uid") && '
+        'group_entry=\$(getent group "\$group") && '
+        'other_primary=\$(awk -F: -v g="\$group" -v u="\$uid" '
+        r"'$4 == g && $3 != u { print $1 }' /etc/passwd) && "
+        '{ [ -z "\$(printf \'%s\\n\' "\$group_entry" | cut -d: -f4 | '
+        'tr \',\' \'\\n\' | grep -vxF -- "\$user" | grep -v \'^\$\')" ] && '
+        '[ -z "\$other_primary" ] || '
+        '{ echo \'Primary group is shared with other users; '
+        'install the systemd Helper instead.\' >&2; exit 1; }; } && '
         'chown "root:\$group" $path && '
         'chmod 4750 $path';
   }
@@ -588,10 +601,15 @@ class System {
 
 final system = System();
 
+enum VerifiedLaunchResult { launched, notVerified, failed }
+
 class Windows {
   static Windows? _instance;
   static const _swHide = 0;
   static const _swShowNormal = 1;
+  static final _sha256Pattern = RegExp(r'^[0-9a-fA-F]{64}$');
+  static final _localWindowsPathPattern = RegExp(r'^[A-Za-z]:[\\/]');
+  static final _extendedDrivePrefix = RegExp(r'^\\\\\?\\[A-Za-z]:\\');
   late DynamicLibrary _shell32;
 
   Windows._internal() {
@@ -601,6 +619,24 @@ class Windows {
   factory Windows() {
     _instance ??= Windows._internal();
     return _instance!;
+  }
+
+  @visibleForTesting
+  static bool isValidSha256Hex(String value) => _sha256Pattern.hasMatch(value);
+
+  @visibleForTesting
+  static bool isLocalWindowsPath(String path) =>
+      path.isNotEmpty &&
+      !path.contains('\x00') &&
+      _localWindowsPathPattern.hasMatch(path);
+
+  @visibleForTesting
+  static String? canonicalDrivePathFromFinalPath(String finalPath) {
+    if (finalPath.isEmpty || finalPath.contains('\x00')) return null;
+    final normalized = _extendedDrivePrefix.hasMatch(finalPath)
+        ? finalPath.substring(4)
+        : finalPath;
+    return isLocalWindowsPath(normalized) ? normalized : null;
   }
 
   bool runas(String command, String arguments, {bool showWindow = true}) {
@@ -658,14 +694,48 @@ class Windows {
     return Isolate.run(() => _runElevatedAndWait(command, arguments));
   }
 
+  /// Holds a `FILE_SHARE_READ` handle across hashing and `ShellExecuteExW` so
+  /// the binary cannot be replaced before UAC launches it.
+  Future<VerifiedLaunchResult> runasVerified(
+    String command,
+    String arguments, {
+    required String expectedSha256,
+    bool showWindow = true,
+  }) {
+    return Isolate.run(
+      () => _runElevatedVerified(
+        command,
+        arguments,
+        expectedSha256: expectedSha256,
+        showWindow: showWindow,
+      ),
+    );
+  }
+
   /// The installer may be another administrator, so this process names the owner.
   @visibleForTesting
   static String installArguments(int ownerPid) =>
       'install --owner-pid $ownerPid';
 
+  @visibleForTesting
+  static Future<AuthorizeCode> registerWindowsService({
+    required bool isInstalled,
+    required ElevatedHelperInstaller install,
+  }) async {
+    if (!isInstalled) {
+      commonPrint.log(
+        'Windows Helper service is unavailable for portable builds',
+        logLevel: LogLevel.warning,
+      );
+      return AuthorizeCode.unavailable;
+    }
+    return registerHelperService(install);
+  }
+
   Future<AuthorizeCode> registerService() {
-    return registerHelperService(
-      () async =>
+    return registerWindowsService(
+      isInstalled: isInstalledWindowsBuild,
+      install: () async =>
           runas(appPath.helperPath, installArguments(pid), showWindow: false),
     );
   }
@@ -760,6 +830,268 @@ const _seeMaskNoAsync = 0x100;
 const _seeMaskFlagNoUi = 0x400;
 const _elevatedWaitMilliseconds = 60000;
 const _waitObject0 = 0;
+const _genericRead = 0x80000000;
+const _fileShareRead = 0x00000001;
+const _openExisting = 3;
+const _fileAttributeNormal = 0x00000080;
+const _fileFlagSequentialScan = 0x08000000;
+const _fileAttributeDirectory = 0x00000010;
+const _fileAttributeReparsePoint = 0x00000400;
+const _invalidFileAttributes = 0xFFFFFFFF;
+const _coinitApartmentThreaded = 0x2;
+const _coinitDisableOle1Dde = 0x4;
+const _hashChunkSize = 65536;
+
+final class _ByHandleFileInformation extends Struct {
+  @Uint32()
+  external int dwFileAttributes;
+  @Uint32()
+  external int ftCreationTimeLow;
+  @Uint32()
+  external int ftCreationTimeHigh;
+  @Uint32()
+  external int ftLastAccessTimeLow;
+  @Uint32()
+  external int ftLastAccessTimeHigh;
+  @Uint32()
+  external int ftLastWriteTimeLow;
+  @Uint32()
+  external int ftLastWriteTimeHigh;
+  @Uint32()
+  external int dwVolumeSerialNumber;
+  @Uint32()
+  external int nFileSizeHigh;
+  @Uint32()
+  external int nFileSizeLow;
+  @Uint32()
+  external int nNumberOfLinks;
+  @Uint32()
+  external int nFileIndexHigh;
+  @Uint32()
+  external int nFileIndexLow;
+}
+
+VerifiedLaunchResult _runElevatedVerified(
+  String command,
+  String arguments, {
+  required String expectedSha256,
+  required bool showWindow,
+}) {
+  if (!Windows.isValidSha256Hex(expectedSha256) ||
+      !Windows.isLocalWindowsPath(command)) {
+    return VerifiedLaunchResult.notVerified;
+  }
+  final kernel32 = DynamicLibrary.open('kernel32.dll');
+  final shell32 = DynamicLibrary.open('shell32.dll');
+  final ole32 = DynamicLibrary.open('ole32.dll');
+  final getFileAttributes = kernel32
+      .lookupFunction<
+        Uint32 Function(Pointer<Utf16>),
+        int Function(Pointer<Utf16>)
+      >('GetFileAttributesW');
+  final createFile = kernel32
+      .lookupFunction<
+        Pointer<Void> Function(
+          Pointer<Utf16>,
+          Uint32,
+          Uint32,
+          Pointer<Void>,
+          Uint32,
+          Uint32,
+          Pointer<Void>,
+        ),
+        Pointer<Void> Function(
+          Pointer<Utf16>,
+          int,
+          int,
+          Pointer<Void>,
+          int,
+          int,
+          Pointer<Void>,
+        )
+      >('CreateFileW');
+  final getFileInformationByHandle = kernel32
+      .lookupFunction<
+        Int32 Function(Pointer<Void>, Pointer<_ByHandleFileInformation>),
+        int Function(Pointer<Void>, Pointer<_ByHandleFileInformation>)
+      >('GetFileInformationByHandle');
+  final getFinalPathNameByHandle = kernel32
+      .lookupFunction<
+        Uint32 Function(Pointer<Void>, Pointer<Utf16>, Uint32, Uint32),
+        int Function(Pointer<Void>, Pointer<Utf16>, int, int)
+      >('GetFinalPathNameByHandleW');
+  final readFile = kernel32
+      .lookupFunction<
+        Int32 Function(
+          Pointer<Void>,
+          Pointer<Uint8>,
+          Uint32,
+          Pointer<Uint32>,
+          Pointer<Void>,
+        ),
+        int Function(
+          Pointer<Void>,
+          Pointer<Uint8>,
+          int,
+          Pointer<Uint32>,
+          Pointer<Void>,
+        )
+      >('ReadFile');
+  final closeHandle = kernel32
+      .lookupFunction<
+        Int32 Function(Pointer<Void>),
+        int Function(Pointer<Void>)
+      >('CloseHandle');
+  final shellExecuteEx = shell32
+      .lookupFunction<
+        Int32 Function(Pointer<_ShellExecuteInfo>),
+        int Function(Pointer<_ShellExecuteInfo>)
+      >('ShellExecuteExW');
+  final coInitializeEx = ole32
+      .lookupFunction<
+        Int32 Function(Pointer<Void>, Uint32),
+        int Function(Pointer<Void>, int)
+      >('CoInitializeEx');
+  final coUninitialize = ole32.lookupFunction<Void Function(), void Function()>(
+    'CoUninitialize',
+  );
+
+  final commandPtr = command.toNativeUtf16();
+  try {
+    final preAttrs = getFileAttributes(commandPtr);
+    if (preAttrs == _invalidFileAttributes) {
+      return VerifiedLaunchResult.failed;
+    }
+    if ((preAttrs & (_fileAttributeDirectory | _fileAttributeReparsePoint)) !=
+        0) {
+      return VerifiedLaunchResult.notVerified;
+    }
+    final handle = createFile(
+      commandPtr,
+      _genericRead,
+      _fileShareRead,
+      nullptr,
+      _openExisting,
+      _fileAttributeNormal | _fileFlagSequentialScan,
+      nullptr,
+    );
+    if (handle == nullptr || handle.address == -1) {
+      return VerifiedLaunchResult.failed;
+    }
+    try {
+      final postAttrs = getFileAttributes(commandPtr);
+      if (postAttrs == _invalidFileAttributes ||
+          (postAttrs &
+                  (_fileAttributeDirectory | _fileAttributeReparsePoint)) !=
+              0) {
+        return VerifiedLaunchResult.notVerified;
+      }
+      final fileInfo = calloc<_ByHandleFileInformation>();
+      try {
+        if (getFileInformationByHandle(handle, fileInfo) == 0) {
+          return VerifiedLaunchResult.failed;
+        }
+        if ((fileInfo.ref.dwFileAttributes &
+                (_fileAttributeDirectory | _fileAttributeReparsePoint)) !=
+            0) {
+          return VerifiedLaunchResult.notVerified;
+        }
+      } finally {
+        calloc.free(fileInfo);
+      }
+
+      final needed = getFinalPathNameByHandle(handle, nullptr, 0, 0);
+      if (needed == 0) return VerifiedLaunchResult.failed;
+      final finalBuf = calloc<Uint16>(needed);
+      final String? verifiedPath;
+      try {
+        final written = getFinalPathNameByHandle(
+          handle,
+          finalBuf.cast<Utf16>(),
+          needed,
+          0,
+        );
+        if (written == 0 || written >= needed) {
+          return VerifiedLaunchResult.failed;
+        }
+        verifiedPath = Windows.canonicalDrivePathFromFinalPath(
+          finalBuf.cast<Utf16>().toDartString(length: written),
+        );
+      } finally {
+        calloc.free(finalBuf);
+      }
+      if (verifiedPath == null) {
+        return VerifiedLaunchResult.notVerified;
+      }
+
+      final chunk = calloc<Uint8>(_hashChunkSize);
+      final bytesRead = calloc<Uint32>();
+      late Digest actualDigest;
+      try {
+        final digestSink = ChunkedConversionSink<Digest>.withCallback(
+          (chunks) => actualDigest = chunks.single,
+        );
+        final hashSink = sha256.startChunkedConversion(digestSink);
+        while (true) {
+          if (readFile(handle, chunk, _hashChunkSize, bytesRead, nullptr) ==
+              0) {
+            return VerifiedLaunchResult.failed;
+          }
+          final count = bytesRead.value;
+          if (count == 0) break;
+          hashSink.add(chunk.asTypedList(count));
+        }
+        hashSink.close();
+      } finally {
+        calloc
+          ..free(chunk)
+          ..free(bytesRead);
+      }
+      if (actualDigest.toString().toLowerCase() !=
+          expectedSha256.toLowerCase()) {
+        return VerifiedLaunchResult.notVerified;
+      }
+
+      final comInitialized =
+          coInitializeEx(
+            nullptr,
+            _coinitApartmentThreaded | _coinitDisableOle1Dde,
+          ) >=
+          0;
+      final info = calloc<_ShellExecuteInfo>();
+      final verb = 'runas'.toNativeUtf16();
+      final file = verifiedPath.toNativeUtf16();
+      final parameters = arguments.toNativeUtf16();
+      try {
+        info.ref
+          ..cbSize = sizeOf<_ShellExecuteInfo>()
+          ..fMask = _seeMaskNoCloseProcess | _seeMaskNoAsync
+          ..lpVerb = verb
+          ..lpFile = file
+          ..lpParameters = parameters
+          ..nShow = showWindow ? Windows._swShowNormal : Windows._swHide;
+        if (shellExecuteEx(info) == 0) {
+          return VerifiedLaunchResult.failed;
+        }
+        if (info.ref.hProcess != nullptr) {
+          closeHandle(info.ref.hProcess);
+        }
+        return VerifiedLaunchResult.launched;
+      } finally {
+        calloc
+          ..free(info)
+          ..free(verb)
+          ..free(file)
+          ..free(parameters);
+        if (comInitialized) coUninitialize();
+      }
+    } finally {
+      closeHandle(handle);
+    }
+  } finally {
+    calloc.free(commandPtr);
+  }
+}
 
 int? _runElevatedAndWait(String command, String arguments) {
   final shell32 = DynamicLibrary.open('shell32.dll');

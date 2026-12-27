@@ -18,6 +18,10 @@ impl Server {
 
     pub fn events(&self, _sink: EventSink) {}
 
+    pub fn expect_peer_pid_pending(&self) {}
+
+    pub fn set_expected_pid(&self, _pid: Option<u32>) {}
+
     pub fn send(&self, _payload: &[u8]) -> io::Result<()> {
         Err(unsupported())
     }

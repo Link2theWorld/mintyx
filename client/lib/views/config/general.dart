@@ -402,7 +402,8 @@ class GeneralView extends ConsumerWidget {
     final strictHolds = ref.watch(strictHoldsProvider);
     final strict = ref.watch(strictModeSwitchProvider);
     final core = ref.watch(coreHandlerProvider);
-    final canClosePort = core.isConcord && core.guardsTraffic;
+    final canClosePort =
+        system.isDesktop && !ref.watch(safeModeProvider) && core.guardsTraffic;
     return BaseScaffold(
       title: appLocalizations.general,
       body: ListView(

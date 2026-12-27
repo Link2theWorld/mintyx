@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:path/path.dart' show join;
 
 import 'clash_config.dart';
 
@@ -213,7 +214,14 @@ extension ProfileExtension on Profile {
     Uint8List bytes, {
     required ValidateConfig validate,
   }) async {
-    final path = await appPath.tempFilePath;
+    final String path;
+    if (system.isDesktop) {
+      final dir = Directory(join(await appPath.homeDirPath, 'tmp'));
+      await dir.create(recursive: true);
+      path = join(dir.path, 'profile_$uniqueId.yaml');
+    } else {
+      path = await appPath.tempFilePath;
+    }
     final tempFile = File(path);
     try {
       await tempFile.safeWriteAsBytes(bytes);

@@ -85,7 +85,10 @@ try {
     $env:CORE_SHA256 = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
     $helperArgs = @('run', '1.100.0', 'cargo', 'build', '--locked',
         '--manifest-path', 'services/helper/Cargo.toml', '--features', 'windows-service',
-        '--target', $triple, '--target-dir', $helperTarget)
+        '--target', $triple, '--target-dir', $helperTarget,
+        # The installer runs the Helper by itself, before the C++ runtime that
+        # ships beside it is in place.
+        '--config', "target.$triple.rustflags=['-Ctarget-feature=+crt-static']")
     if ($Release) { $helperArgs += '--release' }
     Invoke-Checked rustup $helperArgs
 

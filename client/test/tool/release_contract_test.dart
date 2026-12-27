@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:archive/archive.dart';
 import 'package:fl_clash/common/release_asset.dart';
 import 'package:fl_clash/common/release_signature.dart';
 import 'package:path/path.dart' as p;
@@ -8,7 +7,6 @@ import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
 import '../../tool/package.dart' as package;
-import '../../tool/src/package/concord.dart';
 import '../../tool/src/package/context.dart';
 import '../../tool/src/package/manifest.dart';
 import '../../tool/src/package/release_contract.dart';
@@ -110,21 +108,7 @@ void main() {
               .artifacts
               .single;
           final file = File(context.outputPath(artifact.name));
-          if (target == 'zip') {
-            file.writeAsBytesSync(
-              ZipEncoder().encode(
-                Archive()
-                  ..addFile(ArchiveFile('Myntra Concord.exe', 1, [0]))
-                  ..addFile(ArchiveFile('concord.exe', 1, [0]))
-                  ..addFile(ArchiveFile('MyntraConcordHelper.exe', 1, [0]))
-                  ..addFile(ArchiveFile('geodata/cn_domain.mrs', 1, [0]))
-                  ..addFile(ArchiveFile('geodata/cn_ip.mrs', 1, [0]))
-                  ..addFile(ArchiveFile(concordWindowsUninstaller, 1, [0])),
-              ),
-            );
-          } else {
-            file.writeAsStringSync(artifact.name);
-          }
+          file.writeAsStringSync(artifact.name);
           entries.add(await describeArtifact(context, artifact));
         }
       }
@@ -168,22 +152,15 @@ void main() {
       ]);
       frozen.deleteSync();
       expect(await check(), isEmpty);
-      final zip = entries.firstWhere((entry) => entry.name.endsWith('.zip'));
-      File(p.join(directory.path, zip.name)).writeAsBytesSync(
-        ZipEncoder().encode(
-          Archive()
-            ..addFile(ArchiveFile('Myntra Concord.exe', 1, [0]))
-            ..addFile(ArchiveFile('concord.exe', 1, [0]))
-            ..addFile(ArchiveFile('data/MyntraCore.exe', 1, [0])),
+      final setup = File(
+        p.join(
+          directory.path,
+          'Myntra-Concord-$_version-windows-amd64-setup.exe',
         ),
-      );
-      expect(
-        await check(),
-        containsAll([
-          contains('differs from its signed manifest'),
-          contains('legacy payload myntracore.exe'),
-        ]),
-      );
+      )..writeAsStringSync('another');
+      expect(await check(), [
+        '${p.basename(setup.path)} differs from its signed manifest',
+      ]);
     },
   );
 
@@ -236,7 +213,6 @@ void main() {
   test('a Concord release leaves Intel macOS and Windows ARM64 out', () {
     expect(concordReleaseAssets(_version), [
       'Myntra-Concord-$_version-windows-amd64-setup.exe',
-      'Myntra-Concord-$_version-windows-amd64-portable.zip',
       'Myntra-Concord-$_version-macos-arm64.dmg',
       'Myntra-Concord-$_version-linux-amd64.rpm',
       'Myntra-Concord-$_version-linux-amd64.deb',

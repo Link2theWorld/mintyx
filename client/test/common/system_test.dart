@@ -526,16 +526,31 @@ void main() {
       }
     });
 
-    test('Linux hands the Core to the requesting user\'s group', () {
+    test('Linux hands the Core to the requesting user\'s exclusive group', () {
       final shell = System.linuxElevationShell('/opt/FlClash/FlClashCore');
 
+      expect(shell, startsWith(r'uid="${PKEXEC_UID:-$SUDO_UID}" && '));
+      expect(shell, contains(r'group=$(id -g "$uid") && '));
+      expect(shell, contains(r'getent group "$group"'));
+      expect(shell, contains('/etc/passwd'));
+      expect(shell, contains('systemd Helper'));
       expect(
-        shell,
-        startsWith(r'group=$(id -g "${PKEXEC_UID:-$SUDO_UID}") && '),
+        shell.indexOf('getent group'),
+        lessThan(shell.indexOf(r'chown "root:$group" ')),
       );
       expect(shell, contains(r'chown "root:$group" '));
       expect(shell, endsWith("chmod 4750 '/opt/FlClash/FlClashCore'"));
     });
+
+    test('Linux elevation shell is valid POSIX sh syntax', () async {
+      final result = await Process.run('/bin/sh', [
+        '-n',
+        '-c',
+        System.linuxElevationShell('/opt/FlClash/FlClashCore'),
+      ]);
+
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+    }, skip: Platform.isWindows);
 
     test('neither leaves execute to others', () {
       for (final shell in [
@@ -682,6 +697,92 @@ void main() {
     test('names this process as the account the Helper serves', () {
       expect(Windows.installArguments(4242), 'install --owner-pid 4242');
     });
+  });
+
+  group('Windows.registerWindowsService', () {
+    test('refuses portable builds without invoking elevated install', () async {
+      var called = false;
+      final code = await Windows.registerWindowsService(
+        isInstalled: false,
+        install: () async {
+          called = true;
+          return true;
+        },
+      );
+
+      expect(code, AuthorizeCode.unavailable);
+      expect(called, isFalse);
+    });
+  });
+
+  group('Windows verified launch validation', () {
+    test('validates SHA-256 hex strings', () {
+      expect(Windows.isValidSha256Hex('a' * 64), isTrue);
+      expect(Windows.isValidSha256Hex('0123456789ABCDEF' * 4), isTrue);
+      expect(Windows.isValidSha256Hex('a' * 63), isFalse);
+      expect(Windows.isValidSha256Hex('a' * 65), isFalse);
+      expect(Windows.isValidSha256Hex('${'a' * 63}g'), isFalse);
+      expect(Windows.isValidSha256Hex(''), isFalse);
+    });
+
+    test('accepts only local drive Windows paths', () {
+      expect(Windows.isLocalWindowsPath(r'C:\Users\alice\setup.exe'), isTrue);
+      expect(Windows.isLocalWindowsPath('d:/tmp/setup.exe'), isTrue);
+      for (final rejected in [
+        '',
+        'setup.exe',
+        r'relative\setup.exe',
+        r'\\server\share\setup.exe',
+        r'\\?\C:\Users\alice\setup.exe',
+        r'\\.\pipe\Myntra',
+        'C:\\a\x00b\\setup.exe',
+      ]) {
+        expect(Windows.isLocalWindowsPath(rejected), isFalse, reason: rejected);
+      }
+    });
+
+    test('normalizes GetFinalPathNameByHandleW drive paths only', () {
+      expect(
+        Windows.canonicalDrivePathFromFinalPath(
+          r'\\?\C:\Users\alice\setup.exe',
+        ),
+        r'C:\Users\alice\setup.exe',
+      );
+      expect(
+        Windows.canonicalDrivePathFromFinalPath(r'D:\setup.exe'),
+        r'D:\setup.exe',
+      );
+      for (final rejected in [
+        '',
+        r'\\?\UNC\server\share\setup.exe',
+        r'\\?\Volume{1234}\setup.exe',
+        r'\\server\share\setup.exe',
+        'relative.exe',
+        '\\\\?\\C:\\a\x00.exe',
+      ]) {
+        expect(
+          Windows.canonicalDrivePathFromFinalPath(rejected),
+          isNull,
+          reason: rejected,
+        );
+      }
+    });
+
+    test('runasVerified rejects a digest mismatch without launching', () async {
+      final dir = await Directory.systemTemp.createTemp('runas-verified-');
+      addTearDown(() => dir.delete(recursive: true));
+      final file = await File(
+        '${dir.path}\\setup.exe',
+      ).writeAsString('payload');
+
+      final outcome = await Windows().runasVerified(
+        file.path,
+        '',
+        expectedSha256: '0' * 64,
+      );
+
+      expect(outcome, VerifiedLaunchResult.notVerified);
+    }, skip: !Platform.isWindows);
   });
 
   group('Linux installService', () {

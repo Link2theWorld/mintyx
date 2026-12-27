@@ -68,7 +68,7 @@ class Bootstrap {
     int version,
     CoreController? concordCore,
   ) async {
-    if (concordCore != null) await appPath.homeDirPath;
+    if (system.isDesktop) await appPath.homeDirPath;
     await _claimDataDirectory();
     final (dynamicColor, packageInfo, storedConfig) = await (
       readColorSeeds(),
@@ -131,7 +131,10 @@ class Bootstrap {
           darkSeed: dynamicColor.darkSeed,
           accentColor: dynamicColor.accentColor,
         );
-    final profiles = await database.profilesDao.query().get();
+    final rawProfiles = await database.profilesDao.query().get();
+    final profiles = await container
+        .read(profileSecretsProvider)
+        .migrateAndHydrate(rawProfiles, database: database);
     container.read(profilesProvider.notifier).reorder(profiles);
     loadAppLocalizations(
       getLocaleForString(config.appSettingProps.locale) ??

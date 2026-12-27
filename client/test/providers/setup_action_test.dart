@@ -93,6 +93,11 @@ class _UnflooredDebounceSetupAction extends _RealSetupAction {
   Duration get minApplyDebounce => Duration.zero;
 }
 
+class _AuthorizedSetupAction extends _RealSetupAction {
+  @override
+  Future<bool> coreStillAuthorized() async => true;
+}
+
 class _CappedDebounceSetupAction extends _UnflooredDebounceSetupAction {
   @override
   Duration get maxApplyDebounce => const Duration(milliseconds: 300);
@@ -3163,6 +3168,47 @@ void main() {
         expect(messageAction.coreRunningCalls, [true, false]);
         expect(scoped.read(runTimeProvider), isNull);
         verify(() => core.setupConfig(any())).called(1);
+      },
+    );
+
+    test(
+      'standard desktop closes mixed-port when TUN is authorized and localPort is off',
+      () async {
+        final core = _MockCoreHandlerInterface();
+        final captured = <UpdateParams>[];
+        when(() => core.updateConfig(any())).thenAnswer((invocation) async {
+          captured.add(invocation.positionalArguments.single as UpdateParams);
+        });
+        final scoped = ProviderContainer(
+          overrides: [
+            coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
+            setupActionProvider.overrideWith(_AuthorizedSetupAction.new),
+          ],
+        );
+        addTearDown(scoped.dispose);
+        final setup = scoped.read(setupActionProvider.notifier);
+
+        scoped.read(authorizedTunEnableProvider.notifier).value =
+            TunAuthorizationState.authorized;
+        await setup.updateConfig();
+        expect(
+          captured.last.mixedPort,
+          system.isDesktop ? 0 : defaultMixedPort,
+        );
+
+        scoped
+            .read(networkSettingProvider.notifier)
+            .update((state) => state.copyWith(localPort: true));
+        await setup.updateConfig();
+        expect(captured.last.mixedPort, defaultMixedPort);
+
+        scoped
+            .read(networkSettingProvider.notifier)
+            .update((state) => state.copyWith(localPort: false));
+        scoped.read(authorizedTunEnableProvider.notifier).value =
+            TunAuthorizationState.unauthorized;
+        await setup.updateConfig();
+        expect(captured.last.mixedPort, defaultMixedPort);
       },
     );
   });

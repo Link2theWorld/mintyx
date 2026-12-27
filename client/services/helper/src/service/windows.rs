@@ -1,20 +1,20 @@
-use crate::edition::SERVICE_NAME;
-#[cfg(not(concord_edition))]
+use crate::edition::{APP_EXECUTABLE, SERVICE_NAME};
 use crate::service::hub::register_update_host;
-use crate::service::image_access::{ensure_only_trusted_writers, places, Grant, Security};
+use crate::service::image_access::{
+    dir_places, ensure_only_trusted_writers, places, Grant, Place, Security,
+};
 use crate::service::owner::{owner_sid_arguments, service_command, ServiceCommand};
 use crate::service::peer::{process_sid, serve_until, sid_to_string};
-#[cfg(not(concord_edition))]
 use crate::service::updater::{relaunch_after_update, WindowsUpdateHost};
 
 use anyhow::{bail, Context, Result};
 use once_cell::sync::OnceCell;
 use std::ffi::{c_void, OsStr, OsString};
 use std::fs;
-use std::io::Error;
+use std::io::{Error, ErrorKind};
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::fs::MetadataExt;
-use std::path::Path;
+use std::path::{Component, Path, Prefix};
 use std::ptr::null_mut;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -63,12 +63,17 @@ const ACCESS_DENIED_CALLBACK_OBJECT_ACE_TYPE: u8 = 12;
 
 static OWNER_SID: OnceCell<String> = OnceCell::new();
 
+pub(super) fn core_owner_sid() -> Option<&'static str> {
+    OWNER_SID.get().map(String::as_str)
+}
+
 pub fn main() -> Result<()> {
     match service_command(std::env::args_os().skip(1))? {
         ServiceCommand::Run { owner_sid } => start_service(owner_sid).map_err(Into::into),
         ServiceCommand::Install { owner_pid } => install_service(owner_pid),
         ServiceCommand::Reinstall { owner_sid } => register_service(owner_sid),
         ServiceCommand::Uninstall => uninstall_service(),
+        ServiceCommand::CheckInstallDir(path) => check_install_dir(&path),
         ServiceCommand::Administer(action) => Ok(action.run()?),
     }
 }
@@ -115,6 +120,20 @@ fn run_windows_service() -> Result<()> {
         ))
         .context("report helper service startup")?;
 
+    if let Err(error) = std::env::current_exe()
+        .context("resolve helper executable path")
+        .and_then(|path| ensure_install_tree_trusted(&path))
+    {
+        let _ = status_handle.set_service_status(service_status(
+            ServiceState::Stopped,
+            ServiceControlAccept::empty(),
+            0,
+            Duration::default(),
+            1,
+        ));
+        return Err(error);
+    }
+
     let runtime = match Runtime::new() {
         Ok(runtime) => runtime,
         Err(error) => {
@@ -129,9 +148,7 @@ fn run_windows_service() -> Result<()> {
         }
     };
 
-    #[cfg(not(concord_edition))]
     register_update_host(Box::new(WindowsUpdateHost::new(owner_sid.clone())));
-    #[cfg(not(concord_edition))]
     let relaunch_owner = owner_sid.clone();
     let shutdown_status_handle = status_handle;
     let running_status_handle = status_handle;
@@ -159,9 +176,6 @@ fn run_windows_service() -> Result<()> {
                     0,
                 ))
                 .context("report helper service running")?;
-            // The installer that re-registered this Helper waits for it to
-            // run, so the app is reopened only once that installer is done.
-            #[cfg(not(concord_edition))]
             std::thread::spawn(move || relaunch_after_update(&relaunch_owner));
             Ok(())
         },
@@ -188,7 +202,7 @@ fn install_service(owner_pid: u32) -> Result<()> {
 
 fn register_service(owner_sid: String) -> Result<()> {
     let executable_path = std::env::current_exe().context("resolve helper executable path")?;
-    ensure_only_trusted_can_swap(&executable_path, &owner_sid)?;
+    ensure_install_tree_trusted(&executable_path)?;
     let manager = ServiceManager::local_computer(
         None::<&str>,
         ServiceManagerAccess::CONNECT | ServiceManagerAccess::CREATE_SERVICE,
@@ -225,11 +239,9 @@ fn register_service(owner_sid: String) -> Result<()> {
     wait_for_running(&service)
 }
 
-/// The service manager starts this file as SYSTEM at every boot. A link is
-/// refused because its target's access list says nothing about who may
-/// repoint it.
-fn ensure_only_trusted_can_swap(image: &Path, owner_sid: &str) -> Result<()> {
-    for (place, path) in places(image) {
+fn ensure_only_trusted_can_swap(image: &Path) -> Result<()> {
+    let components: Vec<(Place, &Path)> = places(image).collect();
+    for &(_, path) in &components {
         let metadata =
             fs::symlink_metadata(path).with_context(|| format!("inspect {}", path.display()))?;
         if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
@@ -238,13 +250,113 @@ fn ensure_only_trusted_can_swap(image: &Path, owner_sid: &str) -> Result<()> {
                 path.display()
             );
         }
+    }
+    for (place, path) in components {
         let security = read_security(path)
             .with_context(|| format!("read who may change {}", path.display()))?;
-        ensure_only_trusted_writers(place, &security, owner_sid).with_context(|| {
+        ensure_only_trusted_writers(place, &security).with_context(|| {
             format!(
                 "another account could replace the Helper through {}; install Myntra to \
-                 Program Files, or keep it in a folder only administrators and its user can change",
+                 Program Files or a folder only administrators can change",
                 path.display()
+            )
+        })?;
+    }
+    Ok(())
+}
+
+fn ensure_install_tree_trusted(helper_exe: &Path) -> Result<()> {
+    ensure_only_trusted_can_swap(helper_exe)?;
+    let helper_dir = helper_exe
+        .parent()
+        .context("helper executable has no parent directory")?;
+    for name in [env!("CORE_NAME"), APP_EXECUTABLE] {
+        let sibling = helper_dir.join(name);
+        match fs::symlink_metadata(&sibling) {
+            Ok(metadata) => {
+                if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+                    bail!(
+                        "{} is a link; install Myntra to Program Files or a folder only administrators can change",
+                        sibling.display()
+                    );
+                }
+                let security = read_security(&sibling)
+                    .with_context(|| format!("read who may change {}", sibling.display()))?;
+                ensure_only_trusted_writers(Place::Image, &security).with_context(|| {
+                    format!(
+                        "another account could replace {} through {}; install Myntra to \
+                         Program Files or a folder only administrators can change",
+                        name,
+                        sibling.display()
+                    )
+                })?;
+            }
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(error).with_context(|| format!("inspect {}", sibling.display()))
+            }
+        }
+    }
+    Ok(())
+}
+
+fn check_install_dir(path: &Path) -> Result<()> {
+    if !path.is_absolute()
+        || path
+            .components()
+            .any(|part| matches!(part, Component::ParentDir))
+    {
+        bail!("install directory must be an absolute path");
+    }
+    match path.components().next() {
+        Some(Component::Prefix(prefix))
+            if matches!(prefix.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)) => {}
+        _ => bail!("install directory must be on a local drive"),
+    }
+    let mut existing = None;
+    for ancestor in path.ancestors() {
+        if ancestor.as_os_str().is_empty() {
+            continue;
+        }
+        match fs::symlink_metadata(ancestor) {
+            Ok(_) => {
+                existing = Some(ancestor);
+                break;
+            }
+            Err(error) if error.kind() == ErrorKind::NotFound => continue,
+            Err(error) => {
+                return Err(error).with_context(|| format!("inspect {}", ancestor.display()))
+            }
+        }
+    }
+    let Some(existing) = existing else {
+        bail!(
+            "install directory {} has no existing ancestor",
+            path.display()
+        );
+    };
+    let components: Vec<(Place, &Path)> = dir_places(existing).collect();
+    for &(_, component) in &components {
+        let metadata = fs::symlink_metadata(component)
+            .with_context(|| format!("inspect {}", component.display()))?;
+        if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            bail!(
+                "{} is a link; install Myntra to Program Files or a folder only administrators can change",
+                component.display()
+            );
+        }
+        if !metadata.is_dir() {
+            bail!("{} is not a directory", component.display());
+        }
+    }
+    for (place, component) in components {
+        let security = read_security(component)
+            .with_context(|| format!("read who may change {}", component.display()))?;
+        ensure_only_trusted_writers(place, &security).with_context(|| {
+            format!(
+                "another account could change {}; install Myntra to \
+                 Program Files or a folder only administrators can change",
+                component.display()
             )
         })?;
     }
@@ -461,7 +573,11 @@ mod tests {
         process_sid(std::process::id()).unwrap()
     }
 
-    fn only_trusted() -> String {
+    fn only_admins() -> &'static str {
+        "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)"
+    }
+
+    fn user_writable() -> String {
         format!(
             "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;{})(A;OICI;0x1200a9;;;BU)",
             own_sid()
@@ -532,42 +648,44 @@ mod tests {
         let security = read_security(&path);
 
         fs::remove_dir(&path).unwrap();
-        let error =
-            ensure_only_trusted_writers(Place::Folder, &security.unwrap(), &own_sid()).unwrap_err();
+        let error = ensure_only_trusted_writers(Place::Folder, &security.unwrap()).unwrap_err();
         assert!(error.to_string().contains("S-1-1-0"), "{error}");
     }
 
     #[test]
-    fn accepts_a_folder_only_administrators_and_its_user_may_change() {
-        let path = folder_with(&only_trusted(), "trusted-folder");
+    fn refuses_a_folder_the_current_user_may_change() {
+        let path = folder_with(&user_writable(), "user-writable-folder");
 
         let security = read_security(&path);
 
         fs::remove_dir(&path).unwrap();
-        ensure_only_trusted_writers(Place::Folder, &security.unwrap(), &own_sid()).unwrap();
+        assert!(ensure_only_trusted_writers(Place::Folder, &security.unwrap()).is_err());
     }
 
     #[test]
     fn a_program_of_windows_itself_could_run_as_a_service() {
         let system_root = PathBuf::from(std::env::var_os("SystemRoot").unwrap());
 
-        ensure_only_trusted_can_swap(&system_root.join("System32").join("cmd.exe"), &own_sid())
-            .unwrap();
+        ensure_only_trusted_can_swap(&system_root.join("System32").join("cmd.exe")).unwrap();
+        check_install_dir(&system_root.join("System32")).unwrap();
+        assert!(check_install_dir(&std::env::temp_dir().join("myntra-untrusted")).is_err());
     }
 
     #[test]
     fn refuses_a_helper_reached_through_a_link() {
-        let target = folder_with(&only_trusted(), "link-target");
+        let target = folder_with(only_admins(), "link-target");
         fs::write(target.join("MyntraHelperService.exe"), b"helper").unwrap();
         let link = scratch("link");
         std::os::windows::fs::symlink_dir(&target, &link).unwrap();
 
-        let result =
-            ensure_only_trusted_can_swap(&link.join("MyntraHelperService.exe"), &own_sid());
+        let result = ensure_only_trusted_can_swap(&link.join("MyntraHelperService.exe"));
+        let dir_result = check_install_dir(&link);
 
         fs::remove_dir(&link).unwrap();
         fs::remove_dir_all(&target).unwrap();
         let error = result.unwrap_err();
         assert!(error.to_string().contains("is a link"), "{error:#}");
+        let dir_error = dir_result.unwrap_err();
+        assert!(dir_error.to_string().contains("is a link"), "{dir_error:#}");
     }
 }

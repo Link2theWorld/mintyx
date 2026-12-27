@@ -5,6 +5,7 @@ import 'package:fl_clash/core/method.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'fake_concord_helper.dart';
+import 'fakes.dart';
 
 final class _HelperLease implements CoreProcessLease {
   final List<String> log;
@@ -39,19 +40,20 @@ final class _HelperLauncher implements CoreProcessLauncher {
 
 void main() {
   test('a Core the Helper started still proves who it is', () async {
-    final transport = ConcordTransport();
+    final transport = ConcordTransport(bind: (_) async => FakeIpcServer());
     addTearDown(transport.close);
     await transport.open();
     final lease = await ConcordHelperLauncher(
       _HelperLauncher(),
       transport,
     ).start(sessionId: 'a' * 32, address: transport.address);
+    expect(int.tryParse(transport.address), isNull);
     expect(lease.sessionId, 'a' * 32);
     expect(lease.owner, CoreProcessOwner.helper);
   });
 
   test('no Core starts past the Helper while a block stands', () async {
-    final transport = ConcordTransport();
+    final transport = ConcordTransport(bind: (_) async => FakeIpcServer());
     addTearDown(transport.close);
     final gone = FakeConcordHelper()..reachable = false;
     var held = true;

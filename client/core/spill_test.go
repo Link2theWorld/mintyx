@@ -6,22 +6,17 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
-
-	"github.com/metacubex/mihomo/constant"
 )
 
 func withSpillHome(t *testing.T, threshold int) string {
 	t.Helper()
-	previousHome := constant.Path.HomeDir()
 	previousThreshold := spillThreshold
-	home := t.TempDir()
-	constant.SetHomeDir(home)
+	homeDir := withPinnedHome(t, false)
 	spillThreshold = threshold
 	t.Cleanup(func() {
-		constant.SetHomeDir(previousHome)
 		spillThreshold = previousThreshold
 	})
-	return home
+	return homeDir
 }
 
 func getConfigCall(t *testing.T, id string) *MethodCall {
@@ -65,8 +60,8 @@ func TestHandleMethodCallSpillsALargeResultToAFile(t *testing.T) {
 	}
 	if runtime.GOOS != "windows" {
 		info, _ := os.Stat(envelope.File)
-		if info.Mode().Perm() != 0o644 {
-			t.Errorf("mode = %v, want the host to be able to read it", info.Mode().Perm())
+		if info.Mode().Perm() != 0o600 {
+			t.Errorf("mode = %v, want 0600 owner-only permissions", info.Mode().Perm())
 		}
 	}
 }

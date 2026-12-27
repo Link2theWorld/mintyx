@@ -1179,10 +1179,12 @@ class SetupAction extends _$SetupAction {
         externalController: ExternalControllerStatus.close,
       );
     }
+    final tunnels = needsTun(patchConfig) && authorized;
     return patchConfig.copyWith(
-      tun: patchConfig.tun.copyWith(
-        enable: needsTun(patchConfig) && authorized,
-      ),
+      tun: patchConfig.tun.copyWith(enable: tunnels),
+      mixedPort: tunnels && ref.read(localPortClosedProvider)
+          ? 0
+          : patchConfig.mixedPort,
       externalController: patchConfig.secret.isEmpty
           ? ExternalControllerStatus.close
           : patchConfig.externalController,

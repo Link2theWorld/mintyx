@@ -1,9 +1,11 @@
 pub mod api;
 mod app_icon;
 mod device;
+mod diagnostics;
 mod editor;
 mod fonts;
 mod frb_generated;
+mod helper_pipe;
 mod hotkey;
 mod ipc;
 mod launch;

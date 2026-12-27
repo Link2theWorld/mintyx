@@ -4,6 +4,7 @@ import 'package:fl_clash/common/browser_fingerprint.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/exposure_probe.dart';
 import 'package:fl_clash/common/fingerprint_report.dart';
+import 'package:fl_clash/common/host_diagnostics.dart';
 import 'package:fl_clash/common/root_certificates.dart';
 import 'package:fl_clash/common/service_probe.dart';
 import 'package:fl_clash/common/system_identity.dart';
@@ -119,6 +120,10 @@ void main() {
     IpType type = IpType.residential,
     FingerprintPersona? persona,
     List<String> nodes = const [],
+    HostDiagnosticsReader? diagnosticsReader,
+    bool localPortClosed = true,
+    NetworkProps networkSetting = const NetworkProps(),
+    Future<bool> Function(Uri uri)? openUri,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -133,6 +138,12 @@ void main() {
             (_, _) =>
                 AppSettingProps(hideIp: hideIp, fingerprintPersona: persona),
           ),
+          networkSettingProvider.overrideWithBuild((_, _) => networkSetting),
+          localPortClosedProvider.overrideWithValue(localPortClosed),
+          if (diagnosticsReader != null)
+            hostDiagnosticsReaderProvider.overrideWithValue(diagnosticsReader),
+          if (openUri != null)
+            browserLauncherProvider.overrideWithValue(openUri),
           outboundIpProbeProvider.overrideWith(_Ips.new),
           ipQualityProvider(_exitIp).overrideWith(
             (_) => IpQuality(
@@ -727,4 +738,185 @@ void main() {
       expect(tester.takeException(), isNull, reason: '$width');
     }
   });
+
+  group('host diagnostics sections and actions', () {
+    testWidgets('hides network and security sections when reader is null', (
+      tester,
+    ) async {
+      await open(tester);
+      expect(find.text(l().fingerprintGroupNetwork), findsNothing);
+      expect(find.text(l().fingerprintGroupSecurity), findsNothing);
+    });
+
+    testWidgets('macOS/Linux shows network hosts & env and hides security', (
+      tester,
+    ) async {
+      final launched = <Uri>[];
+      final reader = _TestDiagnosticsReader(
+        const HostDiagnostics(
+          hostsOverrides: [
+            HostOverride(domain: 'claude.ai', ip: '127.0.0.1', line: 4),
+          ],
+        ),
+      );
+      await open(
+        tester,
+        diagnosticsReader: reader,
+        openUri: (uri) async {
+          launched.add(uri);
+          return true;
+        },
+      );
+
+      expect(find.text(l().fingerprintGroupNetwork), findsOneWidget);
+      expect(find.text(l().fingerprintGroupSecurity), findsNothing);
+      expect(find.text(l().fingerprintHostsFile), findsOneWidget);
+      expect(find.text(l().fingerprintProxyEnv), findsOneWidget);
+      expect(find.text(l().fingerprintListeningPorts), findsNothing);
+
+      await tap(tester, find.text('claude.ai'));
+      expect(find.textContaining('claude.ai → 127.0.0.1 (L4)'), findsOneWidget);
+      await tap(tester, find.text(l().fingerprintOpenFolder));
+      expect(launched, [Uri.directory('/etc', windows: false)]);
+    });
+
+    testWidgets('Windows renders all 12 checks and runs confirmed actions', (
+      tester,
+    ) async {
+      final launched = <Uri>[];
+      final reader = _TestDiagnosticsReader(
+        const HostDiagnostics(
+          hostsOverrides: [
+            HostOverride(domain: 'api.anthropic.com', ip: '127.0.0.1', line: 9),
+          ],
+          envFlags: [
+            EnvFlag(
+              name: 'HTTP_PROXY',
+              scope: EnvScope.user,
+              category: EnvFlagCategory.proxy,
+              redactedPreview: 'http://127.0.0.1:7890',
+            ),
+          ],
+          chineseDnsServers: [
+            AdapterDns(adapter: 'Wi-Fi', servers: ['114.114.114.114']),
+          ],
+          ntp: NtpStatus(
+            serviceRunning: true,
+            server: 'ntp.aliyun.com,0x9',
+            isChineseNtp: true,
+          ),
+          remoteAccess: RemoteAccessStatus(rdpEnabled: true),
+          security: WindowsSecurityPosture(
+            testSigning: true,
+            kmsHost: '127.0.0.1:1688',
+            isLocalKms: true,
+            developerMode: true,
+            thirdPartyAv: [SecuritySuite(name: '360Safe', isChinese: true)],
+            isBuiltinAdmin: true,
+          ),
+          hardware: WindowsHardwarePosture(
+            vmIndicators: ['VMware'],
+            tpmPresent: false,
+            uptimeHours: 8,
+            hasBattery: false,
+          ),
+        ),
+      );
+
+      await open(
+        tester,
+        size: const Size(1400, 2200),
+        diagnosticsReader: reader,
+        localPortClosed: false,
+        networkSetting: const NetworkProps(localPort: true),
+        openUri: (uri) async {
+          launched.add(uri);
+          return true;
+        },
+      );
+
+      expect(find.text(l().fingerprintGroupNetwork), findsOneWidget);
+      expect(find.text(l().fingerprintGroupSecurity), findsOneWidget);
+
+      await tap(tester, find.text(l().fingerprintHostsFile));
+      await tap(tester, find.text(l().fingerprintOpenFolder));
+      expect(
+        launched.last,
+        Uri.directory(r'C:\Windows\System32\drivers\etc', windows: true),
+      );
+
+      await tap(tester, find.text(l().fingerprintListeningPorts));
+      await tap(tester, find.text(l().fingerprintListeningPortsCloseOwn));
+      expect(find.text(l().fingerprintChanged), findsOneWidget);
+
+      await tap(tester, find.text(l().fingerprintProxyEnv));
+      await tap(tester, find.text(l().fingerprintProxyEnvClear));
+      expect(reader.removed, ['HTTP_PROXY']);
+
+      await tap(tester, find.text(l().fingerprintNtp));
+      await tap(tester, find.text(l().fingerprintOpenSettings));
+      expect(launched.last, Uri.parse('ms-settings:dateandtime'));
+
+      await tap(tester, find.text(l().fingerprintRemoteAccess));
+      await tap(tester, find.text(l().fingerprintOpenSettings));
+      expect(launched.last, Uri.parse('ms-settings:remotedesktop'));
+
+      await tap(tester, find.text(l().fingerprintWindowsSecurity));
+      await tap(tester, find.text(l().fingerprintOpenSettings));
+      expect(launched.last, Uri.parse('windowsdefender://threatsettings'));
+
+      await tap(tester, find.text(l().fingerprintWindowsLicense));
+      await tap(tester, find.text(l().fingerprintOpenSettings));
+      expect(launched.last, Uri.parse('ms-settings:activation'));
+
+      await tap(tester, find.text(l().fingerprintWindowsDevInsider));
+      await tap(tester, find.text(l().fingerprintOpenSettings));
+      expect(launched.last, Uri.parse('ms-settings:developers'));
+
+      final readsBeforeResume = reader.reads;
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pumpAndSettle();
+      expect(reader.reads, greaterThan(readsBeforeResume));
+    });
+  });
+}
+
+class _TestDiagnosticsReader implements HostDiagnosticsReader {
+  _TestDiagnosticsReader(this.diagnostics);
+
+  HostDiagnostics diagnostics;
+  int reads = 0;
+  final removed = <String>[];
+
+  @override
+  Future<HostDiagnostics> readDiagnostics() async {
+    reads++;
+    return diagnostics;
+  }
+
+  @override
+  Future<SessionActivity> readSessionActivity() async =>
+      const SessionActivity();
+
+  @override
+  Future<List<String>> removeUserEnvVars(List<String> names) async {
+    removed.addAll(names);
+    diagnostics = HostDiagnostics(
+      hostsOverrides: diagnostics.hostsOverrides,
+      listeningPorts: diagnostics.listeningPorts,
+      envFlags: const [],
+      chineseDnsServers: diagnostics.chineseDnsServers,
+      extraVirtualAdapters: diagnostics.extraVirtualAdapters,
+      ntp: diagnostics.ntp,
+      remoteAccess: diagnostics.remoteAccess,
+      security: diagnostics.security,
+      hardware: diagnostics.hardware,
+    );
+    return List<String>.of(names);
+  }
 }

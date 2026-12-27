@@ -356,6 +356,21 @@ void main() {
       expect(props.localPort, false);
       expect(props.usesLocalPort, false);
       expect(props.bypassDomain, defaultBypassDomain);
+      expect(
+        defaultBypassDomain,
+        isNot(
+          anyElement(
+            isIn(const [
+              '*zhihu.com',
+              '*zhimg.com',
+              '*jd.com',
+              '100ime-iat-api.xfyun.cn',
+              '*360buyimg.com',
+            ]),
+          ),
+        ),
+      );
+      expect(defaultBypassDomain, containsAll(['localhost', '*.local']));
       expect(props.bypassPrivateRoute, true);
       expect(props.appendSystemDns, false);
     });

@@ -1,6 +1,7 @@
 import 'package:fl_clash/common/browser_fingerprint.dart';
 import 'package:fl_clash/common/exposure_probe.dart';
 import 'package:fl_clash/common/fingerprint_marks.dart';
+import 'package:fl_clash/common/host_diagnostics.dart';
 import 'package:fl_clash/common/icu.dart';
 import 'package:fl_clash/common/privacy_settings.dart';
 import 'package:fl_clash/common/root_certificates.dart';
@@ -22,7 +23,15 @@ enum CheckVerdict {
   risk,
 }
 
-enum FingerprintGroup { exit, exposure, system, privacy, browser }
+enum FingerprintGroup {
+  exit,
+  exposure,
+  system,
+  privacy,
+  network,
+  security,
+  browser,
+}
 
 enum FingerprintCheck {
   exitAddress(FingerprintGroup.exit),
@@ -44,6 +53,18 @@ enum FingerprintCheck {
   inputMethod(FingerprintGroup.privacy),
   adTracking(FingerprintGroup.privacy),
   rootCertificates(FingerprintGroup.privacy),
+  hostsFile(FingerprintGroup.network),
+  listeningPorts(FingerprintGroup.network),
+  proxyEnv(FingerprintGroup.network),
+  adapterDns(FingerprintGroup.network),
+  ntp(FingerprintGroup.network),
+  remoteAccess(FingerprintGroup.network),
+  windowsSecurity(FingerprintGroup.security),
+  windowsLicense(FingerprintGroup.security),
+  windowsDevInsider(FingerprintGroup.security),
+  securitySoftware(FingerprintGroup.security),
+  accountSession(FingerprintGroup.security),
+  hardwareProfile(FingerprintGroup.security),
   browserAddress(FingerprintGroup.browser),
   webRtc(FingerprintGroup.browser),
   browserResolver(FingerprintGroup.browser),
@@ -268,6 +289,8 @@ class FingerprintReport {
     Exposure? exposure,
     BrowserFingerprint? browser,
     String? browserResolverCountry,
+    HostDiagnostics? diagnostics,
+    bool myntraLocalPortOpen = false,
     String? systemVersion,
     required bool isMacOS,
     DateTime? now,
@@ -279,6 +302,12 @@ class FingerprintReport {
       if (identity != null)
         ..._systemItems(identity, expectation, systemVersion, today),
       if (identity != null) ..._privacyItems(identity, expectation),
+      ..._networkItems(
+        diagnostics,
+        exposure?.clockSkew,
+        myntraLocalPortOpen: myntraLocalPortOpen,
+      ),
+      if (diagnostics != null) ..._securityItems(diagnostics),
       if (browser != null)
         ..._browserItems(
           browser,
@@ -591,6 +620,255 @@ class FingerprintReport {
         ),
         visited: roots.any((root) => !root.isForWeb),
       ),
+    );
+  }
+
+  static List<FingerprintItem> _networkItems(
+    HostDiagnostics? diagnostics,
+    Duration? skew, {
+    required bool myntraLocalPortOpen,
+  }) {
+    final skewed = isClockSkewed(skew);
+    if (diagnostics == null) {
+      return [
+        if (skewed)
+          FingerprintItem(
+            check: FingerprintCheck.ntp,
+            fit: CheckVerdict.notice,
+            value: 'skew:${skew!.inSeconds}',
+          ),
+      ];
+    }
+    final isWindowsNetwork = diagnostics.hasWindowsNetwork;
+    final hasAutomationPort = diagnostics.listeningPorts.any(
+      (port) => port.category == ListeningPortCategory.debugAutomation,
+    );
+    final portLines = [
+      for (final port in diagnostics.listeningPorts)
+        port.processName == null
+            ? '${port.address}:${port.port}'
+            : '${port.address}:${port.port} (${port.processName})',
+    ];
+    final orderedEnv = [
+      ...diagnostics.envFlags.where((flag) => flag.isHighRisk),
+      ...diagnostics.envFlags.where((flag) => !flag.isHighRisk),
+    ];
+    final envLines = [
+      for (final flag in orderedEnv)
+        flag.redactedPreview.isEmpty
+            ? '${flag.name} [${flag.scope.name}]'
+            : '${flag.name} [${flag.scope.name}] = ${flag.redactedPreview}',
+    ];
+    final adapterLines = [
+      for (final dns in diagnostics.chineseDnsServers)
+        '${dns.adapter}: ${dns.servers.join(', ')}',
+      ...diagnostics.extraVirtualAdapters,
+    ];
+    final ntp = diagnostics.ntp;
+    final ntpLines = [
+      ?ntp?.displayServer,
+      if (skewed) 'skew:${skew!.inSeconds}',
+    ];
+    final remote = diagnostics.remoteAccess;
+    final remoteLines = remote == null
+        ? const <String>[]
+        : [
+            if (remote.isRemoteSession) 'remote_session',
+            if (remote.rdpEnabled == true) 'RDP',
+            if (remote.sshdRunning == true) 'OpenSSH (sshd)',
+            if (remote.domainJoin == DomainJoinStatus.activeDirectory)
+              'Active Directory',
+            if (remote.domainJoin == DomainJoinStatus.entraId) 'Entra ID',
+            if (remote.domainJoin == DomainJoinStatus.hybrid)
+              'Active Directory · Entra ID',
+            ...remote.remoteToolsRunning,
+          ];
+    return [
+      FingerprintItem(
+        check: FingerprintCheck.hostsFile,
+        fit: diagnostics.hostsOverrides.isEmpty
+            ? CheckVerdict.good
+            : CheckVerdict.risk,
+        value: diagnostics.hostsOverrides.isEmpty
+            ? null
+            : [
+                for (final entry in diagnostics.hostsOverrides)
+                  '${entry.domain} → ${entry.ip} (L${entry.line})',
+              ].join('\n'),
+      ),
+      if (isWindowsNetwork || diagnostics.listeningPorts.isNotEmpty)
+        FingerprintItem(
+          check: FingerprintCheck.listeningPorts,
+          fit: hasAutomationPort || (isWindowsNetwork && myntraLocalPortOpen)
+              ? CheckVerdict.risk
+              : diagnostics.listeningPorts.isNotEmpty
+              ? CheckVerdict.notice
+              : CheckVerdict.good,
+          value: portLines.isEmpty ? null : portLines.join('\n'),
+        ),
+      FingerprintItem(
+        check: FingerprintCheck.proxyEnv,
+        fit: diagnostics.envFlags.any((flag) => flag.isHighRisk)
+            ? CheckVerdict.risk
+            : diagnostics.envFlags.isNotEmpty
+            ? CheckVerdict.notice
+            : CheckVerdict.good,
+        value: envLines.isEmpty ? null : envLines.join('\n'),
+      ),
+      if (isWindowsNetwork ||
+          diagnostics.chineseDnsServers.isNotEmpty ||
+          diagnostics.extraVirtualAdapters.isNotEmpty)
+        FingerprintItem(
+          check: FingerprintCheck.adapterDns,
+          fit: diagnostics.extraVirtualAdapters.isNotEmpty
+              ? CheckVerdict.notice
+              : CheckVerdict.good,
+          value: adapterLines.isEmpty ? null : adapterLines.join('\n'),
+          marks: _marks(china: diagnostics.chineseDnsServers.isNotEmpty),
+        ),
+      if (ntp != null || skewed)
+        FingerprintItem(
+          check: FingerprintCheck.ntp,
+          fit: (ntp?.isStoppedOrNoSync ?? false) || skewed
+              ? CheckVerdict.notice
+              : CheckVerdict.good,
+          value: ntpLines.isEmpty ? null : ntpLines.join('\n'),
+          marks: _marks(china: ntp?.isChineseNtp ?? false),
+        ),
+      if (remote != null)
+        FingerprintItem(
+          check: FingerprintCheck.remoteAccess,
+          fit: remote.isRemoteSession
+              ? CheckVerdict.risk
+              : remote.rdpEnabled == true ||
+                    remote.sshdRunning == true ||
+                    remote.isDomainJoined ||
+                    remote.remoteToolsRunning.isNotEmpty
+              ? CheckVerdict.notice
+              : CheckVerdict.good,
+          value: remoteLines.isEmpty ? null : remoteLines.join('\n'),
+        ),
+    ];
+  }
+
+  static List<FingerprintItem> _securityItems(HostDiagnostics diagnostics) {
+    final security = diagnostics.security;
+    final hardware = diagnostics.hardware;
+    return [
+      if (security != null) ..._windowsSecurityItems(security),
+      if (hardware != null) _hardwareProfileItem(hardware),
+    ];
+  }
+
+  static List<FingerprintItem> _windowsSecurityItems(
+    WindowsSecurityPosture security,
+  ) {
+    final secLines = [
+      if (security.testSigning) 'test_signing',
+      if (security.kernelDebug) 'kernel_debug',
+      if (security.codeIntegrityEnabled == false) 'code_integrity_off',
+      if (security.secureBoot == false) 'secure_boot_off',
+      if (security.defenderRunning == false) 'defender_off',
+      if (security.defenderRtpEnabled == false) 'defender_rtp_off',
+      if (security.defenderTamperEnabled == false) 'defender_tamper_off',
+      if (security.hasStaleDefenderSignatures)
+        'defender_sig_stale:${security.defenderSigAgeDays}',
+    ];
+    final kmsHost = security.kmsHost?.trim();
+    final hasKms =
+        security.isLocalKms || (kmsHost != null && kmsHost.isNotEmpty);
+    final licenseLines = [
+      if (hasKms)
+        'kms:${kmsHost == null || kmsHost.isEmpty ? 'localhost' : kmsHost}',
+      if (security.isGenuine == false) 'unactivated',
+    ];
+    final insiderRing = security.insiderRing?.trim();
+    final hasInsider = insiderRing != null && insiderRing.isNotEmpty;
+    final devLines = [
+      if (security.developerMode == true) 'dev_mode',
+      if (hasInsider) 'insider:$insiderRing',
+    ];
+    final hasHooks = security.injectedHooks.isNotEmpty;
+    final hasChineseAv = security.thirdPartyAv.any((suite) => suite.isChinese);
+    final hasNonChineseAv = security.thirdPartyAv.any(
+      (suite) => !suite.isChinese,
+    );
+    final softwareLines = [
+      ...security.injectedHooks,
+      for (final suite in security.thirdPartyAv.where((s) => s.isChinese))
+        suite.name,
+      for (final suite in security.thirdPartyAv.where((s) => !s.isChinese))
+        suite.name,
+    ];
+    final accountLines = [
+      if (security.isBuiltinAdmin) 'builtin_admin',
+      if (security.uacDisabled) 'uac_disabled',
+      if (security.hasCjkUsername && security.username != null)
+        'user:${security.username}',
+    ];
+    return [
+      FingerprintItem(
+        check: FingerprintCheck.windowsSecurity,
+        fit: security.hasCriticalIntegrityRisk
+            ? CheckVerdict.risk
+            : security.hasSecurityWarning
+            ? CheckVerdict.notice
+            : CheckVerdict.good,
+        value: secLines.isEmpty ? null : secLines.join('\n'),
+      ),
+      FingerprintItem(
+        check: FingerprintCheck.windowsLicense,
+        fit: hasKms || security.isGenuine == false
+            ? CheckVerdict.notice
+            : CheckVerdict.good,
+        value: licenseLines.isEmpty ? null : licenseLines.join('\n'),
+      ),
+      FingerprintItem(
+        check: FingerprintCheck.windowsDevInsider,
+        fit: security.developerMode == true || hasInsider
+            ? CheckVerdict.notice
+            : CheckVerdict.good,
+        value: devLines.isEmpty ? null : devLines.join('\n'),
+      ),
+      FingerprintItem(
+        check: FingerprintCheck.securitySoftware,
+        fit: hasHooks
+            ? CheckVerdict.risk
+            : hasNonChineseAv
+            ? CheckVerdict.notice
+            : CheckVerdict.good,
+        value: softwareLines.isEmpty ? null : softwareLines.join('\n'),
+        marks: _marks(china: hasChineseAv),
+      ),
+      FingerprintItem(
+        check: FingerprintCheck.accountSession,
+        fit: security.isBuiltinAdmin || security.uacDisabled
+            ? CheckVerdict.notice
+            : CheckVerdict.good,
+        value: accountLines.isEmpty ? null : accountLines.join('\n'),
+        marks: _marks(china: security.hasCjkUsername),
+      ),
+    ];
+  }
+
+  static FingerprintItem _hardwareProfileItem(WindowsHardwarePosture hardware) {
+    final hasVm = hardware.vmIndicators.isNotEmpty;
+    final tpmBad = hardware.isTpmMissingOrOld;
+    final virtualDisplay = hardware.hasVirtualOrNoDisplay;
+    final lines = [
+      if (hasVm) 'vm:${hardware.vmIndicators.join(', ')}',
+      if (tpmBad) 'tpm_missing',
+      if (virtualDisplay) 'virtual_display',
+      if (hardware.uptimeHours > 0) 'uptime:${hardware.uptimeHours}',
+      if (hardware.hasBattery case final battery?)
+        battery ? 'power:battery' : 'power:ac',
+    ];
+    return FingerprintItem(
+      check: FingerprintCheck.hardwareProfile,
+      fit: hasVm || tpmBad || virtualDisplay
+          ? CheckVerdict.notice
+          : CheckVerdict.good,
+      value: lines.isEmpty ? null : lines.join('\n'),
     );
   }
 

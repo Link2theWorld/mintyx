@@ -2,8 +2,9 @@
 // removed without it: the Helper service, the kill switch's filters, strict mode
 // and the WSL guard. MyntraRepair.command beside it does the same on macOS.
 //
-// The portable zip carries it as "Uninstall Myntra.exe": beside a portable copy it
-// runs the Helper commands that the installed copy's uninstaller runs.
+// Concord's portable zip, last shipped with 4.4.5, carries it as "Uninstall
+// Myntra.exe": beside a portable copy it runs the Helper commands that the
+// installed copy's uninstaller runs.
 package main
 
 import (

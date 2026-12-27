@@ -26,6 +26,9 @@ void main() {
         'dns': {'enable': false},
         'sniffer': {'enable': true},
         'tunnels': const ['tcp/udp,:1,example.com:1,A'],
+        'ss-config': 'ss://cipher:password@:1234',
+        'vmess-config': 'vmess://uuid@:1234',
+        'tuic-server': {'enable': true, 'listen': '0.0.0.0:1234'},
         'external-controller': '0.0.0.0:9090',
         'mesh': {
           'tailscale': {'enable': true, 'exit-node': 'a'},
@@ -54,6 +57,17 @@ void main() {
       'dns-hijack': ['any:53'],
     });
     expect((locked['dns'] as Map)['enhanced-mode'], 'fake-ip');
+    expect(
+      (locked['dns'] as Map)['fake-ip-filter'],
+      containsAll([
+        '+.ntp.org',
+        'time.windows.com',
+        'time.apple.com',
+        'time.cloudflare.com',
+        'time.google.com',
+        'time.nist.gov',
+      ]),
+    );
   });
 
   test('a TUN takes a utun past those in use', () {

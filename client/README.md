@@ -165,12 +165,17 @@ computer, says whose they are and whether a computer in the exit's country would
 you when the certificate of China's academic access channel is there, since that channel can decrypt what goes through
 it. The browser check opens a page served by this computer; it only reads and does not alter the browser.
 
+From 4.5.0 on, a Network & proxy group checks the hosts file, the ports this computer listens on and proxy environment
+variables. On Windows it also checks DNS, time sync and remote access, and a System & security group checks Windows'
+security settings, activation, developer mode, the administrator account and signs of a virtual machine.
+
 ### Conversations at work
 
 On Windows and macOS, the home page shows how many conversations Claude, Codex and Antigravity are running at once, in
 three levels whose numbers you can change. A page behind it lists the other programs that connect to them, such as
 coding apps, quota monitors, relays and scripts, with about how often. It only counts and warns, and reads the programs'
-own records on this computer; no vendor publishes a number that is safe.
+own records on this computer; no vendor publishes a number that is safe. On Windows, 4.5.0 and later also tell you when
+a conversation keeps running behind a locked screen or in a remote session.
 
 ### Traffic and the network log
 
@@ -287,7 +292,7 @@ network:
 3. Open this page on another computer, save the command below in a text file, bring it over on a USB drive, then copy
    and paste it. If you only have a phone, type it by hand.
 
-- **Windows portable version, 4.4.0 and later**: before you delete the folder, double-click
+- **Windows portable version, 4.4.0 to 4.4.5**: before you delete the folder, double-click
   `Uninstall Myntra.exe` in it, choose Yes and press Enter. If "Windows protected your PC" appears, choose More info,
   then Run anyway. Once it says Done, delete the folder. If the folder is already gone, unpack the same zip again
   anywhere and run the program from there. For 4.3.0 and earlier, use the next entry.
@@ -408,7 +413,7 @@ does not limit any right GPL-3.0 grants you.
 
 | System | Supported versions | How to install | Updates |
 | --- | --- | --- | --- |
-| Windows | Windows 10 and later, x64 and ARM64 | Installer or portable zip | x64 keeps updating; ARM64 stays on 3.5.0 |
+| Windows | Windows 10 and later, x64 and ARM64 | Installer | x64 keeps updating; ARM64 stays on 3.5.0 |
 | macOS | macOS 12 and later, Apple silicon and Intel | DMG | Apple silicon keeps updating; Intel stays on 3.5.0 |
 | Linux (deb-based) | Debian 13, Ubuntu 26.04, x86_64 | `.deb` with its own apt repository | Keeps updating |
 | Linux (rpm-based) | Fedora, x86_64 | `.rpm` with its own dnf repository | Keeps updating |
@@ -425,7 +430,7 @@ Get the latest build from [GitHub Releases](https://github.com/Link2theWorld/Myn
 
 | Platform | File |
 | --- | --- |
-| Windows 10 and later, x64 | `Myntra-Concord-<version>-windows-amd64-setup.exe`, or the `-portable.zip` |
+| Windows 10 and later, x64 | `Myntra-Concord-<version>-windows-amd64-setup.exe` |
 | macOS 12 and later, Apple silicon | `Myntra-Concord-<version>-macos-arm64.dmg` |
 | Linux (Fedora, x86_64) | `Myntra-Concord-<version>-linux-amd64.rpm` |
 | Linux (Debian 13 or Ubuntu 26.04, x86_64) | `Myntra-Concord-<version>-linux-amd64.deb` |
@@ -438,8 +443,9 @@ The platforms below stay on Myntra Concord 3.5.0 and get no later releases; down
 | Windows 10 and later, ARM64 | `Myntra-Concord-3.5.0-windows-arm64-setup.exe`, or the `-portable.zip` |
 | macOS 12 and later, Intel | `Myntra-Concord-3.5.0-macos-amd64.dmg` |
 
-Prefer the Windows installer: [Limitations](#limitations) explains what the portable zip gives up. Every release
-carries a `SHA256SUMS` file and its signature.
+The Windows portable zip ended with 4.4.5; [Limitations](#limitations) explains why. To move to the installer, quit
+Myntra, run `Uninstall Myntra.exe` in the portable folder, then install. Your servers and settings stay; strict mode is
+turned off on the way, so turn it back on afterwards. Every release carries a `SHA256SUMS` file and its signature.
 
 - **macOS:** open the dmg, drag Myntra into Applications and open it from there. Opened straight from the dmg, it
   cannot turn on the kill switch.
@@ -525,16 +531,13 @@ building the Android app.
 - On macOS the kill switch needs an administrator account and the app in Applications, not run from its disk image.
 - The core takes commands only from the Myntra app installed beside it, or on macOS the app its administrator copy
   was installed from, which it recognises by its file, so that check is only as strong as the permissions on the app's
-  files. The Windows portable zip, a folder you can write to, and
-  the macOS app, which updates itself in place, leave those files to you. On Windows those files include the helper,
-  a service Windows starts as SYSTEM at every boot, so any program running as you, even as a standard user, can gain
-  SYSTEM rights through them. The helper refuses to become that service from a folder other accounts can change too,
-  such as a folder made at the root of a drive, so TUN cannot be authorized from there. Install to Program Files when
-  that matters, and do not run the portable zip on the same
-  computer: approving its administrator prompt switches the helper service to the copy in the zip's folder. Even in
-  Program Files, the check sees which program is asking, not what code runs inside it, so a program running as you can
-  still run its own code inside Myntra and command the core, which has administrator rights, from there. On macOS no
-  install location makes the check hold against a program running as you.
+  files. The macOS app, which updates itself in place, leaves those files to you. On Windows those files include the
+  helper, a service Windows starts as SYSTEM at every boot, so from 4.5.0 on the helper runs only from Program Files or
+  another folder that only administrators can change. Installed anywhere else, Myntra has no TUN and no kill switch,
+  which is also why there is no portable zip any more. Even in Program Files, the check sees which program is asking,
+  not what code runs inside it, so a program running as you can still run its own code inside Myntra and command the
+  core, which has administrator rights, from there. On macOS no install location makes the check hold against a program
+  running as you.
 - iOS gives apps no firewall, so the iOS app has no strict mode, and its kill switch relies on iOS itself: a lost tunnel
   comes back by itself, and traffic is held back until then. The local network, calls and push notifications go around
   it, and once you disconnect, traffic goes straight out. [The iOS notes](ios/README.md#how-ios-differs) list the other
@@ -590,7 +593,7 @@ building the Android app.
 - Windows Sandbox, Hyper-V VMs on the Default Switch and bridged VMware or VirtualBox guests are not covered.
 - The Windows uninstaller removes the helper service, lifts the block, turns strict mode off, and, where it can, gives
   WSL back the policies and Hyper-V firewall settings it had before Myntra, except those an administrator has changed
-  since. `Uninstall Myntra.exe` in the portable zip does the same from 4.4.0 on. Removing
+  since. `Uninstall Myntra.exe` in the portable zips of 4.4.0 to 4.4.5 does the same. Removing
   Myntra without either leaves all of these in place. On macOS,
   deleting the app leaves the block, the helper that runs as root and its copy of the core, and a program an
   administrator account puts where the app was can command that helper. To remove Myntra this way, quit it, run the

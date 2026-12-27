@@ -189,3 +189,36 @@ func TestSafeguardedNamesResolveOnlyRemotely(t *testing.T) {
 		}
 	}
 }
+
+func TestSafeguardedTelemetryBillingAndChallengeDomains(t *testing.T) {
+	withEmptyHomeDir(t)
+	added := []string{
+		"statsig.com",
+		"statsigapi.net",
+		"featureassets.org",
+		"featuregates.org",
+		"prodregistryv2.org",
+		"beyondwickedmapping.org",
+		"datadoghq.com",
+		"datadoghq.eu",
+		"browser-intake-datadoghq.com",
+		"stripe.com",
+		"stripe.network",
+		"challenges.cloudflare.com",
+	}
+	for _, r := range []routing{routingGlobal, routingChina} {
+		rules := parsedLockdownRules(t, r)
+		for _, domain := range added {
+			for _, host := range []string{domain, "sub." + domain} {
+				metadata := &C.Metadata{NetWork: C.TCP, Host: host, DstPort: 443}
+				if got := routeOf(rules, metadata); got != safeguardGroup {
+					t.Errorf("routing %d: %s goes %q, want %s", r, host, got, safeguardGroup)
+				}
+			}
+		}
+		apexCloudflare := &C.Metadata{NetWork: C.TCP, Host: "www.cloudflare.com", DstPort: 443}
+		if got := routeOf(rules, apexCloudflare); got == safeguardGroup {
+			t.Errorf("routing %d: www.cloudflare.com unexpectedly routed to %s", r, safeguardGroup)
+		}
+	}
+}

@@ -30,6 +30,12 @@ void main() {
     expect(runtime[1], contains('CONFIGURATIONS Debug Release'));
     expect(runtime[1], contains('RENAME "MyntraConcordHelper.exe"'));
     expect(build, contains(r'$env:CORE_SHA256 = (Get-FileHash'));
+    expect(
+      build,
+      contains(
+        r'''"target.$triple.rustflags=['-Ctarget-feature=+crt-static']"''',
+      ),
+    );
     for (final legacy in [
       'MyntraCore.exe',
       'MyntraHelperService.exe',
@@ -68,55 +74,6 @@ void main() {
     );
   });
 
-  test('the Concord portable zip needs its uninstaller at the top', () {
-    const payload = [
-      'Myntra Concord.exe',
-      'concord.exe',
-      'MyntraConcordHelper.exe',
-      'geodata/cn_domain.mrs',
-      'geodata/cn_ip.mrs',
-    ];
-    expect(
-      concordPortableFailures([...payload, concordWindowsUninstaller]),
-      isEmpty,
-    );
-    for (final paths in [
-      payload,
-      [...payload, 'data/$concordWindowsUninstaller'],
-    ]) {
-      expect(concordPortableFailures(paths), [
-        contains('missing $concordWindowsUninstaller'),
-      ]);
-    }
-  });
-
-  test('every job that packs the portable zip has Go for its uninstaller', () {
-    for (final path in [
-      '.github/workflows/concord.yaml',
-      '.github/workflows/concord-release.yaml',
-    ]) {
-      final workflow = loadYaml(File(path).readAsStringSync()) as YamlMap;
-      final jobs = (workflow['jobs'] as YamlMap).values.cast<YamlMap>();
-      final packing = [
-        for (final job in jobs)
-          if (job['steps'] case final YamlList steps
-              when steps.any(
-                (step) => RegExp(
-                  r'package\.dart (?!linux)\S.* --concord --arch',
-                ).hasMatch('${(step as YamlMap)['run']}'),
-              ))
-            steps.cast<YamlMap>(),
-      ];
-      expect(packing, isNotEmpty, reason: path);
-      for (final steps in packing) {
-        final go = steps.singleWhere(
-          (step) => '${step['uses']}'.startsWith('actions/setup-go@'),
-        );
-        expect(go['if'], isNull, reason: path);
-      }
-    }
-  });
-
   test(
     'Concord has an independent Inno installation and no legacy cleanup',
     () {
@@ -133,6 +90,44 @@ void main() {
       expect(script, isNot(contains('ClearStaleProxy')));
     },
   );
+
+  test('an installer warns about a folder the Helper refuses', () {
+    for (final name in ['concord', 'inno_setup']) {
+      final script = File('windows/packaging/exe/$name.iss').readAsStringSync();
+      final check = script.split('function HelperTrustsDir').last;
+      expect(
+        check,
+        stringContainsInOrder([
+          "'check-install-dir ' + QuoteDirArg(Dir)",
+          'function NextButtonClick',
+          'not HelperTrustsDir(WizardDirValue)',
+          'mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDYES) = IDYES',
+        ]),
+        reason: name,
+      );
+      final prepare = script.split('function PrepareToInstall').last;
+      expect(prepare, isNot(contains('HelperTrustsDir')), reason: name);
+    }
+  });
+
+  test('no workflow runs the installer from Git Bash', () {
+    // Its children create files owned by the account, which the Helper refuses.
+    for (final name in ['concord', 'concord-release']) {
+      final workflow =
+          loadYaml(File('.github/workflows/$name.yaml').readAsStringSync())
+              as YamlMap;
+      final steps = [
+        for (final job in (workflow['jobs'] as YamlMap).values)
+          for (final step in ((job as YamlMap)['steps'] as YamlList? ?? []))
+            if ('${(step as YamlMap)['run']}'.contains(
+              'verify-concord-installer',
+            ))
+              step['shell'],
+      ];
+
+      expect(steps, ['pwsh'], reason: name);
+    }
+  });
 
   test('Concord installs MSVC debug runtime only in Debug', () {
     final cmake = File('windows/CMakeLists.txt').readAsStringSync();

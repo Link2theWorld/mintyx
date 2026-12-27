@@ -4962,6 +4962,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'The system credential store could not be used';
 
   @override
+  String profileSecretUnavailable(Object label) {
+    return 'The link of “$label” is kept in the system credential store, which could not be read. Unlock it and try again, or enter the link again under Edit.';
+  }
+
+  @override
   String get panelUnreachable => 'Unreachable';
 
   @override
@@ -8569,6 +8574,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mintyxPrivateKeyRequired => 'Paste or import an SSH private key.';
 
   @override
+  String get mintyxExpectedHostKeyHint =>
+      'Expected SSH host key or SHA256 fingerprint (optional)';
+
+  @override
+  String get mintyxInvalidHostKeyFingerprint =>
+      'Enter a valid SHA256:... fingerprint or OpenSSH host public key.';
+
+  @override
+  String get mintyxHostKeyTrustTitle => 'Verify SSH host key';
+
+  @override
+  String mintyxHostKeyTrustDesc(
+    String endpoint,
+    String keyType,
+    String fingerprint,
+  ) {
+    return 'First connection to $endpoint ($keyType). Compare this SHA-256 fingerprint with your VPS console before sending credentials:\n\n$fingerprint\n\nTrust this host key and continue?';
+  }
+
+  @override
   String get mintyxHostKeyChangedTitle => 'SSH host key changed';
 
   @override
@@ -8716,6 +8741,14 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get mintyxErrorHostKeyChanged =>
       'The server\'s SSH host key changed and was not accepted.';
+
+  @override
+  String get mintyxErrorHostKeyUntrusted =>
+      'The server\'s SSH host key was not trusted.';
+
+  @override
+  String get mintyxErrorHostKeyMismatch =>
+      'The server\'s SSH host key did not match the expected fingerprint.';
 
   @override
   String get mintyxErrorNeedsRoot =>
@@ -11360,4 +11393,203 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get addServerPanel => 'Connect an existing Mintyx panel';
+
+  @override
+  String get fingerprintGroupNetwork => 'Network & proxy';
+
+  @override
+  String get fingerprintGroupSecurity => 'System & security';
+
+  @override
+  String get fingerprintHostsFile => 'Hosts file';
+
+  @override
+  String get fingerprintListeningPorts => 'Listening ports';
+
+  @override
+  String get fingerprintProxyEnv => 'Proxy variables';
+
+  @override
+  String get fingerprintAdapterDns => 'Adapter & DNS';
+
+  @override
+  String get fingerprintNtp => 'Time sync';
+
+  @override
+  String get fingerprintRemoteAccess => 'Remote access';
+
+  @override
+  String get fingerprintWindowsSecurity => 'Windows Security';
+
+  @override
+  String get fingerprintWindowsLicense => 'Windows activation';
+
+  @override
+  String get fingerprintWindowsDevInsider => 'Developer & Insider';
+
+  @override
+  String get fingerprintSecuritySoftware => 'Security software';
+
+  @override
+  String get fingerprintAccountSession => 'Account & UAC';
+
+  @override
+  String get fingerprintHardwareProfile => 'Hardware & TPM';
+
+  @override
+  String get fingerprintClean => 'Clean';
+
+  @override
+  String get fingerprintLocalPortOpen => 'Local port open';
+
+  @override
+  String fingerprintClockSkew(int seconds) {
+    return '${seconds}s skew';
+  }
+
+  @override
+  String get fingerprintNtpOff => 'Not syncing';
+
+  @override
+  String get fingerprintRemoteSession => 'Remote session';
+
+  @override
+  String get fingerprintTestSigning => 'Test signing';
+
+  @override
+  String get fingerprintKernelDebug => 'Kernel debug';
+
+  @override
+  String get fingerprintCodeIntegrityOff => 'Code integrity off';
+
+  @override
+  String get fingerprintSecureBootOff => 'Secure Boot off';
+
+  @override
+  String get fingerprintDefenderOff => 'Defender stopped';
+
+  @override
+  String get fingerprintDefenderRtpOff => 'Real-time protection off';
+
+  @override
+  String get fingerprintDefenderTamperOff => 'Tamper protection off';
+
+  @override
+  String fingerprintDefenderSigStale(int days) {
+    return 'Signatures ${days}d old';
+  }
+
+  @override
+  String get fingerprintKmsDetected => 'KMS configured';
+
+  @override
+  String get fingerprintWindowsUnactivated => 'Not activated';
+
+  @override
+  String get fingerprintDevMode => 'Developer Mode';
+
+  @override
+  String get fingerprintInsider => 'Insider Preview';
+
+  @override
+  String get fingerprintBuiltinAdmin => 'Built-in Administrator';
+
+  @override
+  String get fingerprintUacDisabled => 'UAC disabled';
+
+  @override
+  String get fingerprintVmDetected => 'Virtual machine';
+
+  @override
+  String get fingerprintTpmMissing => 'No TPM 2.0';
+
+  @override
+  String get fingerprintVirtualDisplay => 'Virtual display';
+
+  @override
+  String fingerprintUptimeHours(int hours) {
+    return 'Uptime $hours h';
+  }
+
+  @override
+  String get fingerprintPowerBattery => 'Battery present';
+
+  @override
+  String get fingerprintPowerAc => 'AC only';
+
+  @override
+  String get fingerprintOpenFolder => 'Open folder';
+
+  @override
+  String get fingerprintListeningPortsCloseOwn => 'Close local port';
+
+  @override
+  String get fingerprintProxyEnvClear => 'Remove user proxy variables';
+
+  @override
+  String get fingerprintHostsTip =>
+      'The system hosts file redirects monitored domains. Remove entries you don’t need and inspect the file in the folder below.';
+
+  @override
+  String get fingerprintListeningPortsTip =>
+      'Listening proxy, debugging, or remote-access ports are visible to every program on this computer. Close ports you don’t need while the tunnel handles traffic.';
+
+  @override
+  String get fingerprintProxyEnvTip =>
+      'Environment variables override proxy, TLS, or AI API settings for local tools. Clear unused user proxy variables or check system environment variables.';
+
+  @override
+  String get fingerprintAdapterDnsTip =>
+      'A physical network adapter uses a mainland China DNS server, or an extra virtual VPN/proxy adapter is active alongside the tunnel.';
+
+  @override
+  String get fingerprintNtpChinaTip =>
+      'Windows time sync points to a mainland China NTP server. Switch to a global time server such as time.windows.com in Date & time settings.';
+
+  @override
+  String get fingerprintNtpOffTip =>
+      'System time sync is off or the clock differs from network time by more than 30 seconds. Sync the clock in Date & time settings.';
+
+  @override
+  String get fingerprintRemoteSessionTip =>
+      'High risk: this session is running over Remote Desktop or another remote protocol. Programs can see that you are not at the local console.';
+
+  @override
+  String get fingerprintRemoteAccessTip =>
+      'Remote Desktop, OpenSSH, a remote-control tool, or enterprise domain join is active on this computer.';
+
+  @override
+  String get fingerprintWindowsSecurityTip =>
+      'Core Windows security protections are weakened or off. Review Secure Boot, Windows Security, and code integrity settings.';
+
+  @override
+  String get fingerprintWindowsLicenseTip =>
+      'Windows uses a KMS activation server or is not genuinely activated. Check Activation in system settings.';
+
+  @override
+  String get fingerprintWindowsDevInsiderTip =>
+      'Developer Mode or Windows Insider Preview is enabled. Non-standard release channels stand out from typical consumer PCs.';
+
+  @override
+  String get fingerprintSecuritySoftwareTip =>
+      'A global DLL hook or third-party security suite was detected. Hooked DLLs and invasive antivirus tools alter app processes and stand out.';
+
+  @override
+  String get fingerprintAccountSessionTip =>
+      'Running daily under the built-in Administrator account, with UAC disabled, or with a CJK Windows username stands out to local checks.';
+
+  @override
+  String get fingerprintHardwareProfileTip =>
+      'Virtual machine indicators, missing TPM 2.0, or a virtual/headless display were detected. Risk checks treat virtualized environments more strictly.';
+
+  @override
+  String get aiLockedWork => 'Kept running while screen was locked';
+
+  @override
+  String get aiRemoteSessionWork => 'Running in a remote session';
+
+  @override
+  String aiMinutes(int count) {
+    return '$count min';
+  }
 }

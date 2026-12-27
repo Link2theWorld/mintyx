@@ -8,7 +8,6 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 import 'manifest.dart';
-import 'concord.dart';
 import 'steps.dart';
 
 const siteScript = 'site/assets/app.js';
@@ -72,11 +71,12 @@ List<String> updaterAssetNames(String version) {
 }
 
 /// Intel macOS and Windows ARM64 stay on concord-v3.5.0, so a Concord release
-/// ships only Windows x64, Apple silicon and Linux x64.
+/// ships only Windows x64, Apple silicon and Linux x64. Windows gets the
+/// installer alone: the Helper takes no folder that programs running as the user
+/// can change, which is where a portable copy lives.
 List<String> concordReleaseAssets(String version) => [
   for (final (os, arch, form, extension) in [
     (ReleaseOs.windows, ReleaseArch.amd64, ReleaseForm.setup, 'exe'),
-    (ReleaseOs.windows, ReleaseArch.amd64, ReleaseForm.portable, 'zip'),
     (ReleaseOs.macos, ReleaseArch.arm64, null, 'dmg'),
     (ReleaseOs.linux, ReleaseArch.amd64, null, 'rpm'),
     (ReleaseOs.linux, ReleaseArch.amd64, null, 'deb'),
@@ -192,13 +192,6 @@ Future<List<String>> releaseContractFailures(
           .toString();
       if (actual != digest) {
         failures.add('$name differs from its signed manifest');
-      }
-      if (name.endsWith('.zip')) {
-        try {
-          verifyConcordZip(path);
-        } on Exception catch (error) {
-          failures.add('$name: $error');
-        }
       }
     }
   }

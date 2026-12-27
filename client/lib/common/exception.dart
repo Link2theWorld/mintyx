@@ -22,6 +22,16 @@ final class MessageException implements Exception {
   String toString() => message;
 }
 
+/// The system store still holds a link or key of [label] but gave no answer.
+final class ProfileSecretUnavailableException implements Exception {
+  final String label;
+
+  const ProfileSecretUnavailableException(this.label);
+
+  @override
+  String toString() => 'ProfileSecretUnavailableException';
+}
+
 final class AgeSecretKeyRequiredException implements Exception {
   const AgeSecretKeyRequiredException();
 }

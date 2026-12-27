@@ -1219,6 +1219,51 @@ ${[for (final domain in checks) '  - DOMAIN-SUFFIX,$domain,REJECT'].join('\n')}
     });
 
     test(
+      'safeguards telemetry/billing/challenge domains and filters NTP fake-ip',
+      () {
+        const expectedDomains = [
+          'statsig.com',
+          'statsigapi.net',
+          'featureassets.org',
+          'featuregates.org',
+          'prodregistryv2.org',
+          'beyondwickedmapping.org',
+          'datadoghq.com',
+          'datadoghq.eu',
+          'browser-intake-datadoghq.com',
+          'stripe.com',
+          'stripe.network',
+          'challenges.cloudflare.com',
+        ];
+        final built = buildConcordPolicy('''
+proxies:
+  - {name: NodeA, type: http, server: a.example.com, port: 8080}
+''', const ConcordPolicyOptions(mixedPort: 7890, enableDns: true));
+
+        final rules = (built.config['rules'] as List).cast<String>();
+        final dns = built.config['dns'] as Map<String, dynamic>;
+        for (final domain in expectedDomains) {
+          expect(rules, contains('DOMAIN-SUFFIX,$domain,Safeguard'));
+          expect(
+            dns['nameserver-policy'],
+            containsPair('+.$domain', dns['nameserver']),
+          );
+        }
+        expect(
+          dns['fake-ip-filter'],
+          containsAll([
+            '+.ntp.org',
+            'time.windows.com',
+            'time.apple.com',
+            'time.cloudflare.com',
+            'time.google.com',
+            'time.nist.gov',
+          ]),
+        );
+      },
+    );
+
+    test(
       'adapts Concord RPC groups, delays, and providers into Myntra models',
       () async {
         final proxiesData = concordGroupsToProxiesData(

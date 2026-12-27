@@ -1,7 +1,7 @@
 use crate::killswitch::AdminAction;
 use anyhow::{anyhow, bail, Result};
 use std::ffi::{OsStr, OsString};
-use std::net::SocketAddrV4;
+use std::path::PathBuf;
 
 const OWNER_SID_FLAG: &str = "--owner-sid";
 const OWNER_PID_FLAG: &str = "--owner-pid";
@@ -20,6 +20,7 @@ pub enum ServiceCommand {
         owner_sid: String,
     },
     Uninstall,
+    CheckInstallDir(PathBuf),
     Administer(AdminAction),
 }
 
@@ -41,6 +42,15 @@ pub fn service_command(args: impl IntoIterator<Item = OsString>) -> Result<Servi
             })
         }
         [command] if *command == OsStr::new("uninstall") => Ok(ServiceCommand::Uninstall),
+        [command, path] if *command == OsStr::new("check-install-dir") => {
+            if path.is_empty() {
+                bail!("check-install-dir requires a directory path");
+            }
+            Ok(ServiceCommand::CheckInstallDir(PathBuf::from(path)))
+        }
+        [command, ..] if *command == OsStr::new("check-install-dir") => {
+            bail!("check-install-dir takes exactly one directory path")
+        }
         [flag] if AdminAction::parse(flag).is_some() => Ok(ServiceCommand::Administer(
             AdminAction::parse(flag).expect("matched above"),
         )),
@@ -106,41 +116,14 @@ fn plain_path(path: &str) -> String {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TcpConnection {
-    pub local: SocketAddrV4,
-    pub remote: SocketAddrV4,
-    pub pid: u32,
-}
-
-/// Both ends of a loopback connection are in the table, each owned by its own
-/// process; the client's end is the one whose local address is the peer address
-/// the Helper accepted.
-pub fn client_pid(
-    connections: &[TcpConnection],
-    client: SocketAddrV4,
-    server: SocketAddrV4,
-) -> Option<u32> {
-    connections
-        .iter()
-        .find(|connection| connection.local == client && connection.remote == server)
-        .map(|connection| connection.pid)
-        .filter(|pid| *pid != 0)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::net::Ipv4Addr;
 
     const SID: &str = "S-1-5-21-1004336348-1177238915-682003330-1001";
 
     fn os(values: &[&str]) -> Vec<OsString> {
         values.iter().map(OsString::from).collect()
-    }
-
-    fn address(port: u16) -> SocketAddrV4 {
-        SocketAddrV4::new(Ipv4Addr::LOCALHOST, port)
     }
 
     #[test]
@@ -159,6 +142,17 @@ mod tests {
             service_command(os(&["uninstall"])).unwrap(),
             ServiceCommand::Uninstall
         );
+        assert_eq!(
+            service_command(os(&["check-install-dir", r"C:\Program Files\Myntra"])).unwrap(),
+            ServiceCommand::CheckInstallDir(PathBuf::from(r"C:\Program Files\Myntra"))
+        );
+    }
+
+    #[test]
+    fn check_install_dir_requires_one_non_empty_path() {
+        assert!(service_command(os(&["check-install-dir"])).is_err());
+        assert!(service_command(os(&["check-install-dir", ""])).is_err());
+        assert!(service_command(os(&["check-install-dir", r"C:\a", r"C:\b"])).is_err());
     }
 
     #[test]
@@ -275,50 +269,5 @@ mod tests {
         }
         assert!(!same_image_path("", ""));
         assert!(!same_image_path(r"\\?\", ""));
-    }
-
-    #[test]
-    fn finds_the_process_on_the_client_end_of_the_connection() {
-        let server = address(47890);
-        let client = address(50123);
-        let connections = [
-            TcpConnection {
-                local: server,
-                remote: client,
-                pid: 700,
-            },
-            TcpConnection {
-                local: client,
-                remote: server,
-                pid: 4242,
-            },
-            TcpConnection {
-                local: address(50124),
-                remote: server,
-                pid: 9999,
-            },
-        ];
-
-        assert_eq!(client_pid(&connections, client, server), Some(4242));
-    }
-
-    #[test]
-    fn finds_nobody_when_the_connection_is_gone_or_unowned() {
-        let server = address(47890);
-        let client = address(50123);
-        let helper_end_only = [TcpConnection {
-            local: server,
-            remote: client,
-            pid: 700,
-        }];
-        let unowned = [TcpConnection {
-            local: client,
-            remote: server,
-            pid: 0,
-        }];
-
-        assert_eq!(client_pid(&helper_end_only, client, server), None);
-        assert_eq!(client_pid(&unowned, client, server), None);
-        assert_eq!(client_pid(&[], client, server), None);
     }
 }

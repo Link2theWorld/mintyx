@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:dio/dio.dart';
@@ -63,6 +64,148 @@ final class HelperException implements Exception {
   String toString() => 'HelperException($code, $message, $details)';
 }
 
+typedef HelperPipeRequester =
+    Future<rust_api.HelperPipeResponse> Function({
+      required String pipeName,
+      required String method,
+      required String path,
+      required List<(String, String)> headers,
+      Uint8List? body,
+      required BigInt timeoutMs,
+    });
+
+@visibleForTesting
+final class HelperPipeHttpClientAdapter implements HttpClientAdapter {
+  final String pipeName;
+  final HelperPipeRequester _request;
+
+  HelperPipeHttpClientAdapter({
+    required this.pipeName,
+    HelperPipeRequester request = rust_api.helperPipeRequest,
+  }) : _request = request;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    final uri = options.uri;
+    final path = uri.path.isEmpty ? '/' : uri.path;
+    final requestPath = uri.hasQuery ? '$path?${uri.query}' : path;
+
+    final headers = <(String, String)>[];
+    var hasContentType = false;
+    for (final entry in options.headers.entries) {
+      final value = entry.value;
+      if (value == null) continue;
+      if (entry.key.toLowerCase() == Headers.contentTypeHeader) {
+        hasContentType = true;
+      }
+      if (value is Iterable) {
+        for (final item in value) {
+          headers.add((entry.key, '$item'));
+        }
+      } else {
+        headers.add((entry.key, '$value'));
+      }
+    }
+    final contentType = options.contentType;
+    if (!hasContentType && contentType != null) {
+      headers.add((Headers.contentTypeHeader, contentType));
+    }
+
+    Uint8List? body;
+    if (requestStream != null) {
+      final builder = BytesBuilder(copy: false);
+      await for (final chunk in requestStream) {
+        builder.add(chunk);
+      }
+      final bytes = builder.takeBytes();
+      if (bytes.isNotEmpty || options.method.toUpperCase() != 'GET') {
+        body = bytes;
+      }
+    }
+
+    final timeoutMs = _timeoutMs(options);
+    try {
+      final pending = _request(
+        pipeName: pipeName,
+        method: options.method,
+        path: requestPath,
+        headers: headers,
+        body: body,
+        timeoutMs: BigInt.from(timeoutMs),
+      );
+      final rust_api.HelperPipeResponse response;
+      if (cancelFuture == null) {
+        response = await pending;
+      } else {
+        final completer = Completer<rust_api.HelperPipeResponse>();
+        unawaited(
+          pending.then(
+            (value) {
+              if (!completer.isCompleted) completer.complete(value);
+            },
+            onError: (Object error, StackTrace stackTrace) {
+              if (!completer.isCompleted) {
+                completer.completeError(error, stackTrace);
+              }
+            },
+          ),
+        );
+        unawaited(
+          cancelFuture.then((_) {
+            if (!completer.isCompleted) {
+              completer.completeError(
+                DioException.requestCancelled(
+                  requestOptions: options,
+                  reason: 'Request cancelled',
+                ),
+              );
+            }
+          }),
+        );
+        response = await completer.future;
+      }
+      final responseHeaders = <String, List<String>>{};
+      for (final (name, value) in response.headers) {
+        (responseHeaders[name.toLowerCase()] ??= []).add(value);
+      }
+      return ResponseBody.fromBytes(
+        response.body,
+        response.status,
+        headers: responseHeaders,
+      );
+    } on DioException {
+      rethrow;
+    } catch (error, stackTrace) {
+      Error.throwWithStackTrace(
+        DioException.connectionError(
+          requestOptions: options,
+          reason: error.toString(),
+          error: error,
+        ),
+        stackTrace,
+      );
+    }
+  }
+
+  static int _timeoutMs(RequestOptions options) {
+    final total =
+        (options.connectTimeout ?? Duration.zero) +
+        (options.sendTimeout ?? Duration.zero) +
+        (options.receiveTimeout ?? Duration.zero);
+    if (total <= Duration.zero) {
+      return const Duration(seconds: 15).inMilliseconds;
+    }
+    return total.inMilliseconds.clamp(1, 0x7fffffff);
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
 final class HelperClient {
   final Dio _dio;
   final String Function() _expectedHelperPath;
@@ -75,7 +218,8 @@ final class HelperClient {
     String Function()? expectedHelperPath,
     Future<String> Function()? readCoreSha256,
     String? baseUrl,
-  }) : _dio = dio ?? _createDio(),
+    @visibleForTesting HelperPipeRequester? pipeRequester,
+  }) : _dio = dio ?? _createDio(pipeRequester: pipeRequester),
        _baseUrl = baseUrl == null ? _defaultBaseUrl : (() => baseUrl),
        _expectedHelperPath = expectedHelperPath ?? _defaultHelperPath,
        _readCoreSha256 = readCoreSha256 ?? _readBundledCoreSha256;
@@ -114,6 +258,20 @@ final class HelperClient {
     return null;
   }
 
+  @visibleForTesting
+  static String? windowsPipeNameFor({
+    required bool isWindows,
+    required bool isConcord,
+  }) {
+    if (!isWindows) return null;
+    return isConcord ? concordWindowsHelperPipeName : windowsHelperPipeName;
+  }
+
+  static String? get _windowsPipeName => windowsPipeNameFor(
+    isWindows: Platform.isWindows,
+    isConcord: appPath.isConcord,
+  );
+
   /// Linux and macOS carry the protocol over a socket only root can place.
   static String? get _socketPath => socketPathFor(
     isMacOS: Platform.isMacOS,
@@ -122,9 +280,17 @@ final class HelperClient {
   );
 
   // The Helper protocol never leaves the machine; never route it through a
-  // proxy. Over a Unix socket the authority in the URL is a placeholder the
-  // connection factory ignores.
-  static Dio _createDio() {
+  // proxy. Over a Unix socket or Windows named pipe the authority in the URL
+  // is a placeholder the transport ignores.
+  static Dio _createDio({HelperPipeRequester? pipeRequester}) {
+    final pipeName = _windowsPipeName;
+    if (pipeName != null) {
+      return Dio()
+        ..httpClientAdapter = HelperPipeHttpClientAdapter(
+          pipeName: pipeName,
+          request: pipeRequester ?? rust_api.helperPipeRequest,
+        );
+    }
     final socketPath = _socketPath;
     return Dio()
       ..httpClientAdapter = IOHttpClientAdapter(
@@ -146,26 +312,10 @@ final class HelperClient {
 
   String get baseUrl => _baseUrl();
 
-  static String _defaultBaseUrl() {
-    return _socketPath == null
-        ? 'http://$localhost:${_readHelperPort()}'
-        : 'http://$_serviceName';
-  }
+  static String _defaultBaseUrl() => 'http://$_serviceName';
 
   static String get _serviceName =>
       appPath.isConcord ? concordHelperService : appHelperService;
-
-  /// Helpers installed before the port was published listen on [helperPort].
-  static int _readHelperPort() {
-    if (!Platform.isWindows) {
-      return helperPort;
-    }
-    return rust_api.readLocalMachineDword(
-          key: appPath.isConcord ? concordHelperPortKey : helperPortKey,
-          value: helperPortValue,
-        ) ??
-        helperPort;
-  }
 
   static Future<String> _readBundledCoreSha256() async {
     if (!appPath.isConcord) return await CoreManifest.readCoreSha256() ?? '';

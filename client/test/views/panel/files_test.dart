@@ -720,7 +720,7 @@ void main() {
     testWidgets('a phone is not made to hold a huge file behind a link', (
       tester,
     ) async {
-      await useAppPaths(local);
+      await tester.runAsync(() => useAppPaths(local));
       PanelTransfers.savesThroughDialog = true;
       addTearDown(() => PanelTransfers.savesThroughDialog = false);
       panels.sizes['/root/backup.sh'] = 2 << 30;

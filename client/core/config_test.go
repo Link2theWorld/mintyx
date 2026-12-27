@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/netip"
@@ -19,6 +20,7 @@ import (
 	"github.com/metacubex/mihomo/constant"
 	cp "github.com/metacubex/mihomo/constant/provider"
 	"github.com/metacubex/mihomo/hub/route"
+	"github.com/metacubex/mihomo/listener"
 	authStore "github.com/metacubex/mihomo/listener/auth"
 	"github.com/metacubex/mihomo/log"
 	"github.com/metacubex/mihomo/tunnel"
@@ -747,5 +749,66 @@ func TestTestDelayStopsQueueingOnceTheTimeoutIsSpent(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("handleTestDelay outlived the timeout it was given, waiting for a slot")
+	}
+}
+
+func TestMixedPortZeroOmitsAndClosesMixedListener(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte("mixed-port: 0\n"), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	cfg, err := loadConfig(path)
+	if err != nil {
+		t.Fatalf("loadConfig = %v", err)
+	}
+	if cfg.General.MixedPort != 0 {
+		t.Fatalf("loaded mixed-port = %d, want 0", cfg.General.MixedPort)
+	}
+
+	probe, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("reserve port: %v", err)
+	}
+	port := probe.Addr().(*net.TCPAddr).Port
+	_ = probe.Close()
+
+	withCurrentConfig(t, &config.Config{
+		General:    &config.General{MixedPort: 0, BindAddress: "127.0.0.1"},
+		Controller: &config.Controller{},
+	})
+	previousRunning := isRunning.Swap(true)
+	t.Cleanup(func() {
+		listener.StopListener()
+		isRunning.Store(previousRunning)
+	})
+
+	updateListeners(currentConfig)
+	if got := listener.GetPorts().MixedPort; got != 0 {
+		t.Fatalf("initial mixed listener port = %d, want 0", got)
+	}
+
+	if err := updateConfig(&UpdateParams{MixedPort: &port}); err != nil {
+		t.Fatalf("open mixed-port %d: %v", port, err)
+	}
+	if got := listener.GetPorts().MixedPort; got != port {
+		t.Fatalf("opened mixed listener port = %d, want %d", got, port)
+	}
+	addr := fmt.Sprintf("127.0.0.1:%d", port)
+	conn, err := net.DialTimeout("tcp", addr, time.Second)
+	if err != nil {
+		t.Fatalf("dial opened mixed listener %s: %v", addr, err)
+	}
+	_ = conn.Close()
+
+	zero := 0
+	if err := updateConfig(&UpdateParams{MixedPort: &zero}); err != nil {
+		t.Fatalf("close mixed-port: %v", err)
+	}
+	if got := listener.GetPorts().MixedPort; got != 0 {
+		t.Fatalf("closed mixed listener port = %d, want 0", got)
+	}
+	if conn, err := net.DialTimeout("tcp", addr, 200*time.Millisecond); err == nil {
+		_ = conn.Close()
+		t.Fatalf("mixed listener %s still accepts connections after mixed-port: 0", addr)
 	}
 }

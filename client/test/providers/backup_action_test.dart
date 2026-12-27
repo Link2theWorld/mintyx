@@ -8,6 +8,7 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/config.dart';
+import 'package:fl_clash/providers/database.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
@@ -15,6 +16,7 @@ import 'package:path/path.dart';
 import 'package:riverpod/riverpod.dart';
 
 import '../helpers/app_paths.dart';
+import '../helpers/fake_panel.dart';
 import '../helpers/preferences.dart';
 
 Profile _profile(int id, String label) =>
@@ -534,6 +536,191 @@ void main() {
       expect(stored.map((item) => item.label), ['From backup']);
       expect(container.read(currentProfileIdProvider), isNull);
       expect(container.read(appSettingProvider).hideIp, true);
+    });
+  });
+
+  group('profile secrets in backup and restore', () {
+    late Directory kept;
+
+    setUp(() {
+      kept = Directory.systemTemp.createTempSync('flclash-secret-backup-');
+      addTearDown(() => kept.deleteSync(recursive: true));
+    });
+
+    ProviderContainer buildSecretContainer(FakeSecretStore store) {
+      final container = ProviderContainer(
+        overrides: [
+          profileSecretsProvider.overrideWithValue(
+            ProfileSecrets(store: store),
+          ),
+        ],
+      )..listen(configProvider, (_, _) {});
+      addTearDown(container.dispose);
+      return container;
+    }
+
+    test(
+      'hydrates snapshot DB on backup and scrubs into target SecretStore on restore',
+      () async {
+        const subUrl = 'https://sub.example.com/portable-token';
+        const ageKey = 'AGE-SECRET-KEY-1PORTABLE';
+        final sourceStore = FakeSecretStore();
+        final source = buildSecretContainer(sourceStore);
+        source.listen(profilesProvider, (_, _) {});
+        await pumpEventQueue();
+
+        source
+            .read(profilesProvider.notifier)
+            .put(
+              _profile(1, 'Remote').copyWith(
+                type: ProfileType.url,
+                url: subUrl,
+                ageSecretKey: ageKey,
+              ),
+            );
+        await pumpEventQueue();
+
+        final liveRow = (await testDatabase.profilesDao.query().get()).single;
+        expect(liveRow.url, profileSecretSentinel);
+        expect(liveRow.ageSecretKey, profileSecretSentinel);
+
+        final archivePath = join(kept.path, 'portable.zip');
+        final delivered = await actionOf(source).backup((path) async {
+          File(path).copySync(archivePath);
+          return true;
+        });
+        expect(delivered, isTrue);
+
+        await testDatabase.delete(testDatabase.profiles).go();
+        final targetStore = FakeSecretStore();
+        final target = buildSecretContainer(targetStore);
+        final report = await actionOf(
+          target,
+        ).restore(RestoreOption.all, (_) async => archivePath);
+        expect(report, isNotNull);
+
+        final restoredRow =
+            (await testDatabase.profilesDao.query().get()).single;
+        expect(restoredRow.url, profileSecretSentinel);
+        expect(restoredRow.ageSecretKey, profileSecretSentinel);
+        expect(jsonDecode(targetStore.secrets['profile_1']!), {
+          'url': subUrl,
+          'ageSecretKey': ageKey,
+        });
+
+        final hydrated = await target.read(profileSecretsProvider).hydrate([
+          restoredRow,
+        ]);
+        expect(hydrated.single.url, subUrl);
+        expect(hydrated.single.ageSecretKey, ageKey);
+      },
+    );
+
+    test('a backup whose links cannot be read is not made', () async {
+      await testDatabase.profiles.put(
+        _profile(1, 'Locked')
+            .copyWith(type: ProfileType.url, url: profileSecretSentinel)
+            .toCompanion(),
+      );
+      final store = FakeSecretStore()
+        ..secrets['profile_1'] = jsonEncode({'url': 'https://sub.example.com'})
+        ..declined.add('profile_1');
+      final container = buildSecretContainer(store);
+      var delivered = false;
+
+      await expectLater(
+        actionOf(container).backup((_) async => delivered = true),
+        throwsA(
+          isA<ProfileSecretUnavailableException>().having(
+            (error) => error.label,
+            'label',
+            'Locked',
+          ),
+        ),
+      );
+      expect(delivered, isFalse);
+
+      store.declined.clear();
+      expect(await actionOf(container).backup((_) async => true), isTrue);
+    });
+
+    test(
+      'override restore scrubs legacy plaintext and deletes dropped secrets',
+      () async {
+        final store = FakeSecretStore()
+          ..secrets['profile_9'] = jsonEncode({
+            'url': 'https://old.example.com/dropped',
+          });
+        await testDatabase.profiles.put(
+          _profile(9, 'Dropped')
+              .copyWith(type: ProfileType.url, url: profileSecretSentinel)
+              .toCompanion(0),
+        );
+        final container = buildSecretContainer(store);
+        container
+            .read(appSettingProvider.notifier)
+            .update(
+              (state) =>
+                  state.copyWith(restoreStrategy: RestoreStrategy.override),
+            );
+
+        await actionOf(container).applyRestore(
+          MigrationData(
+            profiles: [
+              _profile(1, 'Restored').copyWith(
+                type: ProfileType.url,
+                url: 'https://new.example.com/restored',
+                ageSecretKey: 'AGE-SECRET-KEY-1RESTORED',
+              ),
+            ],
+          ),
+          RestoreOption.onlyProfiles,
+        );
+
+        final stored = await testDatabase.profilesDao.query().get();
+        expect(stored.single.id, 1);
+        expect(stored.single.url, profileSecretSentinel);
+        expect(stored.single.ageSecretKey, profileSecretSentinel);
+        expect(store.secrets.containsKey('profile_9'), isFalse);
+        expect(jsonDecode(store.secrets['profile_1']!), {
+          'url': 'https://new.example.com/restored',
+          'ageSecretKey': 'AGE-SECRET-KEY-1RESTORED',
+        });
+      },
+    );
+
+    test('rolls back SecretStore writes when database restore fails', () async {
+      final originalPayload = jsonEncode({
+        'url': 'https://existing.example.com/original',
+      });
+      final store = FakeSecretStore()..secrets['profile_41'] = originalPayload;
+      final container = buildSecretContainer(store);
+      await testDatabase.customStatement(
+        'CREATE TRIGGER refuse_secret_profiles BEFORE INSERT ON profiles '
+        "BEGIN SELECT RAISE(ABORT, 'refused'); END",
+      );
+
+      await expectLater(
+        actionOf(container).applyRestore(
+          MigrationData(
+            profiles: [
+              _profile(41, 'Updated').copyWith(
+                type: ProfileType.url,
+                url: 'https://updated.example.com/overwrite',
+              ),
+              _profile(42, 'Added').copyWith(
+                type: ProfileType.url,
+                url: 'https://added.example.com/new',
+              ),
+            ],
+          ),
+          RestoreOption.onlyProfiles,
+        ),
+        throwsA(anything),
+      );
+
+      expect(store.secrets['profile_41'], originalPayload);
+      expect(store.secrets.containsKey('profile_42'), isFalse);
     });
   });
 }

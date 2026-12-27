@@ -1346,7 +1346,9 @@ class _EditCustomProxyViewState extends ConsumerState<_EditCustomProxyView> {
     }
     final proxy = ref.read(customProxyProvider);
     final initial = switch (field.kind) {
-      ProxyFieldKind.toggle => true,
+      ProxyFieldKind.toggle =>
+        field != ProxyField.skipCertVerify &&
+            field != ProxyField.pluginSkipCertVerify,
       ProxyFieldKind.choice => proxy.choicesOf(field).firstOrNull,
       _ => null,
     };

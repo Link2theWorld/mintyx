@@ -69,8 +69,10 @@ class _FingerprintViewState extends ConsumerState<FingerprintView> {
     _probe = ref.read(outboundIpProbeProvider.notifier)..watch(routedOutbound);
     // The person may come back from changing one of these in the system.
     _lifecycle = AppLifecycleListener(
-      onResume: () =>
-          unawaited(ref.read(systemIdentityStateProvider.notifier).refresh()),
+      onResume: () {
+        unawaited(ref.read(systemIdentityStateProvider.notifier).refresh());
+        unawaited(ref.read(hostDiagnosticsStateProvider.notifier).refresh());
+      },
     );
   }
 
@@ -97,10 +99,24 @@ class _FingerprintViewState extends ConsumerState<FingerprintView> {
                 20.0,
                 (width - (paired ? _pairWidth : _columnWidth)) / 2,
               );
+              final hasNetwork = ref.watch(
+                fingerprintReportProvider.select(
+                  (report) => report.of(FingerprintGroup.network).isNotEmpty,
+                ),
+              );
+              final hasSecurity = ref.watch(
+                fingerprintReportProvider.select(
+                  (report) => report.of(FingerprintGroup.security).isNotEmpty,
+                ),
+              );
               final machine = [
                 const _SystemSection(),
                 const _PrivacySection(),
                 const _ExposureSection(),
+              ];
+              final extras = [
+                if (hasNetwork) const _NetworkSection(),
+                if (hasSecurity) const _SecuritySection(),
               ];
               return SingleChildScrollView(
                 padding: EdgeInsets.fromLTRB(
@@ -127,11 +143,18 @@ class _FingerprintViewState extends ConsumerState<FingerprintView> {
                               children: machine,
                             ),
                           ),
-                          const Expanded(child: _BrowserSection()),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              spacing: _sectionGap,
+                              children: [const _BrowserSection(), ...extras],
+                            ),
+                          ),
                         ],
                       )
                     else ...[
                       ...machine,
+                      ...extras,
                       const _BrowserSection(),
                     ],
                   ],
@@ -946,6 +969,219 @@ class _PrivacySection extends ConsumerWidget {
           ),
           FingerprintCheck.rootCertificates when roots.isNotEmpty =>
             () => unawaited(_removeRoot(context, ref, l, wording, item, roots)),
+          _ => null,
+        };
+      },
+    );
+  }
+}
+
+enum _ExternalChoice { open }
+
+enum _ProxyEnvChoice { clear, settings }
+
+Future<void> _openExternalAction(
+  WidgetRef ref, {
+  required String title,
+  required String message,
+  required String buttonLabel,
+  required Uri uri,
+}) async {
+  final choice = await dialogs.showChoices(
+    title: title,
+    message: TextSpan(text: message),
+    choices: [(_ExternalChoice.open, buttonLabel)],
+  );
+  if (choice == _ExternalChoice.open) {
+    await ref.read(browserLauncherProvider)(uri);
+  }
+}
+
+class _NetworkSection extends ConsumerWidget {
+  const _NetworkSection();
+
+  Future<void> _closeLocalPort(
+    WidgetRef ref,
+    AppLocalizations l,
+    String message,
+  ) async {
+    final agreed = await dialogs.showMessage(
+      title: l.fingerprintListeningPorts,
+      message: TextSpan(text: message),
+      confirmText: l.fingerprintListeningPortsCloseOwn,
+    );
+    if (agreed != true || !ref.context.mounted) return;
+    ref
+        .read(networkSettingProvider.notifier)
+        .update((state) => state.copyWith(localPort: false));
+    dialogs.showBanner(l.fingerprintChanged, level: BannerLevel.success);
+  }
+
+  Future<void> _handleProxyEnv(
+    WidgetRef ref,
+    AppLocalizations l,
+    String message, {
+    required List<String> removable,
+    required bool isWindows,
+  }) async {
+    final choice = await dialogs.showChoices(
+      title: l.fingerprintProxyEnv,
+      message: TextSpan(text: message),
+      choices: [
+        if (removable.isNotEmpty)
+          (_ProxyEnvChoice.clear, l.fingerprintProxyEnvClear),
+        if (isWindows) (_ProxyEnvChoice.settings, l.fingerprintOpenSettings),
+      ],
+    );
+    if (choice == null || !ref.context.mounted) return;
+    if (choice == _ProxyEnvChoice.settings) {
+      await ref.read(browserLauncherProvider)(Uri.parse('ms-settings:about'));
+      return;
+    }
+    final removed = await globalState.safeRun(() async {
+      try {
+        return await ref
+            .read(hostDiagnosticsStateProvider.notifier)
+            .removeUserEnvVars(removable);
+      } on Object catch (error) {
+        commonPrint.log(compactError(error), logLevel: LogLevel.warning);
+        throw MessageException(l.fingerprintChangeFailed);
+      }
+    });
+    if (removed == null) return;
+    dialogs.showBanner(
+      removed.isEmpty ? l.fingerprintUnchanged : l.fingerprintChanged,
+      level: removed.isEmpty ? BannerLevel.info : BannerLevel.success,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.appLocalizations;
+    final wording = _wordingOf(context, ref);
+    final diagnostics = ref.watch(hostDiagnosticsStateProvider).value;
+    final isWindows =
+        system.isWindows || (diagnostics?.hasWindowsNetwork ?? false);
+    final localPortClosed = ref.watch(localPortClosedProvider);
+    final guardsTraffic = ref.watch(coreHandlerProvider).guardsTraffic;
+    final networkSetting = ref.watch(
+      networkSettingProvider.select(
+        (state) => (localPort: state.localPort, systemProxy: state.systemProxy),
+      ),
+    );
+    final canCloseOwnPort =
+        !localPortClosed &&
+        guardsTraffic &&
+        networkSetting.localPort &&
+        !networkSetting.systemProxy;
+    final removableProxyVars =
+        diagnostics?.removableUserProxyVars ?? const <String>[];
+    return _Section(
+      group: FingerprintGroup.network,
+      loading: false,
+      editorOf: (item) {
+        final message = _wholeOf(wording, item);
+        final hasIssue = item.verdict != CheckVerdict.good;
+        return switch (item.check) {
+          FingerprintCheck.hostsFile when hasIssue => () => unawaited(
+            _openExternalAction(
+              ref,
+              title: l.fingerprintHostsFile,
+              message: message,
+              buttonLabel: l.fingerprintOpenFolder,
+              uri: Uri.directory(
+                isWindows ? r'C:\Windows\System32\drivers\etc' : '/etc',
+                windows: isWindows,
+              ),
+            ),
+          ),
+          FingerprintCheck.listeningPorts when canCloseOwnPort =>
+            () => unawaited(_closeLocalPort(ref, l, message)),
+          FingerprintCheck.proxyEnv
+              when removableProxyVars.isNotEmpty || (hasIssue && isWindows) =>
+            () => unawaited(
+              _handleProxyEnv(
+                ref,
+                l,
+                message,
+                removable: removableProxyVars,
+                isWindows: isWindows,
+              ),
+            ),
+          FingerprintCheck.ntp when hasIssue && isWindows => () => unawaited(
+            _openExternalAction(
+              ref,
+              title: l.fingerprintNtp,
+              message: message,
+              buttonLabel: l.fingerprintOpenSettings,
+              uri: Uri.parse('ms-settings:dateandtime'),
+            ),
+          ),
+          FingerprintCheck.remoteAccess when hasIssue && isWindows =>
+            () => unawaited(
+              _openExternalAction(
+                ref,
+                title: l.fingerprintRemoteAccess,
+                message: message,
+                buttonLabel: l.fingerprintOpenSettings,
+                uri: Uri.parse('ms-settings:remotedesktop'),
+              ),
+            ),
+          _ => null,
+        };
+      },
+    );
+  }
+}
+
+class _SecuritySection extends ConsumerWidget {
+  const _SecuritySection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.appLocalizations;
+    final wording = _wordingOf(context, ref);
+    final security = ref.watch(
+      hostDiagnosticsStateProvider.select((state) => state.value?.security),
+    );
+    return _Section(
+      group: FingerprintGroup.security,
+      loading: false,
+      editorOf: (item) {
+        if (item.verdict == CheckVerdict.good) return null;
+        final message = _wholeOf(wording, item);
+        return switch (item.check) {
+          FingerprintCheck.windowsSecurity => () => unawaited(
+            _openExternalAction(
+              ref,
+              title: l.fingerprintWindowsSecurity,
+              message: message,
+              buttonLabel: l.fingerprintOpenSettings,
+              uri: Uri.parse('windowsdefender://threatsettings'),
+            ),
+          ),
+          FingerprintCheck.windowsLicense => () => unawaited(
+            _openExternalAction(
+              ref,
+              title: l.fingerprintWindowsLicense,
+              message: message,
+              buttonLabel: l.fingerprintOpenSettings,
+              uri: Uri.parse('ms-settings:activation'),
+            ),
+          ),
+          FingerprintCheck.windowsDevInsider => () => unawaited(
+            _openExternalAction(
+              ref,
+              title: l.fingerprintWindowsDevInsider,
+              message: message,
+              buttonLabel: l.fingerprintOpenSettings,
+              uri: Uri.parse(
+                security?.developerMode == true
+                    ? 'ms-settings:developers'
+                    : 'ms-settings:windowsinsider',
+              ),
+            ),
+          ),
           _ => null,
         };
       },

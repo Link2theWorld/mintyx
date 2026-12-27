@@ -1,6 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
 
-import 'package:archive/archive_io.dart';
 import 'package:crypto/crypto.dart';
 import 'package:fl_clash/common/release_asset.dart';
 import 'package:path/path.dart' as p;
@@ -11,7 +11,6 @@ import 'steps.dart';
 const concordMacosApp = 'Myntra Concord.app';
 const concordMacosBundleId = 'io.github.link2theworld.myntra.concord';
 const concordWindowsRunner = 'Myntra Concord.exe';
-const concordWindowsUninstaller = 'Uninstall Myntra.exe';
 const concordLinuxPackage = 'myntra-concord';
 const concordLinuxBinary = 'myntra-concord';
 const concordLinuxAppId = 'io.github.link2theworld.myntra.concord';
@@ -303,14 +302,6 @@ List<String> concordPayloadFailures(Iterable<String> paths, ReleaseOs os) {
   ];
 }
 
-List<String> concordPortableFailures(Iterable<String> paths) {
-  return [
-    ...concordPayloadFailures(paths, ReleaseOs.windows),
-    if (!paths.contains(concordWindowsUninstaller))
-      'missing $concordWindowsUninstaller at the top of the portable zip',
-  ];
-}
-
 List<String> concordRpmListingFailures(Iterable<String> paths) {
   final normalized = paths
       .map((path) => path.trim())
@@ -482,21 +473,6 @@ void verifyConcordBundle(String path, ReleaseOs os) {
   if (failures.isNotEmpty) throw PackageError('$path: ${failures.join('; ')}');
 }
 
-void verifyConcordZip(String path) {
-  final input = InputFileStream(path);
-  try {
-    final archive = ZipDecoder().decodeStream(input);
-    final failures = concordPortableFailures(
-      archive.files.map((entry) => entry.name),
-    );
-    if (failures.isNotEmpty) {
-      throw PackageError('$path: ${failures.join('; ')}');
-    }
-  } finally {
-    input.closeSync();
-  }
-}
-
 Future<void> verifyConcordDmg(String path) async {
   final mount = await Directory.systemTemp.createTemp('concord-dmg-');
   try {
@@ -535,22 +511,36 @@ Future<void> verifyConcordDmg(String path) async {
 /// its account and to go with the app. The service takes no folder that other
 /// accounts can write, such as the temporary one.
 Future<void> verifyConcordInstaller(String path) async {
-  final directory = await Directory(
-    Platform.environment['ProgramFiles']!,
-  ).createTemp('concord-installer-');
+  final directory = Directory(
+    p.join(Platform.environment['ProgramFiles']!, 'concord-installer-$pid'),
+  );
   final helper = p.join(directory.path, '$_windowsService.exe');
   final uninstall = p.join(directory.path, 'unins000.exe');
   const silent = ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'];
-  Future<void> install() => Command(path, [
-    ...silent,
-    '/SP-',
-    '/DIR=${directory.path}',
-    '/NOICONS',
-  ]).run(verbose: false);
+  final log = File(p.join(Directory.systemTemp.path, 'concord-installer.log'));
+  Future<void> install() async {
+    try {
+      await Command(path, [
+        ...silent,
+        '/SP-',
+        '/DIR=${directory.path}',
+        '/NOICONS',
+        '/LOG=${log.path}',
+      ]).run(verbose: false);
+    } finally {
+      if (log.existsSync()) stdout.writeln(log.readAsStringSync());
+    }
+  }
 
   try {
     await install();
+    if (!log.readAsStringSync().contains(
+      'The Helper checked ${directory.path}: 0',
+    )) {
+      throw const PackageError('the Helper refuses to run from Program Files');
+    }
     verifyConcordBundle(directory.path, ReleaseOs.windows);
+    _requireStaticRuntime(helper);
     final sid = await _windowsAccountSid();
     await Command(helper, ['install', '--owner-sid', sid]).run(verbose: false);
     final registered = await _helperImagePath();
@@ -573,56 +563,16 @@ Future<void> verifyConcordInstaller(String path) async {
   }
 }
 
-/// Records strict mode without its block, which would cut this host off, and
-/// uninstalls twice, as somebody unsure of the first run does.
-Future<void> verifyConcordPortable(String path) async {
-  const strict = r'HKLM\SOFTWARE\Myntra\Strict';
-  final directory = await Directory(
-    Platform.environment['ProgramFiles']!,
-  ).createTemp('concord-portable-');
-  await extractFileToDisk(path, directory.path);
-  await Command(p.join(directory.path, '$_windowsService.exe'), [
-    'install',
-    '--owner-sid',
-    await _windowsAccountSid(),
-  ]).run(verbose: false);
-  final registered = await _helperImagePath();
-  if (!registered.contains(directory.path)) {
-    throw PackageError('$_windowsService runs "$registered"');
+/// The installer runs the Helper from a folder of its own, where a computer
+/// without the C++ runtime has nothing to load it from.
+void _requireStaticRuntime(String helper) {
+  final runtime = RegExp(
+    r'(vcruntime|msvcp)140\w*\.dll',
+    caseSensitive: false,
+  ).firstMatch(latin1.decode(File(helper).readAsBytesSync()));
+  if (runtime != null) {
+    throw PackageError('$_windowsService needs ${runtime[0]}');
   }
-  await const Command('reg', [
-    'add',
-    strict,
-    '/v',
-    'On',
-    '/t',
-    'REG_DWORD',
-    '/d',
-    '1',
-    '/f',
-  ]).run(verbose: false);
-  for (final run in ['first', 'second']) {
-    final uninstall = await Process.start(
-      p.join(directory.path, concordWindowsUninstaller),
-      const [],
-    );
-    uninstall.stdin.writeln();
-    await uninstall.stdin.close();
-    await Future.wait([
-      stdout.addStream(uninstall.stdout),
-      stderr.addStream(uninstall.stderr),
-    ]);
-    final code = await uninstall.exitCode;
-    final left = await _helperImagePath();
-    final recorded = await Process.run('reg', ['query', strict]);
-    if (code != 0 || left.isNotEmpty || recorded.exitCode == 0) {
-      throw PackageError(
-        'the $run uninstall exited with $code and left the service "$left" '
-        'and strict mode "${recorded.stdout}"',
-      );
-    }
-  }
-  await directory.delete(recursive: true);
 }
 
 const _windowsService = 'MyntraConcordHelper';

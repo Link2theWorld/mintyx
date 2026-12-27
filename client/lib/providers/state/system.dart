@@ -1,11 +1,12 @@
 part of '../state.dart';
 
-/// The tunnel takes every app by itself, so Concord opens the local port only
-/// for what was set to use it.
+/// The tunnel takes every app by itself, so the desktop app opens the local
+/// port only for what was set to use it.
 @riverpod
 bool localPortClosed(Ref ref) {
   final core = ref.watch(coreHandlerProvider);
-  return core.isConcord &&
+  return system.isDesktop &&
+      !ref.watch(safeModeProvider) &&
       core.guardsTraffic &&
       !ref.watch(networkSettingProvider.select((state) => state.usesLocalPort));
 }

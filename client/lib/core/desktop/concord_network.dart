@@ -66,6 +66,9 @@ final class ConcordNetworkOptions {
 const _profileNetworkKeys = {
   'listeners',
   'tunnels',
+  'ss-config',
+  'vmess-config',
+  'tuic-server',
   'iptables',
   'sniffer',
   'ntp',

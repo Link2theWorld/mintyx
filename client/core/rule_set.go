@@ -5,7 +5,6 @@ import (
 	"context"
 	"io"
 	"net/netip"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -53,7 +52,7 @@ func handleCompileRuleSet(params CompileRuleSetParams) (*RuleSetInfo, error) {
 	if params.URL != "" {
 		buf, err = downloadRuleSet(params.URL, source)
 	} else {
-		buf, err = os.ReadFile(source)
+		buf, err = readHomeFile(source)
 	}
 	if err != nil {
 		return nil, err
@@ -88,30 +87,7 @@ func downloadRuleSet(url string, path string) ([]byte, error) {
 }
 
 func writeRuleSetFile(path string, buf []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	// The directory belongs to the user while the Core may run as root, so the
-	// temp file is created afresh rather than opened through whatever is there.
-	temp := path + ".tmp"
-	_ = os.Remove(temp)
-	file, err := os.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-	if err != nil {
-		return err
-	}
-	_, err = file.Write(buf)
-	if closeErr := file.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		_ = os.Remove(temp)
-		return err
-	}
-	if err := os.Rename(temp, path); err != nil {
-		_ = os.Remove(temp)
-		return err
-	}
-	return nil
+	return writeHomeFile(path, buf, 0o600)
 }
 
 func compileRuleSet(buf []byte, allowEmpty bool) (*RuleSetInfo, []byte, error) {

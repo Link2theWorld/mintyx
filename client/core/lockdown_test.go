@@ -26,6 +26,16 @@ const leakyProfile = `
 mode: global
 ipv6: true
 external-controller: 127.0.0.1:9090
+external-ui-url: https://example.test/ui.zip
+ss-config: ss://aes-128-gcm:secret@0.0.0.0:18388
+vmess-config: vmess://00000000-0000-0000-0000-000000000000@0.0.0.0:18389
+tuic-server:
+  enable: true
+  listen: 0.0.0.0:18443
+tunnels:
+  - tcp,0.0.0.0:18080,192.0.2.1:80,DIRECT
+iptables:
+  enable: true
 listeners:
   - {name: back-door, type: mixed, port: 17890}
 proxies:
@@ -37,6 +47,7 @@ rules:
   - MATCH,DIRECT
 dns:
   enable: true
+  listen: 0.0.0.0:1053
   enhanced-mode: redir-host
   nameserver: [system://]
 ntp: {enable: true, server: 203.0.113.11, write-to-system: true}
@@ -70,6 +81,26 @@ func TestLockdownReplacesEverythingButTheNodes(t *testing.T) {
 	}
 	if cfg.Controller.ExternalController != "" {
 		t.Errorf("external controller = %q, want closed", cfg.Controller.ExternalController)
+	}
+	if cfg.Controller.ExternalUIURL != "" {
+		t.Errorf("external ui url = %q, want cleared", cfg.Controller.ExternalUIURL)
+	}
+	if cfg.General.ShadowSocksConfig != "" || cfg.General.VmessConfig != "" || cfg.General.TuicServer.Enable {
+		t.Errorf(
+			"ss-config=%q vmess-config=%q tuic=%v, want all cleared",
+			cfg.General.ShadowSocksConfig,
+			cfg.General.VmessConfig,
+			cfg.General.TuicServer.Enable,
+		)
+	}
+	if len(cfg.Tunnels) != 0 {
+		t.Errorf("tunnels = %v, want none", cfg.Tunnels)
+	}
+	if cfg.IPTables.Enable {
+		t.Error("iptables remained enabled")
+	}
+	if cfg.DNS.Listen != "" {
+		t.Errorf("dns listen = %q, want closed", cfg.DNS.Listen)
 	}
 	if len(cfg.Listeners) != 0 {
 		t.Errorf("listeners = %v, want none", cfg.Listeners)
@@ -316,11 +347,49 @@ func TestLockdownChinaRoutingListsTencentOverseasDirect(t *testing.T) {
 
 func withEmptyHomeDir(t *testing.T) string {
 	t.Helper()
-	home := t.TempDir()
-	previous := C.Path.HomeDir()
-	C.SetHomeDir(home)
-	t.Cleanup(func() { C.SetHomeDir(previous) })
-	return home
+	saveHomeState(t)
+	dir := t.TempDir()
+	isHomeEnv = func() bool { return false }
+	if err := initHomeDir(dir); err != nil {
+		t.Fatalf("initHomeDir(%q): %v", dir, err)
+	}
+	C.SetHomeDir(dir)
+	return dir
+}
+
+func TestLockdownDNSFiltersNTPHostsFromFakeIP(t *testing.T) {
+	withLockdown(t)
+	wantEntries := []string{
+		"+.ntp.org",
+		"time.windows.com",
+		"time.apple.com",
+		"time.cloudflare.com",
+		"time.google.com",
+		"time.nist.gov",
+	}
+	rawFilter := lockdownDNS().FakeIPFilter
+	for _, entry := range wantEntries {
+		if !slices.Contains(rawFilter, entry) {
+			t.Errorf("lockdownDNS FakeIPFilter missing %q", entry)
+		}
+	}
+
+	cfg := loadLockedProfile(t, leakyProfile)
+	if cfg.DNS.FakeIPSkipper == nil {
+		t.Fatal("FakeIPSkipper is nil")
+	}
+	for _, host := range []string{
+		"0.pool.ntp.org",
+		"time.windows.com",
+		"time.apple.com",
+		"time.cloudflare.com",
+		"time.google.com",
+		"time.nist.gov",
+	} {
+		if !cfg.DNS.FakeIPSkipper.ShouldSkipped(host) {
+			t.Errorf("NTP host %q was not skipped by fake-ip filter", host)
+		}
+	}
 }
 
 func parsedLockdownRules(t *testing.T, r routing) []C.Rule {

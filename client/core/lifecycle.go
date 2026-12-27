@@ -28,6 +28,9 @@ func handleInit(params *InitParams) error {
 	configMu.Lock()
 	defer configMu.Unlock()
 	sdkVersion.Store(int32(params.Version))
+	if err := initHomeDir(params.HomeDir); err != nil {
+		return err
+	}
 	constant.SetHomeDir(params.HomeDir)
 	initOwnership(params.HomeDir)
 	clearSpilledResponses()
@@ -101,6 +104,7 @@ func handleShutdown() {
 	listener.StopListener()
 	updater.StopGeoUpdater()
 	executor.Shutdown()
+	closeHomeDir()
 	currentConfig = nil
 	isInit.Store(false)
 	configMu.Unlock()

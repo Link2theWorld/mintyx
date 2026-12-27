@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:fl_clash/common/fingerprint_report.dart';
+import 'package:fl_clash/common/host_diagnostics.dart';
 import 'package:fl_clash/common/system_identity.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/fingerprint.dart';
@@ -249,4 +250,132 @@ void main() {
       expect(container.read(exposureCheckProvider).value, isNull);
     });
   });
+
+  group('host diagnostics', () {
+    test('defaults to null reader under FLUTTER_TEST', () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      expect(container.read(hostDiagnosticsReaderProvider), isNull);
+    });
+
+    test('loads, refreshes, and removes user proxy env vars', () async {
+      final reader = _FakeDiagnosticsReader(
+        diagnostics: const HostDiagnostics(
+          envFlags: [
+            EnvFlag(
+              name: 'HTTP_PROXY',
+              scope: EnvScope.user,
+              category: EnvFlagCategory.proxy,
+              redactedPreview: 'http://127.0.0.1:7890',
+            ),
+          ],
+          ntp: NtpStatus(serviceRunning: true, server: 'time.windows.com'),
+        ),
+      );
+      final container = ProviderContainer(
+        overrides: [
+          safeModeProvider.overrideWithValue(false),
+          hostDiagnosticsReaderProvider.overrideWithValue(reader),
+          localPortClosedProvider.overrideWithValue(false),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.listen(hostDiagnosticsStateProvider, (_, _) {});
+      container.listen(fingerprintReportProvider, (_, _) {});
+
+      final loaded = await container.read(hostDiagnosticsStateProvider.future);
+      expect(loaded?.envFlags, hasLength(1));
+      expect(
+        container
+            .read(fingerprintReportProvider)
+            .verdictOf(FingerprintCheck.listeningPorts),
+        CheckVerdict.risk,
+      );
+
+      final removed = await container
+          .read(hostDiagnosticsStateProvider.notifier)
+          .removeUserEnvVars(const ['HTTP_PROXY']);
+      expect(removed, ['HTTP_PROXY']);
+      expect(reader.removed, ['HTTP_PROXY']);
+      expect(reader.reads, 2);
+      expect(
+        container.read(hostDiagnosticsStateProvider).value?.envFlags,
+        isEmpty,
+      );
+    });
+
+    test(
+      'refuses env var removal in safe mode and degrades on read error',
+      () async {
+        final reader = _FakeDiagnosticsReader(
+          readError: StateError('native unavailable'),
+        );
+        final container = ProviderContainer(
+          overrides: [
+            safeModeProvider.overrideWithValue(true),
+            hostDiagnosticsReaderProvider.overrideWithValue(reader),
+          ],
+        );
+        addTearDown(container.dispose);
+        container.listen(hostDiagnosticsStateProvider, (_, _) {});
+
+        expect(
+          await container.read(hostDiagnosticsStateProvider.future),
+          isNull,
+        );
+        expect(
+          await container
+              .read(hostDiagnosticsStateProvider.notifier)
+              .removeUserEnvVars(const ['HTTP_PROXY']),
+          isEmpty,
+        );
+        expect(reader.removed, isEmpty);
+      },
+    );
+  });
+}
+
+class _FakeDiagnosticsReader implements HostDiagnosticsReader {
+  _FakeDiagnosticsReader({
+    this.diagnostics = const HostDiagnostics(),
+    this.readError,
+  });
+
+  HostDiagnostics diagnostics;
+  Error? readError;
+  int reads = 0;
+  final removed = <String>[];
+
+  @override
+  Future<HostDiagnostics> readDiagnostics() async {
+    reads++;
+    if (readError != null) throw readError!;
+    return diagnostics;
+  }
+
+  @override
+  Future<SessionActivity> readSessionActivity() async =>
+      const SessionActivity();
+
+  @override
+  Future<List<String>> removeUserEnvVars(List<String> names) async {
+    removed.addAll(names);
+    diagnostics = HostDiagnostics(
+      hostsOverrides: diagnostics.hostsOverrides,
+      listeningPorts: diagnostics.listeningPorts,
+      envFlags: [
+        for (final flag in diagnostics.envFlags)
+          if (!names.any((n) => n.toUpperCase() == flag.name.toUpperCase()))
+            flag,
+      ],
+      chineseDnsServers: diagnostics.chineseDnsServers,
+      extraVirtualAdapters: diagnostics.extraVirtualAdapters,
+      ntp: diagnostics.ntp,
+      remoteAccess: diagnostics.remoteAccess,
+      security: diagnostics.security,
+      hardware: diagnostics.hardware,
+    );
+    return List<String>.of(names);
+  }
 }

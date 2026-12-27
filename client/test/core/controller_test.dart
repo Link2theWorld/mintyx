@@ -1,8 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:fl_clash/common/exception.dart';
-import 'package:fl_clash/common/profile_content.dart';
+import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/desktop/model.dart';
 import 'package:fl_clash/core/interface.dart';
@@ -10,7 +9,10 @@ import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+
+import '../helpers/app_paths.dart';
 
 class MockCoreHandlerInterface extends Mock implements CoreHandlerInterface {}
 
@@ -115,6 +117,36 @@ void main() {
       expect(result, 'bad');
       verify(() => mock.validateConfig('/path')).called(1);
     });
+
+    test(
+      'validateConfigWithData stages files under homeDir/tmp on desktop and cleans up',
+      () async {
+        final root = Directory.systemTemp.createTempSync('validate_data_test');
+        addTearDown(() {
+          if (root.existsSync()) root.deleteSync(recursive: true);
+        });
+        await useAppPaths(root);
+        final expectedDir = p.join(await appPath.homeDirPath, 'tmp');
+        String? capturedPath;
+        List<int>? capturedBytes;
+        when(() => mock.validateConfig(any())).thenAnswer((invocation) async {
+          final path = invocation.positionalArguments.single as String;
+          capturedPath = path;
+          capturedBytes = await File(path).readAsBytes();
+          return null;
+        });
+
+        expect(await controller.validateConfigWithData([1, 2, 3]), isNull);
+        expect(capturedBytes, [1, 2, 3]);
+        expect(capturedPath, isNotNull);
+        if (system.isDesktop) {
+          expect(p.dirname(capturedPath!), expectedDir);
+          expect(p.basename(capturedPath!), startsWith('validate_'));
+          expect(p.basename(capturedPath!), endsWith('.yaml'));
+        }
+        expect(File(capturedPath!).existsSync(), isFalse);
+      },
+    );
 
     group('validateProfile', () {
       late Directory dir;

@@ -19,6 +19,18 @@ var safeguardedDomains = []string{
 	"fptls.com",
 	"sentry.io",
 	"withpersona.com",
+	"statsig.com",
+	"statsigapi.net",
+	"featureassets.org",
+	"featuregates.org",
+	"prodregistryv2.org",
+	"beyondwickedmapping.org",
+	"datadoghq.com",
+	"datadoghq.eu",
+	"browser-intake-datadoghq.com",
+	"stripe.com",
+	"stripe.network",
+	"challenges.cloudflare.com",
 }
 
 // Case-folded: the .exe spelling and the app's helpers are covered.

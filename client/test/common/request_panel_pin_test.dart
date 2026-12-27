@@ -67,7 +67,11 @@ void main() {
   setUp(() {
     final bindingOverrides = HttpOverrides.current;
     HttpOverrides.global = null;
-    addTearDown(() => HttpOverrides.global = bindingOverrides);
+    request.resetHttpClients();
+    addTearDown(() {
+      HttpOverrides.global = bindingOverrides;
+      request.resetHttpClients();
+    });
     final container = ProviderContainer();
     addTearDown(container.dispose);
     globalState.container = container;

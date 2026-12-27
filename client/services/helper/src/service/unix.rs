@@ -25,6 +25,22 @@ pub(super) struct AuthorizedIncoming {
     retry: Option<Pin<Box<Sleep>>>,
 }
 
+struct UmaskGuard(libc::mode_t);
+
+impl UmaskGuard {
+    fn set(mask: libc::mode_t) -> Self {
+        Self(unsafe { libc::umask(mask) })
+    }
+}
+
+impl Drop for UmaskGuard {
+    fn drop(&mut self) {
+        unsafe {
+            libc::umask(self.0);
+        }
+    }
+}
+
 impl AuthorizedIncoming {
     pub(super) fn bind(
         path: &Path,
@@ -35,10 +51,12 @@ impl AuthorizedIncoming {
         if path.exists() {
             fs::remove_file(path).with_context(|| format!("remove stale {}", path.display()))?;
         }
+        let _umask = UmaskGuard::set(0o077);
         let listener =
             UnixListener::bind(path).with_context(|| format!("bind {}", path.display()))?;
         fs::set_permissions(path, fs::Permissions::from_mode(mode))
             .with_context(|| format!("secure {}", path.display()))?;
+        drop(_umask);
         Ok(Self {
             listener,
             owner_uid,
@@ -96,5 +114,25 @@ mod tests {
         assert!(is_authorized_peer(&stream, uid, |_| true));
         assert!(!is_authorized_peer(&stream, uid.wrapping_add(1), |_| true));
         assert!(!is_authorized_peer(&stream, uid, |_| false));
+    }
+
+    #[tokio::test]
+    async fn bind_restricts_socket_mode_and_restores_umask() {
+        use std::os::unix::fs::MetadataExt;
+
+        let path = std::env::temp_dir().join(format!("myntra-umask-{}.sock", std::process::id()));
+        let _ = fs::remove_file(&path);
+        let before = unsafe { libc::umask(0o077) };
+        unsafe { libc::umask(before) };
+
+        let incoming = AuthorizedIncoming::bind(&path, 0o600, 1000, |_| true).unwrap();
+        let mode = fs::symlink_metadata(&path).unwrap().mode() & 0o777;
+        let after = unsafe { libc::umask(before) };
+        unsafe { libc::umask(before) };
+
+        drop(incoming);
+        let _ = fs::remove_file(&path);
+        assert_eq!(mode, 0o600);
+        assert_eq!(after, before);
     }
 }

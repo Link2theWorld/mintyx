@@ -2,10 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
+import 'package:async/async.dart';
 import 'package:fl_clash/common/concord_home.dart';
+import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/common/yaml.dart';
 import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
+import 'package:rust_api/rust_api.dart';
 import 'package:yaml/yaml.dart' show YamlException;
 
 import 'concord_diagnostics.dart';
@@ -14,13 +18,21 @@ import 'concord_network.dart';
 import 'concord_rpc.dart';
 import 'launcher.dart';
 import 'model.dart';
+import 'transport.dart';
 
 const _timeout = Duration(seconds: 10);
 
 final class ConcordDesktop {
   final String executable;
+  final IpcServerBinder? _bind;
+  final String Function()? _addressFactory;
 
-  const ConcordDesktop(this.executable);
+  const ConcordDesktop(
+    this.executable, {
+    @visibleForTesting IpcServerBinder? bind,
+    @visibleForTesting String Function()? addressFactory,
+  }) : _bind = bind,
+       _addressFactory = addressFactory;
 
   Future<String?> validate(String path) => _run((rpc, home) async {
     final profile = await File(path).copy('${home.path}/profile.yaml');
@@ -113,30 +125,89 @@ final class ConcordDesktop {
   Future<_Session> _open() async {
     final home = await Directory.systemTemp.createTemp('myntra-concord-');
     CoreProcessLease? lease;
-    Socket? socket;
     try {
       await protectConcordHome(home);
-      final listener = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-      try {
-        final token = createCoreSessionId();
-        final process = await Process.start(executable, ['${listener.port}']);
-        lease = DirectCoreLease(sessionId: token, process: process);
-        unawaited(process.stdout.drain<void>());
-        unawaited(process.stderr.drain<void>());
-        process.stdin.writeln(token);
-        await process.stdin.close().timeout(_timeout);
-        socket = await listener.first.timeout(_timeout);
-        final rpc = _Session(socket, home, lease, process.exitCode);
-        await rpc.connect(token).timeout(_timeout);
-        return rpc;
-      } finally {
-        await listener.close();
+      if (_bind != null || Platform.isWindows) {
+        return await _openIpc(home, (started) => lease = started);
       }
+      return await _openUnix(home, (started) => lease = started);
     } catch (_) {
-      socket?.destroy();
       await _release(home, lease);
       rethrow;
     }
+  }
+
+  Future<_Session> _openUnix(
+    Directory home,
+    void Function(CoreProcessLease) recordLease,
+  ) async {
+    Socket? socket;
+    final socketPath = _addressFactory?.call() ?? freshConcordUnixSocketPath();
+    final listener = await ServerSocket.bind(
+      InternetAddress(socketPath, type: InternetAddressType.unix),
+      0,
+    );
+    try {
+      final token = createCoreSessionId();
+      final process = await Process.start(executable, [socketPath]);
+      final lease = DirectCoreLease(sessionId: token, process: process);
+      recordLease(lease);
+      unawaited(process.stdout.drain<void>());
+      unawaited(process.stderr.drain<void>());
+      process.stdin.writeln(token);
+      await process.stdin.close().timeout(_timeout);
+      socket = await listener.first.timeout(_timeout);
+      final rpc = _Session(
+        SocketConcordTransport(socket),
+        home,
+        lease,
+        process.exitCode,
+      );
+      await rpc.connect(token).timeout(_timeout);
+      return rpc;
+    } catch (_) {
+      socket?.destroy();
+      rethrow;
+    } finally {
+      await listener.close();
+      try {
+        await File(socketPath).delete();
+      } on FileSystemException {
+        // Already unlinked.
+      }
+    }
+  }
+
+  Future<_Session> _openIpc(
+    Directory home,
+    void Function(CoreProcessLease) recordLease,
+  ) async {
+    final address = _addressFactory?.call() ?? freshConcordPipeName();
+    final server = await (_bind ?? _bindIpcServer)(address);
+    final transport = _IpcServerFrameTransport(server);
+    try {
+      server.expectPeerPidPending();
+      final token = createCoreSessionId();
+      final process = await Process.start(executable, [address]);
+      final lease = DirectCoreLease(sessionId: token, process: process);
+      recordLease(lease);
+      server.setExpectedPid(pid: process.pid);
+      unawaited(process.stdout.drain<void>());
+      unawaited(process.stderr.drain<void>());
+      process.stdin.writeln(token);
+      await process.stdin.close().timeout(_timeout);
+      await transport.connected.timeout(_timeout);
+      final rpc = _Session(transport, home, lease, process.exitCode);
+      await rpc.connect(token).timeout(_timeout);
+      return rpc;
+    } catch (_) {
+      await transport.close();
+      rethrow;
+    }
+  }
+
+  static Future<IpcServer> _bindIpcServer(String address) {
+    return IpcServer.bind(address: address);
   }
 }
 
@@ -272,6 +343,115 @@ final class _Profile implements ConcordProfile {
   }
 }
 
+final class _IpcServerFrameTransport implements ConcordFrameTransport {
+  final IpcServer _server;
+  final StreamController<Uint8List> _incoming = StreamController<Uint8List>();
+  final Completer<void> _connected = Completer<void>();
+  late final StreamQueue<Uint8List> _queue;
+  late final StreamSubscription<IpcEvent> _events;
+  bool _closed = false;
+
+  _IpcServerFrameTransport(this._server) {
+    _queue = StreamQueue<Uint8List>(_incoming.stream);
+    _events = _server.events().listen(
+      _handleEvent,
+      onError: _fail,
+      onDone: _done,
+    );
+  }
+
+  Future<void> get connected => _connected.future;
+
+  void _handleEvent(IpcEvent event) {
+    if (_closed) return;
+    switch (event.kind) {
+      case IpcEventKind.connected:
+        if (!_connected.isCompleted) {
+          _connected.complete();
+        }
+      case IpcEventKind.message:
+        if (!_incoming.isClosed) {
+          _incoming.add(event.payload);
+        }
+      case IpcEventKind.disconnected:
+        final error = event.error == null
+            ? StateError('Concord IPC disconnected')
+            : StateError('IPC error: ${event.error}');
+        if (!_connected.isCompleted) {
+          _connected.completeError(error);
+        }
+        if (!_incoming.isClosed) {
+          if (event.error != null) {
+            _incoming.addError(error);
+          }
+          unawaited(_incoming.close());
+        }
+      case IpcEventKind.failed:
+        _fail(StateError('IPC error: ${event.error}'), StackTrace.current);
+    }
+  }
+
+  void _fail(Object error, StackTrace stackTrace) {
+    if (_closed) return;
+    if (!_connected.isCompleted) {
+      _connected.completeError(error, stackTrace);
+    }
+    if (!_incoming.isClosed) {
+      _incoming.addError(error, stackTrace);
+      unawaited(_incoming.close());
+    }
+  }
+
+  void _done() {
+    if (_closed) return;
+    if (!_connected.isCompleted) {
+      _connected.completeError(
+        StateError('Concord IPC server stopped unexpectedly'),
+      );
+    }
+    if (!_incoming.isClosed) {
+      unawaited(_incoming.close());
+    }
+  }
+
+  @override
+  Future<Uint8List> readFrame(int maxBytes) async {
+    if (!await _queue.hasNext) {
+      throw const FormatException('Missing Concord frame header');
+    }
+    final frame = await _queue.next;
+    if (frame.isEmpty || frame.length > maxBytes) {
+      throw const FormatException('Invalid Concord frame length');
+    }
+    return frame;
+  }
+
+  @override
+  Future<void> writeFrame(List<int> body) async {
+    if (_closed) {
+      throw StateError('Concord transport is closed');
+    }
+    _server.send(message: body);
+  }
+
+  @override
+  Future<void> close() async {
+    if (_closed) {
+      return;
+    }
+    _closed = true;
+    try {
+      await _server.close();
+    } finally {
+      await _events.cancel();
+      await _queue.cancel(immediate: true);
+      if (!_incoming.isClosed) {
+        unawaited(_incoming.close());
+      }
+    }
+  }
+}
+
 final class _Session {
   final ConcordRpcClient client;
   final Directory home;
@@ -279,8 +459,12 @@ final class _Session {
   final Future<int> exitCode;
   Future<void>? _closing;
 
-  _Session(Socket socket, this.home, this.lease, this.exitCode)
-    : client = ConcordRpcClient.socket(socket);
+  _Session(
+    ConcordFrameTransport transport,
+    this.home,
+    this.lease,
+    this.exitCode,
+  ) : client = ConcordRpcClient(transport);
 
   Future<void> close() => _closing ??= _close();
 

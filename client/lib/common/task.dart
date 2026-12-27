@@ -149,6 +149,7 @@ Map<String, dynamic> inboundConfigOf(
   'redir-port': config.redirPort,
   'tproxy-port': config.tproxyPort,
   'allow-lan': config.allowLan,
+  if (!config.allowLan) 'bind-address': '127.0.0.1',
   // A profile's skip-auth-prefixes could exempt loopback from authentication.
   'authentication': authentication,
   'skip-auth-prefixes': const <String>[],
@@ -214,13 +215,6 @@ Future<RealProfile> _makeRealProfileTask(MakeRealProfileState data) async {
   rawConfig['external-controller-tls'] = '';
   rawConfig['external-controller-unix'] = '';
   rawConfig['external-controller-pipe'] = '';
-  final iptables = rawConfig['iptables'];
-  if (iptables is Map) {
-    final inboundInterface = iptables['inbound-interface'];
-    if (inboundInterface is String && inboundInterface.contains(' ')) {
-      rawConfig['iptables'] = {'enable': false};
-    }
-  }
   rawConfig['external-ui'] = '';
   switch (realPatchConfig.interfaceNameMode) {
     case InterfaceNameMode.clear:
@@ -371,21 +365,19 @@ Future<RealProfile> _makeRealProfileTask(MakeRealProfileState data) async {
       rawConfig['dns']['nameserver'] = [...nameserver, systemDns];
     }
   }
-  if (data.safeMode) {
-    rawConfig['listeners'] = [];
-    rawConfig['tunnels'] = [];
-    rawConfig['ss-config'] = '';
-    rawConfig['vmess-config'] = '';
-    rawConfig['tuic-server'] = {'enable': false};
-    rawConfig['iptables'] = {'enable': false};
-    rawConfig['dns']['listen'] = '';
-    final rawNtp = rawConfig['ntp'];
-    if (rawNtp is Map) {
-      rawConfig['ntp'] = {
-        ...Map<String, dynamic>.from(rawNtp),
-        NtpOverrideKey.writeToSystem.path: false,
-      };
-    }
+  rawConfig['listeners'] = [];
+  rawConfig['tunnels'] = [];
+  rawConfig['ss-config'] = '';
+  rawConfig['vmess-config'] = '';
+  rawConfig['tuic-server'] = {'enable': false};
+  rawConfig['iptables'] = {'enable': false};
+  rawConfig['dns']['listen'] = '';
+  final rawNtp = rawConfig['ntp'];
+  if (rawNtp is Map) {
+    rawConfig['ntp'] = {
+      ...Map<String, dynamic>.from(rawNtp),
+      NtpOverrideKey.writeToSystem.path: false,
+    };
   }
   List<String> rules = [];
   if (data.rules.isEmpty) {

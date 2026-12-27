@@ -36,6 +36,9 @@ class AiActivityView extends ConsumerWidget {
     final showsCallers = callers.isNotEmpty || ref.watch(isRunUpProvider);
     final notices = [
       if (activity.away case final away?) AiAwayNotice(away),
+      if (activity.locked case final locked?) AiLockedWorkNotice(locked),
+      if (activity.remoteSession case final vendor?)
+        AiRemoteSessionNotice(vendor),
       if (activity.manyAccounts case final it?)
         AiAccountsNotice(vendor: it.vendor, count: it.count),
     ];

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/common/concord_home.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart';
@@ -157,5 +158,98 @@ void main() {
     }
 
     await expectLater(appPath.ensureProviderDirs(9), completes);
+  });
+
+  group('desktop home directory protection', () {
+    test(
+      'protects standard support and cache directories on desktop',
+      () async {
+        final support = Directory(join(root.path, 'support-home'));
+        final cache = Directory(join(root.path, 'cache-home'));
+        final protected = <String>[];
+
+        addTearDown(() async {
+          await useAppPaths(root);
+        });
+
+        AppPath.supportDirectory = () async => support;
+        AppPath.temporaryDirectory = () async => root;
+        AppPath.cacheDirectory = () async => cache;
+        AppPath.downloadDirectory = () async => root;
+        AppPath.protectHome = (dir) async {
+          protected.add(dir.path);
+        };
+
+        await appPath.rebind();
+        expect(await appPath.homeDirPath, support.path);
+        expect((await appPath.cacheDir).path, cache.path);
+
+        if (system.isDesktop) {
+          expect(protected, containsAll([support.path, cache.path]));
+        }
+      },
+    );
+
+    test('protects Concord root through AppPath.protectHome', () async {
+      final concordRoot = Directory(join(root.path, 'concord-home'));
+      final protected = <String>[];
+
+      addTearDown(() async {
+        await useAppPaths(root);
+      });
+
+      AppPath.protectHome = (dir) async {
+        protected.add(dir.path);
+      };
+
+      final concordPath = AppPath.concord(concordRoot);
+      expect(await concordPath.homeDirPath, concordRoot.path);
+      expect(protected, [concordRoot.path]);
+    });
+
+    test(
+      'protectAppHome enforces 0700 on home/profiles and 0600 on sensitive files',
+      () async {
+        final home = Directory.systemTemp.createTempSync('protect_app_home_');
+        addTearDown(() => home.deleteSync(recursive: true));
+
+        final profilesDir = Directory(join(home.path, 'profiles'))
+          ..createSync();
+        final profileYaml = File(join(profilesDir.path, '1.yaml'))
+          ..writeAsStringSync('proxies: []');
+        final sensitiveFiles = [
+          for (final name in const [
+            'database.sqlite',
+            'database.sqlite-wal',
+            'database.sqlite-shm',
+            'shared_preferences.json',
+            'config.yaml',
+            'mintyx_known_hosts.json',
+          ])
+            File(join(home.path, name))..writeAsStringSync('secret'),
+        ];
+
+        await protectAppHome(home);
+
+        expect(home.statSync().mode & 0x1ff, 0x1c0);
+        expect(profilesDir.statSync().mode & 0x1ff, 0x1c0);
+        expect(profileYaml.statSync().mode & 0x1ff, 0x180);
+        for (final file in sensitiveFiles) {
+          expect(
+            file.statSync().mode & 0x1ff,
+            0x180,
+            reason: basename(file.path),
+          );
+        }
+
+        final emptyHome = Directory.systemTemp.createTempSync(
+          'protect_concord_alias_',
+        );
+        addTearDown(() => emptyHome.deleteSync(recursive: true));
+        await protectConcordHome(emptyHome);
+        expect(emptyHome.statSync().mode & 0x1ff, 0x1c0);
+      },
+      skip: Platform.isWindows || Platform.isAndroid || Platform.isIOS,
+    );
   });
 }

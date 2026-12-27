@@ -25,7 +25,7 @@ var (
 )
 
 func isElevated() bool {
-	return os.Geteuid() == 0 && realUid != 0
+	return isProcessElevated()
 }
 
 func canReclaim(homeDir string, uid int) bool {
@@ -129,20 +129,69 @@ func reclaimEntry(target reclaimTarget, uid int, gid int) (bool, error) {
 	return true, nil
 }
 
+func reclaimEntryInRoot(root *os.Root, rel string, uid int, gid int) (bool, error) {
+	info, err := root.Lstat(rel)
+	if err != nil {
+		return false, err
+	}
+	if !shouldReclaimEntry(info, uid) || (!info.IsDir() && !info.Mode().IsRegular()) {
+		return false, nil
+	}
+	lstat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return false, nil
+	}
+	file, err := root.OpenFile(rel, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return false, err
+	}
+	defer file.Close()
+	var stat syscall.Stat_t
+	if err := syscall.Fstat(int(file.Fd()), &stat); err != nil {
+		return false, err
+	}
+	if stat.Dev != lstat.Dev || stat.Ino != lstat.Ino {
+		return false, nil
+	}
+	if !isReclaimableStat(&stat, uid) {
+		return false, nil
+	}
+	if err := file.Chown(uid, gid); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 func reclaimOwnership(homeDir string) {
 	if !isElevated() {
 		return
 	}
-	targets := collectReclaimTargets(homeDir, realUid)
-	if len(targets) == 0 {
+	homeMu.RLock()
+	defer homeMu.RUnlock()
+	if home == nil || home.absDir != homeDir {
+		return
+	}
+	var rels []string
+	_ = fs.WalkDir(home.root.FS(), ".", func(rel string, d fs.DirEntry, err error) error {
+		if err != nil || rel == "." {
+			return nil
+		}
+		info, infoErr := home.root.Lstat(rel)
+		if infoErr != nil || !shouldReclaimEntry(info, realUid) {
+			return nil
+		}
+		rels = append(rels, rel)
+		return nil
+	})
+	if len(rels) == 0 {
 		return
 	}
 	reclaimed := 0
-	for _, target := range targets {
-		ok, err := reclaimEntry(target, realUid, realGid)
+	for _, rel := range rels {
+		ok, err := reclaimEntryInRoot(home.root, rel, realUid, realGid)
 		if err != nil {
 			if !errors.Is(err, fs.ErrNotExist) {
-				log.Warnln("[APP] reclaim %s: %v", target.path, err)
+				log.Warnln("[APP] reclaim %s: %v", rel, err)
 			}
 			continue
 		}
@@ -150,21 +199,23 @@ func reclaimOwnership(homeDir string) {
 			reclaimed++
 		}
 	}
-	log.Infoln("[APP] reclaimed %d of %d elevated entries under %s", reclaimed, len(targets), homeDir)
+	log.Infoln("[APP] reclaimed %d of %d elevated entries under %s", reclaimed, len(rels), homeDir)
 }
 
 func reclaimDirOwnership(path string) {
-	homeDir, _ := reclaimHomeDir.Load().(string)
-	if !isElevated() || !canReclaim(homeDir, realUid) {
+	if !isElevated() {
 		return
 	}
-	info, err := os.Lstat(path)
-	if err != nil || !info.IsDir() || !shouldReclaimEntry(info, realUid) {
+	homeMu.RLock()
+	defer homeMu.RUnlock()
+	if home == nil {
 		return
 	}
-	stat := info.Sys().(*syscall.Stat_t)
-	target := reclaimTarget{path: path, dev: uint64(stat.Dev), ino: uint64(stat.Ino)}
-	if _, err := reclaimEntry(target, realUid, realGid); err != nil {
+	rel, err := homeRelPath(home.absDir, path)
+	if err != nil || rel == "." {
+		return
+	}
+	if _, err := reclaimEntryInRoot(home.root, rel, realUid, realGid); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		log.Warnln("[APP] reclaim %s: %v", path, err)
 	}
 }

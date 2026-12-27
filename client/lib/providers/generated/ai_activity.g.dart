@@ -151,6 +151,56 @@ final class UserIdleReaderProvider
 
 String _$userIdleReaderHash() => r'5b7179ca1462fae9d5fdbd81fa4f5edbd73bb6b3';
 
+@ProviderFor(sessionActivityReader)
+final sessionActivityReaderProvider = SessionActivityReaderProvider._();
+
+final class SessionActivityReaderProvider
+    extends
+        $FunctionalProvider<
+          Future<SessionActivity> Function()?,
+          Future<SessionActivity> Function()?,
+          Future<SessionActivity> Function()?
+        >
+    with $Provider<Future<SessionActivity> Function()?> {
+  SessionActivityReaderProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'sessionActivityReaderProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$sessionActivityReaderHash();
+
+  @$internal
+  @override
+  $ProviderElement<Future<SessionActivity> Function()?> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  Future<SessionActivity> Function()? create(Ref ref) {
+    return sessionActivityReader(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(Future<SessionActivity> Function()? value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<Future<SessionActivity> Function()?>(
+        value,
+      ),
+    );
+  }
+}
+
+String _$sessionActivityReaderHash() =>
+    r'2f6463e004ec7a4c8e3fc4a525c30fc32b4137c6';
+
 /// Watches from the start of the app on, since the work it warns of is the
 /// kind nobody is looking at.
 
@@ -190,7 +240,7 @@ final class AiActivityStateProvider
   }
 }
 
-String _$aiActivityStateHash() => r'f489c00541bc538a9083b2f041e1d691cd105415';
+String _$aiActivityStateHash() => r'01d88c91ca4afe0d961ce95e8f965dc50d5d544e';
 
 /// Watches from the start of the app on, since the work it warns of is the
 /// kind nobody is looking at.

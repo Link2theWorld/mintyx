@@ -101,6 +101,7 @@ final class ConcordService extends CoreHandlerInterface {
         helper: helper,
         held: () => service.holdsRun,
       ),
+      verifyPeerPid: Platform.isWindows,
     );
     return service = ConcordService._(
       lifecycle,

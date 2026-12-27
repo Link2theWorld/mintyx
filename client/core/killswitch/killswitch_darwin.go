@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 )
@@ -65,6 +66,8 @@ func pfctl(stdin string, args ...string) (string, error) {
 	return out.String(), nil
 }
 
+const inboundDHCPv6 = "fe80::/10"
+
 // Root alone would let out every daemon that names the adapter itself.
 func rules(tun *net.Interface, lan []netip.Prefix, core uint32) string {
 	var b strings.Builder
@@ -73,23 +76,44 @@ func rules(tun *net.Interface, lan []netip.Prefix, core uint32) string {
 	fmt.Fprintf(&b, "pass quick on lo0 all no state\n")
 	if tun != nil {
 		fmt.Fprintf(&b, "pass out quick on %s all\n", tun.Name)
+		fmt.Fprintf(&b, "pass in quick on %s all\n", tun.Name)
 	}
 	if core != 0 {
 		fmt.Fprintf(&b, "pass out quick proto { tcp udp } user root group %d\n", core)
 	}
 	for _, server := range dhcpServers {
-		if server.Addr().Is6() {
-			fmt.Fprintf(&b, "pass out quick inet6 proto udp from any port 546 to %s port 547\n", server)
-		} else {
+		if !server.Addr().Is6() {
 			fmt.Fprintf(&b, "pass out quick inet proto udp from any port 68 to %s port 67\n", server)
 		}
 	}
+	// A lease can come from a public or shared address, and only the DHCP client
+	// listens there.
+	fmt.Fprintf(&b, "pass in quick inet proto udp from any port 67 to any port 68 no state\n")
+	for _, server := range dhcpServers {
+		if server.Addr().Is6() {
+			fmt.Fprintf(&b, "pass out quick inet6 proto udp from any port 546 to %s port 547\n", server)
+		}
+	}
+	fmt.Fprintf(&b, "pass in quick inet6 proto udp from %s port 547 to any port 546 no state\n", inboundDHCPv6)
 	fmt.Fprintf(&b, "pass out quick inet6 proto icmp6 icmp6-type { 133, 135, 136 }\n")
+	fmt.Fprintf(&b, "pass in quick inet6 proto icmp6 icmp6-type { 134, 135, 136 } no state\n")
+	// Virtual machines and shared connections lease an address from this Mac,
+	// before they have one, and ask it for names.
+	if len(lan) > 0 {
+		fmt.Fprintf(&b, "pass in quick inet proto udp from any port 68 to any port 67 no state\n")
+	}
+	for _, prefix := range lan {
+		fmt.Fprintf(&b, "pass in quick proto { tcp udp } from %s to any port 53\n", prefix)
+	}
 	fmt.Fprintf(&b, "block return out quick proto { tcp udp } to any port 53\n")
+	fmt.Fprintf(&b, "block drop in quick proto { tcp udp } to any port 53\n")
+	fmt.Fprintf(&b, "block drop in quick proto { tcp udp } from any port 53\n")
 	for _, prefix := range lan {
 		fmt.Fprintf(&b, "pass out quick to %s\n", prefix)
+		fmt.Fprintf(&b, "pass in quick from %s\n", prefix)
 	}
 	fmt.Fprintf(&b, "block return out quick all\n")
+	fmt.Fprintf(&b, "block drop in quick all\n")
 	return b.String()
 }
 
@@ -106,15 +130,31 @@ func admit(lan []netip.Prefix) error {
 		return nil
 	}
 	current, err := pfctl("", "-a", anchor, "-s", "rules")
-	if err != nil || !blocks(current) {
+	if err != nil || !blocksOut(current) {
 		return err
 	}
 	_, err = pfctl(rules(nil, lan, coreGroup), "-a", anchor, "-f", "-")
 	return err
 }
 
+func hasRule(ruleset string, want ...string) bool {
+	for line := range strings.SplitSeq(ruleset, "\n") {
+		if slices.Equal(strings.Fields(line), want) {
+			return true
+		}
+	}
+	return false
+}
+
+// Earlier releases blocked only this way, and their block still stands after an
+// update until this one replaces it.
+func blocksOut(ruleset string) bool {
+	return hasRule(ruleset, "block", "return", "out", "quick", "all")
+}
+
 func blocks(ruleset string) bool {
-	return strings.Contains(ruleset, "block return out quick all\n")
+	return blocksOut(ruleset) &&
+		hasRule(ruleset, "block", "drop", "in", "quick", "all")
 }
 
 func load(ruleset string, lan []netip.Prefix) error {

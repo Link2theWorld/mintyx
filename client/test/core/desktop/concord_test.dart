@@ -2,12 +2,19 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:fl_clash/common/concord_home.dart';
+import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/core/desktop/concord.dart';
 import 'package:fl_clash/core/desktop/concord_links.dart';
 import 'package:fl_clash/core/desktop/concord_check.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../plugins/code_forge/support.dart' show initEditorNative;
+import 'fakes.dart';
+
 void main() {
+  if (Platform.isWindows) {
+    setUpAll(initEditorNative);
+  }
   late Directory home;
   late File profile;
 
@@ -145,6 +152,33 @@ void main() {
         ConcordCheck(core).run(),
         throwsA(isA<ProcessException>()),
       );
+    },
+  );
+
+  test(
+    'IPC path binds a named pipe address, arms PID gating, and cleans up on launch error',
+    () async {
+      final boundAddresses = <String>[];
+      final servers = <FakeIpcServer>[];
+      final core = ConcordDesktop(
+        '${home.path}/missing',
+        bind: (address) async {
+          boundAddresses.add(address);
+          final server = FakeIpcServer();
+          servers.add(server);
+          return server;
+        },
+      );
+
+      await expectLater(
+        core.validate(profile.path),
+        throwsA(isA<ProcessException>()),
+      );
+
+      expect(boundAddresses, hasLength(1));
+      expect(boundAddresses.single, startsWith(concordWindowsPipePrefix));
+      expect(servers.single.expectPeerPidPendingCount, 1);
+      expect(servers.single.closeCount, 1);
     },
   );
 }

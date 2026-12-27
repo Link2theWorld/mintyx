@@ -152,7 +152,10 @@ func QuickSetup(initParamsString, setupParamsString string, answer func(string))
 			answer("init failed")
 			return
 		}
-		_ = handleInit(&initParams)
+		if err := handleInit(&initParams); err != nil {
+			answer(err.Error())
+			return
+		}
 		setupParams := &SetupParams{}
 		if err := json.Unmarshal([]byte(setupParamsString), setupParams); err != nil {
 			answer(err.Error())

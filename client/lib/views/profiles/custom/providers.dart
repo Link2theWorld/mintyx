@@ -290,7 +290,7 @@ enum _ProviderOption {
     timeout => options.copyWith.healthCheck(timeout: 5000),
     lazy => options.copyWith.healthCheck(lazy: true),
     udp => options.copyWith.proxyOverride(udp: true),
-    skipCertVerify => options.copyWith.proxyOverride(skipCertVerify: true),
+    skipCertVerify => options.copyWith.proxyOverride(skipCertVerify: false),
     ipVersion => options.copyWith.proxyOverride(ipVersion: IpVersion.dual),
     expectedStatus => options.copyWith.healthCheck(expectedStatus: ''),
     additionalPrefix => options.copyWith.proxyOverride(additionalPrefix: ''),
@@ -552,7 +552,7 @@ class _ProxyProviderOptionsViewState
       _ProviderOption.skipCertVerify => _buildSwitchItem(
         option: option,
         leading: leading,
-        value: proxyOverride.skipCertVerify ?? true,
+        value: proxyOverride.skipCertVerify ?? false,
         onChanged: (value) => _update(
           (options) => options.copyWith.proxyOverride(skipCertVerify: value),
         ),

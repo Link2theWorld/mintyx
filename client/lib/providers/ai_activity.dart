@@ -7,6 +7,7 @@ import 'package:fl_clash/common/ai_away.dart';
 import 'package:fl_clash/common/ai_callers.dart';
 import 'package:fl_clash/common/ai_talks.dart';
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/common/host_diagnostics.dart';
 import 'package:fl_clash/common/user_idle.dart';
 import 'package:fl_clash/core/event.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -17,6 +18,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'app.dart';
 import 'config.dart';
+import 'fingerprint.dart';
 
 part 'generated/ai_activity.g.dart';
 
@@ -47,11 +49,15 @@ class AiActivity {
     this.machine = const AiMachine(),
     this.callers = const [],
     this.away,
+    this.locked,
+    this.remoteSession,
   });
 
   final AiMachine machine;
   final List<AiCaller> callers;
   final AiAway? away;
+  final AiAway? locked;
+  final AiVendor? remoteSession;
 
   /// Nobody here uses any of this, so nothing of it need show.
   bool get isAbsent => machine.talks.isEmpty && callers.isEmpty;
@@ -81,10 +87,18 @@ class AiActivity {
       other is AiActivity &&
       other.machine == machine &&
       other.away == away &&
+      other.locked == locked &&
+      other.remoteSession == remoteSession &&
       listEquals(other.callers, callers);
 
   @override
-  int get hashCode => Object.hash(machine, away, Object.hashAll(callers));
+  int get hashCode => Object.hash(
+    machine,
+    away,
+    locked,
+    remoteSession,
+    Object.hashAll(callers),
+  );
 }
 
 /// Null where no coding agent runs beside the app.
@@ -99,6 +113,12 @@ Future<AiMachine> _readMachine() => Isolate.run(
 @Riverpod(keepAlive: true)
 Duration? Function() userIdleReader(Ref ref) => readUserIdle;
 
+@Riverpod(keepAlive: true)
+Future<SessionActivity> Function()? sessionActivityReader(Ref ref) {
+  final reader = ref.watch(hostDiagnosticsReaderProvider);
+  return reader?.readSessionActivity;
+}
+
 /// Watches from the start of the app on, since the work it warns of is the
 /// kind nobody is looking at.
 @Riverpod(keepAlive: true)
@@ -108,6 +128,8 @@ class AiActivityState extends _$AiActivityState with CoreEventListener {
 
   final _meter = AiCallMeter();
   final _awayWork = AwayWork();
+  final _lockedWork = LockedWork();
+  AiVendor? _remoteSession;
   Timer? _timer;
   var _isWatching = false;
   var _isLooking = false;
@@ -138,6 +160,7 @@ class AiActivityState extends _$AiActivityState with CoreEventListener {
     _isLooking = true;
     _timer?.cancel();
     var machine = state.machine;
+    var session = const SessionActivity();
     try {
       machine = await read();
     } catch (error) {
@@ -145,19 +168,37 @@ class AiActivityState extends _$AiActivityState with CoreEventListener {
         'AI activity: ${compactError(error)}',
         logLevel: LogLevel.warning,
       );
+    }
+    try {
+      final readSession = ref.read(sessionActivityReaderProvider);
+      if (readSession != null) {
+        session = await readSession();
+      }
+    } catch (error) {
+      commonPrint.log(
+        'Session activity: ${compactError(error)}',
+        logLevel: LogLevel.warning,
+      );
     } finally {
       _isLooking = false;
     }
     if (!ref.mounted) return;
     final now = DateTime.now();
+    final working = [
+      for (final MapEntry(key: vendor, value: it) in machine.talks.entries)
+        if (it.talks > 0) vendor,
+    ];
     _awayWork.look(
       now: now,
-      idle: ref.read(userIdleReaderProvider)(),
-      working: [
-        for (final MapEntry(key: vendor, value: it) in machine.talks.entries)
-          if (it.talks > 0) vendor,
-      ],
+      idle: ref.read(userIdleReaderProvider)() ?? session.idle,
+      working: working,
     );
+    _lockedWork.look(
+      now: now,
+      isScreenLocked: session.isScreenLocked,
+      working: working,
+    );
+    _remoteSession = session.isRemoteSession ? _busiestVendor(machine) : null;
     _publish(machine, now);
     _timer = Timer(
       ref.read(appVisibleProvider) ? _shownPace : _hiddenPace,
@@ -165,11 +206,26 @@ class AiActivityState extends _$AiActivityState with CoreEventListener {
     );
   }
 
+  AiVendor? _busiestVendor(AiMachine machine) {
+    AiVendor? chosen;
+    var best = 0;
+    for (final vendor in AiVendor.values) {
+      final count = machine.talks[vendor]?.talks ?? 0;
+      if (count > best) {
+        best = count;
+        chosen = vendor;
+      }
+    }
+    return chosen;
+  }
+
   void _publish(AiMachine machine, DateTime now) {
     final next = AiActivity(
       machine: machine,
       callers: _meter.recent(now),
       away: _awayWork.recent(now),
+      locked: _lockedWork.recent(now),
+      remoteSession: _remoteSession,
     );
     if (next != state) state = next;
   }

@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
+import 'package:fl_clash/common/host_diagnostics.dart';
 import 'package:flutter/foundation.dart';
 
 typedef IpLocation = ({String countryCode, String? timeZone});
@@ -20,6 +21,7 @@ class Exposure {
     required this.v6,
     this.resolver,
     this.resolverCountry,
+    this.clockSkew,
   });
 
   final ExposedAddress v4;
@@ -28,6 +30,10 @@ class Exposure {
   /// The server that looked a name up for this machine's own resolver.
   final String? resolver;
   final String? resolverCountry;
+
+  /// How far this machine's clock was from a server's as its answer came in.
+  /// The server's time itself would seem to drift for as long as this is kept.
+  final Duration? clockSkew;
 }
 
 const _v4Source = 'https://api4.ipify.org';
@@ -60,8 +66,8 @@ Future<Exposure> probeExposure({
   required CancelToken cancelToken,
   Duration timeout = _timeout,
 }) async {
-  Future<String?> get(Dio dio, String url) =>
-      _getText(dio, url, cancelToken, timeout);
+  Future<_ProbeReply> get(Dio dio, String url) =>
+      _getReply(dio, url, cancelToken, timeout);
   final [v4, proxiedV4, v6, proxiedV6, resolver] = await Future.wait([
     get(direct, _v4Source),
     get(proxied, _v4Source),
@@ -69,7 +75,7 @@ Future<Exposure> probeExposure({
     get(proxied, _v6Source),
     get(direct, freshResolverProbe()),
   ]);
-  final address = resolver == null ? null : parseResolver(resolver);
+  final address = resolver.body == null ? null : parseResolver(resolver.body!);
   final location = address == null
       ? null
       : await locateIp(
@@ -78,11 +84,18 @@ Future<Exposure> probeExposure({
           cancelToken: cancelToken,
           timeout: timeout,
         );
+  final clockSkew =
+      proxiedV4.clockSkew ??
+      v4.clockSkew ??
+      proxiedV6.clockSkew ??
+      v6.clockSkew ??
+      resolver.clockSkew;
   return Exposure(
-    v4: (direct: _address(v4), proxied: _address(proxiedV4)),
-    v6: (direct: _address(v6), proxied: _address(proxiedV6)),
+    v4: (direct: _address(v4.body), proxied: _address(proxiedV4.body)),
+    v6: (direct: _address(v6.body), proxied: _address(proxiedV6.body)),
     resolver: address,
     resolverCountry: location?.countryCode,
+    clockSkew: clockSkew,
   );
 }
 
@@ -144,8 +157,29 @@ Map<String, dynamic>? _object(String body) {
 String? _address(String? text) =>
     text == null ? null : InternetAddress.tryParse(text.trim())?.address;
 
-/// An address that cannot be reached is an answer here, not a failure.
+typedef _ProbeReply = ({String? body, Duration? clockSkew});
+
 Future<String?> _getText(
+  Dio dio,
+  String url,
+  CancelToken cancelToken,
+  Duration timeout,
+) async => (await _getReply(dio, url, cancelToken, timeout)).body;
+
+DateTime? _parseServerDate(Headers headers) {
+  final raw = headers.value(HttpHeaders.dateHeader);
+  if (raw == null || raw.trim().isEmpty) return null;
+  try {
+    return HttpDate.parse(raw.trim()).toUtc();
+  } on HttpException {
+    return null;
+  } on FormatException {
+    return null;
+  }
+}
+
+/// An address that cannot be reached is an answer here, not a failure.
+Future<_ProbeReply> _getReply(
   Dio dio,
   String url,
   CancelToken cancelToken,
@@ -161,11 +195,17 @@ Future<String?> _getText(
           options: Options(responseType: ResponseType.plain),
         )
         .timeout(timeout);
-    return response.data;
+    return (
+      body: response.data,
+      clockSkew: clockSkewOf(
+        _parseServerDate(response.headers),
+        DateTime.now(),
+      ),
+    );
   } on DioException {
-    return null;
+    return (body: null, clockSkew: null);
   } on TimeoutException {
     attempt.cancel();
-    return null;
+    return (body: null, clockSkew: null);
   }
 }

@@ -11,6 +11,7 @@ import 'package:fl_clash/core/spill.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:path/path.dart' show join;
 import 'package:yaml/yaml.dart' show YamlException;
 
 /// Every [CoreHandlerInterface] method passes through unless redeclared here.
@@ -194,7 +195,14 @@ extension type CoreController._(CoreHandlerInterface _interface)
   }
 
   Future<String?> validateConfigWithData(List<int> data) async {
-    final path = await appPath.tempFilePath;
+    final String path;
+    if (system.isDesktop) {
+      final dir = Directory(join(await appPath.homeDirPath, 'tmp'));
+      await dir.create(recursive: true);
+      path = join(dir.path, 'validate_$uniqueId.yaml');
+    } else {
+      path = await appPath.tempFilePath;
+    }
     final file = File(path);
     await file.safeWriteAsBytes(data);
     try {

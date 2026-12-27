@@ -31,12 +31,20 @@ class _FakeDeployRunner implements MintyxDeployRunner {
   MintyxDeployRequest? lastDeployRequest;
   MintyxRepairRequest? lastRepairRequest;
   MintyxUpgradeRequest? lastUpgradeRequest;
-  ({String host, int port, String user, MintyxSshAuth auth, bool disableTotp})?
+  ({
+    String host,
+    int port,
+    String user,
+    MintyxSshAuth auth,
+    String? expectedHostKeyFingerprint,
+    bool disableTotp,
+  })?
   lastResetRequest;
 
   Future<MintyxDeployResult> Function(
     MintyxDeployRequest request,
     MintyxStepReport? onStep,
+    MintyxHostKeyPrompt? onTrustHostKey,
     MintyxHostKeyPrompt? onHostKeyChanged,
     PairingHandler? onPair,
   )?
@@ -44,6 +52,7 @@ class _FakeDeployRunner implements MintyxDeployRunner {
 
   Future<MintyxRepairResult> Function(
     MintyxRepairRequest request,
+    MintyxHostKeyPrompt? onTrustHostKey,
     MintyxHostKeyPrompt? onHostKeyChanged,
     PairingHandler onPair,
   )?
@@ -51,6 +60,7 @@ class _FakeDeployRunner implements MintyxDeployRunner {
 
   Future<MintyxUpgradeResult> Function(
     MintyxUpgradeRequest request,
+    MintyxHostKeyPrompt? onTrustHostKey,
     MintyxHostKeyPrompt? onHostKeyChanged,
   )?
   onUpgrade;
@@ -60,7 +70,9 @@ class _FakeDeployRunner implements MintyxDeployRunner {
     required int port,
     required String user,
     required MintyxSshAuth auth,
+    String? expectedHostKeyFingerprint,
     required bool disableTotp,
+    MintyxHostKeyPrompt? onTrustHostKey,
     MintyxHostKeyPrompt? onHostKeyChanged,
   })?
   onReset;
@@ -69,30 +81,33 @@ class _FakeDeployRunner implements MintyxDeployRunner {
   Future<MintyxDeployResult> deploy(
     MintyxDeployRequest request, {
     MintyxStepReport? onStep,
+    MintyxHostKeyPrompt? onTrustHostKey,
     MintyxHostKeyPrompt? onHostKeyChanged,
     PairingHandler? onPair,
   }) {
     lastDeployRequest = request;
-    return onDeploy!(request, onStep, onHostKeyChanged, onPair);
+    return onDeploy!(request, onStep, onTrustHostKey, onHostKeyChanged, onPair);
   }
 
   @override
   Future<MintyxRepairResult> repairPairing(
     MintyxRepairRequest request, {
+    MintyxHostKeyPrompt? onTrustHostKey,
     MintyxHostKeyPrompt? onHostKeyChanged,
     required PairingHandler onPair,
   }) {
     lastRepairRequest = request;
-    return onRepair!(request, onHostKeyChanged, onPair);
+    return onRepair!(request, onTrustHostKey, onHostKeyChanged, onPair);
   }
 
   @override
   Future<MintyxUpgradeResult> upgradeServer(
     MintyxUpgradeRequest request, {
+    MintyxHostKeyPrompt? onTrustHostKey,
     MintyxHostKeyPrompt? onHostKeyChanged,
   }) {
     lastUpgradeRequest = request;
-    return onUpgrade!(request, onHostKeyChanged);
+    return onUpgrade!(request, onTrustHostKey, onHostKeyChanged);
   }
 
   @override
@@ -101,7 +116,9 @@ class _FakeDeployRunner implements MintyxDeployRunner {
     int port = 22,
     String user = 'root',
     required MintyxSshAuth auth,
+    String? expectedHostKeyFingerprint,
     bool disableTotp = false,
+    MintyxHostKeyPrompt? onTrustHostKey,
     MintyxHostKeyPrompt? onHostKeyChanged,
   }) {
     lastResetRequest = (
@@ -109,6 +126,7 @@ class _FakeDeployRunner implements MintyxDeployRunner {
       port: port,
       user: user,
       auth: auth,
+      expectedHostKeyFingerprint: expectedHostKeyFingerprint,
       disableTotp: disableTotp,
     );
     return onReset!(
@@ -116,7 +134,9 @@ class _FakeDeployRunner implements MintyxDeployRunner {
       port: port,
       user: user,
       auth: auth,
+      expectedHostKeyFingerprint: expectedHostKeyFingerprint,
       disableTotp: disableTotp,
+      onTrustHostKey: onTrustHostKey,
       onHostKeyChanged: onHostKeyChanged,
     );
   }
@@ -276,52 +296,53 @@ void main() {
     ).encode();
 
     final deployGate = Completer<void>();
-    runner.onDeploy = (request, onStep, onHostKeyChanged, onPair) async {
-      onStep?.call(MintyxDeployStep.inspect, MintyxStepStatus.running, '');
-      await deployGate.future;
-      final trusted = await onHostKeyChanged!(
-        host: request.host,
-        port: request.port,
-        keyType: 'ssh-ed25519',
-        fingerprint: 'SHA256:NewHostKeyFingerprint',
-        previousFingerprint: 'SHA256:OldHostKeyFingerprint',
-      );
-      if (!trusted) {
-        throw const MintyxDeployException(
-          MintyxDeployErrorCode.hostKeyChanged,
-          'host key rejected',
-        );
-      }
-      onStep?.call(
-        MintyxDeployStep.inspect,
-        MintyxStepStatus.done,
-        'Linux arm64',
-      );
-      onStep?.call(MintyxDeployStep.myntra, MintyxStepStatus.running, '');
-      final paired = await onPair!(
-        _pairingRequestFor(
-          host: request.host,
-          port: request.port,
-          name: request.serverName,
-          links: const ['naive+https://u:p@a.test:443#Tokyo'],
-        ),
-      );
-      onStep?.call(MintyxDeployStep.myntra, MintyxStepStatus.done, '');
-      return MintyxDeployResult(
-        arch: 'arm64',
-        alreadyDeployed: false,
-        adminUser: 'admin',
-        adminPassword: 'OneTimePassword-987654',
-        lineName: 'Tokyo REALITY',
-        port: 443,
-        firewall: 'ufw',
-        lineSkipped: false,
-        pairedServerId: paired.serverId,
-        importedLinks: paired.importedLinks,
-        previousTokenRevoked: true,
-        previousKeyRemoved: true,
-      );
-    };
+    runner.onDeploy =
+        (request, onStep, onTrustHostKey, onHostKeyChanged, onPair) async {
+          onStep?.call(MintyxDeployStep.inspect, MintyxStepStatus.running, '');
+          await deployGate.future;
+          final trusted = await onHostKeyChanged!(
+            host: request.host,
+            port: request.port,
+            keyType: 'ssh-ed25519',
+            fingerprint: 'SHA256:NewHostKeyFingerprint',
+            previousFingerprint: 'SHA256:OldHostKeyFingerprint',
+          );
+          if (!trusted) {
+            throw const MintyxDeployException(
+              MintyxDeployErrorCode.hostKeyChanged,
+              'host key rejected',
+            );
+          }
+          onStep?.call(
+            MintyxDeployStep.inspect,
+            MintyxStepStatus.done,
+            'Linux arm64',
+          );
+          onStep?.call(MintyxDeployStep.myntra, MintyxStepStatus.running, '');
+          final paired = await onPair!(
+            _pairingRequestFor(
+              host: request.host,
+              port: request.port,
+              name: request.serverName,
+              links: const ['naive+https://u:p@a.test:443#Tokyo'],
+            ),
+          );
+          onStep?.call(MintyxDeployStep.myntra, MintyxStepStatus.done, '');
+          return MintyxDeployResult(
+            arch: 'arm64',
+            alreadyDeployed: false,
+            adminUser: 'admin',
+            adminPassword: 'OneTimePassword-987654',
+            lineName: 'Tokyo REALITY',
+            port: 443,
+            firewall: 'ufw',
+            lineSkipped: false,
+            pairedServerId: paired.serverId,
+            importedLinks: paired.importedLinks,
+            previousTokenRevoked: true,
+            previousKeyRemoved: true,
+          );
+        };
 
     final container = await mountLauncher(
       tester,
@@ -360,12 +381,23 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.enterText(sheetFields().at(4), 'Tokyo Edge');
-    await tester.enterText(sheetFields().at(5), 'Edge.Example.com.');
+    await tester.enterText(sheetFields().at(5), 'Tokyo Edge');
+    await tester.enterText(sheetFields().at(6), 'Edge.Example.com.');
 
-    await tester.tap(
-      find.descendant(of: sheet, matching: find.text(l.mintyxDeployAction)),
+    final sheetScrollable = find
+        .descendant(of: sheet, matching: find.byType(Scrollable))
+        .first;
+    final deployBtn = find.descendant(
+      of: sheet,
+      matching: find.text(l.mintyxDeployAction),
     );
+    await tester.scrollUntilVisible(
+      deployBtn,
+      200,
+      scrollable: sheetScrollable,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(deployBtn);
     await tester.pump();
 
     expect(find.text(l.mintyxStepInspect), findsOneWidget);
@@ -418,26 +450,27 @@ void main() {
       'fails with partialResult, and supports SSH private key + advanced '
       'skipFirstLine', (tester) async {
     final copied = watchClipboard(tester);
-    runner.onDeploy = (request, onStep, onHostKeyChanged, onPair) async {
-      onStep?.call(MintyxDeployStep.setup, MintyxStepStatus.done, '');
-      onStep?.call(
-        MintyxDeployStep.myntra,
-        MintyxStepStatus.failed,
-        'sshd forwarding disabled',
-      );
-      throw const MintyxDeployException(
-        MintyxDeployErrorCode.sshdForwardingDisabled,
-        'forwarding refused',
-        partialResult: MintyxDeployResult(
-          arch: 'amd64',
-          alreadyDeployed: false,
-          adminUser: 'admin',
-          adminPassword: 'SavedPartialPassword-42',
-          firewall: 'none',
-          lineSkipped: true,
-        ),
-      );
-    };
+    runner.onDeploy =
+        (request, onStep, onTrustHostKey, onHostKeyChanged, onPair) async {
+          onStep?.call(MintyxDeployStep.setup, MintyxStepStatus.done, '');
+          onStep?.call(
+            MintyxDeployStep.myntra,
+            MintyxStepStatus.failed,
+            'sshd forwarding disabled',
+          );
+          throw const MintyxDeployException(
+            MintyxDeployErrorCode.sshdForwardingDisabled,
+            'forwarding refused',
+            partialResult: MintyxDeployResult(
+              arch: 'amd64',
+              alreadyDeployed: false,
+              adminUser: 'admin',
+              adminPassword: 'SavedPartialPassword-42',
+              firewall: 'none',
+              lineSkipped: true,
+            ),
+          );
+        };
 
     await mountLauncher(
       tester,
@@ -574,23 +607,24 @@ void main() {
       PanelSshIssue.authFailed,
     );
 
-    runner.onRepair = (request, onHostKeyChanged, onPair) async {
-      panels.failures.remove('Nagoya');
-      final paired = await onPair(
-        _pairingRequestFor(
-          host: request.host,
-          port: request.port,
-          name: request.serverName,
-        ),
-      );
-      return MintyxRepairResult(
-        serverId: paired.serverId,
-        importedLinks: paired.importedLinks,
-        panelAddress: '127.0.0.1:8088',
-        previousTokenRevoked: true,
-        previousKeyRemoved: true,
-      );
-    };
+    runner.onRepair =
+        (request, onTrustHostKey, onHostKeyChanged, onPair) async {
+          panels.failures.remove('Nagoya');
+          final paired = await onPair(
+            _pairingRequestFor(
+              host: request.host,
+              port: request.port,
+              name: request.serverName,
+            ),
+          );
+          return MintyxRepairResult(
+            serverId: paired.serverId,
+            importedLinks: paired.importedLinks,
+            panelAddress: '127.0.0.1:8088',
+            previousTokenRevoked: true,
+            previousKeyRemoved: true,
+          );
+        };
 
     await mountLauncher(
       tester,
@@ -615,7 +649,7 @@ void main() {
     );
     expect(tester.widget<TextField>(fields.at(1)).controller!.text, '2202');
     expect(tester.widget<TextField>(fields.at(2)).controller!.text, 'root');
-    expect(tester.widget<TextField>(fields.at(4)).controller!.text, 'Nagoya');
+    expect(tester.widget<TextField>(fields.at(5)).controller!.text, 'Nagoya');
 
     await tester.enterText(fields.at(3), 'root-pass');
     await tester.tap(
@@ -629,6 +663,7 @@ void main() {
     expect(req.user, 'root');
     expect(req.serverName, 'Nagoya');
     expect(req.noClient, isTrue);
+    expect(req.expectedHostKeyFingerprint, fakeSshHostKey);
     expect(req.previousPublicKey, oldKey.publicKeyAuthorized);
     expect(req.previousTokenSha256, isNotNull);
 
@@ -654,7 +689,7 @@ void main() {
       privateKey: fakeSshPrivateKey,
     ).encode();
 
-    runner.onUpgrade = (request, onHostKeyChanged) async {
+    runner.onUpgrade = (request, onTrustHostKey, onHostKeyChanged) async {
       return const MintyxUpgradeResult(
         arch: 'amd64',
         panelDetail: 'v2.2.0 installed',
@@ -668,7 +703,9 @@ void main() {
           required port,
           required user,
           required auth,
+          expectedHostKeyFingerprint,
           required disableTotp,
+          onTrustHostKey,
           onHostKeyChanged,
         }) async {
           return MintyxResetPasswordResult(
@@ -720,6 +757,10 @@ void main() {
 
     expect(runner.lastUpgradeRequest!.host, '203.0.113.55');
     expect(runner.lastUpgradeRequest!.updateGeo, isTrue);
+    expect(
+      runner.lastUpgradeRequest!.expectedHostKeyFingerprint,
+      fakeSshHostKey,
+    );
     expect(find.text('v2.2.0 installed'), findsOneWidget);
     expect(find.text('26.1.18 up to date'), findsOneWidget);
     expect(find.text('2.10.2 updated'), findsOneWidget);
@@ -759,6 +800,7 @@ void main() {
 
     expect(runner.lastResetRequest!.host, '203.0.113.55');
     expect(runner.lastResetRequest!.disableTotp, isTrue);
+    expect(runner.lastResetRequest!.expectedHostKeyFingerprint, fakeSshHostKey);
     expect(find.text('ResetPassword-778899'), findsOneWidget);
     expect(find.text(l.mintyxResetTotpDisabledDone), findsOneWidget);
 
@@ -771,5 +813,250 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byType(ResetPanelPasswordSheet), findsNothing);
+  });
+
+  testWidgets('validates expected host key fingerprint, forwards it, and '
+      'shows first-contact trust dialog with SHA256 fingerprint', (
+    tester,
+  ) async {
+    final pinned = PinnedHostKey.tryParse(fakeSshHostKey)!;
+    final expectedFp = utf8.decode(pinned.sha256FingerprintBytes);
+
+    var deployCalls = 0;
+    runner.onDeploy =
+        (request, onStep, onTrustHostKey, onHostKeyChanged, onPair) async {
+          deployCalls++;
+          final trusted = await onTrustHostKey!(
+            host: request.host,
+            port: request.port,
+            keyType: 'ssh-ed25519',
+            fingerprint: expectedFp,
+          );
+          if (!trusted) {
+            throw const MintyxDeployException(
+              MintyxDeployErrorCode.hostKeyUntrusted,
+              'not trusted',
+            );
+          }
+          return const MintyxDeployResult(
+            arch: 'amd64',
+            alreadyDeployed: false,
+            adminUser: 'admin',
+            adminPassword: 'TrustedPassword-1234',
+            firewall: 'ufw',
+            lineSkipped: true,
+          );
+        };
+
+    await mountLauncher(
+      tester,
+      builder: (context) => Center(
+        child: SkyButton(
+          label: 'open-deploy',
+          onPressed: () => showDeployPanelServerSheet(context),
+        ),
+      ),
+    );
+    final l = currentAppLocalizations;
+
+    await tester.tap(find.text('open-deploy'));
+    await tester.pumpAndSettle();
+
+    final sheet = find.byType(DeployPanelServerSheet);
+    Finder sheetFields() =>
+        find.descendant(of: sheet, matching: find.byType(TextField));
+
+    await tester.enterText(sheetFields().at(0), '198.51.100.20');
+    await tester.enterText(sheetFields().at(3), 'root-secret');
+    await tester.enterText(sheetFields().at(4), 'MD5:00:11:22:33');
+    final sheetScrollable = find
+        .descendant(of: sheet, matching: find.byType(Scrollable))
+        .first;
+    final deployBtn = find.descendant(
+      of: sheet,
+      matching: find.text(l.mintyxDeployAction),
+    );
+    await tester.scrollUntilVisible(
+      deployBtn,
+      200,
+      scrollable: sheetScrollable,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(deployBtn);
+    await tester.pumpAndSettle();
+
+    expect(deployCalls, 0);
+    expect(find.text(l.mintyxInvalidHostKeyFingerprint), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.descendant(
+        of: sheet,
+        matching: find.text(l.mintyxExpectedHostKeyHint),
+      ),
+      -200,
+      scrollable: sheetScrollable,
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(sheetFields().at(4), expectedFp);
+    await tester.scrollUntilVisible(
+      deployBtn,
+      200,
+      scrollable: sheetScrollable,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(deployBtn);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text(l.mintyxHostKeyTrustTitle), findsOneWidget);
+    expect(
+      find.text(
+        l.mintyxHostKeyTrustDesc('198.51.100.20', 'ssh-ed25519', expectedFp),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text(l.trust), findsOneWidget);
+    await tester.tap(find.text(l.trust));
+    await tester.pumpAndSettle();
+
+    expect(deployCalls, 1);
+    expect(runner.lastDeployRequest!.expectedHostKeyFingerprint, expectedFp);
+    expect(find.text('TrustedPassword-1234'), findsOneWidget);
+  });
+
+  testWidgets('forwards explicit expected host key and drops server pre-pin '
+      'when host changes on Repair, Upgrade, and Reset sheets', (tester) async {
+    final otherKey = fakeEd25519Key(second: true);
+    final otherFp = utf8.decode(
+      PinnedHostKey.tryParse(
+        otherKey.publicKeyAuthorized,
+      )!.sha256FingerprintBytes,
+    );
+    final sshServer = PanelServer(
+      id: 'ssh-osaka',
+      name: 'Osaka',
+      transport: PanelTransport.ssh,
+      sshHost: '203.0.113.77',
+      sshPort: 22,
+      sshUser: 'mintyx-link',
+      sshHostKey: fakeSshHostKey,
+      panelAddress: '127.0.0.1:8088',
+    );
+    runner.onRepair =
+        (request, onTrustHostKey, onHostKeyChanged, onPair) async {
+          return const MintyxRepairResult(
+            serverId: 'ssh-osaka',
+            importedLinks: 0,
+            panelAddress: '127.0.0.1:8088',
+            previousTokenRevoked: false,
+            previousKeyRemoved: false,
+          );
+        };
+    runner.onUpgrade = (request, onTrustHostKey, onHostKeyChanged) async {
+      return const MintyxUpgradeResult(
+        arch: 'amd64',
+        panelDetail: 'ok',
+        xrayDetail: 'ok',
+        caddyDetail: 'ok',
+      );
+    };
+    runner.onReset =
+        ({
+          required host,
+          required port,
+          required user,
+          required auth,
+          expectedHostKeyFingerprint,
+          required disableTotp,
+          onTrustHostKey,
+          onHostKeyChanged,
+        }) async {
+          return const MintyxResetPasswordResult(
+            adminUser: 'admin',
+            adminPassword: 'Pw',
+            totpDisabled: false,
+          );
+        };
+
+    await mountLauncher(
+      tester,
+      initialServers: [sshServer],
+      builder: (context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SkyButton(
+            label: 'open-repair',
+            onPressed: () => showRepairPanelServerSheet(context, sshServer),
+          ),
+          SkyButton(
+            label: 'open-upgrade',
+            onPressed: () => showUpgradePanelServerSheet(context, sshServer),
+          ),
+          SkyButton(
+            label: 'open-reset',
+            onPressed: () => showResetPanelPasswordSheet(context, sshServer),
+          ),
+        ],
+      ),
+    );
+    final l = currentAppLocalizations;
+
+    await tester.tap(find.text('open-repair'));
+    await tester.pumpAndSettle();
+    final repairSheet = find.byType(RepairPanelServerSheet);
+    final repairFields = find.descendant(
+      of: repairSheet,
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(repairFields.at(0), '203.0.113.88');
+    await tester.enterText(repairFields.at(3), 'pw');
+    await tester.tap(
+      find.descendant(
+        of: repairSheet,
+        matching: find.text(l.mintyxRepairAction),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(runner.lastRepairRequest!.expectedHostKeyFingerprint, isNull);
+
+    await tester.tap(find.text('open-upgrade'));
+    await tester.pumpAndSettle();
+    final upgradeSheet = find.byType(UpgradePanelServerSheet);
+    final upgradeFields = find.descendant(
+      of: upgradeSheet,
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(upgradeFields.at(3), 'pw');
+    await tester.enterText(upgradeFields.at(4), otherFp);
+    await tester.tap(
+      find.descendant(
+        of: upgradeSheet,
+        matching: find.text(l.mintyxUpgradeAction),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(runner.lastUpgradeRequest!.expectedHostKeyFingerprint, otherFp);
+    await tester.tap(
+      find.descendant(of: upgradeSheet, matching: find.text(l.done)),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('open-reset'));
+    await tester.pumpAndSettle();
+    final resetSheet = find.byType(ResetPanelPasswordSheet);
+    final resetFields = find.descendant(
+      of: resetSheet,
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(resetFields.at(3), 'pw');
+    await tester.enterText(resetFields.at(4), otherFp);
+    await tester.tap(
+      find.descendant(
+        of: resetSheet,
+        matching: find.text(l.mintyxResetPasswordAction),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(runner.lastResetRequest!.expectedHostKeyFingerprint, otherFp);
   });
 }

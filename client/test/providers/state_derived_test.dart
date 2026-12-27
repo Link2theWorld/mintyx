@@ -1169,6 +1169,30 @@ void main() {
     expect(zh.stopTip, isNot(en.stopTip));
     expect(zh.startTip, isNot(en.startTip));
   });
+
+  test('localPortClosed applies to standard desktop outside safe mode', () {
+    expect(container.read(localPortClosedProvider), system.isDesktop);
+    expect(
+      container.read(updateParamsProvider).mixedPort,
+      system.isDesktop ? 0 : defaultMixedPort,
+    );
+
+    container
+        .read(networkSettingProvider.notifier)
+        .update((state) => state.copyWith(localPort: true));
+    expect(container.read(localPortClosedProvider), isFalse);
+    expect(container.read(updateParamsProvider).mixedPort, defaultMixedPort);
+
+    final safe = ProviderContainer(
+      overrides: [
+        profilesProvider.overrideWith(TestProfiles.new),
+        safeModeProvider.overrideWithValue(true),
+      ],
+    );
+    addTearDown(safe.dispose);
+    expect(safe.read(localPortClosedProvider), isFalse);
+    expect(safe.read(updateParamsProvider).mixedPort, defaultMixedPort);
+  });
 }
 
 TestProfiles _profiles(ProviderContainer container) {

@@ -461,6 +461,48 @@ void main() {
         expect(await upgrade(6), isTrue);
       });
 
+      test(
+        'removes former mainland-China default bypass domains once',
+        () async {
+          Future<List<String>> upgrade(int from) async {
+            final configMap = _createConfigMap()
+              ..['networkProps'] = {
+                'bypassDomain': [
+                  '*zhihu.com',
+                  '*zhimg.com',
+                  '*jd.com',
+                  '100ime-iat-api.xfyun.cn',
+                  '*360buyimg.com',
+                  'localhost',
+                  'custom.internal',
+                ],
+              };
+            final store = _FakeMigrationStore(
+              configMap: configMap,
+              version: Migration.currentVersion,
+              upgradeVersion: from,
+            );
+            return (await Migration(
+              store: store,
+            ).run()).networkProps.bypassDomain;
+          }
+
+          expect(await upgrade(7), ['localhost', 'custom.internal']);
+          expect(
+            await upgrade(8),
+            containsAll([
+              '*zhihu.com',
+              '*zhimg.com',
+              '*jd.com',
+              '100ime-iat-api.xfyun.cn',
+              '*360buyimg.com',
+              'localhost',
+              'custom.internal',
+            ]),
+          );
+        },
+      );
+
       test('a new install only records it', () async {
         final store = _FakeMigrationStore(
           configMap: null,

@@ -190,6 +190,12 @@ func lockdownDNS() config.RawDNS {
 	dns.FakeIPFilter = []string{
 		"+.lan", "+.local", "+.localdomain", "+.home.arpa",
 		"+.msftconnecttest.com", "+.msftncsi.com",
+		"+.ntp.org",
+		"time.windows.com",
+		"time.apple.com",
+		"time.cloudflare.com",
+		"time.google.com",
+		"time.nist.gov",
 	}
 	dns.RespectRules = true
 	dns.NameServer = slices.Clone(remoteNameservers)
@@ -217,9 +223,13 @@ func lockdownRaw(raw *config.RawConfig) {
 	raw.ExternalControllerUnix = ""
 	raw.ExternalControllerPipe = ""
 	raw.ExternalUI = ""
+	raw.ExternalUIURL = ""
 	raw.ExternalDohServer = ""
 	raw.Listeners = nil
 	raw.Tunnels = nil
+	raw.ShadowSocksConfig = ""
+	raw.VmessConfig = ""
+	raw.TuicServer = config.RawTuicServer{}
 	raw.IPTables = config.RawIPTables{}
 
 	raw.SubRules = nil

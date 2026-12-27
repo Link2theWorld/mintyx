@@ -69,6 +69,7 @@ class ProfilesAction extends _$ProfilesAction {
       if (isNotNeedUpdate == false || profile.type != ProfileType.url) {
         continue;
       }
+      if (ref.read(profileSecretsProvider).wasDeclined(id)) continue;
       if (FlClashHttpOverrides.noRouteFor(ref.read) != null) return;
       try {
         await updateProfile(profile);
@@ -185,7 +186,10 @@ class ProfilesAction extends _$ProfilesAction {
         : null;
     try {
       ref.read(profilesProvider.notifier).put(profile);
-      final updated = await profile.update(
+      final source = await ref
+          .read(profilesProvider.notifier)
+          .recoverSecrets(profile);
+      final updated = await source.update(
         validate: (path, key) => _core.validateProfile(path, key),
         direct: direct,
       );

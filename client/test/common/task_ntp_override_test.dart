@@ -46,7 +46,7 @@ void main() {
     expect(ntp['interval'], 60);
     expect(ntp['enable'], true);
     expect(ntp['port'], 123);
-    expect(ntp['write-to-system'], true);
+    expect(ntp['write-to-system'], false);
   });
 
   test('leaves the profile alone without picked keys', () async {
@@ -69,6 +69,10 @@ void main() {
   test('a profile without NTP gets only the selected keys', () async {
     final ntp = await _ntpOf(rawConfig: {});
 
-    expect(ntp, {'server': 'time.cloudflare.com', 'interval': 60});
+    expect(ntp, {
+      'server': 'time.cloudflare.com',
+      'interval': 60,
+      'write-to-system': false,
+    });
   });
 }

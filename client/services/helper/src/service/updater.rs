@@ -42,10 +42,13 @@ use windows_sys::Win32::System::Threading::{
     STARTUPINFOW,
 };
 
-/// Not inherited from `%ProgramData%`, where any user may create folders.
 const STORE_SDDL: &str = "O:SYG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)";
 const TRUSTED_OWNERS: [&str; 2] = ["S-1-5-18", "S-1-5-32-544"];
 const INSTALLER_WAIT: Duration = Duration::from_secs(5 * 60);
+#[cfg(not(concord_edition))]
+const STORE_APP_DIR: &str = "Myntra";
+#[cfg(concord_edition)]
+const STORE_APP_DIR: &str = "Myntra Concord";
 
 fn wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
@@ -84,12 +87,15 @@ fn store_root() -> IoResult<PathBuf> {
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
         .ok_or_else(|| Error::other("ProgramData is not set"))?;
-    Ok(base.join("Myntra").join("Update"))
+    Ok(base.join(STORE_APP_DIR).join("Update"))
 }
 
 pub(super) struct SecurityDescriptor(PSECURITY_DESCRIPTOR);
 
 impl SecurityDescriptor {
+    pub(super) fn as_ptr(&self) -> PSECURITY_DESCRIPTOR {
+        self.0
+    }
     pub(super) fn parse(sddl: &str) -> IoResult<Self> {
         let sddl = wide(sddl);
         let mut descriptor: PSECURITY_DESCRIPTOR = null_mut();

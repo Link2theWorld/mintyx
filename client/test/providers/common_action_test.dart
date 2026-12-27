@@ -5,6 +5,8 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/common/release_asset.dart';
+import 'package:fl_clash/common/release_signature.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/desktop/helper_client.dart';
 import 'package:fl_clash/core/interface.dart';
@@ -134,6 +136,80 @@ class _LinuxConcordUpdateAction extends CommonAction {
 
   @override
   HelperClient get updateHelperClient => _helper;
+}
+
+class _WindowsHelperUpdateAction extends CommonAction {
+  _WindowsHelperUpdateAction(
+    this._helper, {
+    bool concord = false,
+    Request? requestClient,
+  }) : _concord = concord,
+       _requestClient = requestClient;
+
+  final HelperClient _helper;
+  final bool _concord;
+  final Request? _requestClient;
+  VerifiedLaunchResult launchResult = VerifiedLaunchResult.launched;
+  final launches = <(String path, String arguments, String sha256)>[];
+  final failures = <(String tag, String message)>[];
+
+  @override
+  bool get usesWindowsConcordHelperUpdate => _concord;
+
+  @override
+  bool get usesHelperUpdate => true;
+
+  @override
+  HelperClient get updateHelperClient => _helper;
+
+  @override
+  Request get updateRequest => _requestClient ?? super.updateRequest;
+
+  @override
+  Future<VerifiedLaunchResult> launchWindowsInstaller(
+    String path,
+    String arguments, {
+    required String expectedSha256,
+  }) async {
+    launches.add((path, arguments, expectedSha256));
+    return launchResult;
+  }
+
+  @override
+  Future<void> showUpdateFailure(String tag, String message) async {
+    failures.add((tag, message));
+  }
+}
+
+class _WindowsFallbackUpdateAction extends CommonAction {
+  _WindowsFallbackUpdateAction({Request? requestClient})
+    : _requestClient = requestClient;
+
+  final Request? _requestClient;
+  VerifiedLaunchResult launchResult = VerifiedLaunchResult.launched;
+  final launches = <(String path, String arguments, String sha256)>[];
+  final failures = <(String tag, String message)>[];
+
+  @override
+  bool get usesHelperUpdate => false;
+
+  @override
+  Request get updateRequest => _requestClient ?? super.updateRequest;
+
+  @override
+  Future<VerifiedLaunchResult> launchWindowsInstaller(
+    String path,
+    String arguments, {
+    required String expectedSha256,
+  }) async {
+    launches.add((path, arguments, expectedSha256));
+    return launchResult;
+  }
+
+  @override
+  Future<void> showUpdateFailure(String tag, String message) async {
+    failures.add((tag, message));
+  }
 }
 
 const runningVersion = '0.8.96';
@@ -810,30 +886,143 @@ void main() {
       }
     });
 
-    test('an installer changed since it was verified is thrown away', () async {
+    test('startInstall routes Windows fallback through verified launch and '
+        'fails closed on missing or mismatched digests', () async {
+      loadAppLocalizations(const Locale('en'));
       final directory = await Directory.systemTemp.createTemp('update-');
       addTearDown(() => directory.delete(recursive: true));
       await useAppPaths(directory);
       final installer = File(join(directory.path, 'setup.exe'));
       await installer.writeAsString('verified');
-      final plain = buildContainer();
-      final download = UpdateReady(
-        'v9.9.9',
-        installer.path,
-        sha256: await fileSha256(installer.path),
-      );
-      plain.read(updateDownloadStateProvider.notifier).value = download;
-      Future<bool> install() => plain
-          .read(commonActionProvider.notifier)
-          .startInstall(download, relaunch: true, unattended: false);
+      final digest = await fileSha256(installer.path);
 
-      await install();
-      expect(plain.read(updateDownloadStateProvider), download);
-      await installer.writeAsString('swapped');
-      // Its failure dialog finds no window here.
-      await expectLater(install(), throwsA(isA<TypeError>()));
-      expect(plain.read(updateDownloadStateProvider), isNull);
-    }, skip: system.isWindows);
+      final fallback = _WindowsFallbackUpdateAction();
+      final container = buildContainer(
+        overrides: [commonActionProvider.overrideWith(() => fallback)],
+      );
+      container.read(commonActionProvider);
+      final download = UpdateReady('v9.9.9', installer.path, sha256: digest);
+      container.read(updateDownloadStateProvider.notifier).value = download;
+
+      expect(
+        await fallback.startInstall(
+          download,
+          relaunch: true,
+          unattended: false,
+        ),
+        isTrue,
+      );
+      expect(fallback.launches.single.$1, installer.path);
+      expect(fallback.launches.single.$3, digest);
+      expect(fallback.failures, isEmpty);
+
+      fallback.launchResult = VerifiedLaunchResult.failed;
+      expect(
+        await fallback.startInstall(
+          download,
+          relaunch: true,
+          unattended: false,
+        ),
+        isFalse,
+      );
+      expect(fallback.failures.last, (
+        'v9.9.9',
+        currentAppLocalizations.updateInstallFailed,
+      ));
+      expect(container.read(updateDownloadStateProvider), download);
+
+      fallback.launchResult = VerifiedLaunchResult.notVerified;
+      expect(
+        await fallback.startInstall(
+          download,
+          relaunch: true,
+          unattended: false,
+        ),
+        isFalse,
+      );
+      expect(fallback.failures.last, (
+        'v9.9.9',
+        currentAppLocalizations.updateNotVerified,
+      ));
+      expect(container.read(updateDownloadStateProvider), isNull);
+
+      fallback.launches.clear();
+      final missingDigest = UpdateReady('v9.9.9', installer.path);
+      container.read(updateDownloadStateProvider.notifier).value =
+          missingDigest;
+      expect(
+        await fallback.startInstall(
+          missingDigest,
+          relaunch: true,
+          unattended: false,
+        ),
+        isFalse,
+      );
+      expect(fallback.launches, isEmpty);
+      expect(fallback.failures.last, (
+        'v9.9.9',
+        currentAppLocalizations.updateNotVerified,
+      ));
+      expect(container.read(updateDownloadStateProvider), isNull);
+    });
+
+    test('reinstallConcord passes verified SHA-256 to verified launch and '
+        'cleans rollback dir when unverified', () async {
+      loadAppLocalizations(const Locale('en'));
+      final directory = await Directory.systemTemp.createTemp('rollback-');
+      addTearDown(() => directory.delete(recursive: true));
+      await useAppPaths(directory);
+      final previousAssetResolver = resolveSelfUpdateAsset;
+      addTearDown(() => resolveSelfUpdateAsset = previousAssetResolver);
+      const windowsAsset = (
+        os: ReleaseOs.windows,
+        arch: ReleaseArch.amd64,
+        form: ReleaseForm.setup,
+        extension: 'exe',
+      );
+      resolveSelfUpdateAsset = () => windowsAsset;
+
+      const tag = 'concord-v4.4.4';
+      final assetName = updateAssetName(tag, windowsAsset);
+      final payload = utf8.encode('rollback-installer');
+      final fixture = await File(
+        join(directory.path, 'fixture'),
+      ).writeAsBytes(payload);
+      final digest = await fileSha256(fixture.path);
+      final sums = utf8.encode('$digest  $assetName\n');
+      final key = await newReleaseSigningKey();
+      final signature = await signReleaseChecksums(sums, key.privateKeySeed);
+      final client = Request(updatePublicKey: key.publicKey)
+        ..releaseDio.httpClientAdapter = _HelperUpdateAdapter((options) {
+          final file = options.uri.pathSegments.last;
+          if (file == assetName) {
+            return ResponseBody.fromBytes(payload, HttpStatus.ok);
+          }
+          if (file == updateChecksumsName(tag)) {
+            return ResponseBody.fromBytes(sums, HttpStatus.ok);
+          }
+          if (file == updateSignatureName(tag)) {
+            return ResponseBody.fromString(signature, HttpStatus.ok);
+          }
+          return ResponseBody.fromString('', HttpStatus.notFound);
+        });
+
+      final fallback = _WindowsFallbackUpdateAction(requestClient: client);
+      final container = buildContainer(
+        overrides: [commonActionProvider.overrideWith(() => fallback)],
+      );
+      container.read(commonActionProvider);
+
+      expect(await fallback.reinstallConcord(tag), isTrue);
+      expect(fallback.launches.single.$3, digest);
+
+      fallback.launchResult = VerifiedLaunchResult.notVerified;
+      expect(await fallback.reinstallConcord(tag), isFalse);
+      expect(
+        Directory(join(await appPath.updateDirPath, 'rollback')).existsSync(),
+        isFalse,
+      );
+    });
 
     test('without automatic updates only the user installs', () async {
       setAutoUpdate(false);
@@ -847,7 +1036,7 @@ void main() {
     });
   });
 
-  group('CommonAction Linux Concord Helper update', () {
+  group('CommonAction Helper update', () {
     const helperPath = '/usr/libexec/myntra-concord/MyntraConcordHelper';
     late Future<bool> Function(Uri uri) previousLauncher;
 
@@ -1077,5 +1266,226 @@ void main() {
         ]);
       },
     );
+
+    test('Windows installsUnattended requires recorded installed version and '
+        'blocks unattended elevated launch when null', () async {
+      loadAppLocalizations(const Locale('en'));
+      for (final concord in [false, true]) {
+        final posts = <Map<String, Object?>>[];
+        final unrecorded = _WindowsHelperUpdateAction(
+          fakeHelper(
+            status: {
+              'installed': null,
+              'previous': null,
+              'installedRetained': false,
+            },
+            posts: posts,
+          ),
+          concord: concord,
+        );
+        final unrecordedContainer = buildContainer(
+          overrides: [commonActionProvider.overrideWith(() => unrecorded)],
+        );
+        expect(
+          await unrecordedContainer
+              .read(commonActionProvider.notifier)
+              .installsUnattended(),
+          isFalse,
+          reason: 'concord=$concord installed=null',
+        );
+        expect(
+          await unrecordedContainer
+              .read(commonActionProvider.notifier)
+              .startInstall(
+                const UpdateReady('concord-v0.2.0', 'setup.exe', sha256: 'a'),
+                relaunch: true,
+                unattended: true,
+              ),
+          isFalse,
+        );
+        expect(posts, isEmpty);
+        expect(unrecorded.launches, isEmpty);
+
+        final recorded = _WindowsHelperUpdateAction(
+          fakeHelper(
+            status: {
+              'installed': '0.1.0',
+              'previous': null,
+              'installedRetained': true,
+            },
+          ),
+          concord: concord,
+        );
+        final recordedContainer = buildContainer(
+          overrides: [commonActionProvider.overrideWith(() => recorded)],
+        );
+        expect(
+          await recordedContainer
+              .read(commonActionProvider.notifier)
+              .installsUnattended(),
+          isTrue,
+          reason: 'concord=$concord installed=0.1.0',
+        );
+      }
+    });
+
+    test(
+      'Windows Concord prefers Helper rollback over stored preference',
+      () async {
+        await mockPreferences({'previous_release': 'concord-v0.0.9'});
+        final posts = <Map<String, Object?>>[];
+        final windowsConcord = _WindowsHelperUpdateAction(
+          fakeHelper(
+            status: {
+              'installed': '0.2.0',
+              'previous': '0.1.0-pre.1.2',
+              'installedRetained': true,
+            },
+            postBody: {'version': '0.1.0-pre.1.2', 'kind': 'rollback'},
+            posts: posts,
+          ),
+          concord: true,
+        );
+        final container = buildContainer(
+          overrides: [commonActionProvider.overrideWith(() => windowsConcord)],
+        );
+        final action = container.read(commonActionProvider.notifier);
+
+        expect(await action.rollbackRelease(), 'concord-v0.1.0-pre.1+2');
+        expect(
+          await action.startRollback(
+            'concord-v0.1.0-pre.1+2',
+            'concord-v0.2.0',
+          ),
+          isTrue,
+        );
+        expect(posts, [
+          {'version': '0.1.0-pre.1.2', 'pid': pid, 'relaunch': true},
+        ]);
+        expect(windowsConcord.launches, isEmpty);
+      },
+    );
+
+    test('Windows Concord falls back to preference and verified reinstall when '
+        'Helper is unavailable or holds no retained release', () async {
+      loadAppLocalizations(const Locale('en'));
+      final directory = await Directory.systemTemp.createTemp(
+        'win-concord-rollback-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      await useAppPaths(directory);
+      final previousAssetResolver = resolveSelfUpdateAsset;
+      addTearDown(() => resolveSelfUpdateAsset = previousAssetResolver);
+      const windowsAsset = (
+        os: ReleaseOs.windows,
+        arch: ReleaseArch.amd64,
+        form: ReleaseForm.setup,
+        extension: 'exe',
+      );
+      resolveSelfUpdateAsset = () => windowsAsset;
+
+      const tag = 'concord-v0.1.0';
+      await mockPreferences({'previous_release': tag});
+      final assetName = updateAssetName(tag, windowsAsset);
+      final payload = utf8.encode('rollback-installer');
+      final fixture = await File(
+        join(directory.path, 'fixture'),
+      ).writeAsBytes(payload);
+      final digest = await fileSha256(fixture.path);
+      final sums = utf8.encode('$digest  $assetName\n');
+      final key = await newReleaseSigningKey();
+      final signature = await signReleaseChecksums(sums, key.privateKeySeed);
+      Request makeClient() =>
+          Request(updatePublicKey: key.publicKey)
+            ..releaseDio.httpClientAdapter = _HelperUpdateAdapter((options) {
+              final file = options.uri.pathSegments.last;
+              if (file == assetName) {
+                return ResponseBody.fromBytes(payload, HttpStatus.ok);
+              }
+              if (file == updateChecksumsName(tag)) {
+                return ResponseBody.fromBytes(sums, HttpStatus.ok);
+              }
+              if (file == updateSignatureName(tag)) {
+                return ResponseBody.fromString(signature, HttpStatus.ok);
+              }
+              return ResponseBody.fromString('', HttpStatus.notFound);
+            });
+
+      for (final status in <Map<String, Object?>?>[
+        null,
+        {'installed': null, 'previous': null, 'installedRetained': false},
+        {'installed': '0.2.0', 'previous': null, 'installedRetained': true},
+      ]) {
+        final posts = <Map<String, Object?>>[];
+        final windowsConcord = _WindowsHelperUpdateAction(
+          fakeHelper(status: status, posts: posts),
+          concord: true,
+          requestClient: makeClient(),
+        );
+        final container = buildContainer(
+          overrides: [commonActionProvider.overrideWith(() => windowsConcord)],
+        );
+        final action = container.read(commonActionProvider.notifier);
+
+        expect(await action.rollbackRelease(), tag);
+        expect(await action.startRollback(tag, 'concord-v0.2.0'), isTrue);
+        expect(posts, isEmpty);
+        expect(windowsConcord.launches.single.$3, digest);
+      }
+
+      final unavailablePosts = <Map<String, Object?>>[];
+      final unavailable = _WindowsHelperUpdateAction(
+        fakeHelper(
+          status: {
+            'installed': '0.2.0',
+            'previous': '0.1.0',
+            'installedRetained': true,
+          },
+          postStatus: HttpStatus.conflict,
+          postBody: {'code': 'updateUnavailable', 'message': 'store missing'},
+          posts: unavailablePosts,
+        ),
+        concord: true,
+        requestClient: makeClient(),
+      );
+      final unavailableContainer = buildContainer(
+        overrides: [commonActionProvider.overrideWith(() => unavailable)],
+      );
+      expect(
+        await unavailableContainer
+            .read(commonActionProvider.notifier)
+            .startRollback(tag, 'concord-v0.2.0'),
+        isTrue,
+      );
+      expect(unavailablePosts, hasLength(1));
+      expect(unavailable.launches.single.$3, digest);
+
+      final failedPosts = <Map<String, Object?>>[];
+      final failed = _WindowsHelperUpdateAction(
+        fakeHelper(
+          status: {
+            'installed': '0.2.0',
+            'previous': '0.1.0',
+            'installedRetained': true,
+          },
+          postStatus: HttpStatus.internalServerError,
+          postBody: {'code': 'updateFailed', 'message': 'launch error'},
+          posts: failedPosts,
+        ),
+        concord: true,
+        requestClient: makeClient(),
+      );
+      final failedContainer = buildContainer(
+        overrides: [commonActionProvider.overrideWith(() => failed)],
+      );
+      expect(
+        await failedContainer
+            .read(commonActionProvider.notifier)
+            .startRollback(tag, 'concord-v0.2.0'),
+        isFalse,
+      );
+      expect(failedPosts, hasLength(1));
+      expect(failed.launches, isEmpty);
+    });
   });
 }

@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:fl_clash/core/desktop/launcher.dart';
 import 'package:fl_clash/core/desktop/model.dart';
 import 'package:fl_clash/core/desktop/transport.dart';
+import 'package:rust_api/rust_api.dart';
 
 final class FakeDesktopCoreTransport implements DesktopCoreTransport {
   @override
@@ -29,6 +30,10 @@ final class FakeDesktopCoreTransport implements DesktopCoreTransport {
   final Completer<void> _closed = Completer<void>();
   int closeCount = 0;
   int resetCount = 0;
+  int armExpectedPeerPidCount = 0;
+  final List<int?> expectedPeerPids = [];
+  void Function()? onArmExpectedPeerPid;
+  void Function(int?)? onSetExpectedPeerPid;
 
   FakeDesktopCoreTransport({
     this.address = 'test-address',
@@ -135,6 +140,18 @@ final class FakeDesktopCoreTransport implements DesktopCoreTransport {
     state = DesktopTransportState.failed;
     _failure = TransportFailed(error, stackTrace ?? StackTrace.current);
     _eventController.add(_failure!);
+  }
+
+  @override
+  void armExpectedPeerPid() {
+    armExpectedPeerPidCount++;
+    onArmExpectedPeerPid?.call();
+  }
+
+  @override
+  void setExpectedPeerPid(int? pid) {
+    expectedPeerPids.add(pid);
+    onSetExpectedPeerPid?.call(pid);
   }
 
   @override
@@ -279,4 +296,89 @@ final class MutableLauncherResolver implements DesktopCoreLauncherResolver {
     resolveCount++;
     return launcher;
   }
+}
+
+final class FakeIpcServer implements IpcServer {
+  final StreamController<IpcEvent> _events = StreamController<IpcEvent>();
+  final List<List<int>> sent = [];
+  final List<int?> expectedPids = [];
+  void Function(List<int> message)? onSend;
+  Object? sendError;
+  Object? closeError;
+  int closeCount = 0;
+  int expectPeerPidPendingCount = 0;
+
+  void _add(
+    IpcEventKind kind, {
+    int? pid,
+    List<int> payload = const [],
+    String? error,
+  }) {
+    if (_events.isClosed) return;
+    _events.add(
+      IpcEvent(
+        kind: kind,
+        pid: pid,
+        payload: Uint8List.fromList(payload),
+        error: error,
+      ),
+    );
+  }
+
+  void connect([int? pid]) => _add(IpcEventKind.connected, pid: pid);
+
+  void message(List<int> payload) {
+    _add(IpcEventKind.message, payload: payload);
+  }
+
+  void disconnect([String? error]) {
+    _add(IpcEventKind.disconnected, error: error);
+  }
+
+  void fail(String error) => _add(IpcEventKind.failed, error: error);
+
+  void end() {
+    if (!_events.isClosed) {
+      unawaited(_events.close());
+    }
+  }
+
+  @override
+  Stream<IpcEvent> events() => _events.stream;
+
+  @override
+  void expectPeerPidPending() {
+    expectPeerPidPendingCount++;
+  }
+
+  @override
+  void setExpectedPid({int? pid}) {
+    expectedPids.add(pid);
+  }
+
+  @override
+  void send({required List<int> message}) {
+    final error = sendError;
+    if (error != null) {
+      Error.throwWithStackTrace(error, StackTrace.current);
+    }
+    sent.add(message);
+    onSend?.call(message);
+  }
+
+  @override
+  Future<void> close() async {
+    closeCount++;
+    end();
+    final error = closeError;
+    if (error != null) {
+      Error.throwWithStackTrace(error, StackTrace.current);
+    }
+  }
+
+  @override
+  void dispose() {}
+
+  @override
+  bool get isDisposed => false;
 }

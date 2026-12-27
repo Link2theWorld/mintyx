@@ -376,6 +376,42 @@ class AiAwayNotice extends StatelessWidget {
   );
 }
 
+class AiLockedWorkNotice extends StatelessWidget {
+  const AiLockedWorkNotice(this.locked, {super.key});
+
+  final AiAway locked;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.appLocalizations;
+    return _Notice(
+      glyph: AppGlyphs.lock,
+      title: l.aiLockedWork,
+      vendor: locked.vendor,
+      value: locked.span.inHours >= 1
+          ? l.aiHours(locked.span.inHours)
+          : l.aiMinutes(locked.span.inMinutes),
+    );
+  }
+}
+
+class AiRemoteSessionNotice extends StatelessWidget {
+  const AiRemoteSessionNotice(this.vendor, {super.key});
+
+  final AiVendor vendor;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.appLocalizations;
+    return _Notice(
+      glyph: AppGlyphs.openExternal,
+      title: l.aiRemoteSessionWork,
+      vendor: vendor,
+      value: l.fingerprintRemoteSession,
+    );
+  }
+}
+
 class AiAccountsNotice extends StatelessWidget {
   const AiAccountsNotice({
     super.key,

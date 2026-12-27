@@ -7,17 +7,26 @@ use interprocess::local_socket::{GenericFilePath, ListenerOptions};
 use std::io;
 use std::sync::{mpsc, Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
-#[cfg(unix)]
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 #[cfg(windows)]
 use tokio::net::windows::named_pipe::{NamedPipeServer, PipeMode, ServerOptions};
-use tokio::sync::oneshot;
+use tokio::sync::{oneshot, watch};
 #[cfg(windows)]
 use windows_sys::Win32::Foundation::ERROR_PIPE_NOT_CONNECTED;
+#[cfg(windows)]
+use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
 
 #[cfg(unix)]
 const STALE_SOCKET_RETRY_LIMIT: Duration = Duration::from_secs(1);
+const PENDING_PEER_TIMEOUT: Duration = Duration::from_secs(15);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ExpectedPeer {
+    Any,
+    Pending,
+    Pid(u32),
+}
 
 struct Control {
     events: Option<oneshot::Sender<EventSink>>,
@@ -29,6 +38,7 @@ struct Control {
 /// Dropping it ends that thread without waiting for it; `close` waits.
 pub struct Server {
     outbox: Arc<Outbox>,
+    expected_peer: watch::Sender<ExpectedPeer>,
     control: Mutex<Control>,
 }
 
@@ -37,18 +47,29 @@ impl Server {
     /// attaches a sink wait in the backlog.
     pub fn bind(address: String) -> io::Result<Self> {
         let outbox = Arc::new(Outbox::default());
+        let (expected_tx, expected_rx) = watch::channel(ExpectedPeer::Any);
         let (bound_tx, bound_rx) = mpsc::sync_channel(1);
         let (events_tx, events_rx) = oneshot::channel();
         let (shutdown_tx, shutdown_rx) = oneshot::channel();
         let worker_outbox = Arc::clone(&outbox);
         let worker = thread::Builder::new()
             .name("ipc-server".into())
-            .spawn(move || run(address, bound_tx, events_rx, shutdown_rx, worker_outbox))?;
+            .spawn(move || {
+                run(
+                    address,
+                    bound_tx,
+                    events_rx,
+                    shutdown_rx,
+                    expected_rx,
+                    worker_outbox,
+                )
+            })?;
         bound_rx
             .recv()
             .map_err(|_| io::Error::other("IPC server thread ended before binding"))??;
         Ok(Self {
             outbox,
+            expected_peer: expected_tx,
             control: Mutex::new(Control {
                 events: Some(events_tx),
                 shutdown: Some(shutdown_tx),
@@ -61,6 +82,15 @@ impl Server {
         if let Some(events) = self.control().events.take() {
             let _ = events.send(sink);
         }
+    }
+
+    pub fn expect_peer_pid_pending(&self) {
+        let _ = self.expected_peer.send(ExpectedPeer::Pending);
+    }
+
+    pub fn set_expected_pid(&self, pid: Option<u32>) {
+        let next = pid.map_or(ExpectedPeer::Any, ExpectedPeer::Pid);
+        let _ = self.expected_peer.send(next);
     }
 
     pub fn send(&self, payload: &[u8]) -> io::Result<()> {
@@ -89,6 +119,7 @@ fn run(
     bound: mpsc::SyncSender<io::Result<()>>,
     events: oneshot::Receiver<EventSink>,
     shutdown: oneshot::Receiver<()>,
+    mut expected_peer: watch::Receiver<ExpectedPeer>,
     outbox: Arc<Outbox>,
 ) {
     let runtime = match tokio::runtime::Builder::new_current_thread()
@@ -112,7 +143,7 @@ fn run(
         let _ = bound.send(Ok(()));
         let serve = async {
             if let Ok(emit) = events.await {
-                accept_peers(&mut listener, &emit, &outbox).await;
+                accept_peers(&mut listener, &emit, &outbox, &mut expected_peer).await;
             }
         };
         tokio::select! {
@@ -121,6 +152,30 @@ fn run(
         }
         outbox.close();
     });
+}
+
+async fn await_peer_authorization(
+    peer_pid: Option<u32>,
+    expected_rx: &mut watch::Receiver<ExpectedPeer>,
+    timeout: Duration,
+) -> bool {
+    let current = *expected_rx.borrow_and_update();
+    match current {
+        ExpectedPeer::Any => return true,
+        ExpectedPeer::Pid(want) => return peer_pid == Some(want),
+        ExpectedPeer::Pending => {}
+    }
+    let deadline = tokio::time::Instant::now() + timeout;
+    loop {
+        match tokio::time::timeout_at(deadline, expected_rx.changed()).await {
+            Ok(Ok(())) => match *expected_rx.borrow_and_update() {
+                ExpectedPeer::Any => return true,
+                ExpectedPeer::Pid(want) => return peer_pid == Some(want),
+                ExpectedPeer::Pending => {}
+            },
+            Ok(Err(_)) | Err(_) => return false,
+        }
+    }
 }
 
 #[cfg(unix)]
@@ -135,7 +190,12 @@ fn listen(address: &str) -> io::Result<Listener> {
 }
 
 #[cfg(unix)]
-async fn accept_peers(listener: &Listener, emit: &EventSink, outbox: &Outbox) {
+async fn accept_peers(
+    listener: &Listener,
+    emit: &EventSink,
+    outbox: &Outbox,
+    expected_rx: &mut watch::Receiver<ExpectedPeer>,
+) {
     loop {
         let stream = match listener.accept().await {
             Ok(stream) => stream,
@@ -153,6 +213,9 @@ async fn accept_peers(listener: &Listener, emit: &EventSink, outbox: &Outbox) {
                 continue;
             }
         };
+        if !await_peer_authorization(pid, expected_rx, PENDING_PEER_TIMEOUT).await {
+            continue;
+        }
         let (reader, writer) = stream.split();
         if !serve_peer(pid, reader, writer, emit, outbox).await {
             return;
@@ -164,16 +227,32 @@ async fn accept_peers(listener: &Listener, emit: &EventSink, outbox: &Outbox) {
 /// the name may have, leaving no other process room to add one.
 #[cfg(windows)]
 fn listen(address: &str) -> io::Result<NamedPipeServer> {
-    ServerOptions::new()
-        .first_pipe_instance(true)
-        .max_instances(1)
-        .reject_remote_clients(true)
-        .pipe_mode(PipeMode::Byte)
-        .create(address)
+    let descriptor = access::pipe_security_descriptor()?;
+    let mut attributes = SECURITY_ATTRIBUTES {
+        nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+        lpSecurityDescriptor: descriptor.as_ptr(),
+        bInheritHandle: 0,
+    };
+    unsafe {
+        ServerOptions::new()
+            .first_pipe_instance(true)
+            .max_instances(1)
+            .reject_remote_clients(true)
+            .pipe_mode(PipeMode::Byte)
+            .create_with_security_attributes_raw(
+                address,
+                (&mut attributes as *mut SECURITY_ATTRIBUTES).cast(),
+            )
+    }
 }
 
 #[cfg(windows)]
-async fn accept_peers(pipe: &mut NamedPipeServer, emit: &EventSink, outbox: &Outbox) {
+async fn accept_peers(
+    pipe: &mut NamedPipeServer,
+    emit: &EventSink,
+    outbox: &Outbox,
+    expected_rx: &mut watch::Receiver<ExpectedPeer>,
+) {
     let mut accepted = pipe.connect().await;
     loop {
         if let Err(error) = accepted {
@@ -181,12 +260,13 @@ async fn accept_peers(pipe: &mut NamedPipeServer, emit: &EventSink, outbox: &Out
             return;
         }
         match access::admit(pipe) {
-            Ok(pid) => {
+            Ok(pid) if await_peer_authorization(pid, expected_rx, PENDING_PEER_TIMEOUT).await => {
                 let (reader, writer) = tokio::io::split(&mut *pipe);
                 if !serve_peer(pid, reader, writer, emit, outbox).await {
                     return;
                 }
             }
+            Ok(_) => {}
             Err(error) if cfg!(debug_assertions) => {
                 eprintln!("[IPC] rejected connection: {error}");
             }
@@ -558,6 +638,85 @@ mod tests {
 
         assert!(Server::bind(path.to_str().unwrap().to_owned()).is_err());
     }
+
+    #[test]
+    fn rejects_an_unauthorized_peer_pid_before_emitting_connected() {
+        let path = socket_path();
+        let (server, events) = serve(&path);
+        let wrong_pid = std::process::id().wrapping_add(1).max(1);
+        server.set_expected_pid(Some(wrong_pid));
+
+        let mut peer = connect(&path);
+        assert_eq!(peer.read(&mut [0; 1]).unwrap(), 0);
+        assert!(events.recv_timeout(Duration::from_millis(150)).is_err());
+        assert_eq!(
+            server.send(b"blocked").unwrap_err().kind(),
+            io::ErrorKind::NotConnected,
+        );
+
+        server.set_expected_pid(Some(std::process::id()));
+        let mut allowed = connect(&path);
+        assert_eq!(
+            next(&events),
+            Event::Connected {
+                pid: Some(std::process::id()),
+            }
+        );
+        server.send(b"ok").unwrap();
+        assert_eq!(read_frame(&mut allowed), b"ok");
+        server.close();
+    }
+
+    #[test]
+    fn pending_peer_succeeds_once_matching_pid_arrives() {
+        let path = socket_path();
+        let (server, events) = serve(&path);
+        server.expect_peer_pid_pending();
+
+        let mut peer = connect(&path);
+        assert!(events.recv_timeout(Duration::from_millis(100)).is_err());
+
+        server.set_expected_pid(Some(std::process::id()));
+        assert_eq!(
+            next(&events),
+            Event::Connected {
+                pid: Some(std::process::id()),
+            }
+        );
+        server.send(b"welcome").unwrap();
+        assert_eq!(read_frame(&mut peer), b"welcome");
+        server.close();
+    }
+
+    #[test]
+    fn pending_peer_is_rejected_once_mismatching_pid_arrives() {
+        let path = socket_path();
+        let (server, events) = serve(&path);
+        server.expect_peer_pid_pending();
+
+        let mut peer = connect(&path);
+        assert!(events.recv_timeout(Duration::from_millis(100)).is_err());
+
+        let wrong_pid = std::process::id().wrapping_add(1).max(1);
+        server.set_expected_pid(Some(wrong_pid));
+        assert_eq!(peer.read(&mut [0; 1]).unwrap(), 0);
+        assert!(events.recv_timeout(Duration::from_millis(150)).is_err());
+        server.close();
+    }
+
+    #[test]
+    fn pending_authorization_times_out_when_no_pid_arrives() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let (_tx, mut rx) = watch::channel(ExpectedPeer::Pending);
+            let allowed =
+                await_peer_authorization(Some(42), &mut rx, Duration::from_millis(30)).await;
+            assert!(!allowed);
+        });
+    }
 }
 
 #[cfg(all(test, windows))]
@@ -782,5 +941,56 @@ mod windows_tests {
         let error = Server::bind(name).err().expect("bound a name already held");
 
         assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+    }
+
+    #[test]
+    fn rejects_an_unauthorized_peer_pid_before_emitting_connected() {
+        let name = pipe_name();
+        let (server, events) = serve(&name);
+        let wrong_pid = std::process::id().wrapping_add(1).max(1);
+        server.set_expected_pid(Some(wrong_pid));
+
+        let mut unauthorized = Peer::connect(&name);
+        assert!(matches!(unauthorized.read(&mut [0; 1]), Ok(0) | Err(_)));
+        assert!(events.recv_timeout(Duration::from_millis(150)).is_err());
+
+        server.set_expected_pid(Some(std::process::id()));
+        let mut allowed = Peer::connect(&name);
+        expect_connected(&events);
+        server.send(b"ok").unwrap();
+        assert_eq!(allowed.read_frame(), b"ok");
+        server.close();
+    }
+
+    #[test]
+    fn pending_peer_succeeds_once_matching_pid_arrives() {
+        let name = pipe_name();
+        let (server, events) = serve(&name);
+        server.expect_peer_pid_pending();
+
+        let mut peer = Peer::connect(&name);
+        assert!(events.recv_timeout(Duration::from_millis(100)).is_err());
+
+        server.set_expected_pid(Some(std::process::id()));
+        expect_connected(&events);
+        server.send(b"welcome").unwrap();
+        assert_eq!(peer.read_frame(), b"welcome");
+        server.close();
+    }
+
+    #[test]
+    fn pending_peer_is_rejected_once_mismatching_pid_arrives() {
+        let name = pipe_name();
+        let (server, events) = serve(&name);
+        server.expect_peer_pid_pending();
+
+        let mut peer = Peer::connect(&name);
+        assert!(events.recv_timeout(Duration::from_millis(100)).is_err());
+
+        let wrong_pid = std::process::id().wrapping_add(1).max(1);
+        server.set_expected_pid(Some(wrong_pid));
+        assert!(matches!(peer.read(&mut [0; 1]), Ok(0) | Err(_)));
+        assert!(events.recv_timeout(Duration::from_millis(150)).is_err());
+        server.close();
     }
 }

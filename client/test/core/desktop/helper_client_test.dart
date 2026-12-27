@@ -9,6 +9,7 @@ import 'package:fl_clash/core/desktop/helper_client.dart';
 import 'package:fl_clash/core/desktop/launcher.dart';
 import 'package:fl_clash/core/desktop/model.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rust_api/rust_api.dart' as rust_api;
 
 import 'fakes.dart';
 
@@ -21,19 +22,57 @@ void main() {
     String source(String name) =>
         File('services/helper/src/$name.rs').readAsStringSync();
 
-    for (final key in [helperPortKey, concordHelperPortKey]) {
-      expect(source('edition'), contains('const PORT_KEY: &str = r"$key";'));
+    final edition = source('edition');
+    for (final pipe in [windowsHelperPipeName, concordWindowsHelperPipeName]) {
+      expect(
+        edition,
+        contains('pub const WINDOWS_PIPE_NAME: &str = r"$pipe";'),
+      );
     }
     for (final service in [appHelperService, concordHelperService]) {
-      expect(source('edition'), contains('SERVICE_NAME: &str = "$service";'));
+      expect(edition, contains('SERVICE_NAME: &str = "$service";'));
     }
+    final hub = source('service/hub');
     expect(
-      source('service/peer'),
-      contains('const PORT_VALUE: &str = "$helperPortValue";'),
+      hub,
+      contains(
+        '#[cfg(windows)]\n'
+        'const PROTOCOL_VERSION: &str = "$windowsHelperProtocolVersion";',
+      ),
+    );
+    expect(
+      hub,
+      contains(
+        '#[cfg(not(windows))]\n'
+        'const PROTOCOL_VERSION: &str = "$unixHelperProtocolVersion";',
+      ),
+    );
+    expect(
+      hub,
+      contains('const CORE_PIPE_PREFIX: &str = r"$concordWindowsPipePrefix";'),
     );
     for (final path in [macOSConcordHelper, macOSConcordHelperSocket]) {
       expect(source('service/macos'), contains('"$path"'));
     }
+  });
+
+  test('resolves Windows Helper named pipe separately per edition', () {
+    expect(
+      HelperClient.windowsPipeNameFor(isWindows: true, isConcord: true),
+      concordWindowsHelperPipeName,
+    );
+    expect(
+      HelperClient.windowsPipeNameFor(isWindows: true, isConcord: false),
+      windowsHelperPipeName,
+    );
+    expect(
+      HelperClient.windowsPipeNameFor(isWindows: false, isConcord: true),
+      isNull,
+    );
+    expect(
+      HelperClient.windowsPipeNameFor(isWindows: false, isConcord: false),
+      isNull,
+    );
   });
 
   test('resolves the Linux Concord helper socket separately from standard', () {
@@ -784,6 +823,198 @@ void main() {
       expect(helper.startCount, 1);
       expect(direct.startCount, 0);
     });
+  });
+
+  group('HelperPipeHttpClientAdapter', () {
+    test(
+      'forwards GET query, POST JSON body, headers, and status over pipe',
+      () async {
+        final calls =
+            <
+              ({
+                String pipeName,
+                String method,
+                String path,
+                List<(String, String)> headers,
+                Uint8List? body,
+                BigInt timeoutMs,
+              })
+            >[];
+        final adapter = HelperPipeHttpClientAdapter(
+          pipeName: concordWindowsHelperPipeName,
+          request:
+              ({
+                required String pipeName,
+                required String method,
+                required String path,
+                required List<(String, String)> headers,
+                Uint8List? body,
+                required BigInt timeoutMs,
+              }) async {
+                calls.add((
+                  pipeName: pipeName,
+                  method: method,
+                  path: path,
+                  headers: headers,
+                  body: body,
+                  timeoutMs: timeoutMs,
+                ));
+                if (path.startsWith('/ping')) {
+                  return rust_api.HelperPipeResponse(
+                    status: HttpStatus.ok,
+                    headers: [
+                      ('X-FlClash-Helper-Protocol', helperProtocolVersion),
+                      ('Content-Type', 'text/plain'),
+                    ],
+                    body: Uint8List.fromList(utf8.encode(r'C:\Helper.exe')),
+                  );
+                }
+                if (path == '/start') {
+                  return rust_api.HelperPipeResponse(
+                    status: HttpStatus.ok,
+                    headers: const [('Content-Type', 'application/json')],
+                    body: Uint8List.fromList(
+                      utf8.encode(
+                        jsonEncode({'sessionId': _sessionId, 'pid': 7788}),
+                      ),
+                    ),
+                  );
+                }
+                return rust_api.HelperPipeResponse(
+                  status: HttpStatus.conflict,
+                  headers: const [('Content-Type', 'application/json')],
+                  body: Uint8List.fromList(
+                    utf8.encode(
+                      jsonEncode({
+                        'sessionId': _sessionId,
+                        'stopped': false,
+                        'reason': 'sessionMismatch',
+                      }),
+                    ),
+                  ),
+                );
+              },
+        );
+        final client = HelperClient(
+          dio: Dio()..httpClientAdapter = adapter,
+          baseUrl: 'http://$concordHelperService',
+          expectedHelperPath: () => r'C:\Helper.exe',
+          readCoreSha256: () async => _coreSha256,
+        );
+
+        expect(await client.readiness(), HelperReadiness.ready);
+        final started = await client.start(
+          address: '$concordWindowsPipePrefix$_sessionId',
+          sessionId: _sessionId,
+        );
+        expect(started.pid, 7788);
+        expect(started.sessionId, _sessionId);
+
+        await expectLater(
+          client.stop(_sessionId),
+          throwsA(
+            isA<HelperException>().having(
+              (error) => error.code,
+              'code',
+              'sessionMismatch',
+            ),
+          ),
+        );
+
+        expect(calls, hasLength(3));
+        expect(calls[0].pipeName, concordWindowsHelperPipeName);
+        expect(calls[0].method, 'GET');
+        expect(calls[0].path, '/ping?coreSha256=$_coreSha256');
+        expect(calls[0].body, isNull);
+        expect(calls[1].method, 'POST');
+        expect(calls[1].path, '/start');
+        expect(jsonDecode(utf8.decode(calls[1].body!)), {
+          'address': '$concordWindowsPipePrefix$_sessionId',
+          'sessionId': _sessionId,
+        });
+        expect(
+          calls[1].headers.any(
+            (header) =>
+                header.$1.toLowerCase() == Headers.contentTypeHeader &&
+                header.$2.contains('application/json'),
+          ),
+          isTrue,
+        );
+        expect(
+          calls[1].timeoutMs,
+          greaterThanOrEqualTo(
+            BigInt.from(HelperClient.startTimeout.inMilliseconds),
+          ),
+        );
+      },
+    );
+
+    test(
+      'maps pipe errors to transportError and honors cancellation',
+      () async {
+        final failingAdapter = HelperPipeHttpClientAdapter(
+          pipeName: windowsHelperPipeName,
+          request:
+              ({
+                required String pipeName,
+                required String method,
+                required String path,
+                required List<(String, String)> headers,
+                Uint8List? body,
+                required BigInt timeoutMs,
+              }) async {
+                throw StateError('pipe unavailable');
+              },
+        );
+        final failingClient = HelperClient(
+          dio: Dio()..httpClientAdapter = failingAdapter,
+          baseUrl: 'http://$appHelperService',
+          expectedHelperPath: () => r'C:\Helper.exe',
+          readCoreSha256: () async => _coreSha256,
+        );
+        expect(
+          await failingClient.readiness(logFailure: false),
+          HelperReadiness.notReady,
+        );
+        await expectLater(
+          failingClient.start(address: 'addr', sessionId: _sessionId),
+          throwsA(
+            isA<HelperException>().having(
+              (error) => error.code,
+              'code',
+              'transportError',
+            ),
+          ),
+        );
+
+        final hanging = Completer<rust_api.HelperPipeResponse>();
+        final slowClient = HelperClient(
+          dio: Dio()
+            ..httpClientAdapter = HelperPipeHttpClientAdapter(
+              pipeName: windowsHelperPipeName,
+              request:
+                  ({
+                    required String pipeName,
+                    required String method,
+                    required String path,
+                    required List<(String, String)> headers,
+                    Uint8List? body,
+                    required BigInt timeoutMs,
+                  }) => hanging.future,
+            ),
+          baseUrl: 'http://$appHelperService',
+          expectedHelperPath: () => r'C:\Helper.exe',
+          readCoreSha256: () async => _coreSha256,
+        );
+        expect(
+          await slowClient.readiness(
+            timeout: const Duration(milliseconds: 20),
+            logFailure: false,
+          ),
+          HelperReadiness.notReady,
+        );
+      },
+    );
   });
 }
 

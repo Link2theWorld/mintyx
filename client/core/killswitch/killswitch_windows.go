@@ -209,13 +209,78 @@ func open(lan []netip.Prefix, strict bool) error {
 
 const coreUsers = "O:SYD:(A;;CCRC;;;SY)(A;;CCRC;;;BA)"
 
+var inboundDHCPv6 = netip.MustParsePrefix("fe80::/10")
+
+// Where WSL and Hyper-V guests ask this computer for names from.
+var guestNetworks = []netip.Prefix{
+	netip.MustParsePrefix("10.0.0.0/8"),
+	netip.MustParsePrefix("172.16.0.0/12"),
+	netip.MustParsePrefix("192.168.0.0/16"),
+}
+
+func buildRules(luid *uint64, open bool, lan []netip.Prefix, core corePermit, appID string, users *windows.SECURITY_DESCRIPTOR) func(*filters) {
+	return func(f *filters) {
+		switch core {
+		case coreKept:
+			f.add("core", weightOwn, wf.ActionPermit, both, dirBoth, match(wf.FieldALEAppID, appID), match(wf.FieldALEUserID, users))
+		case coreUntilRestart:
+			f.addUntilRestart("core", weightOwn, wf.ActionPermit, both, dirBoth, match(wf.FieldALEAppID, appID), match(wf.FieldALEUserID, users))
+		}
+		if luid != nil {
+			f.addUntilRestart("tun", weightOwn, wf.ActionPermit, both, dirBoth, match(wf.FieldIPLocalInterface, *luid))
+		}
+		if open {
+			f.addUntilRestart("open", weightOwn, wf.ActionPermit, both, dirBoth)
+		}
+		f.add("loopback", weightOwn, wf.ActionPermit, both, dirBoth, &wf.Match{Field: wf.FieldFlags, Op: wf.MatchTypeFlagsAllSet, Value: wf.ConditionFlagIsLoopback})
+		f.add("dns outside the tun", weightDNS, wf.ActionBlock, both, dirBoth, match(wf.FieldIPRemotePort, uint16(53)))
+		for _, server := range dhcpServers {
+			client, port := uint16(68), uint16(67)
+			if server.Addr().Is6() {
+				client, port = 546, 547
+			}
+			dir := dirOut
+			if server == inboundDHCPv6 {
+				dir = dirBoth
+			}
+			f.add("dhcp "+server.String(), weightKnown, wf.ActionPermit, familyOf(server), dir, match(wf.FieldIPProtocol, wf.IPProtoUDP),
+				match(wf.FieldIPLocalPort, client), match(wf.FieldIPRemotePort, port), match(wf.FieldIPRemoteAddress, server))
+		}
+		// A lease can come from a public or shared address. WSL and Hyper-V guests
+		// lease theirs from this computer, before they have one, and ask it for
+		// names; neither brings anything of this computer's out.
+		f.add("dhcp reply", weightKnown, wf.ActionPermit, v4, dirIn, match(wf.FieldIPProtocol, wf.IPProtoUDP),
+			match(wf.FieldIPLocalPort, uint16(68)), match(wf.FieldIPRemotePort, uint16(67)))
+		f.add("dhcp guest", weightKnown, wf.ActionPermit, v4, dirIn, match(wf.FieldIPProtocol, wf.IPProtoUDP),
+			match(wf.FieldIPLocalPort, uint16(67)), match(wf.FieldIPRemotePort, uint16(68)))
+		for _, network := range guestNetworks {
+			f.add("dns guest "+network.String(), weightKnown, wf.ActionPermit, v4, dirIn,
+				match(wf.FieldIPLocalPort, uint16(53)), match(wf.FieldIPRemoteAddress, network))
+		}
+		// WFP carries the ICMP type in the local port field.
+		f.add("ndp 133", weightKnown, wf.ActionPermit, v6, dirOut,
+			match(wf.FieldIPProtocol, wf.IPProtoICMPV6), match(wf.FieldIPLocalPort, uint16(133)))
+		f.add("ndp 134", weightKnown, wf.ActionPermit, v6, dirIn,
+			match(wf.FieldIPProtocol, wf.IPProtoICMPV6), match(wf.FieldIPLocalPort, uint16(134)))
+		for _, icmpType := range []uint16{135, 136} {
+			f.add(fmt.Sprintf("ndp %d", icmpType), weightKnown, wf.ActionPermit, v6, dirBoth,
+				match(wf.FieldIPProtocol, wf.IPProtoICMPV6), match(wf.FieldIPLocalPort, icmpType))
+		}
+		for _, prefix := range lan {
+			f.add("lan "+prefix.String(), weightKnown, wf.ActionPermit, familyOf(prefix), dirBoth, match(wf.FieldIPRemoteAddress, prefix))
+		}
+		f.add("everything else", weightBlock, wf.ActionBlock, both, dirBoth)
+	}
+}
+
 func install(tun *net.Interface, open bool, lan []netip.Prefix, core corePermit) error {
-	var luid uint64
+	var luid *uint64
 	if tun != nil {
-		var err error
-		if luid, err = interfaceLUID(tun.Index); err != nil {
+		v, err := interfaceLUID(tun.Index)
+		if err != nil {
 			return err
 		}
+		luid = &v
 	}
 	exe, err := os.Executable()
 	if err != nil {
@@ -239,39 +304,7 @@ func install(tun *net.Interface, open bool, lan []netip.Prefix, core corePermit)
 		return err
 	}
 	defer session.Close()
-	err = swap(session, func(f *filters) {
-		switch core {
-		case coreKept:
-			f.add("core", weightOwn, wf.ActionPermit, both, match(wf.FieldALEAppID, appID), match(wf.FieldALEUserID, users))
-		case coreUntilRestart:
-			f.addUntilRestart("core", weightOwn, wf.ActionPermit, both, match(wf.FieldALEAppID, appID), match(wf.FieldALEUserID, users))
-		}
-		if tun != nil {
-			f.addUntilRestart("tun", weightOwn, wf.ActionPermit, both, match(wf.FieldIPLocalInterface, luid))
-		}
-		if open {
-			f.addUntilRestart("open", weightOwn, wf.ActionPermit, both)
-		}
-		f.add("loopback", weightOwn, wf.ActionPermit, both, &wf.Match{Field: wf.FieldFlags, Op: wf.MatchTypeFlagsAllSet, Value: wf.ConditionFlagIsLoopback})
-		f.add("dns outside the tun", weightDNS, wf.ActionBlock, both, match(wf.FieldIPRemotePort, uint16(53)))
-		for _, server := range dhcpServers {
-			client, port := uint16(68), uint16(67)
-			if server.Addr().Is6() {
-				client, port = 546, 547
-			}
-			f.add("dhcp "+server.String(), weightKnown, wf.ActionPermit, familyOf(server), match(wf.FieldIPProtocol, wf.IPProtoUDP),
-				match(wf.FieldIPLocalPort, client), match(wf.FieldIPRemotePort, port), match(wf.FieldIPRemoteAddress, server))
-		}
-		for _, icmpType := range []uint16{133, 135, 136} {
-			// WFP carries the ICMP type in the local port field.
-			f.add(fmt.Sprintf("ndp %d", icmpType), weightKnown, wf.ActionPermit, v6,
-				match(wf.FieldIPProtocol, wf.IPProtoICMPV6), match(wf.FieldIPLocalPort, icmpType))
-		}
-		for _, prefix := range lan {
-			f.add("lan "+prefix.String(), weightKnown, wf.ActionPermit, familyOf(prefix), match(wf.FieldIPRemoteAddress, prefix))
-		}
-		f.add("everything else", weightBlock, wf.ActionBlock, both)
-	})
+	err = swap(session, buildRules(luid, open, lan, core, appID, users))
 	if err != nil {
 		return err
 	}
@@ -293,14 +326,44 @@ const (
 	both
 )
 
-func (f family) layers() []wf.LayerID {
-	switch f {
-	case v4:
-		return []wf.LayerID{wf.LayerALEAuthConnectV4}
-	case v6:
-		return []wf.LayerID{wf.LayerALEAuthConnectV6}
+type direction int
+
+const (
+	dirOut direction = iota
+	dirIn
+	dirBoth
+)
+
+func layers(f family, d direction) []wf.LayerID {
+	switch d {
+	case dirOut:
+		switch f {
+		case v4:
+			return []wf.LayerID{wf.LayerALEAuthConnectV4}
+		case v6:
+			return []wf.LayerID{wf.LayerALEAuthConnectV6}
+		}
+		return []wf.LayerID{wf.LayerALEAuthConnectV4, wf.LayerALEAuthConnectV6}
+	case dirIn:
+		switch f {
+		case v4:
+			return []wf.LayerID{wf.LayerALEAuthRecvAcceptV4}
+		case v6:
+			return []wf.LayerID{wf.LayerALEAuthRecvAcceptV6}
+		}
+		return []wf.LayerID{wf.LayerALEAuthRecvAcceptV4, wf.LayerALEAuthRecvAcceptV6}
+	default:
+		switch f {
+		case v4:
+			return []wf.LayerID{wf.LayerALEAuthConnectV4, wf.LayerALEAuthRecvAcceptV4}
+		case v6:
+			return []wf.LayerID{wf.LayerALEAuthConnectV6, wf.LayerALEAuthRecvAcceptV6}
+		}
+		return []wf.LayerID{
+			wf.LayerALEAuthConnectV4, wf.LayerALEAuthConnectV6,
+			wf.LayerALEAuthRecvAcceptV4, wf.LayerALEAuthRecvAcceptV6,
+		}
 	}
-	return []wf.LayerID{wf.LayerALEAuthConnectV4, wf.LayerALEAuthConnectV6}
 }
 
 func match(field wf.FieldID, value any) *wf.Match {
@@ -313,19 +376,19 @@ type filters struct {
 	err     error
 }
 
-func (f *filters) add(name string, weight uint64, action wf.Action, fam family, conditions ...*wf.Match) {
-	f.addRule(name, weight, action, fam, true, conditions)
+func (f *filters) add(name string, weight uint64, action wf.Action, fam family, dir direction, conditions ...*wf.Match) {
+	f.addRule(name, weight, action, fam, dir, true, conditions)
 }
 
-func (f *filters) addUntilRestart(name string, weight uint64, action wf.Action, fam family, conditions ...*wf.Match) {
-	f.addRule(name, weight, action, fam, false, conditions)
+func (f *filters) addUntilRestart(name string, weight uint64, action wf.Action, fam family, dir direction, conditions ...*wf.Match) {
+	f.addRule(name, weight, action, fam, dir, false, conditions)
 }
 
-func (f *filters) addRule(name string, weight uint64, action wf.Action, fam family, persistent bool, conditions []*wf.Match) {
+func (f *filters) addRule(name string, weight uint64, action wf.Action, fam family, dir direction, persistent bool, conditions []*wf.Match) {
 	if f.err != nil {
 		return
 	}
-	for _, layer := range fam.layers() {
+	for _, layer := range layers(fam, dir) {
 		guid, err := windows.GenerateGUID()
 		if err != nil {
 			f.err = err

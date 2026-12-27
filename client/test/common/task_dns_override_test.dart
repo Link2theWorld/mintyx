@@ -56,7 +56,7 @@ void main() {
 
     expect(dns['nameserver'], ['1.1.1.1']);
     expect(dns['ipv6'], true);
-    expect(dns['listen'], '0.0.0.0:53');
+    expect(dns['listen'], '');
     expect(dns['fallback-filter'], {
       'geoip': true,
       'domain': ['keep.me'],
@@ -84,6 +84,7 @@ void main() {
         'enhanced-mode': 'fake-ip',
         'nameserver': ['1.1.1.1'],
         'ipv6': true,
+        'listen': '',
         'fallback-filter': {'geoip': true},
       });
     },

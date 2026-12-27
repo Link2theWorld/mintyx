@@ -9,8 +9,10 @@
 import 'api/app_icon.dart';
 import 'api/charset.dart';
 import 'api/device.dart';
+import 'api/diagnostics.dart';
 import 'api/editor.dart';
 import 'api/fonts.dart';
+import 'api/helper_pipe.dart';
 import 'api/hotkey.dart';
 import 'api/ipc.dart';
 import 'api/launch.dart';
@@ -21,9 +23,12 @@ import 'api/script.dart';
 import 'api/tray.dart';
 import 'api/wifi.dart';
 import 'api/window.dart';
+
 import 'dart:async';
 import 'dart:convert';
+
 import 'frb_generated.dart';
+
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_web.dart';
 
 abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
@@ -129,10 +134,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  AdapterDns dco_decode_adapter_dns(dynamic raw);
+
+  @protected
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  bool dco_decode_box_autoadd_bool(dynamic raw);
+
+  @protected
   double dco_decode_box_autoadd_f_64(dynamic raw);
+
+  @protected
+  NtpStatus dco_decode_box_autoadd_ntp_status(dynamic raw);
+
+  @protected
+  RemoteAccessStatus dco_decode_box_autoadd_remote_access_status(dynamic raw);
 
   @protected
   TrayContent dco_decode_box_autoadd_tray_content(dynamic raw);
@@ -141,10 +158,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int dco_decode_box_autoadd_u_32(dynamic raw);
 
   @protected
+  BigInt dco_decode_box_autoadd_u_64(dynamic raw);
+
+  @protected
   BigInt dco_decode_box_autoadd_usize(dynamic raw);
 
   @protected
   WindowBrightness dco_decode_box_autoadd_window_brightness(dynamic raw);
+
+  @protected
+  WindowsHardwarePosture dco_decode_box_autoadd_windows_hardware_posture(
+    dynamic raw,
+  );
+
+  @protected
+  WindowsSecurityPosture dco_decode_box_autoadd_windows_security_posture(
+    dynamic raw,
+  );
+
+  @protected
+  DomainJoinStatus dco_decode_domain_join_status(dynamic raw);
 
   @protected
   EditorOpenError dco_decode_editor_open_error(dynamic raw);
@@ -153,10 +186,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   EditorOpenErrorKind dco_decode_editor_open_error_kind(dynamic raw);
 
   @protected
+  EnvFlag dco_decode_env_flag(dynamic raw);
+
+  @protected
+  EnvFlagCategory dco_decode_env_flag_category(dynamic raw);
+
+  @protected
+  EnvScope dco_decode_env_scope(dynamic raw);
+
+  @protected
   double dco_decode_f_64(dynamic raw);
 
   @protected
   GuideBlock dco_decode_guide_block(dynamic raw);
+
+  @protected
+  HelperPipeResponse dco_decode_helper_pipe_response(dynamic raw);
+
+  @protected
+  HostDiagnostics dco_decode_host_diagnostics(dynamic raw);
+
+  @protected
+  HostOverride dco_decode_host_override(dynamic raw);
 
   @protected
   HotKeyFailure dco_decode_hot_key_failure(dynamic raw);
@@ -180,7 +231,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
+  List<AdapterDns> dco_decode_list_adapter_dns(dynamic raw);
+
+  @protected
+  List<EnvFlag> dco_decode_list_env_flag(dynamic raw);
+
+  @protected
   List<GuideBlock> dco_decode_list_guide_block(dynamic raw);
+
+  @protected
+  List<HostOverride> dco_decode_list_host_override(dynamic raw);
 
   @protected
   List<HotKeyFailure> dco_decode_list_hot_key_failure(dynamic raw);
@@ -195,13 +255,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<Uint8List> dco_decode_list_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<ListeningPort> dco_decode_list_listening_port(dynamic raw);
+
+  @protected
   List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<(String, String)> dco_decode_list_record_string_string(dynamic raw);
+
+  @protected
   List<RustFoldRange> dco_decode_list_rust_fold_range(dynamic raw);
+
+  @protected
+  List<SecuritySuite> dco_decode_list_security_suite(dynamic raw);
 
   @protected
   List<TrayItem> dco_decode_list_tray_item(dynamic raw);
@@ -210,16 +279,39 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<WindowDisplay> dco_decode_list_window_display(dynamic raw);
 
   @protected
+  ListeningPort dco_decode_listening_port(dynamic raw);
+
+  @protected
+  ListeningPortCategory dco_decode_listening_port_category(dynamic raw);
+
+  @protected
   NetworkState dco_decode_network_state(dynamic raw);
+
+  @protected
+  NtpStatus dco_decode_ntp_status(dynamic raw);
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
+  bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
+
+  @protected
   double? dco_decode_opt_box_autoadd_f_64(dynamic raw);
 
   @protected
+  NtpStatus? dco_decode_opt_box_autoadd_ntp_status(dynamic raw);
+
+  @protected
+  RemoteAccessStatus? dco_decode_opt_box_autoadd_remote_access_status(
+    dynamic raw,
+  );
+
+  @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
+
+  @protected
+  BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
 
   @protected
   BigInt? dco_decode_opt_box_autoadd_usize(dynamic raw);
@@ -228,10 +320,32 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   WindowBrightness? dco_decode_opt_box_autoadd_window_brightness(dynamic raw);
 
   @protected
+  WindowsHardwarePosture? dco_decode_opt_box_autoadd_windows_hardware_posture(
+    dynamic raw,
+  );
+
+  @protected
+  WindowsSecurityPosture? dco_decode_opt_box_autoadd_windows_security_posture(
+    dynamic raw,
+  );
+
+  @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  (String, String) dco_decode_record_string_string(dynamic raw);
+
+  @protected
+  RemoteAccessStatus dco_decode_remote_access_status(dynamic raw);
+
+  @protected
   RustFoldRange dco_decode_rust_fold_range(dynamic raw);
+
+  @protected
+  SecuritySuite dco_decode_security_suite(dynamic raw);
+
+  @protected
+  SessionActivity dco_decode_session_activity(dynamic raw);
 
   @protected
   TitleBarStyle dco_decode_title_bar_style(dynamic raw);
@@ -258,7 +372,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TraySignalKind dco_decode_tray_signal_kind(dynamic raw);
 
   @protected
+  int dco_decode_u_16(dynamic raw);
+
+  @protected
   int dco_decode_u_32(dynamic raw);
+
+  @protected
+  BigInt dco_decode_u_64(dynamic raw);
 
   @protected
   int dco_decode_u_8(dynamic raw);
@@ -289,6 +409,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   WindowSignal dco_decode_window_signal(dynamic raw);
+
+  @protected
+  WindowsHardwarePosture dco_decode_windows_hardware_posture(dynamic raw);
+
+  @protected
+  WindowsSecurityPosture dco_decode_windows_security_posture(dynamic raw);
 
   @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
@@ -381,16 +507,33 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
+  AdapterDns sse_decode_adapter_dns(SseDeserializer deserializer);
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
+  bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
+
+  @protected
   double sse_decode_box_autoadd_f_64(SseDeserializer deserializer);
+
+  @protected
+  NtpStatus sse_decode_box_autoadd_ntp_status(SseDeserializer deserializer);
+
+  @protected
+  RemoteAccessStatus sse_decode_box_autoadd_remote_access_status(
+    SseDeserializer deserializer,
+  );
 
   @protected
   TrayContent sse_decode_box_autoadd_tray_content(SseDeserializer deserializer);
 
   @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
+  BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
 
   @protected
   BigInt sse_decode_box_autoadd_usize(SseDeserializer deserializer);
@@ -401,6 +544,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  WindowsHardwarePosture sse_decode_box_autoadd_windows_hardware_posture(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WindowsSecurityPosture sse_decode_box_autoadd_windows_security_posture(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  DomainJoinStatus sse_decode_domain_join_status(SseDeserializer deserializer);
+
+  @protected
   EditorOpenError sse_decode_editor_open_error(SseDeserializer deserializer);
 
   @protected
@@ -409,10 +565,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  EnvFlag sse_decode_env_flag(SseDeserializer deserializer);
+
+  @protected
+  EnvFlagCategory sse_decode_env_flag_category(SseDeserializer deserializer);
+
+  @protected
+  EnvScope sse_decode_env_scope(SseDeserializer deserializer);
+
+  @protected
   double sse_decode_f_64(SseDeserializer deserializer);
 
   @protected
   GuideBlock sse_decode_guide_block(SseDeserializer deserializer);
+
+  @protected
+  HelperPipeResponse sse_decode_helper_pipe_response(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  HostDiagnostics sse_decode_host_diagnostics(SseDeserializer deserializer);
+
+  @protected
+  HostOverride sse_decode_host_override(SseDeserializer deserializer);
 
   @protected
   HotKeyFailure sse_decode_hot_key_failure(SseDeserializer deserializer);
@@ -436,7 +612,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<String> sse_decode_list_String(SseDeserializer deserializer);
 
   @protected
+  List<AdapterDns> sse_decode_list_adapter_dns(SseDeserializer deserializer);
+
+  @protected
+  List<EnvFlag> sse_decode_list_env_flag(SseDeserializer deserializer);
+
+  @protected
   List<GuideBlock> sse_decode_list_guide_block(SseDeserializer deserializer);
+
+  @protected
+  List<HostOverride> sse_decode_list_host_override(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<HotKeyFailure> sse_decode_list_hot_key_failure(
@@ -457,13 +644,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<ListeningPort> sse_decode_list_listening_port(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer);
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<(String, String)> sse_decode_list_record_string_string(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<RustFoldRange> sse_decode_list_rust_fold_range(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<SecuritySuite> sse_decode_list_security_suite(
     SseDeserializer deserializer,
   );
 
@@ -476,16 +678,43 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ListeningPort sse_decode_listening_port(SseDeserializer deserializer);
+
+  @protected
+  ListeningPortCategory sse_decode_listening_port_category(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   NetworkState sse_decode_network_state(SseDeserializer deserializer);
+
+  @protected
+  NtpStatus sse_decode_ntp_status(SseDeserializer deserializer);
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
+  bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
+
+  @protected
   double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
+  NtpStatus? sse_decode_opt_box_autoadd_ntp_status(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RemoteAccessStatus? sse_decode_opt_box_autoadd_remote_access_status(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
+  BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
 
   @protected
   BigInt? sse_decode_opt_box_autoadd_usize(SseDeserializer deserializer);
@@ -496,10 +725,36 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  WindowsHardwarePosture? sse_decode_opt_box_autoadd_windows_hardware_posture(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WindowsSecurityPosture? sse_decode_opt_box_autoadd_windows_security_posture(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  (String, String) sse_decode_record_string_string(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RemoteAccessStatus sse_decode_remote_access_status(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RustFoldRange sse_decode_rust_fold_range(SseDeserializer deserializer);
+
+  @protected
+  SecuritySuite sse_decode_security_suite(SseDeserializer deserializer);
+
+  @protected
+  SessionActivity sse_decode_session_activity(SseDeserializer deserializer);
 
   @protected
   TitleBarStyle sse_decode_title_bar_style(SseDeserializer deserializer);
@@ -528,7 +783,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TraySignalKind sse_decode_tray_signal_kind(SseDeserializer deserializer);
 
   @protected
+  int sse_decode_u_16(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_u_32(SseDeserializer deserializer);
+
+  @protected
+  BigInt sse_decode_u_64(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_8(SseDeserializer deserializer);
@@ -561,6 +822,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   WindowSignal sse_decode_window_signal(SseDeserializer deserializer);
+
+  @protected
+  WindowsHardwarePosture sse_decode_windows_hardware_posture(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WindowsSecurityPosture sse_decode_windows_security_posture(
+    SseDeserializer deserializer,
+  );
 
   @protected
   void sse_encode_AnyhowException(
@@ -671,10 +942,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
+  void sse_encode_adapter_dns(AdapterDns self, SseSerializer serializer);
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_ntp_status(
+    NtpStatus self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_remote_access_status(
+    RemoteAccessStatus self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_tray_content(
@@ -686,11 +975,32 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_usize(BigInt self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_window_brightness(
     WindowBrightness self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_windows_hardware_posture(
+    WindowsHardwarePosture self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_windows_security_posture(
+    WindowsSecurityPosture self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_domain_join_status(
+    DomainJoinStatus self,
     SseSerializer serializer,
   );
 
@@ -707,10 +1017,37 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_env_flag(EnvFlag self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_env_flag_category(
+    EnvFlagCategory self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_env_scope(EnvScope self, SseSerializer serializer);
+
+  @protected
   void sse_encode_f_64(double self, SseSerializer serializer);
 
   @protected
   void sse_encode_guide_block(GuideBlock self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_helper_pipe_response(
+    HelperPipeResponse self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_host_diagnostics(
+    HostDiagnostics self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_host_override(HostOverride self, SseSerializer serializer);
 
   @protected
   void sse_encode_hot_key_failure(HotKeyFailure self, SseSerializer serializer);
@@ -737,8 +1074,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_adapter_dns(
+    List<AdapterDns> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_env_flag(List<EnvFlag> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_guide_block(
     List<GuideBlock> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_host_override(
+    List<HostOverride> self,
     SseSerializer serializer,
   );
 
@@ -767,6 +1119,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_listening_port(
+    List<ListeningPort> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_u_8_loose(List<int> self, SseSerializer serializer);
 
   @protected
@@ -776,8 +1134,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_record_string_string(
+    List<(String, String)> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_rust_fold_range(
     List<RustFoldRange> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_security_suite(
+    List<SecuritySuite> self,
     SseSerializer serializer,
   );
 
@@ -791,16 +1161,46 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_listening_port(ListeningPort self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_listening_port_category(
+    ListeningPortCategory self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_network_state(NetworkState self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_ntp_status(NtpStatus self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_ntp_status(
+    NtpStatus? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_remote_access_status(
+    RemoteAccessStatus? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_usize(BigInt? self, SseSerializer serializer);
@@ -812,13 +1212,46 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_windows_hardware_posture(
+    WindowsHardwarePosture? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_windows_security_posture(
+    WindowsSecurityPosture? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_list_prim_u_8_strict(
     Uint8List? self,
     SseSerializer serializer,
   );
 
   @protected
+  void sse_encode_record_string_string(
+    (String, String) self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_remote_access_status(
+    RemoteAccessStatus self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_rust_fold_range(RustFoldRange self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_security_suite(SecuritySuite self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_session_activity(
+    SessionActivity self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_title_bar_style(TitleBarStyle self, SseSerializer serializer);
@@ -851,7 +1284,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_u_16(int self, SseSerializer serializer);
+
+  @protected
   void sse_encode_u_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_u_64(BigInt self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_8(int self, SseSerializer serializer);
@@ -888,6 +1327,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_window_signal(WindowSignal self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_windows_hardware_posture(
+    WindowsHardwarePosture self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_windows_security_posture(
+    WindowsSecurityPosture self,
+    SseSerializer serializer,
+  );
 }
 
 // Section: wire_class

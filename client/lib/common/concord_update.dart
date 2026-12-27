@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:fl_clash/common/app_update.dart';
 import 'package:fl_clash/common/constant.dart';
+import 'package:fl_clash/common/exception.dart';
+import 'package:fl_clash/common/file.dart';
 import 'package:fl_clash/common/macos_update.dart';
 import 'package:fl_clash/common/print.dart';
 import 'package:fl_clash/common/release_asset.dart';
@@ -51,12 +53,21 @@ String? newestConcordTag(
 }
 
 Future<bool> startConcordWindowsUpdate({
-  required bool Function() launch,
+  required Future<VerifiedLaunchResult> Function() launch,
   required Future<void> Function() recordPrevious,
+  Future<void> Function()? discardUnverified,
+  String assetName = '',
 }) async {
-  if (!launch()) return false;
-  await recordPrevious();
-  return true;
+  switch (await launch()) {
+    case VerifiedLaunchResult.launched:
+      await recordPrevious();
+      return true;
+    case VerifiedLaunchResult.notVerified:
+      await discardUnverified?.call();
+      throw ReleaseNotVerifiedException(assetName);
+    case VerifiedLaunchResult.failed:
+      return false;
+  }
 }
 
 class ConcordUpdates {
@@ -68,14 +79,28 @@ class ConcordUpdates {
     @visibleForTesting Future<Directory> Function()? supportDirectory,
     @visibleForTesting HelperClient? helper,
     @visibleForTesting LinuxPackage? linuxPackage,
+    @visibleForTesting bool? isInstalledWindows,
+    @visibleForTesting
+    Future<VerifiedLaunchResult> Function(
+      String path,
+      String arguments,
+      String expectedSha256,
+    )?
+    launchWindowsVerified,
   }) : _request = client ?? Request(),
        _testFeedUri = testFeed,
        _abi = abi ?? Abi.current(),
        _linuxPackage = linuxPackage ?? installedLinuxPackage,
        _supportDirectory = supportDirectory ?? getApplicationSupportDirectory,
-       _linuxHelper =
+       _isInstalledWindows =
+           isInstalledWindows ??
+           (Platform.isWindows && isInstalledWindowsBuild),
+       _launchWindowsVerified = launchWindowsVerified,
+       _helper =
            helper ??
-           (Platform.isLinux && system.hasConcordHelper ? helperClient : null);
+           ((Platform.isLinux || Platform.isWindows) && system.hasConcordHelper
+               ? helperClient
+               : null);
 
   static ConcordUpdates? forBuild() {
     final tag = builtReleaseTag;
@@ -106,35 +131,46 @@ class ConcordUpdates {
   final Abi _abi;
   final LinuxPackage _linuxPackage;
   final Future<Directory> Function() _supportDirectory;
-  final HelperClient? _linuxHelper;
-  bool _linuxHelperReady = false;
+  final bool _isInstalledWindows;
+  final Future<VerifiedLaunchResult> Function(
+    String path,
+    String arguments,
+    String expectedSha256,
+  )?
+  _launchWindowsVerified;
+  final HelperClient? _helper;
+  bool _helperReady = false;
   final _macos = switch (macosAppUpdate) {
     final app? => MacosAppUpdate(app.bundle, expectedBundleId: concordBundleId),
     null => null,
   };
 
-  bool get _usesLinuxHelper =>
-      _linuxHelper != null && _abi == Abi.linuxX64 && _linuxHelperReady;
+  bool get _isLinux => _abi == Abi.linuxX64;
+  bool get _isWindows => _abi == Abi.windowsX64 || _abi == Abi.windowsArm64;
+
+  bool get _usesLinuxHelper => _helper != null && _isLinux && _helperReady;
+  bool get _usesWindowsHelper => _helper != null && _isWindows && _helperReady;
+  bool get _usesHelper => _usesLinuxHelper || _usesWindowsHelper;
 
   SelfUpdateAsset? get _asset => _usesLinuxHelper
       ? concordReleaseAssetFor(_abi, linuxPackage: _linuxPackage)
       : selfUpdateAssetFor(
           _abi,
-          replaceable: Platform.isWindows
-              ? isInstalledWindowsBuild
+          replaceable: _isWindows
+              ? _isInstalledWindows
               : _macos?.canReplace ?? false,
         );
 
   bool get canInstall => _asset != null;
   bool get canInstallUnattended =>
-      canInstall && (_usesLinuxHelper || (_macos?.canReplace ?? false));
+      canInstall && (_usesHelper || (_macos?.canReplace ?? false));
 
-  Future<HelperUpdateStatus?> _linuxHelperStatus() async {
-    final helper = _linuxHelper;
-    if (helper == null || _abi != Abi.linuxX64) return null;
+  Future<HelperUpdateStatus?> _helperStatus() async {
+    final helper = _helper;
+    if (helper == null || (!_isLinux && !_isWindows)) return null;
     final status = await helper.updateStatus();
-    _linuxHelperReady = status != null && status.installed != null;
-    return _linuxHelperReady ? status : null;
+    _helperReady = status != null && status.installed != null;
+    return _helperReady ? status : null;
   }
 
   Future<Directory> get _root async {
@@ -178,7 +214,7 @@ class ConcordUpdates {
   }) async {
     final asset = concordReleaseAssetFor(_abi, linuxPackage: _linuxPackage);
     if (asset == null) return null;
-    await _linuxHelperStatus();
+    await _helperStatus();
     final installed = ReleaseVersion.tryParse(installedTag)!;
     final skipped = automatic
         ? ReleaseVersion.tryParse(await _read('skipped') ?? '')
@@ -219,18 +255,21 @@ class ConcordUpdates {
     final stage = Directory(p.join((await _root).path, 'stage'));
     if (await stage.exists()) await stage.delete(recursive: true);
     await stage.create();
+    String? verifiedSha256;
     final path = await _request.downloadVerifiedRelease(
       tag: tag,
       name: updateAssetName(tag, asset),
       directory: stage.path,
       timeout: const Duration(minutes: 10),
       assetUri: _assetUri,
-      keepSignedChecksums: _usesLinuxHelper,
+      keepSignedChecksums: _usesLinuxHelper || (_isWindows && _helper != null),
+      onVerifiedSha256: (digest) => verifiedSha256 = digest,
     );
     final macos = _macos;
     return UpdateReady(
       tag,
       macos == null ? path : await macos.stage(path, stage.path),
+      sha256: macos == null ? verifiedSha256 : null,
     );
   }
 
@@ -261,8 +300,8 @@ class ConcordUpdates {
   }
 
   Future<String?> rollbackTag() async {
-    if (_linuxHelper != null && _abi == Abi.linuxX64) {
-      final previous = (await _linuxHelperStatus())?.previous;
+    if (_helper != null && _isLinux) {
+      final previous = (await _helperStatus())?.previous;
       if (previous == null) return null;
       final tag = concordTagOfVersion(previous);
       if (!isConcordReleaseTag(tag)) return null;
@@ -272,6 +311,19 @@ class ConcordUpdates {
           : null;
     }
     if (!canInstall) return null;
+    if (_helper != null && _isWindows) {
+      final previous = (await _helperStatus())?.previous;
+      if (previous != null) {
+        final tag = concordTagOfVersion(previous);
+        if (isConcordReleaseTag(tag)) {
+          final version = ReleaseVersion.tryParse(tag);
+          if (version != null &&
+              version < ReleaseVersion.tryParse(installedTag)!) {
+            return tag;
+          }
+        }
+      }
+    }
     final macos = _macos;
     final tag = macos == null
         ? await _read('previous')
@@ -284,6 +336,12 @@ class ConcordUpdates {
   Future<UpdateReady> rollback(String tag) async {
     if (_usesLinuxHelper) {
       return UpdateReady(tag, '');
+    }
+    if (_isWindows && _helper != null) {
+      final status = await _helperStatus();
+      if (status?.previous == releaseVersionOfTag(tag)) {
+        return UpdateReady(tag, '');
+      }
     }
     final macos = _macos;
     if (macos == null) return download(tag);
@@ -300,24 +358,27 @@ class ConcordUpdates {
         ReleaseVersion.tryParse(installedTag)!) {
       await _write('skipped', installedTag);
     }
-    if (_linuxHelper case final helper? when _usesLinuxHelper) {
-      final status = await _linuxHelperStatus();
-      if (status == null) return false;
-      final source = update.path.isEmpty ? null : p.dirname(update.path);
-      if (source != null && !status.installedRetained) {
-        await _fetchInstalledRelease(source, status);
-      }
-      try {
-        await helper.update(
-          version: releaseVersionOfTag(update.tag),
-          source: source,
-          pid: pid,
-        );
-        return true;
-      } on HelperException catch (error) {
-        if (error.code == 'notFound' || error.code == 'updateUnavailable') {
-          _linuxHelperReady = false;
+    if (_helper case final helper? when _usesLinuxHelper || _isWindows) {
+      final status = await _helperStatus();
+      if (status != null) {
+        final source = update.path.isEmpty ? null : p.dirname(update.path);
+        if (source != null && !status.installedRetained) {
+          await _fetchInstalledRelease(source, status);
         }
+        try {
+          await helper.update(
+            version: releaseVersionOfTag(update.tag),
+            source: source,
+            pid: pid,
+          );
+          return true;
+        } on HelperException catch (error) {
+          final unavailable =
+              error.code == 'notFound' || error.code == 'updateUnavailable';
+          if (unavailable) _helperReady = false;
+          if (_isLinux || !unavailable || update.path.isEmpty) return false;
+        }
+      } else if (_isLinux) {
         return false;
       }
     }
@@ -331,14 +392,30 @@ class ConcordUpdates {
         installed: installedTag,
       );
     }
+    if (update.path.isEmpty) return false;
+    final assetName = p.basename(update.path);
+    final verified = update.sha256;
+    if (verified == null || verified.isEmpty) {
+      await safeDeletePath(update.path);
+      throw ReleaseNotVerifiedException(assetName);
+    }
     final path = p.dirname(Platform.resolvedExecutable);
     final arguments = windowsUpdateArguments(
       pid,
       user: Platform.environment['USERNAME'] ?? '',
     );
+    final launch =
+        _launchWindowsVerified ??
+        (filePath, args, expectedSha256) => Windows().runasVerified(
+          filePath,
+          args,
+          expectedSha256: expectedSha256,
+        );
     return startConcordWindowsUpdate(
-      launch: () => Windows().runas(update.path, '$arguments "/DIR=$path"'),
+      launch: () => launch(update.path, '$arguments "/DIR=$path"', verified),
       recordPrevious: () => _write('previous', installedTag),
+      discardUnverified: () => safeDeletePath(update.path),
+      assetName: assetName,
     );
   }
 

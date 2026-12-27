@@ -1,76 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:fl_clash/core/desktop/transport.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rust_api/rust_api.dart';
 
-final class _FakeIpcServer implements IpcServer {
-  final StreamController<IpcEvent> _events = StreamController<IpcEvent>();
-  final List<List<int>> sent = [];
-  Object? sendError;
-  Object? closeError;
-  int closeCount = 0;
+import 'fakes.dart';
 
-  void _add(
-    IpcEventKind kind, {
-    int? pid,
-    List<int> payload = const [],
-    String? error,
-  }) {
-    _events.add(
-      IpcEvent(
-        kind: kind,
-        pid: pid,
-        payload: Uint8List.fromList(payload),
-        error: error,
-      ),
-    );
-  }
-
-  void connect([int? pid]) => _add(IpcEventKind.connected, pid: pid);
-
-  void message(List<int> payload) {
-    _add(IpcEventKind.message, payload: payload);
-  }
-
-  void disconnect([String? error]) {
-    _add(IpcEventKind.disconnected, error: error);
-  }
-
-  void fail(String error) => _add(IpcEventKind.failed, error: error);
-
-  void end() => unawaited(_events.close());
-
-  @override
-  Stream<IpcEvent> events() => _events.stream;
-
-  @override
-  void send({required List<int> message}) {
-    final error = sendError;
-    if (error != null) {
-      Error.throwWithStackTrace(error, StackTrace.current);
-    }
-    sent.add(message);
-  }
-
-  @override
-  Future<void> close() async {
-    closeCount++;
-    end();
-    final error = closeError;
-    if (error != null) {
-      Error.throwWithStackTrace(error, StackTrace.current);
-    }
-  }
-
-  @override
-  void dispose() {}
-
-  @override
-  bool get isDisposed => false;
-}
+typedef _FakeIpcServer = FakeIpcServer;
 
 void main() {
   group('IpcCoreTransport', () {
@@ -292,6 +229,21 @@ void main() {
       await rejected;
       expect(server.closeCount, 1);
       expect(slowTransport.state, DesktopTransportState.closed);
+    });
+
+    test('forwards expected peer PID gating to the bound server', () async {
+      transport.armExpectedPeerPid();
+      transport.setExpectedPeerPid(1234);
+      expect(server.expectPeerPidPendingCount, 0);
+      expect(server.expectedPids, isEmpty);
+
+      await transport.open();
+      transport.armExpectedPeerPid();
+      transport.setExpectedPeerPid(4242);
+      transport.setExpectedPeerPid(null);
+
+      expect(server.expectPeerPidPendingCount, 1);
+      expect(server.expectedPids, [4242, null]);
     });
   });
 

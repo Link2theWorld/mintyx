@@ -107,6 +107,9 @@ class BackupAction extends _$BackupAction {
   ) async {
     final databaseSnapshotPath = join(workDir, backupDatabaseName);
     await database.customStatement('VACUUM INTO ?', [databaseSnapshotPath]);
+    await ref
+        .read(profileSecretsProvider)
+        .hydrateSnapshotDatabase(databaseSnapshotPath);
     final (profileIds, scriptIds, providers, mitmModules) = await (
       database.profilesDao.query().map((item) => item.id).get(),
       database.scriptsDao.query().map((item) => item.id).get(),
@@ -149,12 +152,18 @@ class BackupAction extends _$BackupAction {
         ref.read(appSettingProvider).restoreStrategy ==
         RestoreStrategy.override;
     final previousProviders = await database.clashProvidersDao.query().get();
+    final previousProfileIds = isOverride
+        ? (await database.profilesDao.ids().get()).toSet()
+        : const <int>{};
     final putBack = stagingDirPath == null
         ? null
         : await _copyStagedFiles(data, stagingDirPath);
+    final profileSecrets = ref.read(profileSecretsProvider);
+    ProfileSecretBatch? secretBatch;
     try {
+      secretBatch = await profileSecrets.persistAndScrubAll(data.profiles);
       await database.restore(
-        data.profiles,
+        secretBatch.profiles,
         data.scripts,
         data.rules,
         data.disabledRules,
@@ -166,8 +175,15 @@ class BackupAction extends _$BackupAction {
         isOverride: isOverride,
       );
     } catch (_) {
+      await secretBatch?.rollback();
       await putBack?.call();
       rethrow;
+    }
+    if (isOverride && previousProfileIds.isNotEmpty) {
+      final keptIds = (await database.profilesDao.ids().get()).toSet();
+      for (final removedId in previousProfileIds.difference(keptIds)) {
+        await profileSecrets.delete(removedId);
+      }
     }
     await _clearReplacedProviderCaches(previousProviders);
     await _clearOutdatedCompiledRuleSets(data.clashProviders);

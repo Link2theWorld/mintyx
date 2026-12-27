@@ -146,9 +146,9 @@ jobs:
         run: dart tool/package.dart "${{ matrix.platform }}" --concord --arch "${{ matrix.arch }}" --tag "$TAG" --env "$CHANNEL"
       - name: Inspect the installed Windows artifact
         if: matrix.platform == 'windows'
-        run: |
-          setup=(dist/*-setup.exe)
-          dart tool/package.dart verify-concord-installer "${setup[0]}"
+        # As in concord.yaml: not from Git Bash.
+        shell: pwsh
+        run: dart tool/package.dart verify-concord-installer (Get-Item dist/*-setup.exe).FullName
       - name: Inspect the Linux RPM artifact
         if: matrix.platform == 'linux'
         run: |

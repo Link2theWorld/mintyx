@@ -22,9 +22,19 @@ class SecretStoreException implements Exception {
   final String operation;
   final int status;
 
+  /// The user turned down the prompt to unlock the store or allow the read:
+  /// errSecUserCanceled and errSecAuthFailed, or libsecret's IS_LOCKED.
+  bool get declined => switch (operation) {
+    'SecItemCopyMatching' => status == -128 || status == -25293,
+    'secret_password_lookupv_sync' => status == 2,
+    _ => false,
+  };
+
   @override
   String toString() => 'SecretStoreException: $operation failed ($status)';
 }
+
+const windowsCredentialMaxBlobSize = 2560;
 
 SecretStore? platformSecretStore({String? service}) {
   if (system.isWindows) {
@@ -32,6 +42,20 @@ SecretStore? platformSecretStore({String? service}) {
   }
   if (system.isMacOS) {
     return MacosKeychainStore(service: service);
+  }
+  return null;
+}
+
+SecretStore? profilePlatformSecretStore({String? service}) {
+  final targetService = service ?? profileSecretStoreServiceName();
+  if (system.isWindows) {
+    return WindowsCredentialStore(service: targetService);
+  }
+  if (system.isMacOS) {
+    return MacosKeychainStore(service: targetService);
+  }
+  if (system.isLinux) {
+    return LinuxLibsecretStore.tryOpen(service: targetService);
   }
   return null;
 }
@@ -108,6 +132,7 @@ final class _Credential extends Struct {
 abstract final class _WindowsCredentials {
   static const _typeGeneric = 1;
   static const _persistLocalMachine = 2;
+  static const _errorNotFound = 1168;
 
   static DynamicLibrary get _advapi32 => DynamicLibrary.open('advapi32.dll');
 
@@ -129,16 +154,22 @@ abstract final class _WindowsCredentials {
           Void Function(Pointer<Void>),
           void Function(Pointer<Void>)
         >('CredFree');
+    final lastError = DynamicLibrary.open('kernel32.dll')
+        .lookupFunction<Uint32 Function(), int Function()>(
+          'GetLastError',
+          isLeaf: true,
+        );
     return using((arena) {
       final out = arena<Pointer<_Credential>>();
-      final ok = credRead(
-        _target(service, account).toNativeUtf16(allocator: arena),
-        _typeGeneric,
-        0,
-        out,
-      );
+      final target = _target(service, account).toNativeUtf16(allocator: arena);
+      final ok = credRead(target, _typeGeneric, 0, out);
       if (ok == 0) {
-        return null;
+        final error = lastError();
+        // Zero is an error the runtime overwrote on the way here.
+        if (error == _errorNotFound || error == 0) {
+          return null;
+        }
+        throw SecretStoreException('CredRead', error);
       }
       try {
         final credential = out.value.ref;
@@ -153,15 +184,20 @@ abstract final class _WindowsCredentials {
   }
 
   static void write(String service, String account, String secret) {
+    final bytes = utf8.encode(secret);
+    if (bytes.length > windowsCredentialMaxBlobSize) {
+      throw const SecretStoreException('CredWrite', 1783);
+    }
     final credWrite = _advapi32
         .lookupFunction<
           Int32 Function(Pointer<_Credential>, Uint32),
           int Function(Pointer<_Credential>, int)
         >('CredWriteW');
     using((arena) {
-      final bytes = utf8.encode(secret);
-      final blob = arena<Uint8>(bytes.length);
-      blob.asTypedList(bytes.length).setAll(0, bytes);
+      final blob = bytes.isEmpty ? nullptr : arena<Uint8>(bytes.length);
+      if (bytes.isNotEmpty) {
+        blob.asTypedList(bytes.length).setAll(0, bytes);
+      }
       final credential = arena<_Credential>();
       credential.ref
         ..type = _typeGeneric
@@ -171,7 +207,9 @@ abstract final class _WindowsCredentials {
         ..persist = _persistLocalMachine
         ..userName = service.toNativeUtf16(allocator: arena);
       final ok = credWrite(credential, 0);
-      blob.asTypedList(bytes.length).fillRange(0, bytes.length, 0);
+      if (bytes.isNotEmpty) {
+        blob.asTypedList(bytes.length).fillRange(0, bytes.length, 0);
+      }
       if (ok == 0) {
         throw const SecretStoreException('CredWrite', 0);
       }
@@ -433,4 +471,305 @@ abstract final class _Keychain {
       _utf8Encoding,
     ),
   );
+}
+
+class LinuxLibsecretStore implements SecretStore {
+  const LinuxLibsecretStore({this.service});
+
+  final String? service;
+
+  String get effectiveService => service ?? profileSecretStoreServiceName();
+
+  static LinuxLibsecretStore? tryOpen({String? service}) {
+    try {
+      final libsecret = DynamicLibrary.open('libsecret-1.so.0');
+      DynamicLibrary.open('libglib-2.0.so.0');
+      libsecret.lookup<Void>('secret_password_storev_sync');
+      return LinuxLibsecretStore(service: service);
+    } on ArgumentError {
+      return null;
+    }
+  }
+
+  @override
+  Future<String?> read(String account) {
+    final targetService = effectiveService;
+    return Isolate.run(() => _LinuxLibsecret.read(targetService, account));
+  }
+
+  @override
+  Future<void> write(String account, String secret) {
+    final targetService = effectiveService;
+    return Isolate.run(
+      () => _LinuxLibsecret.write(targetService, account, secret),
+    );
+  }
+
+  @override
+  Future<void> delete(String account) {
+    final targetService = effectiveService;
+    return Isolate.run(() => _LinuxLibsecret.delete(targetService, account));
+  }
+}
+
+final class _GError extends Struct {
+  @Uint32()
+  external int domain;
+
+  @Int32()
+  external int code;
+
+  external Pointer<Utf8> message;
+}
+
+abstract final class _LinuxLibsecret {
+  static const _schemaName = 'com.follow.clash.Secret';
+  static const _secretSchemaNone = 0;
+
+  static T _withContext<T>(
+    String service,
+    String account,
+    T Function(
+      DynamicLibrary libsecret,
+      Arena arena,
+      Pointer<Void> schema,
+      Pointer<Void> attributes,
+      void Function(Pointer<_GError>) gErrorFree,
+    )
+    run,
+  ) {
+    final DynamicLibrary libsecret;
+    final DynamicLibrary glib;
+    final Pointer<Void> Function(Pointer<Void>, Pointer<Void>) gHashTableNew;
+    final int Function(Pointer<Void>, Pointer<Void>, Pointer<Void>)
+    gHashTableInsert;
+    final void Function(Pointer<Void>) gHashTableUnref;
+    final void Function(Pointer<_GError>) gErrorFree;
+    final Pointer<Void> gStrHash;
+    final Pointer<Void> gStrEqual;
+    final Pointer<Void> Function(Pointer<Utf8>, int, Pointer<Void>)
+    secretSchemaNewv;
+    final void Function(Pointer<Void>) secretSchemaUnref;
+    try {
+      libsecret = DynamicLibrary.open('libsecret-1.so.0');
+      glib = DynamicLibrary.open('libglib-2.0.so.0');
+      gHashTableNew = glib
+          .lookupFunction<
+            Pointer<Void> Function(Pointer<Void>, Pointer<Void>),
+            Pointer<Void> Function(Pointer<Void>, Pointer<Void>)
+          >('g_hash_table_new');
+      gHashTableInsert = glib
+          .lookupFunction<
+            Int32 Function(Pointer<Void>, Pointer<Void>, Pointer<Void>),
+            int Function(Pointer<Void>, Pointer<Void>, Pointer<Void>)
+          >('g_hash_table_insert');
+      gHashTableUnref = glib
+          .lookupFunction<
+            Void Function(Pointer<Void>),
+            void Function(Pointer<Void>)
+          >('g_hash_table_unref');
+      gErrorFree = glib
+          .lookupFunction<
+            Void Function(Pointer<_GError>),
+            void Function(Pointer<_GError>)
+          >('g_error_free');
+      gStrHash = glib.lookup<Void>('g_str_hash');
+      gStrEqual = glib.lookup<Void>('g_str_equal');
+      secretSchemaNewv = libsecret
+          .lookupFunction<
+            Pointer<Void> Function(Pointer<Utf8>, Int32, Pointer<Void>),
+            Pointer<Void> Function(Pointer<Utf8>, int, Pointer<Void>)
+          >('secret_schema_newv');
+      secretSchemaUnref = libsecret
+          .lookupFunction<
+            Void Function(Pointer<Void>),
+            void Function(Pointer<Void>)
+          >('secret_schema_unref');
+    } on ArgumentError {
+      throw const SecretStoreException('libsecret', -1);
+    }
+
+    return using((arena) {
+      final serviceKey = 'service'.toNativeUtf8(allocator: arena);
+      final accountKey = 'account'.toNativeUtf8(allocator: arena);
+      final schemaAttrs = gHashTableNew(gStrHash, gStrEqual);
+      late final Pointer<Void> schema;
+      try {
+        gHashTableInsert(schemaAttrs, serviceKey.cast(), nullptr);
+        gHashTableInsert(schemaAttrs, accountKey.cast(), nullptr);
+        schema = secretSchemaNewv(
+          _schemaName.toNativeUtf8(allocator: arena),
+          _secretSchemaNone,
+          schemaAttrs,
+        );
+      } finally {
+        gHashTableUnref(schemaAttrs);
+      }
+      if (schema == nullptr) {
+        throw const SecretStoreException('secret_schema_newv', 0);
+      }
+      final attributes = gHashTableNew(gStrHash, gStrEqual);
+      try {
+        gHashTableInsert(
+          attributes,
+          serviceKey.cast(),
+          service.toNativeUtf8(allocator: arena).cast(),
+        );
+        gHashTableInsert(
+          attributes,
+          accountKey.cast(),
+          account.toNativeUtf8(allocator: arena).cast(),
+        );
+        return run(libsecret, arena, schema, attributes, gErrorFree);
+      } finally {
+        gHashTableUnref(attributes);
+        secretSchemaUnref(schema);
+      }
+    });
+  }
+
+  static Never _throwGError(
+    String operation,
+    Pointer<_GError> error,
+    void Function(Pointer<_GError>) gErrorFree,
+  ) {
+    final code = error.ref.code;
+    gErrorFree(error);
+    throw SecretStoreException(operation, code);
+  }
+
+  static String? read(String service, String account) {
+    return _withContext(service, account, (
+      libsecret,
+      arena,
+      schema,
+      attributes,
+      gErrorFree,
+    ) {
+      final lookup = libsecret
+          .lookupFunction<
+            Pointer<Utf8> Function(
+              Pointer<Void>,
+              Pointer<Void>,
+              Pointer<Void>,
+              Pointer<Pointer<_GError>>,
+            ),
+            Pointer<Utf8> Function(
+              Pointer<Void>,
+              Pointer<Void>,
+              Pointer<Void>,
+              Pointer<Pointer<_GError>>,
+            )
+          >('secret_password_lookupv_sync');
+      final passwordFree = libsecret
+          .lookupFunction<
+            Void Function(Pointer<Utf8>),
+            void Function(Pointer<Utf8>)
+          >('secret_password_free');
+      final errorOut = arena<Pointer<_GError>>()..value = nullptr;
+      final raw = lookup(schema, attributes, nullptr, errorOut);
+      if (errorOut.value != nullptr) {
+        _throwGError(
+          'secret_password_lookupv_sync',
+          errorOut.value,
+          gErrorFree,
+        );
+      }
+      if (raw == nullptr) {
+        return null;
+      }
+      try {
+        return raw.toDartString();
+      } finally {
+        passwordFree(raw);
+      }
+    });
+  }
+
+  static void write(String service, String account, String secret) {
+    _withContext(service, account, (
+      libsecret,
+      arena,
+      schema,
+      attributes,
+      gErrorFree,
+    ) {
+      final store = libsecret
+          .lookupFunction<
+            Int32 Function(
+              Pointer<Void>,
+              Pointer<Void>,
+              Pointer<Utf8>,
+              Pointer<Utf8>,
+              Pointer<Utf8>,
+              Pointer<Void>,
+              Pointer<Pointer<_GError>>,
+            ),
+            int Function(
+              Pointer<Void>,
+              Pointer<Void>,
+              Pointer<Utf8>,
+              Pointer<Utf8>,
+              Pointer<Utf8>,
+              Pointer<Void>,
+              Pointer<Pointer<_GError>>,
+            )
+          >('secret_password_storev_sync');
+      final errorOut = arena<Pointer<_GError>>()..value = nullptr;
+      final passwordBytes = utf8.encode(secret);
+      final passwordPtr = secret.toNativeUtf8(allocator: arena);
+      final ok = store(
+        schema,
+        attributes,
+        'default'.toNativeUtf8(allocator: arena),
+        '$service: $account'.toNativeUtf8(allocator: arena),
+        passwordPtr,
+        nullptr,
+        errorOut,
+      );
+      if (passwordBytes.isNotEmpty) {
+        passwordPtr
+            .cast<Uint8>()
+            .asTypedList(passwordBytes.length)
+            .fillRange(0, passwordBytes.length, 0);
+      }
+      if (errorOut.value != nullptr) {
+        _throwGError('secret_password_storev_sync', errorOut.value, gErrorFree);
+      }
+      if (ok == 0) {
+        throw const SecretStoreException('secret_password_storev_sync', 0);
+      }
+    });
+  }
+
+  static void delete(String service, String account) {
+    _withContext(service, account, (
+      libsecret,
+      arena,
+      schema,
+      attributes,
+      gErrorFree,
+    ) {
+      final clear = libsecret
+          .lookupFunction<
+            Int32 Function(
+              Pointer<Void>,
+              Pointer<Void>,
+              Pointer<Void>,
+              Pointer<Pointer<_GError>>,
+            ),
+            int Function(
+              Pointer<Void>,
+              Pointer<Void>,
+              Pointer<Void>,
+              Pointer<Pointer<_GError>>,
+            )
+          >('secret_password_clearv_sync');
+      final errorOut = arena<Pointer<_GError>>()..value = nullptr;
+      clear(schema, attributes, nullptr, errorOut);
+      if (errorOut.value != nullptr) {
+        _throwGError('secret_password_clearv_sync', errorOut.value, gErrorFree);
+      }
+    });
+  }
 }

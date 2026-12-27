@@ -4702,6 +4702,11 @@ class AppLocalizationsJa extends AppLocalizations {
   String get panelSecretStoreFailed => 'システムの資格情報ストアを使用できません';
 
   @override
+  String profileSecretUnavailable(Object label) {
+    return '「$label」のリンクはシステムの資格情報ストアに保存されていますが、読み取れませんでした。ロックを解除して再試行するか、編集画面でリンクを入力し直してください。';
+  }
+
+  @override
   String get panelUnreachable => '接続できません';
 
   @override
@@ -8082,6 +8087,26 @@ class AppLocalizationsJa extends AppLocalizations {
   String get mintyxPrivateKeyRequired => 'SSH 秘密鍵を貼り付けるか読み込んでください。';
 
   @override
+  String get mintyxExpectedHostKeyHint =>
+      '想定される SSH ホスト鍵または SHA256 フィンガープリント（任意）';
+
+  @override
+  String get mintyxInvalidHostKeyFingerprint =>
+      '有効な SHA256:... フィンガープリントまたは OpenSSH ホスト公開鍵を入力してください。';
+
+  @override
+  String get mintyxHostKeyTrustTitle => 'SSH ホスト鍵を確認';
+
+  @override
+  String mintyxHostKeyTrustDesc(
+    String endpoint,
+    String keyType,
+    String fingerprint,
+  ) {
+    return '$endpoint（$keyType）への初回接続です。認証情報を送信する前に、この SHA-256 フィンガープリントを VPS コンソールと照合してください：\n\n$fingerprint\n\nこのホスト鍵を信頼して続行しますか？';
+  }
+
+  @override
   String get mintyxHostKeyChangedTitle => 'SSH ホスト鍵が変更されました';
 
   @override
@@ -8223,6 +8248,13 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get mintyxErrorHostKeyChanged => 'サーバーの SSH ホスト鍵が変更され、承認されませんでした。';
+
+  @override
+  String get mintyxErrorHostKeyUntrusted => 'サーバーの SSH ホスト鍵が信頼されませんでした。';
+
+  @override
+  String get mintyxErrorHostKeyMismatch =>
+      'サーバーの SSH ホスト鍵が想定されたフィンガープリントと一致しませんでした。';
 
   @override
   String get mintyxErrorNeedsRoot => 'この SSH ユーザーは sudo で root 権限を取得できませんでした。';
@@ -10645,4 +10677,203 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get addServerPanel => '既存の Mintyx パネルに接続';
+
+  @override
+  String get fingerprintGroupNetwork => 'ネットワークとプロキシ';
+
+  @override
+  String get fingerprintGroupSecurity => 'システムとセキュリティ';
+
+  @override
+  String get fingerprintHostsFile => 'hosts ファイル';
+
+  @override
+  String get fingerprintListeningPorts => '待ち受けポート';
+
+  @override
+  String get fingerprintProxyEnv => 'プロキシ環境変数';
+
+  @override
+  String get fingerprintAdapterDns => 'アダプターと DNS';
+
+  @override
+  String get fingerprintNtp => '時刻同期';
+
+  @override
+  String get fingerprintRemoteAccess => 'リモートアクセス';
+
+  @override
+  String get fingerprintWindowsSecurity => 'Windows セキュリティ';
+
+  @override
+  String get fingerprintWindowsLicense => 'ライセンス認証';
+
+  @override
+  String get fingerprintWindowsDevInsider => '開発者モードと Insider';
+
+  @override
+  String get fingerprintSecuritySoftware => 'セキュリティソフト';
+
+  @override
+  String get fingerprintAccountSession => 'アカウントと UAC';
+
+  @override
+  String get fingerprintHardwareProfile => 'ハードウェアと TPM';
+
+  @override
+  String get fingerprintClean => '正常';
+
+  @override
+  String get fingerprintLocalPortOpen => 'ローカルポートが開放中';
+
+  @override
+  String fingerprintClockSkew(int seconds) {
+    return '$seconds 秒のずれ';
+  }
+
+  @override
+  String get fingerprintNtpOff => '同期停止';
+
+  @override
+  String get fingerprintRemoteSession => 'リモートセッション';
+
+  @override
+  String get fingerprintTestSigning => 'テスト署名が有効';
+
+  @override
+  String get fingerprintKernelDebug => 'カーネルデバッグが有効';
+
+  @override
+  String get fingerprintCodeIntegrityOff => 'コード整合性が無効';
+
+  @override
+  String get fingerprintSecureBootOff => 'セキュアブートが無効';
+
+  @override
+  String get fingerprintDefenderOff => 'Defender が停止中';
+
+  @override
+  String get fingerprintDefenderRtpOff => 'リアルタイム保護が無効';
+
+  @override
+  String get fingerprintDefenderTamperOff => '改ざん防止が無効';
+
+  @override
+  String fingerprintDefenderSigStale(int days) {
+    return '定義ファイルが $days 日前';
+  }
+
+  @override
+  String get fingerprintKmsDetected => 'KMS が設定済み';
+
+  @override
+  String get fingerprintWindowsUnactivated => '未認証';
+
+  @override
+  String get fingerprintDevMode => '開発者モード';
+
+  @override
+  String get fingerprintInsider => 'Insider Preview';
+
+  @override
+  String get fingerprintBuiltinAdmin => 'ビルトイン Administrator';
+
+  @override
+  String get fingerprintUacDisabled => 'UAC が無効';
+
+  @override
+  String get fingerprintVmDetected => '仮想マシンを検出';
+
+  @override
+  String get fingerprintTpmMissing => 'TPM 2.0 なし';
+
+  @override
+  String get fingerprintVirtualDisplay => '仮想ディスプレイ';
+
+  @override
+  String fingerprintUptimeHours(int hours) {
+    return '稼働 $hours 時間';
+  }
+
+  @override
+  String get fingerprintPowerBattery => 'バッテリー搭載';
+
+  @override
+  String get fingerprintPowerAc => 'AC 電源のみ';
+
+  @override
+  String get fingerprintOpenFolder => 'フォルダーを開く';
+
+  @override
+  String get fingerprintListeningPortsCloseOwn => 'ローカルポートを閉じる';
+
+  @override
+  String get fingerprintProxyEnvClear => 'ユーザープロキシ変数を削除';
+
+  @override
+  String get fingerprintHostsTip =>
+      'システムの hosts ファイルが監視対象ドメインを書き換えています。フォルダーを開いて不要な行を削除してください。';
+
+  @override
+  String get fingerprintListeningPortsTip =>
+      'プロキシ・デバッグ・リモート用の待ち受けポートは PC 上のすべてのアプリから見えます。トンネル保護中は不要なポートを閉じてください。';
+
+  @override
+  String get fingerprintProxyEnvTip =>
+      '環境変数がローカルツールのプロキシ・TLS・AI API 設定を上書きしています。不要なユーザープロキシ変数を削除するか、システム環境変数を確認してください。';
+
+  @override
+  String get fingerprintAdapterDnsTip =>
+      '物理アダプターに中国本土の DNS が設定されているか、余分な仮想 VPN/プロキシアダプターが有効になっています。';
+
+  @override
+  String get fingerprintNtpChinaTip =>
+      'Windows の時刻同期が中国本土の NTP サーバーを参照しています。「日付と時刻」設定で time.windows.com などのグローバルサーバーに変更してください。';
+
+  @override
+  String get fingerprintNtpOffTip =>
+      '時刻同期が無効、またはシステム時刻がネットワーク時刻と 30 秒以上ずれています。「日付と時刻」設定で同期してください。';
+
+  @override
+  String get fingerprintRemoteSessionTip =>
+      '高リスク：リモートデスクトップなどのリモートセッションで動作しています。ローカル操作でないことがアプリから判別されます。';
+
+  @override
+  String get fingerprintRemoteAccessTip =>
+      'リモートデスクトップ、OpenSSH、遠隔操作ツール、または企業ドメイン参加が有効になっています。';
+
+  @override
+  String get fingerprintWindowsSecurityTip =>
+      'Windows の基本セキュリティ機能が弱体化または無効になっています。セキュアブート、Windows セキュリティ、コード整合性を確認してください。';
+
+  @override
+  String get fingerprintWindowsLicenseTip =>
+      'Windows が KMS サーバーを使用しているか、正規ライセンス認証されていません。システム設定の「ライセンス認証」を確認してください。';
+
+  @override
+  String get fingerprintWindowsDevInsiderTip =>
+      '開発者モードまたは Windows Insider Preview が有効です。一般的なコンシューマー向け PC と異なる構成として目立ちます。';
+
+  @override
+  String get fingerprintSecuritySoftwareTip =>
+      'グローバル DLL フックまたはサードパーティ製セキュリティソフトを検出しました。アプリプロセスへの介入は環境検査で目立ちます。';
+
+  @override
+  String get fingerprintAccountSessionTip =>
+      'ビルトイン Administrator での常用、UAC 無効、または CJK 文字のユーザー名はローカル検査で目立ちます。';
+
+  @override
+  String get fingerprintHardwareProfileTip =>
+      '仮想マシンの指標、TPM 2.0 の欠如、または仮想/ヘッドレスディスプレイが検出されました。仮想環境はより厳しく判定されます。';
+
+  @override
+  String get aiLockedWork => '画面ロック中も稼働し続けました';
+
+  @override
+  String get aiRemoteSessionWork => 'リモートセッションで稼働中';
+
+  @override
+  String aiMinutes(int count) {
+    return '$count 分';
+  }
 }

@@ -388,11 +388,8 @@ jobs:
       - run: flutter pub get
       - name: Build the packages
         run: dart tool/package.dart windows --concord --arch amd64 --tag concord-v0.0.1-pre.1 --env pre
+      # Git Bash has every file its children create owned by the account instead of
+      # Administrators, and the Helper refuses to run from such a copy.
       - name: Install, update and remove
-        run: |
-          setup=(dist/*-setup.exe)
-          dart tool/package.dart verify-concord-installer "${setup[0]}"
-      - name: Remove a portable copy
-        run: |
-          zip=(dist/*-portable.zip)
-          dart tool/package.dart verify-concord-portable "${zip[0]}"
+        shell: pwsh
+        run: dart tool/package.dart verify-concord-installer (Get-Item dist/*-setup.exe).FullName
