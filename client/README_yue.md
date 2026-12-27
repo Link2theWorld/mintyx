@@ -489,10 +489,6 @@ iOS 版唔提供下載：App Store 淨係容許機構上架 VPN 應用。[ios/RE
 同埋 [mihomo](https://github.com/MetaCubeX/mihomo) 提供 iOS 版、安卓版同早期電腦版嘅核心。NaiveProxy 支援嚟自
 [NaiveProxy](https://github.com/klzgrad/naiveproxy) 同 [cronet-go](https://github.com/SagerNet/cronet-go)。
 
-### 貢獻者
-
-- [@coldjelly](https://github.com/coldjelly)：提議幫 Windows 可攜版加解除安裝程式（[討論 205](https://github.com/Link2theWorld/Myntra/discussions/205)），4.4.0 起已經有。
-
 ## 授權
 
 Myntra 以 [GPL-3.0 授權](LICENSE) 發佈。

@@ -514,10 +514,6 @@ iOS 版，并用自己的 Apple 开发者账号签名。安卓版也能自己构
 NaiveProxy 支持来自 [NaiveProxy](https://github.com/klzgrad/naiveproxy) 和
 [cronet-go](https://github.com/SagerNet/cronet-go)。
 
-### 贡献者
-
-- [@coldjelly](https://github.com/coldjelly)：提议给 Windows 便携版加上卸载程序（[讨论 205](https://github.com/Link2theWorld/Myntra/discussions/205)），4.4.0 起已经带上。
-
 ## 许可证
 
 Myntra 以 [GPL-3.0 许可证](LICENSE) 发布。

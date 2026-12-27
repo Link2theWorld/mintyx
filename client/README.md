@@ -608,11 +608,6 @@ versions.
 NaiveProxy support comes from [NaiveProxy](https://github.com/klzgrad/naiveproxy) and
 [cronet-go](https://github.com/SagerNet/cronet-go).
 
-### Contributors
-
-- [@coldjelly](https://github.com/coldjelly) suggested the uninstaller for the Windows portable version ([discussion 205](https://github.com/Link2theWorld/Myntra/discussions/205)),
-  included since 4.4.0.
-
 ## License
 
 Myntra is released under the [GPL-3.0 license](LICENSE).

@@ -600,11 +600,6 @@ Windows нужен [Inno Setup](https://jrsoftware.org/isinfo.php) 6, для mac
 версий для iOS и Android и ранних версий для компьютера. Поддержка NaiveProxy построена на
 [NaiveProxy](https://github.com/klzgrad/naiveproxy) и [cronet-go](https://github.com/SagerNet/cronet-go).
 
-### Участники
-
-- [@coldjelly](https://github.com/coldjelly) — идея добавить деинсталлятор в портативную версию для Windows
-  ([обсуждение 205](https://github.com/Link2theWorld/Myntra/discussions/205)); он входит в неё начиная с 4.4.0.
-
 ## Лицензия
 
 Myntra распространяется по [лицензии GPL-3.0](LICENSE).
