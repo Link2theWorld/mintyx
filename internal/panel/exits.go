@@ -138,24 +138,38 @@ type sockoptDTO struct {
 	KeepAliveIdle     int    `json:"keepAliveIdle"`
 	KeepAliveInterval int    `json:"keepAliveInterval"`
 	Congestion        string `json:"congestion"`
+	// SendRTT is only for a Shadowsocks 2022 exit; see model.ExitSockopt. Options that leave it out
+	// keep what the exit had: clients from before it send the others back without it.
+	SendRTT *bool `json:"sendRtt"`
 }
 
-func (d sockoptDTO) model() model.ExitSockopt {
-	return model.ExitSockopt{TCPFastOpen: d.TCPFastOpen, KeepAliveIdle: d.KeepAliveIdle,
-		KeepAliveInterval: d.KeepAliveInterval, Congestion: d.Congestion}
+func (d sockoptDTO) model(stored model.ExitSockopt) model.ExitSockopt {
+	o := model.ExitSockopt{TCPFastOpen: d.TCPFastOpen, KeepAliveIdle: d.KeepAliveIdle,
+		KeepAliveInterval: d.KeepAliveInterval, Congestion: d.Congestion, SendRTT: stored.SendRTT}
+	if d.SendRTT != nil {
+		o.SendRTT = *d.SendRTT
+	}
+	return o
 }
 
 // exitSockopt reads the TCP options an exit request asks for. nil keeps stored; options on an
-// exit dialled over UDP are refused, and a stored set is dropped when a new link makes it one.
-func exitSockopt(in *sockoptDTO, p model.ExitProtocol, stored model.ExitSockopt) (model.ExitSockopt, error) {
+// exit dialled over UDP are refused, and a stored set is dropped when a new link makes it one. So
+// is SendRTT alone, on an exit that has no place for it.
+func exitSockopt(in *sockoptDTO, p model.ExitParams, stored model.ExitSockopt) (model.ExitSockopt, error) {
 	o := stored
 	if in != nil {
-		o = in.model()
+		o = in.model(stored)
 		if field, problem := o.Check(); field != "" {
 			return o, invalid("sockopt."+strings.ToLower(field[:1])+field[1:], problem)
 		}
 	}
-	if p.Network() != model.TCP {
+	if o.SendRTT && !p.TakesRTT() {
+		if in != nil && in.SendRTT != nil {
+			return o, invalid("sockopt.sendRtt", "only a Shadowsocks 2022 exit can be told how far away visitors are")
+		}
+		o.SendRTT = false
+	}
+	if p.Protocol.Network() != model.TCP {
 		if in != nil && !o.IsZero() {
 			return o, invalid("sockopt", "this exit is dialled over UDP; TCP options do not apply to it")
 		}
@@ -182,6 +196,9 @@ func sockoptDetail(o model.ExitSockopt) string {
 	if o.Congestion != "" {
 		parts = append(parts, o.Congestion)
 	}
+	if o.SendRTT {
+		parts = append(parts, "told visitors' distance")
+	}
 	return "TCP " + strings.Join(parts, ", ")
 }
 
@@ -195,7 +212,7 @@ func optionalID(id int64) *int64 {
 func exitToDTO(e model.Exit) exitDTO {
 	o := e.Sockopt
 	return exitDTO{ID: e.ID, Name: e.Name, Region: e.Region, NextID: optionalID(e.NextID), CreatedAt: e.CreatedAt, Summary: summarize(e.Params),
-		Sockopt: sockoptDTO{TCPFastOpen: o.TCPFastOpen, KeepAliveIdle: o.KeepAliveIdle, KeepAliveInterval: o.KeepAliveInterval, Congestion: o.Congestion}}
+		Sockopt: sockoptDTO{TCPFastOpen: o.TCPFastOpen, KeepAliveIdle: o.KeepAliveIdle, KeepAliveInterval: o.KeepAliveInterval, Congestion: o.Congestion, SendRTT: new(o.SendRTT)}}
 }
 
 type exitInput struct {
@@ -460,7 +477,7 @@ func (s *Server) createExit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := *params
-	sockopt, err := exitSockopt(in.Sockopt, p.Protocol, model.ExitSockopt{})
+	sockopt, err := exitSockopt(in.Sockopt, p, model.ExitSockopt{})
 	if err != nil {
 		s.writeFail(w, err)
 		return
@@ -531,7 +548,7 @@ func (s *Server) updateExit(w http.ResponseWriter, r *http.Request) {
 		}
 		e.Params, detail = *params, field+" replaced: "+exitDetail(*params)
 	}
-	if e.Sockopt, err = exitSockopt(in.Sockopt, e.Params.Protocol, before.Sockopt); err != nil {
+	if e.Sockopt, err = exitSockopt(in.Sockopt, e.Params, before.Sockopt); err != nil {
 		s.writeFail(w, err)
 		return
 	}

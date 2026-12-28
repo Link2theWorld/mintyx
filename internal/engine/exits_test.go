@@ -6,6 +6,7 @@ import (
 	"errors"
 	"math/rand/v2"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -627,6 +628,45 @@ func TestExitSockopt(t *testing.T) {
 		t.Errorf("Hysteria2 exit got TCP options: %v", s)
 	}
 	assertEqual(t, "via-4 sockopt", at(t, outboundByTag(t, cfg, "via-4"), "streamSettings", "sockopt"), jsonObj{"domainStrategy": "UseIPv4", "interface": "warp0", "tcpcongestion": "cubic"})
+
+	// Being told how far away visitors are is for a Shadowsocks 2022 exit this server dials itself.
+	told := jsonObj{"customSockopt": []any{jsonObj{"system": "mintyx", "type": "trip"}}}
+	for _, tc := range []struct {
+		name  string
+		first model.Exit
+		want  jsonObj // the first exit's sockopt; nil for none
+	}{
+		{"Shadowsocks 2022", ssExit(2, 0), told},
+		{"an older Shadowsocks", model.Exit{ID: 2, Params: model.ExitParams{Protocol: model.ExitShadowsocks,
+			Host: "203.0.113.9", Port: 8388, Method: "aes-128-gcm", Secret: "k"}}, nil},
+		{"REALITY", realityExit(2, 0), nil},
+	} {
+		tc.first.Sockopt.SendRTT = true
+		out, err := BuildConfig([]model.Line{{ID: 2, Protocol: model.VLESSReality, Port: 444, Enabled: true, ExitID: 2, Reality: realityLine(2, 444).Reality}},
+			testClients, []model.Exit{tc.first}, Options{APIPort: 10085})
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		var cfg jsonObj
+		if err := json.Unmarshal(out, &cfg); err != nil {
+			t.Fatal(err)
+		}
+		stream, _ := outboundByTag(t, cfg, "via-2")["streamSettings"].(jsonObj)
+		got, ok := stream["sockopt"].(jsonObj)
+		if ok != (tc.want != nil) || ok && !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: sockopt = %v, want %v", tc.name, stream["sockopt"], tc.want)
+		}
+	}
+	// In a chain neither is: visitors do not leave for websites from the first, and this server does
+	// not dial the second.
+	first, second = ssExit(1, 2), ssExit(2, 0)
+	first.Sockopt.SendRTT, second.Sockopt.SendRTT = true, true
+	if out, err = BuildConfig(lines[:1], testClients, []model.Exit{first, second}, Options{APIPort: 10085}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(out), "customSockopt") {
+		t.Error("an exit in a chain is to be told how far away visitors are")
+	}
 
 	bad := realityExit(1, 0)
 	bad.Sockopt = model.ExitSockopt{Congestion: "vegas"}

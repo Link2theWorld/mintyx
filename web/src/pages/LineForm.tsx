@@ -24,7 +24,7 @@ const blockFields: Record<Block, readonly string[]> = {
   hysteria2: ["domain", "autoCert", "certFile", "keyFile", "obfsPassword"],
   naive: ["domain", "autoCert", "certFile", "keyFile", "cover"],
   forward: ["host", "port", "network", "sources"],
-  shadowsocks: ["method", "key"],
+  shadowsocks: ["method", "key", "matchRtt"],
   socks: [],
 };
 
@@ -93,10 +93,11 @@ interface ForwardValues {
 
 interface ShadowsocksValues {
   /** Server errors are put on fields by name (formPathFor). */
-  [field: string]: string | undefined;
+  [field: string]: string | boolean | undefined;
   method?: string;
   /** Empty for the key the line has, or one made on create. */
   key?: string;
+  matchRtt?: boolean;
 }
 
 interface FormValues {
@@ -184,7 +185,7 @@ type Shadowsocks = Extract<LineDraft, { protocol: "shadowsocks" }>["shadowsocks"
 /** The key is sent only when one was typed; the server keeps or makes one otherwise. */
 function buildShadowsocks(start: Shadowsocks, v: ShadowsocksValues): Shadowsocks {
   const key = v.key?.trim() ?? "";
-  return { method: (v.method ?? start.method) as Shadowsocks["method"], ...(key ? { key } : {}) };
+  return { method: (v.method ?? start.method) as Shadowsocks["method"], matchRtt: v.matchRtt ?? start.matchRtt, ...(key ? { key } : {}) };
 }
 
 function startBlockOf(l: Exclude<LineDraft, { protocol: "vless-reality" | "forward" | "shadowsocks" | "socks" }>): Record<string, unknown> {
@@ -303,13 +304,15 @@ export interface LineFormProps {
   onRegionChange?: (r: Region | "") => void;
   /** This server has no Caddy to serve Naive lines, so a new one would be refused. */
   naiveMissing?: boolean;
+  /** Why showing websites visitors' real latency has no effect on this server, or not a full one. */
+  rttTrouble?: MessageKey | null;
   /** Saves Naive line id with cover as its cover site, at once; without it the form never offers to. */
   onSetCover?: (id: number, cover: string) => Promise<void>;
   onSubmit: (line: LineDraft) => Promise<void>;
   onCancel: () => void;
 }
 
-export function LineForm({ mode, initial, naiveLines = [], onProtocolChange, region = "", onRegionChange, naiveMissing = false, onSetCover, onSubmit, onCancel }: LineFormProps) {
+export function LineForm({ mode, initial, naiveLines = [], onProtocolChange, region = "", onRegionChange, naiveMissing = false, rttTrouble = null, onSetCover, onSubmit, onCancel }: LineFormProps) {
   const { t } = useI18n();
   const { message } = App.useApp();
   const [form] = Form.useForm<FormValues>();
@@ -317,6 +320,7 @@ export function LineForm({ mode, initial, naiveLines = [], onProtocolChange, reg
   const protocol = initial.protocol;
   const xhttpSecurity = Form.useWatch(["xhttp", "security"], form) as string | undefined;
   const autoCert = Form.useWatch([protocol === "naive" ? "naive" : "hysteria2", "autoCert"], form) as boolean | undefined;
+  const matchRtt = Form.useWatch(["shadowsocks", "matchRtt"], form) as boolean | undefined;
   const required = [{ required: true, whitespace: true, message: t("auth.required") }];
 
   // A draft for another region arrives as a new `initial`; only its cover site may overwrite the form.
@@ -399,7 +403,7 @@ export function LineForm({ mode, initial, naiveLines = [], onProtocolChange, reg
   );
   const initialValues: FormValues = initial.protocol === "vless-reality" ? { ...initial, reality: realityValues(initial.reality) }
     : initial.protocol === "forward" ? { ...initial, forward: { ...initial.forward, port: initial.forward.port || null } }
-    : initial.protocol === "shadowsocks" ? { ...initial, shadowsocks: { method: initial.shadowsocks.method, key: "" } }
+    : initial.protocol === "shadowsocks" ? { ...initial, shadowsocks: { method: initial.shadowsocks.method, key: "", matchRtt: initial.shadowsocks.matchRtt } }
     : initial;
 
   return (
@@ -591,6 +595,10 @@ export function LineForm({ mode, initial, naiveLines = [], onProtocolChange, reg
           <Form.Item name={["shadowsocks", "key"]} label={<Optional k="lineForm.ss.key" />} extra={<Help k={mode === "edit" ? "lineForm.ss.keyHelpEdit" : "lineForm.ss.keyHelp"} />}>
             <Input.Password autoComplete="off" spellCheck={false} />
           </Form.Item>
+          <Form.Item name={["shadowsocks", "matchRtt"]} label={t("lineForm.ss.matchRtt")} valuePropName="checked" extra={<Help k="lineForm.ss.matchRttHelp" />}>
+            <Switch aria-label={t("lineForm.ss.matchRtt")} />
+          </Form.Item>
+          {matchRtt && rttTrouble && <Alert type="warning" showIcon style={{ marginTop: -8, marginBottom: 16 }} title={t(rttTrouble)} />}
         </>
       )}
 

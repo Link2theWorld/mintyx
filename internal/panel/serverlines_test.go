@@ -84,6 +84,50 @@ func TestShadowsocksLineKey(t *testing.T) {
 		http.StatusBadRequest, codeInvalid, "shadowsocks")
 }
 
+// Off unless asked for; a client from before the switch saves the line without it, which leaves it
+// as it was.
+func TestLineMatchesVisitorsDistance(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	w := f.do("POST", "/api/lines", ssLineBody("landing", 23456, model.SS2022AES128), withCookie(c))
+	expectStatus(t, w, http.StatusCreated)
+	line := decodeBody[lineDTO](t, w)
+	matches := func(want bool) {
+		t.Helper()
+		l, err := f.st.GetLine(t.Context(), line.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		listed := decodeBody[struct{ Lines []lineDTO }](t, f.do("GET", "/api/lines", nil, withCookie(c)))
+		if got := listed.Lines[0].Shadowsocks.MatchRTT; l.Shadowsocks.MatchRTT != want || got == nil || *got != want {
+			t.Errorf("stored %v, listed %v, want %v", l.Shadowsocks.MatchRTT, got, want)
+		}
+	}
+	matches(false)
+	body := ssLineBody("landing", 23456, model.SS2022AES128)
+	body["shadowsocks"].(map[string]any)["matchRtt"] = true
+	expectStatus(t, f.do("PUT", "/api/lines/"+itoa(line.ID), body, withCookie(c)), http.StatusOK)
+	matches(true)
+	if got := f.lastAudit(); got.Action != "line.update" || got.Detail != "websites see visitors' distance" {
+		t.Errorf("audit = %+v", got)
+	}
+	expectStatus(t, f.do("PUT", "/api/lines/"+itoa(line.ID), ssLineBody("landing", 23456, model.SS2022AES128), withCookie(c)), http.StatusOK)
+	matches(true)
+	body["shadowsocks"].(map[string]any)["matchRtt"] = false
+	expectStatus(t, f.do("PUT", "/api/lines/"+itoa(line.ID), body, withCookie(c)), http.StatusOK)
+	matches(false)
+	if got := f.lastAudit(); got.Action != "line.update" || got.Detail != "websites see this server's distance" {
+		t.Errorf("audit = %+v", got)
+	}
+
+	body = ssLineBody("another", 23457, model.SS2022AES128)
+	body["shadowsocks"].(map[string]any)["matchRtt"] = true
+	expectStatus(t, f.do("POST", "/api/lines", body, withCookie(c)), http.StatusCreated)
+	if got := f.lastAudit(); got.Detail != "shadowsocks port 23457, websites see visitors' distance" {
+		t.Errorf("audit = %+v", got)
+	}
+}
+
 func TestServerLineDrafts(t *testing.T) {
 	f := newFixture(t, nil)
 	c := f.setup()

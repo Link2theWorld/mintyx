@@ -27,6 +27,7 @@ import (
 	"github.com/Link2theWorld/mintyx/internal/engine"
 	"github.com/Link2theWorld/mintyx/internal/naive"
 	"github.com/Link2theWorld/mintyx/internal/panel"
+	"github.com/Link2theWorld/mintyx/internal/pathrtt"
 	"github.com/Link2theWorld/mintyx/internal/probe"
 	"github.com/Link2theWorld/mintyx/internal/store"
 	"github.com/Link2theWorld/mintyx/web"
@@ -261,6 +262,8 @@ func run() error {
 	}
 	eng.SetNaive(engine.NewSupervisor(caddyPath, filepath.Join(*dataDir, "caddy.json"),
 		engine.SupervisorOptions{Args: naive.RunArgs, Env: naive.Env(caddyDir)}), caddyPath, caddyDir)
+	distance := pathrtt.NewKeeper(logger)
+	eng.Distance = distance
 	defer eng.Stop()
 
 	var certs *certfile.Reloader
@@ -332,6 +335,7 @@ func run() error {
 			}
 		}
 	}()
+	go distance.Watch(ctx) // somebody setting up the network anew can take away what it has there
 
 	httpServer := &http.Server{
 		Addr:              *listen,

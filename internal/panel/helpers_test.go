@@ -47,6 +47,8 @@ type fakeEngine struct {
 	naive *NaiveStatus
 	// recentRestarts is the RecentRestarts Status reports for Xray.
 	recentRestarts int
+	// rtt is the RTT Status reports.
+	rtt RTTStatus
 }
 
 func (e *fakeEngine) Sync(ctx context.Context) error {
@@ -104,7 +106,7 @@ func (e *fakeEngine) Status(context.Context) EngineStatus {
 	if pid == 0 {
 		pid = 42
 	}
-	return EngineStatus{Running: true, PID: pid, Version: "25.1.1", BinaryFound: true, Naive: e.naive, RecentRestarts: e.recentRestarts}
+	return EngineStatus{Running: true, PID: pid, Version: "25.1.1", BinaryFound: true, Naive: e.naive, RTT: e.rtt, RecentRestarts: e.recentRestarts}
 }
 
 // withCaddy makes the engine report a Caddy for Naive lines; nil reports none.

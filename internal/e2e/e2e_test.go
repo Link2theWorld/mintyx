@@ -584,13 +584,16 @@ func TestXrayVersion(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Version: %v", err)
 	}
-	parts := strings.Split(v, ".")
+	parts := strings.Split(v.Number, ".")
 	for _, p := range parts {
 		if _, err := strconv.Atoi(p); err != nil || len(parts) != 3 {
-			t.Fatalf("Version = %q, want three numeric fields", v)
+			t.Fatalf("Version = %q, want three numeric fields", v.Number)
 		}
 	}
-	t.Logf("xray version %s", v)
+	if v.Build == "" || strings.ContainsAny(v.Build, "() ") {
+		t.Errorf("Build = %q, want the commit it was built from", v.Build)
+	}
+	t.Logf("xray version %s, build %s, Mintyx's own: %v", v.Number, v.Build, v.Own())
 }
 
 func TestVLESSReality(t *testing.T) {

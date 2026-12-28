@@ -5,12 +5,13 @@ import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
 import { api } from "../api/client";
 import { keys, useEngine, useEngineLogs, useStatus } from "../api/queries";
-import type { Engine, NaiveEngine } from "../api/schemas";
+import type { Engine, NaiveEngine, RttStatus } from "../api/schemas";
 import { PageHeader } from "../components/PageHeader";
 import { Polaroid, Sticker } from "../components/Paper";
 import { QueryState } from "../components/QueryState";
 import { useI18n } from "../i18n/I18nProvider";
 import { errorText } from "../lib/errors";
+import { lineRttTrouble } from "../lib/rtt";
 import { GuidesCard } from "../components/Guides";
 import { formatBytes, formatDateTime } from "../lib/format";
 import { SshPasswordWarning } from "./SshPasswordWarning";
@@ -43,6 +44,26 @@ function NaiveStatus({ n }: { n: NaiveEngine }) {
           </Typography.Text>
         )}
         {n.lastExit && !n.running && <Typography.Text code>{n.lastExit}</Typography.Text>}
+      </Flex>
+    </div>
+  );
+}
+
+/** What an enabled line asks for with matchRtt: whether the server does it, and for how many connections so far. */
+function MatchRtt({ e, r }: { e: Engine; r: RttStatus }) {
+  const { t } = useI18n();
+  const trouble = lineRttTrouble(e);
+  return (
+    <div>
+      <Typography.Text type="secondary">{t("lineForm.ss.matchRtt")}</Typography.Text>
+      <Flex vertical gap={4} style={{ marginTop: 4 }}>
+        <Badge status={trouble ? "warning" : "success"} text={trouble ? t(trouble) : t("overview.rttOn")} />
+        {r.interfaces.length > 0 && (
+          <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+            <span className="mono">{r.interfaces.join(" · ")}</span> · {t("overview.rttConnections", { n: r.connections })}
+          </Typography.Text>
+        )}
+        {r.detail && <Typography.Text code style={{ overflowWrap: "anywhere" }}>{r.detail}</Typography.Text>}
       </Flex>
     </div>
   );
@@ -105,6 +126,7 @@ function EngineCard() {
             )}
           </dl>
           {e.naive && <NaiveStatus n={e.naive} />}
+          {e.rtt?.wanted && <MatchRtt e={e} r={e.rtt} />}
         </Flex>
       )}
     </Card>

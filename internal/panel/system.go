@@ -25,6 +25,10 @@ func (s *Server) getEngine(w http.ResponseWriter, r *http.Request) {
 		"running": st.Running, "pid": st.PID, "startedAt": started, "lastExit": st.LastExit,
 		"restarts": st.Restarts, "recentRestarts": st.RecentRestarts, "version": st.Version,
 		"binaryFound": st.BinaryFound, "naive": nil,
+		"rtt": map[string]any{
+			"xray": st.RTT.Xray, "caddy": st.RTT.Caddy, "wanted": st.RTT.Wanted, "interfaces": nonNil(st.RTT.On),
+			"problem": st.RTT.Problem, "detail": st.RTT.Detail, "connections": st.RTT.Conns,
+		},
 	}
 	if n := st.Naive; n != nil {
 		var nStarted *time.Time

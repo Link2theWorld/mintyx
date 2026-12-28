@@ -98,6 +98,9 @@ const maxForwardSources = 64
 type shadowsocksDTO struct {
 	Method string `json:"method"`
 	Key    string `json:"key,omitempty"`
+	// MatchRTT is model.ShadowsocksParams.MatchRTT. A save that leaves it out keeps what the line
+	// had: clients from before it send the rest of the line back without it.
+	MatchRTT *bool `json:"matchRtt"`
 }
 
 // socksDTO has no fields yet; a SOCKS5 line sends {} so the shape matches the other protocols.
@@ -157,7 +160,7 @@ func lineToDTO(l model.Line) lineDTO {
 		f := l.Forward
 		d.Forward = &forwardDTO{Host: f.Host, Port: f.Port, Network: string(f.Network), Sources: nonNil(f.Sources)}
 	case l.Protocol == model.Shadowsocks && l.Shadowsocks != nil:
-		d.Shadowsocks = &shadowsocksDTO{Method: l.Shadowsocks.Method}
+		d.Shadowsocks = &shadowsocksDTO{Method: l.Shadowsocks.Method, MatchRTT: new(l.Shadowsocks.MatchRTT)}
 	case l.Protocol == model.SOCKS && l.SOCKS != nil:
 		d.SOCKS = &socksDTO{}
 	}
@@ -372,6 +375,12 @@ func buildShadowsocks(d *shadowsocksDTO, prev *model.Line) (model.ShadowsocksPar
 	if p.Method == "" {
 		p.Method = model.SS2022AES128
 	}
+	switch {
+	case d.MatchRTT != nil:
+		p.MatchRTT = *d.MatchRTT
+	case prev != nil && prev.Shadowsocks != nil:
+		p.MatchRTT = prev.Shadowsocks.MatchRTT
+	}
 	size := model.SSKeySize(p.Method)
 	if size == 0 {
 		return p, invalid("shadowsocks.method", fmt.Sprintf("method must be %s or %s", model.SS2022AES128, model.SS2022AES256))
@@ -459,6 +468,9 @@ func lineDetail(l model.Line) string {
 		if len(f.Sources) > 0 {
 			d += " from " + strings.Join(f.Sources, ", ")
 		}
+	}
+	if s := l.Shadowsocks; s != nil && s.MatchRTT {
+		d += ", websites see visitors' distance"
 	}
 	return d
 }
@@ -1208,8 +1220,14 @@ func (s *Server) replaceLine(r *http.Request, lines []model.Line, prev model.Lin
 		}
 	}
 	detail := ""
-	if l.Forward != nil && lineDetail(*l) != lineDetail(prev) {
+	switch now, was := l.Shadowsocks, prev.Shadowsocks; {
+	case l.Forward != nil && lineDetail(*l) != lineDetail(prev):
 		detail = lineDetail(*l)
+	case now != nil && was != nil && now.MatchRTT != was.MatchRTT:
+		detail = "websites see this server's distance"
+		if now.MatchRTT {
+			detail = "websites see visitors' distance"
+		}
 	}
 	s.audit(r, action, l.Name, detail)
 	if !slices.Equal(lineRules(prev), lineRules(*l)) {

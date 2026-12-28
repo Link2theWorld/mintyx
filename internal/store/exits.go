@@ -79,6 +79,7 @@ type exitSockoptJSON struct {
 	KeepAliveIdle     int    `json:"keep_alive_idle,omitempty"`
 	KeepAliveInterval int    `json:"keep_alive_interval,omitempty"`
 	Congestion        string `json:"congestion,omitempty"`
+	SendRTT           bool   `json:"send_rtt,omitempty"`
 }
 
 func encodeExitSockopt(o model.ExitSockopt) (string, error) {
@@ -86,7 +87,7 @@ func encodeExitSockopt(o model.ExitSockopt) (string, error) {
 		return "", nil
 	}
 	b, err := json.Marshal(exitSockoptJSON{TCPFastOpen: o.TCPFastOpen, KeepAliveIdle: o.KeepAliveIdle,
-		KeepAliveInterval: o.KeepAliveInterval, Congestion: o.Congestion})
+		KeepAliveInterval: o.KeepAliveInterval, Congestion: o.Congestion, SendRTT: o.SendRTT})
 	return string(b), err
 }
 
@@ -99,7 +100,7 @@ func decodeExitSockopt(raw string) (model.ExitSockopt, error) {
 		return model.ExitSockopt{}, fmt.Errorf("store: exit sockopt: %w", err)
 	}
 	return model.ExitSockopt{TCPFastOpen: j.TCPFastOpen, KeepAliveIdle: j.KeepAliveIdle,
-		KeepAliveInterval: j.KeepAliveInterval, Congestion: j.Congestion}, nil
+		KeepAliveInterval: j.KeepAliveInterval, Congestion: j.Congestion, SendRTT: j.SendRTT}, nil
 }
 
 func encodeExitParams(p model.ExitParams) (string, error) {

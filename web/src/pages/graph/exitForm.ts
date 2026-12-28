@@ -27,11 +27,12 @@ export interface ExitValues {
   soKeepAliveInterval: number | null;
   /** "" for the system's congestion control. */
   soCongestion: string;
+  soSendRtt: boolean;
 }
 
 export const wireGuardFields = ["wgPrivateKey", "wgPreSharedKey", "wgRemovePsk", "wgAddresses", "wgPeerPublicKey", "wgEndpoint", "wgReserved", "wgMtu", "wgKeepAlive"] as const;
 export const freedomFields = ["frInterface", "frSendThrough", "frDomainStrategy"] as const;
-export const sockoptFields = ["soFastOpen", "soKeepAliveIdle", "soKeepAliveInterval", "soCongestion"] as const;
+export const sockoptFields = ["soFastOpen", "soKeepAliveIdle", "soKeepAliveInterval", "soCongestion", "soSendRtt"] as const;
 
 /** Server error fields (API.md) to the form's. */
 export const serverFieldToForm: Record<string, keyof ExitValues> = {
@@ -41,6 +42,7 @@ export const serverFieldToForm: Record<string, keyof ExitValues> = {
   "wireguard.mtu": "wgMtu", "wireguard.keepAlive": "wgKeepAlive", wireguard: "wgPrivateKey",
   "freedom.interface": "frInterface", "freedom.sendThrough": "frSendThrough", "freedom.domainStrategy": "frDomainStrategy", freedom: "frInterface",
   "sockopt.keepAliveIdle": "soKeepAliveIdle", "sockopt.keepAliveInterval": "soKeepAliveInterval", "sockopt.congestion": "soCongestion",
+  "sockopt.sendRtt": "soSendRtt",
 };
 
 /** The form field a server error belongs on, or undefined for a form-wide one. */
@@ -85,6 +87,7 @@ export function exitValues(exit: Exit | null): ExitValues {
     soKeepAliveIdle: so?.keepAliveIdle ? so.keepAliveIdle : null,
     soKeepAliveInterval: so?.keepAliveInterval ? so.keepAliveInterval : null,
     soCongestion: so?.congestion ?? "",
+    soSendRtt: so?.sendRtt ?? false,
   };
 }
 
@@ -94,8 +97,11 @@ export function tcpTunable(kind: ExitKind, linkSummary: ExitSummary | undefined)
   return kind === "freedom" || linkSummary?.udp !== true;
 }
 
-function sockoptOf(v: ExitValues): ExitSockopt {
-  return { tcpFastOpen: v.soFastOpen, keepAliveIdle: v.soKeepAliveIdle ?? 0, keepAliveInterval: v.soKeepAliveInterval ?? 0, congestion: v.soCongestion };
+function sockoptOf(v: ExitValues, rtt: boolean): ExitSockopt {
+  return {
+    tcpFastOpen: v.soFastOpen, keepAliveIdle: v.soKeepAliveIdle ?? 0, keepAliveInterval: v.soKeepAliveInterval ?? 0, congestion: v.soCongestion,
+    sendRtt: rtt && v.soSendRtt,
+  };
 }
 
 /** Entries split on new lines, commas and spaces, blanks dropped. */
@@ -125,11 +131,12 @@ export function parseReserved(text: string): number[] | null {
 /**
  * What to send. A link, WireGuard, freedom or TCP options block goes only when the admin changed
  * that part (or the kind): sending it unchanged would rebuild the exit and restart Xray for nothing.
- * tcp says whether TCP options apply to the exit as it will be (see tcpTunable).
+ * tcp says whether TCP options apply to the exit as it will be (see tcpTunable), rtt whether it can
+ * be told how far away visitors are (see takesRtt).
  */
-export function toExitInput(v: ExitValues, kind: ExitKind, exit: Exit | null, touched: (fields: readonly (keyof ExitValues)[]) => boolean, tcp = kind !== "wireguard"): ExitInput {
+export function toExitInput(v: ExitValues, kind: ExitKind, exit: Exit | null, touched: (fields: readonly (keyof ExitValues)[]) => boolean, tcp = kind !== "wireguard", rtt = false): ExitInput {
   const base: ExitInput = { name: v.name.trim(), region: v.region };
-  if (tcp && touched(sockoptFields)) base.sockopt = sockoptOf(v);
+  if (tcp && touched(sockoptFields)) base.sockopt = sockoptOf(v, rtt);
   const sameKind = exit !== null && exitKind(exit.summary) === kind;
   if (kind === "link") {
     const link = v.link.trim();

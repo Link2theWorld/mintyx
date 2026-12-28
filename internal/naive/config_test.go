@@ -341,9 +341,15 @@ func TestParseVersion(t *testing.T) {
 	for out, want := range map[string]string{
 		"v2.11.7 h1:abc\n":             "2.11.7",
 		"v2.11.7 => ./caddy@(devel)\n": "2.11.7",
+		// build/caddy-naive since its second release.
+		"v2.11.7-mintyx2 v2.11.7 => ./caddy\n": "2.11.7-mintyx2",
 	} {
-		if got, err := ParseVersion([]byte(out)); err != nil || got != want {
+		got, err := ParseVersion([]byte(out))
+		if err != nil || got != want {
 			t.Errorf("ParseVersion(%q) = %q, %v", out, got, err)
+		}
+		if tells := TellsRTT(got); tells != strings.Contains(out, "mintyx") {
+			t.Errorf("TellsRTT(%q) = %v", got, tells)
 		}
 	}
 	if _, err := ParseVersion([]byte("Xray 26.1.1\n")); err == nil {

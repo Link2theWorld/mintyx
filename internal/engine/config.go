@@ -337,6 +337,12 @@ func setSockopt(out obj, key string, value any) {
 	sockopt[key] = value
 }
 
+// tripSwitch is the sockopt that turns on what Mintyx's own build of Xray-core adds (build/xray): on
+// a Shadowsocks 2022 outbound, telling the exit how far away visitors are; on a Shadowsocks 2022
+// inbound, marking connections to websites with it. Any other Xray takes it for an option of some
+// other operating system and passes over it.
+func tripSwitch() []any { return []any{obj{"system": "mintyx", "type": "trip"}} }
+
 func enabledLines(lines []model.Line) []model.Line {
 	var out []model.Line
 	for _, l := range lines {
@@ -479,6 +485,9 @@ func buildInbound(l model.Line, clients []model.Client) (obj, error) {
 		}
 		in["protocol"] = "shadowsocks"
 		in["settings"] = obj{"method": p.Method, "password": p.Key, "clients": users, "network": "tcp,udp"}
+		if p.MatchRTT {
+			setSockopt(in, "customSockopt", tripSwitch())
+		}
 	case model.SOCKS:
 		// Xray counts a SOCKS5 user's traffic under the user name, so that is the stats tag. With no
 		// accounts it turns every client away.

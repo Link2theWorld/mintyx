@@ -130,7 +130,7 @@ func TestExitSockoptSurvivesUpdates(t *testing.T) {
 	if err := s.CreateExit(ctx, e); err != nil {
 		t.Fatal(err)
 	}
-	e.Sockopt = model.ExitSockopt{TCPFastOpen: true}
+	e.Sockopt = model.ExitSockopt{TCPFastOpen: true, SendRTT: true}
 	if err := s.UpdateExit(ctx, e); err != nil {
 		t.Fatal(err)
 	}

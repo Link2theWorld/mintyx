@@ -17,6 +17,7 @@ import (
 	"github.com/Link2theWorld/mintyx/internal/model"
 	"github.com/Link2theWorld/mintyx/internal/naive"
 	"github.com/Link2theWorld/mintyx/internal/panel"
+	"github.com/Link2theWorld/mintyx/internal/pathrtt"
 	"github.com/Link2theWorld/mintyx/internal/quota"
 	"github.com/Link2theWorld/mintyx/internal/store"
 )
@@ -50,7 +51,9 @@ type Engine struct {
 	mu      sync.Mutex
 	applied []byte
 	started bool
-	version string
+	// version is that of the Xray started at versionOf: the file may be another by now.
+	version   engine.Release
+	versionOf time.Time
 	// trafficDebt holds restart batches until they can be stored, each with the time it was read.
 	trafficDebt []trafficBatch
 	// naive runs Caddy for Naive lines; nil until SetNaive.
@@ -58,6 +61,15 @@ type Engine struct {
 	// Attacks, when set, is told whether a REALITY line hands connections to a Naive line, whose
 	// visitors it must then not take for probes.
 	Attacks *attack.Collector
+	// Distance, when set, does the kernel's part of ShadowsocksParams.MatchRTT.
+	Distance Distance
+}
+
+// Distance keeps what websites can time about a connection in step with how far away its visitor
+// is; it is a pathrtt.Keeper.
+type Distance interface {
+	Want(on bool)
+	Status() pathrtt.Status
 }
 
 func NewEngine(st *store.Store, proc Process, bin string, opt engine.Options, logger *slog.Logger) *Engine {
@@ -74,7 +86,8 @@ func NewEngine(st *store.Store, proc Process, bin string, opt engine.Options, lo
 // before it is applied, and a config one of them refuses would crash-loop it, so that one keeps
 // running as it was. The other still takes its change: a visitor switched off must lose the
 // Xray lines even while, say, a Naive line's certificate is missing. Xray goes first: Caddy
-// hands Naive traffic to it.
+// hands Naive traffic to it. What the kernel does for Xray's connections is there before Xray
+// starts to count on it, and until it has stopped.
 func (e *Engine) Sync(ctx context.Context) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -99,10 +112,16 @@ func (e *Engine) Sync(ctx context.Context) error {
 			naiveChanged = false
 		}
 	}
+	if e.Distance != nil && b.matchesRTT {
+		e.Distance.Want(true)
+	}
 	if xrayChanged {
 		if err := e.applyXray(ctx, b.xray); err != nil {
 			xrayErr = err
 		}
+	}
+	if e.Distance != nil && !b.matchesRTT && xrayErr == nil {
+		e.Distance.Want(false)
 	}
 	if naiveChanged {
 		if err := e.naive.apply(ctx, b.naive, b.naiveCerts); err != nil {
@@ -163,6 +182,8 @@ type built struct {
 	naiveCerts string
 	// frontsNaive is whether an enabled REALITY line's target is a Naive line.
 	frontsNaive bool
+	// matchesRTT is whether an enabled line has ShadowsocksParams.MatchRTT on.
+	matchesRTT bool
 }
 
 // build makes the configs from the store; callers hold e.mu.
@@ -203,6 +224,9 @@ func (e *Engine) build(ctx context.Context) (built, error) {
 	for _, l := range lines {
 		if l.Enabled && l.Protocol == model.VLESSReality && l.Reality != nil && l.Reality.TargetLineID != 0 {
 			b.frontsNaive = true
+		}
+		if l.Enabled && l.Protocol == model.Shadowsocks && l.Shadowsocks != nil && l.Shadowsocks.MatchRTT {
+			b.matchesRTT = true
 		}
 	}
 	if b.xray, err = engine.BuildConfig(lines, clients, exits, opt); err != nil {
@@ -269,6 +293,9 @@ func (e *Engine) Stop() {
 		e.started = false
 	} else if err := e.flushTraffic(context.Background()); err != nil && e.Logger != nil {
 		e.Logger.Warn("pending traffic was not saved before shutdown", "error", err)
+	}
+	if e.Distance != nil {
+		e.Distance.Want(false)
 	}
 }
 
@@ -374,9 +401,9 @@ func (e *Engine) Status(ctx context.Context) panel.EngineStatus {
 	st := e.Proc.Status()
 
 	e.mu.Lock()
-	if e.version == "" && lookErr == nil {
+	if lookErr == nil && (e.version.Number == "" || !st.StartedAt.Equal(e.versionOf)) {
 		if v, err := engine.Version(ctx, e.Bin); err == nil {
-			e.version = v
+			e.version, e.versionOf = v, st.StartedAt
 		}
 	}
 	version := e.version
@@ -385,6 +412,7 @@ func (e *Engine) Status(ctx context.Context) panel.EngineStatus {
 		ns := e.naive.status(ctx)
 		naive = &ns
 	}
+	distance := e.Distance
 	e.mu.Unlock()
 
 	return panel.EngineStatus{
@@ -393,12 +421,36 @@ func (e *Engine) Status(ctx context.Context) panel.EngineStatus {
 		StartedAt:   st.StartedAt,
 		LastExit:    st.LastExit,
 		Restarts:    st.Restarts,
-		Version:     version,
+		Version:     version.Number,
 		BinaryFound: lookErr == nil,
 		Naive:       naive,
+		RTT:         rttStatus(version, naive, distance),
 
 		RecentRestarts: st.RecentRestarts,
 	}
+}
+
+func rttStatus(xray engine.Release, caddy *panel.NaiveStatus, d Distance) panel.RTTStatus {
+	s := panel.RTTStatus{Xray: xray.Own(), Caddy: caddy != nil && naive.TellsRTT(caddy.Version)}
+	if d == nil {
+		return s
+	}
+	on := d.Status()
+	s.Wanted, s.On, s.Conns = on.Wanted, on.On, on.Conns
+	if on.Err != nil {
+		s.Detail = on.Err.Error()
+		switch {
+		case errors.Is(on.Err, pathrtt.ErrUnsupported):
+			s.Problem = panel.RTTUnsupported
+		case errors.Is(on.Err, pathrtt.ErrConflict):
+			s.Problem = panel.RTTConflict
+		case errors.Is(on.Err, pathrtt.ErrInterface):
+			s.Problem = panel.RTTInterface
+		default:
+			s.Problem = panel.RTTRefused
+		}
+	}
+	return s
 }
 
 // Logs returns Xray's recent output, then Caddy's, each of Caddy's lines marked as such.

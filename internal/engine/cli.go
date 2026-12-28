@@ -63,23 +63,45 @@ func Validate(ctx context.Context, binPath string, env []string, config []byte) 
 	return fmt.Errorf("run %s -test: %w", binPath, err)
 }
 
-// Version runs `xray version` and returns the version number, e.g. "26.3.27".
-func Version(ctx context.Context, binPath string) (string, error) {
+// Release is what an Xray says it is.
+type Release struct {
+	// Number is the version, e.g. "26.3.27".
+	Number string
+	// Build names what it was built from: a commit for an official one, e.g. "1c2b3a4". Mintyx's own
+	// (build/xray) adds OwnBuild and which of them it is, "1c2b3a4-mintyx1".
+	Build string
+}
+
+// OwnBuild is in the Build of an Xray that Mintyx builds itself.
+const OwnBuild = "-mintyx"
+
+// Own reports whether it is one Mintyx builds itself, which tells an exit how far away visitors
+// are, and marks connections with it (model.ExitSockopt.SendRTT, model.ShadowsocksParams.MatchRTT).
+func (r Release) Own() bool { return strings.Contains(r.Build, OwnBuild) }
+
+// Version runs `xray version` and returns what it says.
+func Version(ctx context.Context, binPath string) (Release, error) {
 	out, err := exec.CommandContext(ctx, binPath, "version").Output()
 	if err != nil {
-		return "", fmt.Errorf("run %s version: %w", binPath, err)
+		return Release{}, fmt.Errorf("run %s version: %w", binPath, err)
 	}
 	return ParseVersion(out)
 }
 
-// ParseVersion extracts the version from the first line of `xray version`, "Xray 26.3.27 (Xray, ...) ...".
-func ParseVersion(out []byte) (string, error) {
+// ParseVersion reads the first line of `xray version`, "Xray 26.3.27 (Xray, ...) 1c2b3a4 (go1.26.1 linux/amd64)".
+func ParseVersion(out []byte) (Release, error) {
 	first, _, _ := strings.Cut(string(out), "\n")
 	fields := strings.Fields(first)
 	if len(fields) < 2 || fields[0] != "Xray" {
-		return "", fmt.Errorf("unrecognised xray version output %q", first)
+		return Release{}, fmt.Errorf("unrecognised xray version output %q", first)
 	}
-	return strings.TrimPrefix(fields[1], "v"), nil
+	r := Release{Number: strings.TrimPrefix(fields[1], "v")}
+	if _, rest, ok := strings.Cut(first, ")"); ok {
+		if after := strings.Fields(rest); len(after) > 0 && !strings.HasPrefix(after[0], "(") {
+			r.Build = after[0]
+		}
+	}
+	return r, nil
 }
 
 // QueryTraffic reads and resets every per-user counter through `xray api statsquery`, keyed by stats tag.

@@ -102,6 +102,13 @@ func Version(ctx context.Context, binPath string) (string, error) {
 	return ParseVersion(out)
 }
 
+// OwnBuild is in the version of a Caddy from build/caddy-naive that tells Xray how far away the
+// visitors of Naive lines are, which only the Caddy they connect to can measure.
+const OwnBuild = "-mintyx"
+
+// TellsRTT reports whether the Caddy of this version tells Xray that.
+func TellsRTT(version string) bool { return strings.Contains(version, OwnBuild) }
+
 // ParseVersion reads the first field of `caddy version`, "v2.11.7 h1:...".
 func ParseVersion(out []byte) (string, error) {
 	first, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")

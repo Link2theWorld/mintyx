@@ -9,7 +9,7 @@ const now = Date.now();
 const iso = (offsetMs: number) => new Date(now + offsetMs).toISOString();
 const DAY = 86_400_000;
 const GB = 1024 ** 3;
-const noSockopt = { tcpFastOpen: false, keepAliveIdle: 0, keepAliveInterval: 0, congestion: "" };
+const noSockopt = { tcpFastOpen: false, keepAliveIdle: 0, keepAliveInterval: 0, congestion: "", sendRtt: false };
 
 /** Fills nextResetAt the way the panel does, close enough for a mock (local midnight). */
 function withCycle(c: Json): Json {
@@ -172,7 +172,9 @@ const networks = (l: Json): string[] => l.protocol === "shadowsocks" ? ["tcp", "
 const portTaken = (b: Json, exceptId?: number) =>
   state.lines.some((l) => l.port === b.port && networks(l).some((n) => networks(b).includes(n)) && l.id !== exceptId);
 // Like the panel: the Shadowsocks server key is never sent back, and kept while the method stays.
-const withoutKey = (l: Json): Json => forServers(l.protocol) && l.shadowsocks ? { ...l, shadowsocks: { method: (l.shadowsocks as Json).method } } : l;
+const withoutKey = (l: Json): Json => forServers(l.protocol) && l.shadowsocks ? { ...l, shadowsocks: { method: (l.shadowsocks as Json).method, matchRtt: (l.shadowsocks as Json).matchRtt ?? false } } : l;
+// An ss:// link says its method in base64: ss://base64(method:key)@host:port.
+const ssMethod = (link: string) => Buffer.from(/^ss:\/\/([^@]+)@/.exec(link)?.[1] ?? "", "base64url").toString().split(":")[0] ?? "";
 // Like the panel: a forward line may not open this server's own loopback.
 const loopback = (host: unknown) => typeof host === "string" && /^(127\.|::1$|\[::1\]$|0\.0\.0\.0$|::$|localhost$)/i.test(host.trim());
 
@@ -199,7 +201,7 @@ function draft(protocol: string, site: string): Json {
   if (protocol === "vless-xhttp") return { ...base, xhttp: { path: "/x" + Math.random().toString(16).slice(2, 8), domain: "", security: "tls", certFile: "", keyFile: "" } };
   if (protocol === "hysteria2") return { ...base, hysteria2: { domain: "", certFile: "", keyFile: "", obfsPassword: "" } };
   if (protocol === "forward") return { ...base, name: `Forward ${String(port)}`, forward: { host: "", port: 0, network: "tcp", sources: [] } };
-  if (protocol === "shadowsocks") return { ...base, name: `SS2022 ${String(port)}`, shadowsocks: { method: "2022-blake3-aes-128-gcm" } };
+  if (protocol === "shadowsocks") return { ...base, name: `SS2022 ${String(port)}`, shadowsocks: { method: "2022-blake3-aes-128-gcm", matchRtt: false } };
   if (protocol === "socks") return { ...base, name: `SOCKS5 ${String(port)}`, socks: {} };
   const shortId = Math.random().toString(16).slice(2, 10);
   return { ...base, reality: { publicKey: "", shortId, serverName: site, shortIds: [shortId], serverNames: [site], target: site + ":443" } };
@@ -375,7 +377,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       const hy = m[1] !== "vless";
       const xhttp = link.includes("type=xhttp");
       const r = { id: state.nextId++, name: (typeof b.name === "string" && b.name.trim()) || decodeURIComponent(link.split("#")[1] ?? "") || `${hy ? "HYSTERIA2" : "VLESS"} ${String(m[2])}`, createdAt: new Date().toISOString(),
-        summary: { protocol: hy ? "hysteria2" : "vless", host: m[2], port: Number(m[3]), network: hy ? "" : xhttp ? "xhttp" : "raw", security: hy || xhttp ? "tls" : "reality", serverName: "", flow: "", method: "", auth: false, obfs: link.includes("obfs="), pinned: false, plaintext: false, udp: hy } };
+        summary: { protocol: hy ? "hysteria2" : "vless", host: m[2], port: Number(m[3]), network: hy ? "" : xhttp ? "xhttp" : "raw", security: hy || xhttp ? "tls" : "reality", serverName: "", flow: "", method: ssMethod(link), auth: false, obfs: link.includes("obfs="), pinned: false, plaintext: false, udp: hy } };
       list.push(r);
       return send(res, 201, r);
     }
@@ -451,7 +453,9 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   }
 
   if (path === "/api/engine" && method === "GET") {
-    return send(res, 200, { running: true, pid: 48213, startedAt: iso(-26 * 3_600_000), lastExit: "exit status 2: config reload failed", restarts: 1, recentRestarts: 0, version: "Xray 26.1.0", binaryFound: true });
+    return send(res, 200, { running: true, pid: 48213, startedAt: iso(-26 * 3_600_000), lastExit: "exit status 2: config reload failed", restarts: 1, recentRestarts: 0, version: "26.11.9", binaryFound: true,
+      naive: { running: false, pid: 0, startedAt: null, lastExit: "", restarts: 0, recentRestarts: 0, version: "2.11.7-mintyx2", binaryFound: true },
+      rtt: { xray: true, caddy: true, wanted: state.lines.some((l) => l.enabled && (l.shadowsocks as Json | undefined)?.matchRtt === true), interfaces: ["eth0"], problem: "", detail: "", connections: 1284 } });
   }
   if (path === "/api/engine/restart") return send(res, 204);
   if (path === "/api/engine/logs") {
@@ -474,7 +478,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     if (!m) return fail(res, 400, "invalid", "unsupported link", "link.scheme");
     const proto = m[1] === "ss" ? "shadowsocks" : m[1] === "hy2" ? "hysteria2" : m[1]?.startsWith("socks") ? "socks" : m[1];
     const name = decodeURIComponent(link.split("#")[1] ?? "");
-    return send(res, 200, { name, summary: { protocol: proto, host: m[2], port: Number(m[3]), network: proto === "vless" || proto === "trojan" ? "raw" : "", security: link.includes("security=reality") ? "reality" : proto === "hysteria2" || proto === "trojan" || link.includes("security=tls") ? "tls" : "none", serverName: "", flow: "", method: "", auth: false, obfs: link.includes("obfs="), pinned: false, plaintext: proto === "socks", udp: proto === "hysteria2" } });
+    return send(res, 200, { name, summary: { protocol: proto, host: m[2], port: Number(m[3]), network: proto === "vless" || proto === "trojan" ? "raw" : "", security: link.includes("security=reality") ? "reality" : proto === "hysteria2" || proto === "trojan" || link.includes("security=tls") ? "tls" : "none", serverName: "", flow: "", method: ssMethod(link), auth: false, obfs: link.includes("obfs="), pinned: false, plaintext: proto === "socks", udp: proto === "hysteria2" } });
   }
   if (path === "/api/exits" && method === "POST") {
     const b = await readBody(req);
@@ -492,7 +496,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     const link = typeof b.link === "string" ? b.link : "";
     const host = /@([^:/?#]+):(\d+)/.exec(link);
     const e = { id: state.nextId++, name: (typeof b.name === "string" && b.name) || decodeURIComponent(link.split("#")[1] ?? "") || "出口", region: typeof b.region === "string" ? b.region : "", nextId: null, createdAt: new Date().toISOString(),
-      summary: { protocol: link.startsWith("ss") ? "shadowsocks" : link.startsWith("hy") ? "hysteria2" : link.startsWith("trojan") ? "trojan" : link.startsWith("socks") ? "socks" : "vless", host: host?.[1] ?? "203.0.113.99", port: Number(host?.[2] ?? 443), network: "", security: "tls", serverName: "", flow: "", method: "", auth: false, obfs: false, pinned: false, plaintext: false, udp: link.startsWith("hy") },
+      summary: { protocol: link.startsWith("ss") ? "shadowsocks" : link.startsWith("hy") ? "hysteria2" : link.startsWith("trojan") ? "trojan" : link.startsWith("socks") ? "socks" : "vless", host: host?.[1] ?? "203.0.113.99", port: Number(host?.[2] ?? 443), network: "", security: "tls", serverName: "", flow: "", method: ssMethod(link), auth: false, obfs: false, pinned: false, plaintext: false, udp: link.startsWith("hy") },
       sockopt: (b.sockopt as Json | undefined) ?? noSockopt };
     state.exits.push(e);
     return send(res, 201, e);
