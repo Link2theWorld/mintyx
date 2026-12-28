@@ -26,10 +26,10 @@ index ec13e91..990f2c2 100644
  		for k, v := range r.Header {
 diff --git a/visitor.go b/visitor.go
 new file mode 100644
-index 0000000..0a51446
+index 0000000..809ff31
 --- /dev/null
 +++ b/visitor.go
-@@ -0,0 +1,103 @@
+@@ -0,0 +1,145 @@
 +package forwardproxy
 +
 +// This file is not part of forwardproxy: Mintyx adds it, under forwardproxy's licence, Apache-2.0.
@@ -53,12 +53,55 @@ index 0000000..0a51446
 +	visitorKey struct{} // what describe says of it, in the context the upstream is dialed in
 +)
 +
++// visitorConn is the connection a visitor came on, or was brought on, and how what came on it begins.
++type visitorConn struct {
++	*net.TCPConn
++	begins [helloRandomAt + helloRandomLen]byte
++	n      int
++}
++
++// A TLS connection begins with the header of a record (5), that of the hello in it (4), a version (2)
++// and the random number (32).
++const (
++	helloRandomAt  = 5 + 4 + 2
++	helloRandomLen = 32
++)
++
++func (c *visitorConn) Read(b []byte) (int, error) {
++	n, err := c.TCPConn.Read(b)
++	if c.n < len(c.begins) {
++		c.n += copy(c.begins[c.n:], b[:n])
++	}
++	return n, err
++}
++
++// visitorListener accepts visitorConns.
++type visitorListener struct{ net.Listener }
++
++func (l visitorListener) Accept() (net.Conn, error) {
++	c, err := l.Listener.Accept()
++	if tcp, ok := c.(*net.TCPConn); ok {
++		return &visitorConn{TCPConn: tcp}, err
++	}
++	return c, err
++}
++
++type visitorWrapper struct{}
++
++func (visitorWrapper) WrapListener(l net.Listener) net.Listener {
++	if _, ok := l.(visitorListener); ok { // another forward_proxy on this server did
++		return l
++	}
++	return visitorListener{l}
++}
++
 +// keepConns has the server being provisioned put each connection in the context of its requests.
 +func keepConns(ctx caddy.Context) {
 +	srv, ok := ctx.Value(caddyhttp.ServerCtxKey).(*caddyhttp.Server)
 +	if !ok {
 +		return
 +	}
++	srv.RegisterListenerWrapper(visitorWrapper{}) // which listener.patch adds to Caddy
 +	srv.RegisterConnContext(func(ctx context.Context, c net.Conn) context.Context {
 +		if ctx.Value(connKey{}) != nil { // another forward_proxy on this server did
 +			return ctx
@@ -74,8 +117,8 @@ index 0000000..0a51446
 +	if t, ok := c.(interface{ NetConn() net.Conn }); ok { // *tls.Conn
 +		c = t.NetConn()
 +	}
-+	if tcp, ok := c.(*net.TCPConn); ok {
-+		return context.WithValue(ctx, visitorKey{}, describe(tcp))
++	if visitor, ok := c.(*visitorConn); ok {
++		return context.WithValue(ctx, visitorKey{}, describe(visitor))
 +	}
 +	return ctx
 +}
@@ -115,18 +158,17 @@ index 0000000..0a51446
 +
 +// describe tells of a visitor in SOCKS methods RFC 1928 leaves to private use, which a server that
 +// does not know them passes over: each byte as 0x80 and its upper half, then 0x90 and its lower half.
-+// The bytes are the visitor's address (16) and port (2), the port here they connected to (2), then the
-+// round trip to them in microseconds (4). Xray reads this in transport/internet/trip.go, GreetedTrip.
-+func describe(visitor *net.TCPConn) []byte {
++// The bytes are the visitor's address (16), the round trip to them in microseconds (4), and the random
++// number in their TLS hello (32), by which Xray knows them if they came through its REALITY: the rest
++// is of whoever brought them here then. Xray reads this in transport/internet/trip.go, GreetedTrip.
++func describe(visitor *visitorConn) []byte {
 +	from, _ := visitor.RemoteAddr().(*net.TCPAddr)
-+	to, _ := visitor.LocalAddr().(*net.TCPAddr)
-+	if from == nil || to == nil || from.IP.To16() == nil {
++	if from == nil || from.IP.To16() == nil {
 +		return nil
 +	}
-+	b := append(make([]byte, 0, 24), from.IP.To16()...)
-+	b = binary.BigEndian.AppendUint16(b, uint16(from.Port))
-+	b = binary.BigEndian.AppendUint16(b, uint16(to.Port))
-+	b = binary.BigEndian.AppendUint32(b, uint32(min(tcpTrip(visitor), time.Minute).Microseconds()))
++	b := append(make([]byte, 0, 52), from.IP.To16()...)
++	b = binary.BigEndian.AppendUint32(b, uint32(min(tcpTrip(visitor.TCPConn), time.Minute).Microseconds()))
++	b = append(b, visitor.begins[helloRandomAt:]...)
 +	methods := make([]byte, 0, 2*len(b))
 +	for _, c := range b {
 +		methods = append(methods, 0x80|c>>4, 0x90|c&0x0f)
@@ -191,10 +233,10 @@ index 0000000..bdcaa9f
 +func tcpTrip(*net.TCPConn) time.Duration { return 0 }
 diff --git a/visitor_test.go b/visitor_test.go
 new file mode 100644
-index 0000000..c682fe5
+index 0000000..0620e33
 --- /dev/null
 +++ b/visitor_test.go
-@@ -0,0 +1,94 @@
+@@ -0,0 +1,108 @@
 +package forwardproxy
 +
 +// Mintyx's, like visitor.go.
@@ -223,11 +265,26 @@ index 0000000..c682fe5
 +		t.Fatal(err)
 +	}
 +	defer visitor.Close()
-+	accepted, err := upstream.Accept()
++	once := visitorWrapper{}.WrapListener(upstream)
++	if twice := (visitorWrapper{}).WrapListener(once); twice != once {
++		t.Error("two forward_proxys on a server wrap its connections twice")
++	}
++	accepted, err := once.Accept()
 +	if err != nil {
 +		t.Fatal(err)
 +	}
 +	defer accepted.Close()
++	hello := make([]byte, 500)
++	for i := range hello {
++		hello[i] = byte(i)
++	}
++	for _, part := range [][]byte{hello[:4], hello[4:30], hello[30:]} { // it may come in pieces
++		visitor.Write(part)
++		got := make([]byte, len(part))
++		if _, err := io.ReadFull(accepted, got); err != nil || !bytes.Equal(got, part) {
++			t.Fatalf("read %x, %v", got, err)
++		}
++	}
 +
 +	d, err := proxy.SOCKS5("tcp", upstream.Addr().String(), &proxy.Auth{User: "u", Password: "p"}, visitorDialer{&net.Dialer{}})
 +	if err != nil {
@@ -239,7 +296,7 @@ index 0000000..c682fe5
 +		ctx   context.Context
 +		extra int
 +	}{
-+		{"known", withVisitor(context.Background(), r.WithContext(context.WithValue(r.Context(), connKey{}, accepted))), 48},
++		{"known", withVisitor(context.Background(), r.WithContext(context.WithValue(r.Context(), connKey{}, accepted))), 104},
 +		{"unknown", withVisitor(context.Background(), r), 0},
 +	} {
 +		greeting := make(chan []byte, 1)
@@ -283,9 +340,8 @@ index 0000000..c682fe5
 +			}
 +			said = append(said, got[i]<<4|got[i+1]&15)
 +		}
-+		from, to := visitor.LocalAddr().(*net.TCPAddr), visitor.RemoteAddr().(*net.TCPAddr)
-+		if !net.IP(said[:16]).Equal(from.IP) || int(said[16])<<8|int(said[17]) != from.Port || int(said[18])<<8|int(said[19]) != to.Port {
-+			t.Errorf("described %x, want %v to %v", said, from, to)
++		if from := visitor.LocalAddr().(*net.TCPAddr); !net.IP(said[:16]).Equal(from.IP) || !bytes.Equal(said[20:], hello[11:43]) {
++			t.Errorf("described %x, want %v and %x", said, from, hello[11:43])
 +		}
 +	}
 +}

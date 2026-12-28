@@ -1,6 +1,6 @@
 # Builds caddy-naive (build/caddy-naive), the Caddy that serves Naive lines, checks that the build
 # gives the bytes in build/caddy-naive/SHA256SUMS, which the deployer pins, and runs the tests of its
-# patch. On a caddy-naive-v* tag it publishes the binaries as a release of their own, which the
+# patches. On a caddy-naive-v* tag it publishes the binaries as a release of their own, which the
 # deployer downloads. Push the tag named by CaddyNaiveTag in internal/deploy/caddy.go once that commit
 # is on main; the panel's own v* releases are not affected.
 name: caddy-naive
@@ -75,8 +75,9 @@ jobs:
 
           It is built reproducibly by `build/caddy-naive/build.sh` from pinned sources: Caddy with
           the fork's read-idle-timeout patch, and klzgrad/forwardproxy with Mintyx's `visitor.patch`,
-          which tells the Xray on the same server how far away a visitor is. Running that script
-          gives the same bytes as `SHA256SUMS`. Caddy and forwardproxy are Apache-2.0; their
+          which tells the Xray on the same server how far away a visitor is; Mintyx's `listener.patch`
+          lets it see connections before Caddy does. Running that script gives the same bytes as
+          `SHA256SUMS`. Caddy and forwardproxy are Apache-2.0; their
           licences are attached.
           EOF
           gh release create "$GITHUB_REF_NAME" dist/* \

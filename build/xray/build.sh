@@ -18,7 +18,7 @@ cd "$(dirname "$0")"
 version=26.11.9
 source=v1.260327.1-0.20261109052709-676eaf66f8f0
 source_sum=h1:p2uoadP+ulClbJ9dn+QioF2SfBqRly6VoKJosHqwcRo=
-build=676eaf6-mintyx2
+build=676eaf6-mintyx3
 
 export GOTOOLCHAIN=go1.27.4 CGO_ENABLED=0 GOWORK=off GOFLAGS=
 

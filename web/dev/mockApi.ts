@@ -454,7 +454,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
 
   if (path === "/api/engine" && method === "GET") {
     return send(res, 200, { running: true, pid: 48213, startedAt: iso(-26 * 3_600_000), lastExit: "exit status 2: config reload failed", restarts: 1, recentRestarts: 0, version: "26.11.9", binaryFound: true,
-      naive: { running: false, pid: 0, startedAt: null, lastExit: "", restarts: 0, recentRestarts: 0, version: "2.11.7-mintyx2", binaryFound: true },
+      naive: { running: false, pid: 0, startedAt: null, lastExit: "", restarts: 0, recentRestarts: 0, version: "2.11.7-mintyx3", binaryFound: true },
       rtt: { xray: true, caddy: true, wanted: state.lines.some((l) => l.enabled && (l.shadowsocks as Json | undefined)?.matchRtt === true), interfaces: ["eth0"], problem: "", detail: "", connections: 1284 } });
   }
   if (path === "/api/engine/restart") return send(res, 204);

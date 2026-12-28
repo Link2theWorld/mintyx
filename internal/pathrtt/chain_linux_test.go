@@ -117,7 +117,8 @@ func (l *lab) config(name string, v any) string {
 
 // serveChain runs the servers for real: Xray, and Caddy for a Naive line, with the configs the panel
 // makes for them. line is what the visitor connects to: "reality", "naive", or "naive behind reality";
-// "reality, two relays" has another server between the first and the last.
+// "naive behind reality and a proxy" has a program of somebody else's between the two, and
+// "reality, two relays" another server between the first and the last.
 // old says which of them is from before this: "exit", "relay" or "caddy", "" for none.
 func (l *lab) serveChain(line, old string) {
 	t := l.t
@@ -186,6 +187,11 @@ func (l *lab) serveChain(line, old string) {
 		caddy.Port = 8443
 		front.Reality.Target, front.Reality.TargetLineID = "", caddy.ID
 		lines = []model.Line{front, caddy}
+	case "naive behind reality and a proxy":
+		caddy.Listen, caddy.Port = "127.0.0.1", 8443
+		front.Reality.Target = "127.0.0.1:8444"
+		l.passOn(l.relay, front.Reality.Target, "127.0.0.1:8443")
+		lines = []model.Line{front, caddy}
 	default:
 		t.Fatalf("no line %q", line)
 	}
@@ -239,6 +245,43 @@ func (l *lab) serveChain(line, old string) {
 		}
 		return c, nil
 	}
+}
+
+// passOn is a proxy on one of the machines that sorts TLS connections by the name in their hello, as
+// HAProxy can: it waits for that before it connects, and changes nothing.
+func (l *lab) passOn(ns netns.NsHandle, from, to string) {
+	l.t.Helper()
+	ln := l.listen(ns, from)
+	pass := func(in net.Conn) {
+		defer in.Close()
+		hello := make([]byte, 16<<10)
+		n, err := in.Read(hello)
+		if err != nil {
+			return
+		}
+		out, err := l.dial(ns, to, 0)
+		if err != nil {
+			return
+		}
+		defer out.Close()
+		if _, err := out.Write(hello[:n]); err != nil {
+			return
+		}
+		go func() {
+			_, _ = io.Copy(out, in)
+			_ = out.(*net.TCPConn).CloseWrite()
+		}()
+		_, _ = io.Copy(in, out)
+	}
+	go func() {
+		for {
+			in, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go pass(in)
+		}
+	}()
 }
 
 // lineCert is a certificate for the Naive line, as files for Caddy and a pool for the visitor.

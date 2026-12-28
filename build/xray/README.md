@@ -47,7 +47,7 @@ address; the key is random and never leaves the relay's memory.
 |---|---|
 | `transport/internet/trip*.go` | new: measuring, keeping the measure steady, the padding, the mark |
 | `transport/internet/system_dialer.go` | marks a connection to a website before its first packet |
-| `transport/internet/reality/` | remembers which visitor REALITY handed on to a website on the same server, for Naive lines behind REALITY |
+| `transport/internet/reality/` | remembers the visitors REALITY hands on to its target, by the random number in their TLS hello, for Naive lines behind REALITY |
 | `proxy/shadowsocks_2022/` | writes the padding, reads it, and passes on what it says |
 | `proxy/socks/` | reads the visitor that Mintyx's Caddy (`../caddy-naive/visitor.patch`) describes in the SOCKS greeting; from this very server only |
 | `proxy/freedom/freedom.go` | keeps open connections in step when the visitor's distance changes |
@@ -61,6 +61,11 @@ The switch is a socket option other builds pass over:
 On a Shadowsocks 2022 outbound it tells the next server; on a Shadowsocks 2022 inbound it marks what
 goes from there to `freedom`. The panel writes it for exits with `sockopt.sendRtt` and lines with
 `shadowsocks.matchRtt`.
+
+A visitor of a Naive line behind REALITY has their TCP connection with Xray, while Caddy is who learns
+where they want to go. Caddy tells Xray the random number in their hello, and Xray knows whose it is.
+That works with another program in between, such as HAProxy going by the name in the hello, as long as
+it passes the hello on as it came.
 
 Only a visitor's bare TCP connection can be measured: REALITY and TLS over plain TCP, Naive, and
 Shadowsocks. Visitors on Hysteria2 or XHTTP go on as before, without a mark. The padding then says that
