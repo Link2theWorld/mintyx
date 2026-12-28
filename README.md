@@ -95,6 +95,7 @@ If a server reads **Needs pairing again** in Myntra, connect to it in the deploy
 - **Seven Inbound Protocols**: VLESS + REALITY, VLESS + XHTTP, Hysteria2, NaiveProxy (via managed Caddy with reproducible builds and zero-downtime unix-socket reloads), Shadowsocks 2022, SOCKS5, and TCP/UDP port forwarding. REALITY (`443/tcp`) and Hysteria2 (`443/udp`) coexist cleanly on the same server, and NaiveProxy can sit behind REALITY sharing port `443`. NaiveProxy and Hysteria2 lines can have the panel get and renew their certificate from Let's Encrypt, or use certificate files already on the server.
 - **Self-Healing REALITY Cover Sites**: Automatically selects valid TLS 1.3 + HTTP/2 X25519 cover sites based on your server's region, excluding overused targets. Rechecks every 6 hours and rotates seamlessly without changing your keys or short IDs.
 - **Visual Route Graph**: Guests, lines, outbound exits, and the internet laid out on an interactive canvas—drag a line to reroute traffic through another server link, WireGuard (e.g. Cloudflare WARP config paste), or a secondary NIC.
+- **Matched Round Trips**: Through a relay and a second server, a website measures a few milliseconds over TCP and the guest's 150 ms over TLS, which gives a proxy away. With Mintyx on both servers they can be made to agree; off by default, see [how it works](docs/PROTOCOLS_AND_ROUTING.md#5-matched-round-trips-on-two-server-chains).
 - **Ordered Routing Rules**: Route by guest, line, domain, IP, protocol, or source to Direct, Block, or a specific outbound exit, with per-guest defaults and fallback exits.
 - **Guests &amp; Sharing**: Manage per-device or per-person access with traffic quotas, expiry dates, automatic monthly resets, last-active timestamps, subscription URLs, and multi-server subscription merging.
 - **Reachability &amp; Health Monitoring**: Periodic reachability probes distinguish network blocks from host outages, with email alerts for status changes, disk pressure, or memory pressure.
@@ -160,9 +161,10 @@ scripts/package-release.sh   # macOS: produces dist/release/{mintyx-linux-*,mint
 
 `dist/` receives both `mintyx-linux-amd64` / `mintyx-linux-arm64` (with `web/dist` embedded) and the desktop `mintyx-deploy` binaries. If you build `go build ./cmd/mintyx-deploy` directly without embedding the payload, you can still deploy any published server version with `mintyx-deploy deploy -release-tag <tag> [-release-sha256 <sha256>]`. See [Deployer Guide](docs/deployer.md#构建).
 
-The Caddy binary used for NaiveProxy lines is built reproducibly and verified against `build/caddy-naive/SHA256SUMS`:
+Xray and the Caddy binary used for NaiveProxy lines are built reproducibly and verified against `build/xray/SHA256SUMS` and `build/caddy-naive/SHA256SUMS`:
 
 ```sh
+build/xray/build.sh --check
 build/caddy-naive/build.sh --check
 ```
 
@@ -178,7 +180,7 @@ Found a bug or want to propose a feature? Open an [Issue](https://github.com/Lin
 
 ## License
 
-Root Mintyx server, React web panel, and `mintyx-deploy` (`cmd/`, `internal/`, `web/`): currently distributed under [GPLv3](LICENSE), authored clean-room with MIT-compatible dependencies only so the server remains MIT-relicensable; `client/` carries the Myntra client under `client/LICENSE` (GPLv3). Bundled handwritten UI fonts (Long Cang, Caveat) are licensed under the SIL Open Font License 1.1 (`web/src/assets/fonts/`). Xray-core (MPL 2.0) and `caddy-naive` (Caddy + `klzgrad/forwardproxy`, Apache-2.0) are downloaded and run as separate binaries under their respective licenses.
+Root Mintyx server, React web panel, and `mintyx-deploy` (`cmd/`, `internal/`, `web/`): currently distributed under [GPLv3](LICENSE), authored clean-room with MIT-compatible dependencies only so the server remains MIT-relicensable; `client/` carries the Myntra client under `client/LICENSE` (GPLv3). Bundled handwritten UI fonts (Long Cang, Caveat) are licensed under the SIL Open Font License 1.1 (`web/src/assets/fonts/`). Xray-core (MPL 2.0, with one patch that is public under the same license, see [build/xray](build/xray/README.md)) and `caddy-naive` (Caddy + `klzgrad/forwardproxy`, Apache-2.0) are downloaded and run as separate binaries under their respective licenses.
 
 ---
 

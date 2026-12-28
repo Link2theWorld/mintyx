@@ -228,7 +228,7 @@ myntra://panel?url=<面板地址>&token=<mtx_...>&name=<服务器名>[&fp=<证�
   "hysteria2": {"domain","certFile","keyFile","autoCert","obfsPassword","certExpiresAt","certProblem"},
   "naive":     {"domain","certFile","keyFile","autoCert","cover","frontLineId","certExpiresAt","certProblem"}, // cover: ""、"https://域名" 或本机网站 "https://127.0.0.1:端口"
   "forward":   {"host","port","network","sources"},                // 转发目标；network: "tcp" | "udp"
-  "shadowsocks": {"method"},                                     // 不返回服务器密钥 key
+  "shadowsocks": {"method","matchRtt"},                          // 不返回服务器密钥 key
   "socks":     {},
   "exitId": null   // 只读：线路经过的第一个出口，null 表示从本机直接出网；改走向用 PUT /api/routing
 }
@@ -351,6 +351,10 @@ Shadowsocks 2022（`shadowsocks`）与 SOCKS5（`socks`）线路：
 - `shadowsocks.key` 只写不读，是服务器密钥（标准或 URL 安全的 base64，带不带 `=` 都行，长度 16 或 32 字节，
   与 `method` 对应）：填了就用它，存成标准 base64；不合格 400 `invalid`，`field` 为 `shadowsocks.key`。不填时
   新线路生成一把，已有线路 `method` 不变就沿用原来的，改了 `method` 就换一把新的（之前给出的链接随之失效）。
+- `shadowsocks.matchRtt` 为 true 时，网站从这条线路的访客那里量到的 TCP 延迟和 TLS 延迟一致，都是访客到网站的
+  （SPEC §9「真实延迟」）。要中转机上连这条线路的出口也打开 `sockopt.sendRtt`，本机和中转机的 Xray 都是 Mintyx
+  构建的，本机是 Linux 6.1 以上；缺了哪样线路照常能用，见 `GET /api/engine` 的 `rtt`。默认 false；修改时省略
+  表示保留原值。改这个开关会重启 Xray。
 - 每位访客的 Shadowsocks 密钥和 SOCKS5 密码由访客的 `secret` 派生（SHA-256），不另存；访客换密钥后旧链接失效。
   SOCKS5 的用户名是访客的统计标签（`c<id>`）。
 - 没有任何可用访客时这条线路照样监听，但谁也连不上：Shadowsocks 2022 多用户入口没有用户时只认服务器密钥，
@@ -513,7 +517,7 @@ Shadowsocks 2022（`shadowsocks`）与 SOCKS5（`socks`）线路：
     "freedom": { "sendThrough": "", "interface": "warp0", "domainStrategy": "UseIPv4" }
   },
   // 本机连这个出口时的 TCP 选项，全为 0 / false / "" 表示交给 Xray 和系统
-  "sockopt": { "tcpFastOpen": false, "keepAliveIdle": 0, "keepAliveInterval": 0, "congestion": "" }
+  "sockopt": { "tcpFastOpen": false, "keepAliveIdle": 0, "keepAliveInterval": 0, "congestion": "", "sendRtt": false }
 }
 ```
 
@@ -539,7 +543,8 @@ Shadowsocks 2022（`shadowsocks`）与 SOCKS5（`socks`）线路：
     "tcpFastOpen": true,
     "keepAliveIdle": 30,        // 秒，0 表示系统默认，最大 32767
     "keepAliveInterval": 10,    // 同上
-    "congestion": "bbr"         // "" | bbr | cubic | reno；内核没有这个算法时连这个出口会全部失败
+    "congestion": "bbr",        // "" | bbr | cubic | reno；内核没有这个算法时连这个出口会全部失败
+    "sendRtt": true             // 告诉它访客有多远，只有 Shadowsocks 2022 出口能开；省略表示保留原值
   }
 }
 ```
@@ -548,6 +553,12 @@ Shadowsocks 2022（`shadowsocks`）与 SOCKS5（`socks`）线路：
 `tcpKeepAliveIdle`、`tcpKeepAliveInterval`、`tcpcongestion`）。hysteria2 和 wireguard 走 UDP，给了非默认值为
 400 `invalid`，`field` 为 `sockopt`；换成这两种链接时原有的选项被清掉。出口作为链里的后一跳时，连接走前一个出口，
 Xray 不看这些选项，所以只在它被直接连时生效。值不对为 400，`field` 为 `sockopt.<字段>`。
+
+`sockopt.sendRtt` 和那台服务器上线路的 `shadowsocks.matchRtt` 是一对：打开后，本机把每个访客的延迟放进发给它的
+请求里，协议不变，不认识的服务器会跳过，所以只在它是自己的服务器时才有用。只有加密方式以 `2022-` 开头的
+shadowsocks 出口能开，给别的出口为 400 `invalid`，`field` 为 `sockopt.sendRtt`；换成别的链接时自动关掉。
+从 REALITY 和 Naive 线路进来的访客带得上，从 Hysteria2 和 XHTTP 线路进来的带不上。出口后面还接着别的出口，或者它
+自己是后一跳时，开着也不带。
 
 WireGuard 出口在 Xray 里是 `wireguard` outbound，带 `noKernelTun: true`（不改本机路由），对端 `allowedIPs` 固定为全部地址；本机地址全是 IPv4 时 `domainStrategy` 为 `ForceIPv4`。开着“只用 IPv4”时，没选 `domainStrategy` 的 freedom 出口和所有 WireGuard 出口都用 `ForceIPv4`。freedom（包括 `direct`）的 `domainStrategy` 写在 `streamSettings.sockopt` 里：Xray 已弃用 freedom 的 `settings.domainStrategy`。
 
@@ -657,7 +668,7 @@ store 回到原样，返回 400 `invalid`（规则为 `field: rule`，顺序为 
 
 | 方法 | 路径 | 响应 |
 |---|---|---|
-| GET | `/api/engine` | `{"running": bool, "pid": int, "startedAt": string \| null, "lastExit": string, "restarts": int, "recentRestarts": int, "version": string, "binaryFound": bool, "naive": Naive \| null}`。`naive` 是承接 Naive 线路的 Caddy，字段与外层相同（不含 `naive`）；它只在有启用的 Naive 线路时运行，所以 `running: false` 是常态。面板不带 Caddy 运行时为 null |
+| GET | `/api/engine` | `{"running": bool, "pid": int, "startedAt": string \| null, "lastExit": string, "restarts": int, "recentRestarts": int, "version": string, "binaryFound": bool, "naive": Naive \| null, "rtt": Rtt}`。`naive` 是承接 Naive 线路的 Caddy，字段与外层相同（不含 `naive`）；它只在有启用的 Naive 线路时运行，所以 `running: false` 是常态。面板不带 Caddy 运行时为 null |
 | POST | `/api/engine/restart` | 204 |
 | GET | `/api/engine/logs` | `{"lines": [string]}`，最近若干行 |
 | GET | `/api/status` | `{"panelStartedAt", "lineCount", "clientCount", "activeClientCount", "totalUp", "totalDown"}` |
@@ -665,6 +676,23 @@ store 回到原样，返回 400 `invalid`（规则为 `field: rule`，顺序为 
 `restarts` 是面板启动以来意外退出后自动重启的次数，手动重启和改配置引起的重启不算；`recentRestarts` 是其中
 最近 60 分钟内的次数，`naive` 里两个字段的含义相同。进程一直起不来时 `restarts` 会越积越多，`recentRestarts`
 能分清是正在反复崩溃还是很久以前出过事：Myntra 客户端在它达到 3 时显示为「频繁重启」。服务器本身的资源见「主机检查」。
+
+`rtt` 说明 `shadowsocks.matchRtt` 和 `sockopt.sendRtt` 在这台服务器上能不能起作用：
+
+```jsonc
+// Rtt
+{
+  "xray": true,            // 本机的 Xray 是会这个的（Mintyx 构建的）；false 时两个开关都不起作用
+  "caddy": true,           // Caddy 也是；false 时从 Naive 线路进来的访客带不上
+  "wanted": true,          // 有启用的线路开着 matchRtt；下面几项只在这时有内容
+  "interfaces": ["eth0"],  // 内核里的那部分装在哪些网卡上
+  "problem": "",           // "" | "unsupported"（要 Linux 6.1 以上）| "interface"（去有些网站不走以太网卡）|
+                           // "conflict"（别的程序也在管网卡，比如限速的，挡住了它；或者网站的回应从另一块网卡进来）| "refused"（内核没有接受）
+  "detail": "",            // 系统给出的原文，排查用
+  "connections": 128       // 打开以来对齐了多少条连接
+}
+```
+`problem` 不为空而 `interfaces` 也不为空时，从列出的网卡去的网站正常，只有别的网站照旧。
 
 ## 连通性检测与告警
 

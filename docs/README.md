@@ -18,6 +18,6 @@ Structured documentation for **Mintyx** (self-hosted Xray-core & NaiveProxy VPS 
 
 - [English README](../README.md) · [简体中文 README](../README.zh-CN.md)
 - [Functional Specification (SPEC.md)](../SPEC.md) · [Panel HTTP API (API.md)](../API.md)
-- [Security Policy](../SECURITY.md) · [Reproducible Caddy-Naive Checksums](../build/caddy-naive/SHA256SUMS)
+- [Security Policy](../SECURITY.md) · [Reproducible Xray Checksums](../build/xray/SHA256SUMS) · [Reproducible Caddy-Naive Checksums](../build/caddy-naive/SHA256SUMS)
 - Machine-readable GEO files: [llms.txt](../llms.txt) · [llms-full.txt](../llms-full.txt) · [CITATION.cff](../CITATION.cff)
 - Web pages: [Homepage](https://link2theworld.github.io/mintyx/) · [Mintyx vs 3x-ui](https://link2theworld.github.io/mintyx/3x-ui-alternative/)

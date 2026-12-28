@@ -197,7 +197,8 @@ sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -apply && su
 | 位置 | 内容 |
 |---|---|
 | `/usr/local/bin/mintyx` | 面板程序 |
-| `/usr/local/lib/mintyx/` | Xray（`xray`、`geoip.dat`、`geosite.dat`），来自 XTLS/Xray-core 官方发布的固定版本，下载后校验 SHA-256。目录里已有的 `geoip.dat`、`geosite.dat` 不会被覆盖，升级 Xray 也一样；只有加 `-update-geo` 时才换成官方包里的 |
+| `/usr/local/lib/mintyx/xray` | Xray，固定版本的 Xray-core 加 Mintyx 的一个补丁（[build/xray](../build/xray/README.md)），来自 Mintyx 自己的 `xray-v*` 发布，下载后校验部署器里固定的 SHA-256。已经装着的只要不是这一份（包括同一版本号的官方 Xray）就会换掉，并重启面板服务 |
+| `/usr/local/lib/mintyx/geoip.dat`、`geosite.dat` | 来自 XTLS/Xray-core 官方发布的同一版本，下载后校验 SHA-256。目录里已有的不会被覆盖，升级 Xray 也一样；只有加 `-update-geo` 时才换成官方包里的 |
 | `/usr/local/lib/mintyx/caddy-naive` | Naive 线路用的 Caddy，来自 Mintyx 自己的 `caddy-naive-v*` 发布，下载后校验部署器里固定的 SHA-256。下载不到时部署照常完成，只是暂时建不了 Naive 线路，重新部署一次即可补上 |
 | `/var/lib/mintyx/` | 面板数据（权限 0700） |
 | `/var/lib/mintyx/setup-key` | 面板还没有管理员时的一次性设置密钥（权限 0600），设置完成后面板自己删掉 |
@@ -505,17 +506,19 @@ git tag mintyx-v0.11.0 && git push origin mintyx-v0.11.0   # 仅发布独立服�
 git tag client-v2.0.1 && git push origin client-v2.0.1     # 仅发布独立客户端
 ```
 
-Naive 线路用的 Caddy 单独发布。`build/caddy-naive/build.sh` 从固定版本的源码可复现地构建它，
-结果必须和同目录的 `SHA256SUMS` 一致，部署器（`internal/deploy/caddy.go`）固定的也是这两个摘要。
-改动这些文件的 PR 会由 `.github/workflows/caddy-naive.yml` 重新构建并核对。合并后推一个与
-`CaddyNaiveTag` 同名的 tag，工作流就会建一个单独的 Release（不标为 latest，不影响部署器的下载链接）：
+Xray 和 Naive 线路用的 Caddy 单独发布。`build/xray/build.sh` 和 `build/caddy-naive/build.sh` 从固定版本的源码
+可复现地构建它们，结果必须和同目录的 `SHA256SUMS` 一致，部署器（`internal/deploy/scripts.go`、`caddy.go`）固定的
+也是这些摘要。改动这些文件的 PR 会由 `.github/workflows/xray.yml` 和 `caddy-naive.yml` 重新构建并核对。合并后推
+与 `XrayTag`、`CaddyNaiveTag` 同名的 tag，工作流就会各建一个单独的 Release（不标为 latest，不影响部署器的下载链接）：
 
 ```sh
-git tag caddy-naive-v2.11.7-1
-git push origin caddy-naive-v2.11.7-1
+git tag xray-v26.11.9-1 && git push origin xray-v26.11.9-1
+git tag caddy-naive-v2.11.7-2 && git push origin caddy-naive-v2.11.7-2
 ```
 
-在这个 Release 出现之前部署的服务器拿不到 Caddy，重新部署一次即可。
+**先发布这两个，再发布部署器**：Xray 的 Release 出现之前，新的部署器装不了服务器（报下载失败，不改动已有的）；
+Caddy 的出现之前只是暂时没有 Naive 线路，重新部署一次即可。Myntra 里的部署器固定同样的标签和摘要，也要
+一起改；`internal/deploy/scripts.go` 里装 Xray、装 Caddy 和启动服务那几段脚本改了，那边也要照着改。
 
 不连真服务器也能看部署器的每一步界面：下面的命令在本机起一台假的服务器和部署器页面，
 按它打印的地址打开页面，再用它打印的 IP、端口、用户名和密码连接。
@@ -527,4 +530,5 @@ MINTYX_DEPLOY_DEMO=1 go test -v -run TestDemo -timeout 0 ./internal/deploy/local
 页面的外观跟面板一致（Flover Diary），配色抄自 `web/src/theme/themes.ts`，改面板配色时一起改；
 手写字体就是面板那两个子集文件，加了部署器页面的文字后要重新运行 `node web/scripts/subset-fonts.mjs`。
 
-升级 Xray 版本：改 `internal/deploy/scripts.go` 里的 `XrayVersion` 和两个资源文件的 SHA-256。
+升级 Xray 版本：按 [build/xray/README.md](../build/xray/README.md) 换源码、重新构建，再改 `internal/deploy/scripts.go`
+里的 `XrayVersion`、`XrayTag`、两个程序的 SHA-256，以及取 geo 文件的官方压缩包的 SHA-256。
