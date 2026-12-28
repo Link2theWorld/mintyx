@@ -32,8 +32,8 @@ type asset struct{ name, sha256 string }
 
 // xrayAssets maps a Go architecture to its Xray in XrayTag.
 var xrayAssets = map[string]asset{
-	"amd64": {"xray-linux-amd64", "21b2fef1d42c3425a0a428370652af36405ad41f27654376bca0d1b5c78f5aac"},
-	"arm64": {"xray-linux-arm64", "660c93ed0d2bdb0babbba60a7b7c2936e1f0db000d116605538fa33f2cf70f41"},
+	"amd64": {"xray-linux-amd64", "c8332bdf210cf739e22c45c23c0b3ac4aa49c56b3da9c1a5a336ca57e9c9df74"},
+	"arm64": {"xray-linux-arm64", "6b99a0e91d798ab6e484dffabaf8d41aeb86a6a9a151e65862b809d7768c699a"},
 }
 
 // geoAsset is the zip of the official release that the geo files are taken from, whichever

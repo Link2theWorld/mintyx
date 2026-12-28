@@ -508,10 +508,10 @@ index f881a20..f58507a 100644
  }
 diff --git a/transport/internet/trip.go b/transport/internet/trip.go
 new file mode 100644
-index 0000000..849fa08
+index 0000000..a8ac8f7
 --- /dev/null
 +++ b/transport/internet/trip.go
-@@ -0,0 +1,352 @@
+@@ -0,0 +1,336 @@
 +package internet
 +
 +// This file is not part of Xray-core. Mintyx adds it, under Xray-core's licence, the MPL-2.0.
@@ -631,8 +631,8 @@ index 0000000..849fa08
 +
 +// steady is the round trip measured on one of an address's connections, held to little more than the
 +// shortest of them all: one that is busy just then says far too much, and the visitor would be kept
-+// waiting for it on every other. If the way there really got longer it takes two windows to say so in
-+// full. took is 0 for a connection too new to have been timed, one opened with TCP Fast Open; it gets
++// waiting for as long as it is open. If the way there really got longer it takes two windows to say so
++// in full. took is 0 for a connection too new to have been timed, one opened with TCP Fast Open; it gets
 +// the shortest.
 +func (s *tripsSeen) steady(address string, took time.Duration, now time.Time) time.Duration {
 +	s.Lock()
@@ -792,65 +792,49 @@ index 0000000..849fa08
 +	return info.measure()
 +}
 +
-+// shownTrips has what websites are being shown, by visitor.
-+var shownTrips = tripsShown{by: map[uint64]*shownTrip{}, mark: markTrip}
++// shownTrips has the open connections to websites, by visitor.
++var shownTrips = tripsShown{by: map[uint64]map[*net.TCPConn]*shownTrip{}, mark: markTrip}
 +
 +type tripsShown struct {
 +	sync.Mutex
-+	by    map[uint64]*shownTrip
-+	swept time.Time
-+	mark  func(*net.TCPConn, time.Duration)
++	by   map[uint64]map[*net.TCPConn]*shownTrip
++	mark func(*net.TCPConn, time.Duration)
 +}
 +
-+type shownTrip struct {
-+	time  time.Duration
-+	conns map[*net.TCPConn]struct{}
-+	used  time.Time
-+}
++// shownTrip is how far away the visitor of a connection was when it was opened, and what it shows.
++type shownTrip struct{ own, shown time.Duration }
 +
-+// settle is what a visitor's connections are to show, now that one of them was measured. They all show
-+// the same, and go on doing so until the visitor is really somewhere else or on another path; then the
-+// ones already open change too, as they would for somebody with nobody in between.
-+func (s *tripsShown) settle(t Trip, now time.Time) time.Duration {
++// follow has conn show how far away its visitor is, until stop. That is as far as they are by the way
++// this very connection takes: two of one visitor may go different ways, one of them twenty
++// milliseconds longer, and then so are the answers that come by it. But where t, the newest, is far
++// from what another one was opened with, the visitor is somewhere else by now, or all ways there have
++// changed. Then that one shows the newest as well, as it would with nobody in between. Far is more
++// than a quarter, which is as much as steady lets a busy connection exaggerate.
++func (s *tripsShown) follow(conn *net.TCPConn, t Trip) (stop func()) {
 +	s.Lock()
 +	defer s.Unlock()
-+	return s.of(t, now).time
-+}
-+
-+func (s *tripsShown) of(t Trip, now time.Time) *shownTrip {
-+	if now.Sub(s.swept) > tripWindow {
-+		s.swept = now
-+		for v, shown := range s.by {
-+			if len(shown.conns) == 0 && now.Sub(shown.used) > 5*tripWindow {
-+				delete(s.by, v)
-+			}
++	conns := s.by[t.Visitor]
++	if conns == nil {
++		conns = map[*net.TCPConn]*shownTrip{}
++		s.by[t.Visitor] = conns
++	}
++	conns[conn] = &shownTrip{own: t.Time}
++	for conn, c := range conns {
++		show := c.own
++		if (t.Time - show).Abs() > max(15*time.Millisecond, show/4) {
++			show = t.Time
++		}
++		if show != c.shown {
++			c.shown = show
++			s.mark(conn, show)
 +		}
 +	}
-+	shown := s.by[t.Visitor]
-+	if shown == nil {
-+		shown = &shownTrip{time: t.Time, conns: map[*net.TCPConn]struct{}{}}
-+		s.by[t.Visitor] = shown
-+	}
-+	shown.used = now
-+	if (t.Time - shown.time).Abs() > max(3*time.Millisecond, shown.time/32) {
-+		shown.time = t.Time
-+		for conn := range shown.conns {
-+			s.mark(conn, shown.time)
-+		}
-+	}
-+	return shown
-+}
-+
-+func (s *tripsShown) follow(conn *net.TCPConn, t Trip, now time.Time) (stop func()) {
-+	s.Lock()
-+	defer s.Unlock()
-+	shown := s.of(t, now)
-+	s.mark(conn, shown.time) // it may have been dialed before there was anything to go by
-+	shown.conns[conn] = struct{}{}
 +	return func() {
 +		s.Lock()
 +		defer s.Unlock()
-+		delete(shown.conns, conn)
++		if delete(conns, conn); len(conns) == 0 {
++			delete(s.by, t.Visitor)
++		}
 +	}
 +}
 +
@@ -862,11 +846,11 @@ index 0000000..849fa08
 +		return func() {}
 +	}
 +	widenForTrip(tcp)
-+	return shownTrips.follow(tcp, t, time.Now())
++	return shownTrips.follow(tcp, t)
 +}
 diff --git a/transport/internet/trip_linux.go b/transport/internet/trip_linux.go
 new file mode 100644
-index 0000000..daec162
+index 0000000..5b9f2fc
 --- /dev/null
 +++ b/transport/internet/trip_linux.go
 @@ -0,0 +1,115 @@
@@ -939,7 +923,7 @@ index 0000000..daec162
 +	if t.Time == 0 {
 +		return control
 +	}
-+	mark := tripMark(shownTrips.settle(t, time.Now()))
++	mark := tripMark(t.Time)
 +	return func(network, address string, c syscall.RawConn) error {
 +		if control != nil {
 +			if err := control(network, address, c); err != nil {
@@ -1065,10 +1049,10 @@ index 0000000..6e51fa3
 +func widenForTrip(*net.TCPConn) {}
 diff --git a/transport/internet/trip_test.go b/transport/internet/trip_test.go
 new file mode 100644
-index 0000000..01f6d50
+index 0000000..2acf70e
 --- /dev/null
 +++ b/transport/internet/trip_test.go
-@@ -0,0 +1,207 @@
+@@ -0,0 +1,213 @@
 +package internet
 +
 +// Mintyx's, like trip.go.
@@ -1129,34 +1113,40 @@ index 0000000..01f6d50
 +}
 +
 +func TestShownTrips(t *testing.T) {
++	const one, two, three, four, other = 0, 1, 2, 3, 4
++	conns := make([]*net.TCPConn, 5)
 +	marked := map[*net.TCPConn]time.Duration{}
-+	s := tripsShown{by: map[uint64]*shownTrip{}, mark: func(c *net.TCPConn, d time.Duration) { marked[c] = d }}
-+	now := time.Now()
-+	one, two, other := new(net.TCPConn), new(net.TCPConn), new(net.TCPConn)
-+
-+	if got := s.settle(Trip{Time: 145 * ms, Visitor: 1}, now); got != 145*ms {
-+		t.Fatalf("the first shows %v", got)
++	s := tripsShown{by: map[uint64]map[*net.TCPConn]*shownTrip{}, mark: func(c *net.TCPConn, d time.Duration) { marked[c] = d }}
++	stops := make([]func(), len(conns))
++	open := func(i int, visitor uint64, took time.Duration) {
++		conns[i] = new(net.TCPConn)
++		stops[i] = s.follow(conns[i], Trip{Time: took * ms, Visitor: visitor})
 +	}
-+	stop := s.follow(one, Trip{Time: 145 * ms, Visitor: 1}, now)
-+	s.follow(other, Trip{Time: 30 * ms, Visitor: 2}, now)
-+	s.follow(two, Trip{Time: 149 * ms, Visitor: 1}, now) // no more than the usual ups and downs
-+	if marked[one] != 145*ms || marked[two] != 145*ms || marked[other] != 30*ms {
-+		t.Fatalf("marked %v", marked)
++	shows := func(when string, want ...time.Duration) {
++		t.Helper()
++		for i, d := range want {
++			if got := marked[conns[i]]; got != d*ms {
++				t.Errorf("%s: connection %d shows %v, want %v", when, i+1, got, d*ms)
++			}
++		}
 +	}
-+	s.settle(Trip{Time: 180 * ms, Visitor: 1}, now)
-+	if marked[one] != 180*ms || marked[two] != 180*ms || marked[other] != 30*ms {
-+		t.Fatalf("after one visitor moved: %v", marked)
++	open(other, 2, 30)
++	open(one, 1, 145)
++	open(two, 1, 175)
++	shows("by different ways", 145, 175)
++	open(three, 1, 230)
++	shows("farther away", 230, 230, 230)
++	stops[one]()
++	open(four, 1, 150)
++	shows("back again", 230, 175, 150, 150)
++	if got := marked[conns[other]]; got != 30*ms {
++		t.Errorf("another visitor's shows %v", got)
 +	}
-+	stop()
-+	s.settle(Trip{Time: 60 * ms, Visitor: 1}, now)
-+	if marked[one] != 180*ms || marked[two] != 60*ms {
-+		t.Fatalf("after a connection was closed: %v", marked)
++	for _, i := range []int{two, three, four} {
++		stops[i]()
 +	}
-+	// A visitor who still has connections open is kept, one without any is not.
-+	s.settle(Trip{Time: 10 * ms, Visitor: 3}, now)
-+	s.settle(Trip{Time: 10 * ms, Visitor: 4}, now.Add(5*tripWindow+time.Second))
-+	if s.by[1] == nil || s.by[3] != nil {
-+		t.Errorf("kept %v", s.by)
++	if len(s.by) != 1 {
++		t.Errorf("a visitor without connections is kept: %v", s.by)
 +	}
 +}
 +
