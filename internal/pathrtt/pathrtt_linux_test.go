@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -121,6 +122,107 @@ func TestHello(t *testing.T) {
 			// What a website compares: the round trip of TCP and that of TLS on top of it.
 			if gap := least(answers) - minRTT(c); gap > 25*time.Millisecond {
 				t.Errorf("加密应答比连接延迟多 %s 毫秒", ms(gap))
+			}
+		})
+	}
+}
+
+// TestAnswerTakesAck compares with a visitor who gets to the website by themselves. Who answers at once
+// has their answers acknowledge what the website says; when none comes, their kernel does so 40 ms
+// late, and at once from then on.
+func TestAnswerTakesAck(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		opt  labOptions
+	}{{"direct", labOptions{direct: true}}, {"aligned", labOptions{}}, {"aligned, near", labOptions{away: 12 * time.Millisecond}}} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			l := newLab(t, tc.opt)
+			const answered, unanswered = 6, 3
+			serve, browse := chat(answered, 30*time.Millisecond)
+			c := l.visit("tcp4", func(c *tls.Conn, w *timed) {
+				serve(c, w)
+				for range unanswered {
+					_, _ = io.WriteString(c, "hello?\n")
+					time.Sleep(l.trip + 100*time.Millisecond)
+				}
+			}, func(c *tls.Conn) {
+				browse(c)
+				_, _ = io.ReadFull(c, make([]byte, unanswered*len("hello?\n")))
+			})
+			es := exchanges(l.dump.of(portOf(c)))
+			es = es[len(es)-answered-unanswered:]
+			rows := []string{}
+			for i, e := range es {
+				late := e.acked - l.trip
+				rows = append(rows, fmt.Sprintf("第 %d 句：确认 %s，应答 %s 毫秒", i+1, ms(e.acked), ms(e.answered)))
+				switch {
+				case i < answered:
+					if e.acked != e.answered {
+						t.Errorf("第 %d 句的确认没有和应答一起来", i+1)
+					}
+				case i == answered:
+					if late < 40*time.Millisecond-slack || late > 55*time.Millisecond {
+						t.Errorf("没人应答的第一句，过了访客的距离又 %s 毫秒才确认，应该是 40 多", ms(late))
+					}
+				case late < -slack || late > 10*time.Millisecond:
+					t.Errorf("没人应答的第 %d 句，过了访客的距离又 %s 毫秒才确认，应该马上", i-answered+1, ms(late))
+				}
+			}
+			t.Log(table(rows...))
+			if !tc.opt.direct {
+				check(t, l, c, judge(l.dump.of(portOf(c)), l.trip))
+			}
+		})
+	}
+}
+
+// TestUploadPace has the visitor send more than they may at first. How soon after the website lets
+// them go on the rest comes shows how far away it was kept: the website may say so by its window,
+// which it can make as small as it likes, or by its acknowledgments, that TCP starts out slowly by.
+func TestUploadPace(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		opt  labOptions
+	}{{"narrow, direct", labOptions{direct: true, narrow: true}}, {"narrow", labOptions{narrow: true}}, {"narrow, naive", labOptions{line: "naive", narrow: true}},
+		{"wide, today", labOptions{plain: true, line: "naive"}}, {"wide, direct", labOptions{direct: true}}, {"wide", labOptions{}}, {"wide, naive", labOptions{line: "naive"}}} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			l := newLab(t, tc.opt)
+			size := 600 << 10
+			if tc.opt.narrow {
+				size = 40 << 10
+			}
+			var took time.Duration
+			once := func() *net.TCPConn {
+				return l.visit("tcp4", func(c *tls.Conn, w *timed) {
+					start := time.Now()
+					if n, err := io.CopyN(io.Discard, c, int64(size)); err != nil {
+						t.Errorf("上传到 %d 字节断了：%v", n, err)
+					}
+					took = time.Since(start)
+					_, _ = c.Write([]byte{1})
+				}, func(c *tls.Conn) {
+					_, _ = c.Write(make([]byte, size))
+					_, _ = io.ReadFull(c, make([]byte, 1))
+				})
+			}
+			if tc.opt.line == "naive" {
+				once() // over the one connection of all to the first server, which is past starting slowly then
+			}
+			c := once()
+			v, kernel := let(l.dump.of(portOf(c))), time.Duration(info(c).Rcv_rtt)*time.Microsecond
+			t.Logf("\n  %d KB 用了 %s 毫秒；窗口放行以后最快 %s 毫秒就来了，慢启动放行以后最快 %s 毫秒；网站内核估的上传往返 %s 毫秒",
+				size>>10, ms(took), ms(v.window), ms(v.start), ms(kernel))
+			if tc.opt.narrow && v.window < 0 {
+				t.Error("没有等过窗口，这一项没测到东西")
+			}
+			for what, d := range map[string]time.Duration{"窗口放行": v.window, "慢启动放行": v.start, "网站内核估的往返": kernel} {
+				if !tc.opt.plain && d > 0 && d < l.trip-slack {
+					t.Errorf("%s以后 %s 毫秒就来了，访客至少要 %s 毫秒", what, ms(d), ms(l.trip))
+				} else if tc.opt.plain && d > l.trip/2 {
+					t.Errorf("没对齐时也看不出差别，测试环境不对：%s %s 毫秒", what, ms(d))
+				}
 			}
 		})
 	}
@@ -363,7 +465,7 @@ func TestUploadLoss(t *testing.T) {
 			t.Parallel()
 			l := newLab(t, tc.opt)
 			size := 12 << 20
-			if testing.Short() || tc.opt.direct { // at this distance the losses leave little speed
+			if testing.Short() || tc.opt.loss != "" && !tc.opt.plain { // at this distance the losses leave little speed
 				size = 2 << 20
 			}
 			var took time.Duration
@@ -422,17 +524,26 @@ func TestStalledReader(t *testing.T) {
 			t.Parallel()
 			l := newLab(t, tc.opt)
 			const size = 12 << 20
+			var sent atomic.Int64
 			c := l.visit("tcp4", func(c *tls.Conn, _ *timed) {
-				buf := make([]byte, 256<<10)
+				buf := make([]byte, 64<<10)
 				for n := 0; n < size; n += len(buf) {
 					if _, err := c.Write(buf); err != nil {
 						return
 					}
+					sent.Add(1)
 				}
 				_ = c.CloseWrite()
 			}, func(c *tls.Conn) {
 				_ = c.Handshake()
-				time.Sleep(4 * time.Second)
+				// Until nothing more goes in, and long enough after for a knock or two.
+				for still, was := 0, int64(0); still < 20; time.Sleep(100 * time.Millisecond) {
+					if n := sent.Load(); n > 0 && n == was {
+						still++
+					} else {
+						still, was = 0, n
+					}
+				}
 				if n, err := io.Copy(io.Discard, c); n != size {
 					t.Errorf("收到 %d 字节，应有 %d：%v", n, size, err)
 				}

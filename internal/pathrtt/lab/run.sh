@@ -5,22 +5,25 @@
 # 改了 bpf/pathrtt.bpf.c 要带 BPF=1，重新编译并让内核校验。
 # 带 reality、naive 的场景要跑真的核心和网页服务程序，先用 build/xray/build.sh 和 build/caddy-naive/build.sh 编好；
 # TestOlder 把其中一个换成以前的，要用 OLD=目录 给出没打补丁的 xray-old、caddy-old。
+{ # 读完再跑：跑着的时候改了这个文件也不碍事
 set -e
 H=$(cd "$(dirname "$0")" && pwd); P=$(dirname "$H"); O=$(mktemp -d); trap 'rm -rf "$O"' EXIT
 docker build -q -t rttlab "$H" >/dev/null
 if [ "$BPF" = 1 ]; then docker run --rm --privileged -v "$P/bpf:/src" -v "$H:/lab:ro" -w /src rttlab /lab/bpfcheck.sh 30; fi
 # 少见的情形，和装在别人也在用的网卡上。
-ODD="TestLostAnswer TestOldConnection TestKeepalive TestTidy TestUnheard TestTwoLayers TestTagged"
+ODD="TestLostAnswer TestOldConnection TestTooBig TestKeepalive TestTidy TestUnheard TestTwoLayers TestTagged"
+# 上传：网站放行以后多久来下一批。
+PACE="TestUploadPace/narrow TestUploadPace/wide"
 CARD="TestAttachAmongOthers TestMeddling TestNothingElseLeaves TestCloseLetsGo TestWaysOut TestRefusedUDP"
 if [ -n "$VM" ]; then
   case $VM in 12) K=6.1.0-59-amd64 ;; 13) K=6.12.122+deb13-amd64 ;; *) echo "VM 只能是 12 或 13" >&2; exit 2 ;; esac
   docker build -q -t rttvm$VM --build-arg SUITE=$VM --build-arg KERNEL=$K "$H/vm" >/dev/null
   (cd "$P" && GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go test -c -ldflags='-s -w' -o "$O/pathrtt.test" .)
-  [ $# = 0 ] && set -- TestHello TestProbes TestUnmarked 'TestDownload/aligned$' 'TestDownload/aligned,.offloaded' 'TestUploadLoss/aligned$' 'TestUploadLoss/aligned,.offloaded$' TestStalledReader/aligned \
+  [ $# = 0 ] && set -- TestHello TestAnswerTakesAck $PACE TestProbes TestUnmarked 'TestDownload/aligned$' 'TestDownload/aligned,.offloaded' 'TestUploadLoss/aligned$' 'TestUploadLoss/aligned,.offloaded$' TestStalledReader/aligned \
     'TestMess/aligned$' 'TestMess/aligned,' $ODD $CARD TestManyQueues
 else
   (cd "$P" && GOOS=linux GOARCH=$(docker version -f '{{.Server.Arch}}') CGO_ENABLED=0 go test -c -o "$O/pathrtt.test" .)
-  [ $# = 0 ] && set -- TestHello TestProbes TestUnmarked TestDownload/today 'TestDownload/aligned$' TestUploadLoss/today 'TestUploadLoss/aligned$' 'TestUploadLoss/aligned,.nothing.lost' TestStalledReader/today TestStalledReader/aligned \
+  [ $# = 0 ] && set -- TestHello TestAnswerTakesAck $PACE TestProbes TestUnmarked TestDownload/today 'TestDownload/aligned$' TestUploadLoss/today 'TestUploadLoss/aligned$' 'TestUploadLoss/aligned,.nothing.lost' TestStalledReader/today TestStalledReader/aligned \
     'TestDownload/aligned,.offloaded' 'TestUploadLoss/aligned,.offloaded$' 'TestUploadLoss/aligned,.offloaded,' 'TestMess/today$' 'TestMess/aligned$' 'TestMess/aligned,' 'TestMess/aligned.without' $ODD $CARD
 fi
 if [ -n "$VM" ]; then ARCH=amd64; else ARCH=$(docker version -f '{{.Server.Arch}}'); fi
@@ -50,3 +53,4 @@ for t in "$@"; do
   grep -q '^--- PASS' "$O/$i.txt" && ! grep -q -- '--- FAIL' "$O/$i.txt" || bad=1; i=$((i+1))
 done
 exit $bad
+}

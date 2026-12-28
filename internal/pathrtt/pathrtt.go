@@ -23,9 +23,9 @@ import (
 type Counts struct {
 	// Conns is the connections it kept in step, Held the packets it held back for that.
 	Conns, Held uint64
-	// Reacked is the packets that acknowledged less than the kernel would have; Repeats what the
-	// kernel sent again, and Spared how much of that the website turned out to have.
-	Reacked, Repeats, Spared uint64
+	// Reacked is the packets that acknowledged less than the kernel would have, and Delayed those from
+	// the website whose own acknowledgment the kernel was told of late.
+	Reacked, Delayed uint64
 	// Answered is how many of the connections it has seen anything come in for.
 	Answered uint64
 }
@@ -34,8 +34,7 @@ func (c *Counts) add(o Counts) {
 	c.Conns += o.Conns
 	c.Held += o.Held
 	c.Reacked += o.Reacked
-	c.Repeats += o.Repeats
-	c.Spared += o.Spared
+	c.Delayed += o.Delayed
 	c.Answered += o.Answered
 }
 

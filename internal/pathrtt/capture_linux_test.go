@@ -350,6 +350,74 @@ func judge(ps []packet, trip time.Duration) verdict {
 	return v
 }
 
+// allowed is how soon data came after the website first let it, the soonest of all: by its window, and
+// by having acknowledged enough for one who starts slowly, with ten segments and one more for each that
+// has arrived, however short. -1 if nothing had to wait for that.
+type allowed struct{ window, start time.Duration }
+
+func let(ps []packet) allowed {
+	v := allowed{-1, -1}
+	type word struct {
+		at          time.Duration
+		acked, edge uint32
+		segments    int
+	}
+	var words []word
+	var ends []uint32 // of the segments that have come
+	var first, newest uint32
+	begun, scale := false, 0
+	for _, p := range ps {
+		if p.in {
+			if p.flags&syn != 0 {
+				first, newest, begun = p.end(), p.end(), true
+				continue
+			}
+			if !begun || p.payload == 0 || diff(p.end(), newest) <= 0 {
+				continue
+			}
+			// The first segment of these beyond what was allowed before.
+			newest = p.end()
+			for from := p.seq; diff(from, p.end()) < 0; {
+				from += uint32(min(1448, int(diff(p.end(), from))))
+				ends = append(ends, from)
+			}
+			soonest := func(of *time.Duration, ok func(w word) bool) {
+				for i, w := range words {
+					if ok(w) {
+						if i > 0 && (*of < 0 || p.at-w.at < *of) {
+							*of = p.at - w.at
+						}
+						return
+					}
+				}
+			}
+			soonest(&v.window, func(w word) bool { return diff(w.edge, p.end()) >= 0 })
+			soonest(&v.start, func(w word) bool { return diff(w.acked, first)+int32(10+w.segments)*1460 >= diff(p.end(), first) })
+			continue
+		}
+		if p.flags&syn != 0 {
+			for o := p.frame[p.l4+20:]; len(o) > 2 && o[0] != 0; {
+				if o[0] == 1 {
+					o = o[1:]
+					continue
+				}
+				if o[0] == 3 {
+					scale = int(o[2])
+				}
+				o = o[min(len(o), max(2, int(o[1]))):]
+			}
+			words = append(words, word{p.at, p.ack, p.ack + uint32(p.window), 0})
+		} else if p.flags&ack != 0 {
+			n := 0
+			for n < len(ends) && diff(ends[n], p.ack) <= 0 {
+				n++
+			}
+			words = append(words, word{p.at, p.ack, p.ack + uint32(p.window)<<scale, n})
+		}
+	}
+	return v
+}
+
 // around tells what passed between the website and the other side about the segment p, which came
 // again after the website had shown at told that it was missing.
 func around(ps []packet, p packet, told time.Duration) string {

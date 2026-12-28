@@ -59,6 +59,7 @@ type labOptions struct {
 	noStamps bool          // the website does not speak TCP timestamps
 	rate     string        // netem rate of the visitor's own line
 	buffers  int           // the most a socket may hold, 32 MiB if 0
+	narrow   bool          // the website takes a few kilobytes at a time
 	offload  bool          // the last server's network card cuts what it sends to size, and joins what comes
 	queues   int           // how many that card sends by, 1 if 0
 	line     string        // run the real servers, and connect to a line of this kind; see serveChain
@@ -137,6 +138,9 @@ ip netns exec e%[1]s ping -qc1 -W2 11.77.1.2 & ip netns exec e%[1]s ping -qc1 -W
 `, id)
 	if opt.noStamps {
 		script += "ip netns exec s" + id + " sysctl -qw net.ipv4.tcp_timestamps=0\n"
+	}
+	if opt.narrow {
+		script += "ip netns exec s" + id + " sysctl -qw net.ipv4.tcp_rmem='4096 12288 12288'\n"
 	}
 	if out, err := exec.Command("sh", "-c", script).CombinedOutput(); err != nil {
 		t.Fatalf("lab: %v\n%s", err, out)

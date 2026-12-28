@@ -33,8 +33,10 @@ const (
 	// place. Most others there are have 1, and one put there by that number would take its place.
 	ours   = "pathrtt_"
 	handle = 0x5254
-	// maxTrip is the longest the program holds anything.
+	// maxTrip is the farthest a visitor can be, and longest what the program holds anything at the
+	// most: an ACK that waits for an answer of theirs.
 	maxTrip = time.Second
+	longest = maxTrip + 45*time.Millisecond
 )
 
 func queueName(line netlink.Link) string { return fmt.Sprintf("%s%d", queuePrefix, line.Attrs().Index) }
@@ -312,7 +314,7 @@ func setFq(index int) error {
 }
 
 func (a *Attached) Counts() (Counts, error) {
-	var out [6]uint64
+	var out [5]uint64
 	for i := range out {
 		var per []uint64
 		if err := a.coll.Maps["counts"].Lookup(uint32(i), &per); err != nil {
@@ -322,7 +324,7 @@ func (a *Attached) Counts() (Counts, error) {
 			out[i] += n
 		}
 	}
-	return Counts{out[0], out[1], out[2], out[3], out[4], out[5]}, nil
+	return Counts{out[0], out[1], out[2], out[3], out[4]}, nil
 }
 
 // Intact reports whether everything Attach put on is still there.
@@ -381,11 +383,14 @@ func (a *Attached) Close() error {
 			note(netlink.FilterDel(on))
 		}
 	}
-	if n := len(a.filters); n > 0 && a.filters[n-1].Name == "pathrtt_out" { // which lets no more in now
-		remove(a.filters[n-1])
-		a.filters = a.filters[:n-1]
+	last := func() string { return a.filters[len(a.filters)-1].Name }
+	if len(a.filters) > 0 && (last() == "pathrtt_out" || last() == "pathrtt_in") {
+		for last() == "pathrtt_out" || last() == "pathrtt_in" { // which let no more in then
+			remove(a.filters[len(a.filters)-1])
+			a.filters = a.filters[:len(a.filters)-1]
+		}
 		// Unless somebody has taken pathrtt_leave: what waits would keep its tag.
-		for end := time.Now().Add(maxTrip + 50*time.Millisecond); time.Now().Before(end) && there(a.filters[0]) != nil && a.waiting() > 0; {
+		for end := time.Now().Add(longest + 50*time.Millisecond); time.Now().Before(end) && there(a.filters[0]) != nil && a.waiting() > 0; {
 			time.Sleep(10 * time.Millisecond)
 		}
 	}

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/vishvananda/netns"
+	"golang.org/x/sys/unix"
 )
 
 // opening connects to the website in the background, and says how that went and how long it took,
@@ -139,6 +140,107 @@ func TestKeepalive(t *testing.T) {
 	if probes < 2 {
 		t.Errorf("只看到 %d 个保活探测，这一项没测到东西", probes)
 	}
+}
+
+// TestTooBig has the website say that what it was sent is too big to get there. The kernel sends that
+// again in smaller pieces, as soon as it hears of it.
+func TestTooBig(t *testing.T) {
+	for _, tc := range []struct {
+		name, site string
+		opt        labOptions
+	}{{"today", "11.77.1.2:0", labOptions{plain: true}}, {"aligned", "11.77.1.2:0", labOptions{}}, {"aligned over IPv6", "[2a77::2]:0", labOptions{}}} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			l := newLab(t, tc.opt)
+			ln := l.listen(l.site, tc.site)
+			trip := l.trip
+			if tc.opt.plain {
+				trip = 0
+			}
+			c, err := l.dial(l.exit, ln.Addr().String(), trip)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer c.Close()
+			time.Sleep(20 * time.Millisecond)
+			// Nothing of it is acknowledged, or there would be nothing to send again.
+			if out, err := exec.Command("tc", "-n", "s"+l.id, "qdisc", "replace", "dev", "eth0", "root", "netem", "loss", "100%").CombinedOutput(); err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			_, _ = c.Write(make([]byte, 5000))
+			port := c.LocalAddr().(*net.TCPAddr).Port
+			var big *packet
+			for end := time.Now().Add(time.Second); big == nil && time.Now().Before(end); time.Sleep(time.Millisecond) {
+				for _, p := range l.dump.of(port) {
+					if p.in && p.payload > 1300 {
+						big = &p
+						break
+					}
+				}
+			}
+			if big == nil {
+				t.Fatal("数据没有到")
+			}
+			said := l.tooBig(*big, 1280)
+			var took time.Duration = -1
+			for end := time.Now().Add(time.Second); took < 0 && time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+				for _, p := range l.dump.of(port) {
+					if p.in && p.at > said && p.payload > 0 && p.payload <= 1280 && diff(p.seq, big.seq) >= 0 && diff(p.end(), big.end()) <= 0 {
+						took = p.at - said
+						break
+					}
+				}
+			}
+			t.Logf("说完包太大以后 %s 毫秒，切小的重发了过来", ms(took))
+			if took < 0 {
+				t.Error("没有重发，这一项没测到东西")
+			} else if tc.opt.plain != (took < l.trip-slack) {
+				t.Errorf("访客至少要 %s 毫秒", ms(l.trip))
+			}
+		})
+	}
+}
+
+// tooBig has the website's side say that p did not fit a line that takes mtu bytes, and says when.
+func (l *lab) tooBig(p packet, mtu uint16) time.Duration {
+	l.t.Helper()
+	sum := func(bs ...[]byte) uint16 {
+		s := uint32(0)
+		for _, b := range bs {
+			for i := 0; i < len(b); i += 2 {
+				s += uint32(b[i])<<8 | uint32(b[i+1])
+			}
+		}
+		for s>>16 != 0 {
+			s = s&0xffff + s>>16
+		}
+		return ^uint16(s)
+	}
+	quoted := p.frame[p.l3 : p.l4+8]
+	icmp := append(make([]byte, 8), quoted...)
+	f := slices.Concat(p.frame[6:12], p.frame[:6], p.frame[12:14])
+	var ip []byte
+	if p.frame[12] == 8 {
+		icmp[0], icmp[1] = 3, 4
+		binary.BigEndian.PutUint16(icmp[6:], mtu)
+		binary.BigEndian.PutUint16(icmp[2:], sum(icmp))
+		ip = append([]byte{0x45, 0, 0, 0, 0, 0, 0, 0, 64, 1, 0, 0}, slices.Concat(quoted[16:20], quoted[12:16])...)
+		binary.BigEndian.PutUint16(ip[2:], uint16(len(ip)+len(icmp)))
+		binary.BigEndian.PutUint16(ip[10:], sum(ip))
+	} else {
+		icmp[0] = 2
+		binary.BigEndian.PutUint16(icmp[6:], mtu)
+		ip = append([]byte{0x60, 0, 0, 0, 0, byte(len(icmp)), 58, 64}, slices.Concat(quoted[24:40], quoted[8:24])...)
+		binary.BigEndian.PutUint16(icmp[2:], sum(ip[8:40], []byte{0, byte(len(icmp)), 0, 58}, icmp))
+	}
+	if err := unix.SetsockoptInt(l.dump.tx, unix.SOL_PACKET, unix.PACKET_QDISC_BYPASS, 1); err != nil {
+		l.t.Fatal(err)
+	}
+	said := time.Duration(time.Now().UnixNano())
+	if err := unix.Sendto(l.dump.tx, slices.Concat(f, ip, icmp), 0, &unix.SockaddrLinklayer{Ifindex: l.dump.ifindex, Halen: 6}); err != nil {
+		l.t.Fatal(err)
+	}
+	return said
 }
 
 // TestTidy has a network manager set the queue up as it does the line, default routes and all: the
