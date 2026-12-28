@@ -17,7 +17,9 @@
  *     acknowledgment, how much more it has room for, that a packet was too big to get there), the
  *     kernel itself is only told one round trip later, when the visitor would have heard. That is
  *     when it sends what it had no leave to send, or sends again what was lost. What the website
- *     says besides, it has at once.
+ *     says besides, it has at once;
+ *   - what comes before a connection is open, in fragments, or behind more headers than usual waits
+ *     as a whole: some of that the kernel would answer at once.
  *
  * A packet comes to the line's way out twice, with a queue in between:
  *
@@ -36,7 +38,9 @@
  * sends by itself is handed over as a copy that belongs to no socket: data does not wait behind
  * it. Nothing here sleeps, and a connection without the mark is left alone.
  *
- * One thing goes for the whole server: it no longer answers UDP to a port no program has.
+ * Two things go for the whole server: it no longer answers UDP to a port no program has, and it gets
+ * no ICMP error in fragments, which none needs to be in, nor IPv6 with more headers than there are
+ * kinds of.
  */
 #include <linux/bpf.h>
 #include <linux/if_ether.h>
@@ -128,7 +132,7 @@ struct conn {
 #define HAS_TOLD_VAL 4
 #define HAS_HEARD 8
 #define HAS_NUMBER 16
-/* The website has accepted: that is waiting, is known to the kernel. */
+/* The website has accepted: that is waiting, and the kernel has gone on from there. */
 #define ACCEPTED 32
 #define OPEN 64
 #define HAS_ROOM 128
@@ -153,12 +157,17 @@ struct {
 	__type(value, struct conn);
 } blank SEC(".maps");
 
-/* When the packet being handed over on this processor leaves; 0 when there is none. */
+/* The packet being handed over to the queue on this processor. */
+struct handover {
+	__u64 leave; /* when it leaves; 0 when there is none */
+	__u32 cut;   /* only what it acknowledges is wanted */
+};
+
 struct {
 	__uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
 	__uint(max_entries, 1);
 	__type(key, __u32);
-	__type(value, __u64);
+	__type(value, struct handover);
 } handing SEC(".maps");
 
 enum { COUNT_CONNS, COUNT_HELD, COUNT_REACKED, COUNT_DELAYED, COUNT_ANSWERED, COUNT_N };
@@ -185,8 +194,7 @@ struct seg {
 	__u32 val;
 	__u32 echo;
 	__u32 ts;       /* offset of the timestamps in the packet, 0 without them */
-	__u32 sack;     /* offset and length of the SACK option, 0 without it */
-	__u32 sack_len;
+	__u64 sack;     /* a bit for each byte of the options that is of a SACK option */
 	__u8 flags;
 };
 
@@ -214,7 +222,8 @@ __u32 nought;
 /* options finds the timestamps and SACK options among the len bytes of options at off. */
 static __always_inline void options(struct __sk_buff *skb, struct seg *s, __u32 off, __u32 len)
 {
-	__u32 i = nought, ts = nought, sack = nought, sack_len = nought, scale = nought;
+	__u32 i = nought, ts = nought, scale = nought;
+	__u64 sack = nought;
 	__u8 opt[64] = {};
 
 	if (len < 1 || len > 40)
@@ -224,7 +233,7 @@ static __always_inline void options(struct __sk_buff *skb, struct seg *s, __u32 
 	barrier_var(len);
 	if (len > 64 || bpf_skb_load_bytes(skb, off, opt, len))
 		return;
-	for (int n = 0; n < 20; n++) {
+	for (int n = 0; n < 40; n++) {
 		__u32 kind, size;
 
 		i &= 63;
@@ -244,14 +253,14 @@ static __always_inline void options(struct __sk_buff *skb, struct seg *s, __u32 
 		if (kind == 8 && size == 10) {
 			ts = i + 2;
 		} else if (kind == 5) {
-			sack = i + 1; /* past the kind, so that it is not 0 */
-			sack_len = size;
+			sack |= ((1ull << (size & 63)) - 1) << i; /* the kernel goes by the last of several */
 		} else if (kind == 3 && size == 3) {
 			scale = opt[(i + 2) & 63] & 15;
 		}
 		i += size;
 	}
 	s->scale = scale;
+	s->sack = sack;
 	if (ts) {
 		__be32 v[2];
 
@@ -260,10 +269,6 @@ static __always_inline void options(struct __sk_buff *skb, struct seg *s, __u32 
 			s->val = bpf_ntohl(v[0]);
 			s->echo = bpf_ntohl(v[1]);
 		}
-	}
-	if (sack) {
-		s->sack = off + sack - 1;
-		s->sack_len = sack_len;
 	}
 }
 
@@ -285,7 +290,7 @@ static __always_inline int parse(struct __sk_buff *skb, struct seg *s, int out)
 		if (bpf_skb_load_bytes(skb, off, h, sizeof(h)))
 			return 0;
 		first = bpf_ntohl(h[0]);
-		/* TCP, and not a fragment: Linux sends none, and one would have no ports to read. */
+		/* TCP, and not a fragment: Linux sends none, and one may have no ports to read. */
 		if (((bpf_ntohl(h[2]) >> 16) & 0xff) != IPPROTO_TCP || (bpf_ntohl(h[1]) & 0x3fff))
 			return 0;
 		src[0] = h[3];
@@ -341,30 +346,19 @@ static __always_inline void put32(struct __sk_buff *skb, struct seg *s, __u32 of
 		bpf_l4_csum_replace(skb, s->l4 + 16, 0, diff, 0);
 }
 
-/* no_sack turns the SACK option into padding. */
+/* no_sack turns SACK options into padding. */
 static __always_inline void no_sack(struct __sk_buff *skb, struct seg *s)
 {
-	/* A SACK option is 2 bytes and up to four blocks of 8, after two of padding: whole words. */
-	__u32 off = s->sack + 2;
-
-	if (!s->sack || (s->sack - s->l4) % 4 != 2)
-		return;
-	{
+	for (__u32 i = 0; i < 40 && s->sack >> i; i += 4) {
+		__u32 off = s->l4 + 20 + i, bits = s->sack >> i, mask;
 		__be32 v;
 
-		if (bpf_skb_load_bytes(skb, s->sack - 2, &v, 4))
-			return;
-		put32(skb, s, s->sack - 2, bpf_ntohl(v), 0x01010101);
-	}
-	for (int i = 0; i < 8; i++) {
-		__be32 v;
-
-		if (off + 4 > s->sack + s->sack_len)
-			return;
+		mask = (bits & 1) * 0xff000000 | (bits >> 1 & 1) * 0xff0000 | (bits >> 2 & 1) * 0xff00 | (bits >> 3 & 1) * 0xff;
+		if (!mask)
+			continue;
 		if (bpf_skb_load_bytes(skb, off, &v, 4))
 			return;
-		put32(skb, s, off, bpf_ntohl(v), 0x01010101);
-		off += 4;
+		put32(skb, s, off, bpf_ntohl(v), (bpf_ntohl(v) & ~mask) | (0x01010101 & mask));
 	}
 }
 
@@ -384,41 +378,42 @@ static __always_inline void no_stamps(struct __sk_buff *skb, struct seg *s)
 static __always_inline int only_ack(struct __sk_buff *skb)
 {
 	struct seg s = {};
-	__be32 v, tail[2];
+	__be32 v, pseudo[2];
 	__be16 was, is;
 	__u32 sum, at;
-	__sum16 check;
 
-	if (!parse(skb, &s, 0) || (s.flags & SYN) || !(s.payload || (s.flags & FIN)))
+	if (!parse(skb, &s, 0))
+		return -1;
+	put32(skb, &s, s.l4 + 12, s.word, s.word & ~((FIN | PSH) << 16));
+	if (!s.payload)
 		return 0;
 	if (bpf_skb_change_tail(skb, s.head, 0))
 		return -1;
 	at = skb->protocol == bpf_htons(ETH_P_IP) ? ETH_HLEN + 2 : ETH_HLEN + 4;
 	is = bpf_htons(s.head - (at == ETH_HLEN + 2 ? ETH_HLEN : ETH_HLEN + 40));
-	if (bpf_skb_load_bytes(skb, at, &was, 2) || bpf_skb_store_bytes(skb, at, &is, 2, BPF_F_RECOMPUTE_CSUM))
+	if (bpf_skb_load_bytes(skb, at, &was, 2) || bpf_skb_store_bytes(skb, at, &is, 2, 0))
 		return -1;
 	if (at == ETH_HLEN + 2 && bpf_l3_csum_replace(skb, ETH_HLEN + 10, was, is, 2))
 		return -1;
-	v = bpf_htonl(s.word & ~((FIN | PSH) << 16));
-	if (bpf_skb_store_bytes(skb, s.l4 + 12, &v, 4, BPF_F_RECOMPUTE_CSUM))
-		return -1;
-	/* What was cut off is in the checksum. */
-	tail[0] = bpf_htonl(IPPROTO_TCP);
-	tail[1] = bpf_htonl(s.head - s.l4);
-	sum = bpf_csum_diff(0, 0, tail, 8, 0);
+	/* What was cut off is in the checksum. Where a card, or the queue's interface, is to finish that yet,
+	 * the field has the sum of the addresses and such, and the kernel's helper leaves it alone. Else it
+	 * takes off what the field has, which is why that is in the sum twice, and adds the rest. */
+	pseudo[0] = bpf_htonl(IPPROTO_TCP);
+	pseudo[1] = bpf_htonl(s.head - s.l4);
+	sum = bpf_csum_diff(0, 0, pseudo, 8, 0);
 	sum = bpf_csum_diff(0, 0, s.key.site, 16, sum);
 	sum = bpf_csum_diff(0, 0, s.key.self, 16, sum);
+	sum = (sum & 0xffff) + (sum >> 16);
+	sum = (sum & 0xffff) + (sum >> 16);
+	is = sum;
+	if (bpf_skb_store_bytes(skb, s.l4 + 16, &is, 2, 0))
+		return -1;
 	for (__u32 i = 0; i < 15 && s.l4 + i * 4 < s.head; i++) {
 		if (bpf_skb_load_bytes(skb, s.l4 + i * 4, &v, 4))
 			return -1;
-		if (i == 4)
-			v &= bpf_htonl(0xffff);
 		sum = bpf_csum_diff(0, 0, &v, 4, sum);
 	}
-	sum = (sum & 0xffff) + (sum >> 16);
-	sum = (sum & 0xffff) + (sum >> 16);
-	check = ~sum;
-	return bpf_skb_store_bytes(skb, s.l4 + 16, &check, 2, BPF_F_RECOMPUTE_CSUM);
+	return bpf_l4_csum_replace(skb, s.l4 + 16, 0, sum, 0);
 }
 
 static __always_inline struct conn *begin(struct seg *s, __u64 trip)
@@ -438,25 +433,35 @@ static __always_inline struct conn *begin(struct seg *s, __u64 trip)
 }
 
 /* until tells pathrtt_wait when the packet that comes to it next leaves. */
-static __always_inline void until(struct conn *c, __u64 *handed, __u64 leave)
+static __always_inline void until(struct conn *c, struct handover *handed, __u64 leave)
 {
-	*handed = leave;
+	handed->leave = leave;
 	if (c->busy < leave)
 		c->busy = leave;
 }
 
-/* hold has a copy of the packet, which belongs to no socket, leave at `leave`. */
-static __always_inline int hold(struct __sk_buff *skb, struct conn *c, __u64 *handed, __u64 leave)
+/* copy has a copy of the packet, which belongs to no socket, leave at `leave`, unless there is no room. */
+static __always_inline int copy(struct __sk_buff *skb, struct conn *c, struct handover *handed, __u64 leave, __u32 cut)
 {
+	int failed;
+
 	until(c, handed, leave);
-	bpf_clone_redirect(skb, queue, 0);
-	*handed = 0;
+	handed->cut = cut;
+	failed = bpf_clone_redirect(skb, queue, 0);
+	handed->leave = handed->cut = 0;
+	return failed;
+}
+
+/* hold has only a copy leave. */
+static __always_inline int hold(struct __sk_buff *skb, struct conn *c, struct handover *handed, __u64 leave)
+{
+	copy(skb, c, handed, leave, 0);
 	count(COUNT_HELD);
 	return TC_ACT_STOLEN; /* which the kernel takes for sent */
 }
 
 /* pass has the packet itself leave at `leave`, after its socket's others. */
-static __always_inline int pass(struct conn *c, __u64 *handed, __u64 leave)
+static __always_inline int pass(struct conn *c, struct handover *handed, __u64 leave)
 {
 	until(c, handed, leave);
 	return bpf_redirect(queue, 0);
@@ -487,38 +492,100 @@ static __always_inline int refuses_udp(struct __sk_buff *skb)
 	return 0;
 }
 
-/* about finds the connection that an ICMP error is about. To one that says a packet was too big, the
- * kernel answers by sending what was in it again at once. */
-static __always_inline struct conn *about(struct __sk_buff *skb)
+/* find looks up the connection of a packet with its addresses, of size bytes, at from and its ports at
+ * l4; out says it left this server. */
+static __always_inline struct conn *find(struct __sk_buff *skb, __u32 from, __u32 size, __u32 l4, int out)
 {
 	struct key key = {};
-	__u32 l4 = ETH_HLEN + 40, in, ports;
-	__u8 b[2];
 
-	if (skb->protocol == bpf_htons(ETH_P_IP)) {
-		if (bpf_skb_load_bytes(skb, ETH_HLEN, b, 1) || bpf_skb_load_bytes(skb, ETH_HLEN + 9, b + 1, 1) || b[1] != IPPROTO_ICMP)
-			return 0;
-		l4 = ETH_HLEN + (b[0] & 0xf) * 4;
-		in = l4 + 8;
-		/* An answer to a ping has nothing of a packet in it. */
-		if (bpf_skb_load_bytes(skb, l4, b, 1) || (b[0] != 3 && b[0] != 11 && b[0] != 12) ||
-		    bpf_skb_load_bytes(skb, in, b, 1) || bpf_skb_load_bytes(skb, in + 9, b + 1, 1) || b[1] != IPPROTO_TCP ||
-		    bpf_skb_load_bytes(skb, in + 12, key.self, 4) || bpf_skb_load_bytes(skb, in + 16, key.site, 4))
-			return 0;
-		ports = in + (b[0] & 0xf) * 4;
-	} else if (skb->protocol == bpf_htons(ETH_P_IPV6)) {
-		in = l4 + 8;
-		if (bpf_skb_load_bytes(skb, ETH_HLEN + 6, b, 1) || b[0] != IPPROTO_ICMPV6 || bpf_skb_load_bytes(skb, l4, b, 1) ||
-		    b[0] >= 128 || bpf_skb_load_bytes(skb, in + 6, b, 1) || b[0] != IPPROTO_TCP ||
-		    bpf_skb_load_bytes(skb, in + 8, key.self, 16) || bpf_skb_load_bytes(skb, in + 24, key.site, 16))
-			return 0;
-		ports = in + 40;
-	} else {
-		return 0;
-	}
-	if (bpf_skb_load_bytes(skb, ports, &key.self_port, 2) || bpf_skb_load_bytes(skb, ports + 2, &key.site_port, 2))
+	if (bpf_skb_load_bytes(skb, from, out ? key.self : key.site, size) ||
+	    bpf_skb_load_bytes(skb, from + size, out ? key.site : key.self, size) ||
+	    bpf_skb_load_bytes(skb, l4, out ? &key.self_port : &key.site_port, 2) ||
+	    bpf_skb_load_bytes(skb, l4 + 2, out ? &key.site_port : &key.self_port, 2))
 		return 0;
 	return bpf_map_lookup_elem(&conns, &key);
+}
+
+/* What skip finds. */
+#define NOTHING 0  /* the kernel does nothing with this fragment before it has the first */
+#define ALL 1
+#define PART 2     /* the first fragment */
+#define TOO_MANY 3 /* headers: each kind may be there once, but for one that may be twice */
+
+/* skip goes past the headers after an IPv6 header, to what the packet carries. */
+static __always_inline int skip(struct __sk_buff *skb, __u32 *off, __u8 *next)
+{
+	int found = ALL;
+
+	for (int n = 0; n < 8; n++) {
+		__u8 h[4];
+
+		if (*next != IPPROTO_HOPOPTS && *next != IPPROTO_ROUTING && *next != IPPROTO_FRAGMENT &&
+		    *next != IPPROTO_AH && *next != IPPROTO_DSTOPTS)
+			return found;
+		if (bpf_skb_load_bytes(skb, *off, h, sizeof(h)))
+			return NOTHING;
+		if (*next == IPPROTO_FRAGMENT) {
+			if (h[2] || h[3] >> 3)
+				return NOTHING;
+			if (h[3] & 1)
+				found = PART;
+			*off += 8;
+		} else {
+			*off += *next == IPPROTO_AH ? (h[1] + 2) * 4 : (h[1] + 1) * 8;
+		}
+		*next = h[0];
+	}
+	return TOO_MANY;
+}
+
+/* about finds the connection of a packet from the website that parse does not read, or that an ICMP error
+ * is about: to one that says a packet was too big, the kernel answers by sending what was in it again
+ * at once. junk is set for what no honest packet has. */
+static __always_inline struct conn *about(struct __sk_buff *skb, int *junk)
+{
+	__u32 in, l4 = ETH_HLEN + 40;
+	__u8 h[10], type, next;
+	int found;
+
+	if (bpf_skb_load_bytes(skb, ETH_HLEN, h, sizeof(h)))
+		return 0;
+	if (skb->protocol == bpf_htons(ETH_P_IP)) {
+		if ((h[6] & 0x1f) || h[7]) /* not the first fragment */
+			return 0;
+		l4 = ETH_HLEN + (h[0] & 0xf) * 4;
+		if (h[9] == IPPROTO_TCP)
+			return find(skb, ETH_HLEN + 12, 4, l4, 0);
+		/* An answer to a ping has nothing of a packet in it. */
+		if (h[9] != IPPROTO_ICMP || bpf_skb_load_bytes(skb, l4, &type, 1) || (type != 3 && type != 11 && type != 12))
+			return 0;
+		*junk = h[6] & 0x20;
+		in = l4 + 8;
+		if (*junk || bpf_skb_load_bytes(skb, in, h, sizeof(h)) || h[9] != IPPROTO_TCP)
+			return 0;
+		return find(skb, in + 12, 4, in + (h[0] & 0xf) * 4, 1);
+	}
+	if (skb->protocol != bpf_htons(ETH_P_IPV6))
+		return 0;
+	next = h[6];
+	found = skip(skb, &l4, &next);
+	*junk = found == TOO_MANY;
+	if (found == NOTHING || *junk)
+		return 0;
+	if (next == IPPROTO_TCP)
+		return find(skb, ETH_HLEN + 8, 16, l4, 0);
+	if (next != IPPROTO_ICMPV6 || bpf_skb_load_bytes(skb, l4, &type, 1) || type >= 128)
+		return 0;
+	*junk = found == PART;
+	in = l4 + 8;
+	if (*junk || bpf_skb_load_bytes(skb, in + 6, &next, 1))
+		return 0;
+	l4 = in + 40;
+	found = skip(skb, &l4, &next);
+	*junk = found == TOO_MANY;
+	if (found == NOTHING || *junk || next != IPPROTO_TCP)
+		return 0;
+	return find(skb, in + 8, 16, l4, 1);
 }
 
 /* waited says that the packet comes from the queue. */
@@ -539,6 +606,12 @@ static __always_inline int returning(struct __sk_buff *skb)
 static __always_inline int set_sender(struct __sk_buff *skb, __u8 *h)
 {
 	return bpf_skb_store_bytes(skb, ETH_ALEN, h, ETH_ALEN, 0);
+}
+
+/* later has the kernel get the whole packet at `leave`; h is its Ethernet header. */
+static __always_inline int later(struct __sk_buff *skb, struct conn *c, struct handover *handed, __u8 *h, __u64 leave)
+{
+	return set_sender(skb, h) ? TC_ACT_SHOT : pass(c, handed, leave);
 }
 
 /* wanted is seq, or if that is lower the end of what the kernel has from the website: a packet from
@@ -571,7 +644,8 @@ static __always_inline int lingers(struct conn *c, struct slot *cur, struct seg 
 SEC("tc")
 int pathrtt_out(struct __sk_buff *skb)
 {
-	__u64 now, trip, edge, due, leave, *handed;
+	__u64 now, trip, edge, due, leave;
+	struct handover *handed;
 	struct seg s = {};
 	struct slot *cur;
 	struct conn *c;
@@ -625,8 +699,12 @@ int pathrtt_out(struct __sk_buff *skb)
 		c->sent = end;
 		c->last_data = now;
 		c->scale = s.scale;
+		/* If it has had an answer that says yes, then it has not taken that. */
+		__sync_fetch_and_and(&c->flags, ~(HAS_HEARD | HAS_ROOM));
 		return pass(c, handed, now);
 	}
+	if (!(s.flags & RST) && (c->flags & HAS_HEARD))
+		set(c, OPEN);
 
 	own = !s.payload && !(s.flags & FIN); /* a bare ACK or a reset */
 	/* Note what the kernel acknowledges now, and since when it could. A reset may say nothing. */
@@ -698,13 +776,14 @@ SEC("tc")
 int pathrtt_wait(struct __sk_buff *skb)
 {
 	__u32 zero = 0;
-	__u64 leave, *handed = bpf_map_lookup_elem(&handing, &zero);
+	__u64 leave;
+	struct handover *handed = bpf_map_lookup_elem(&handing, &zero);
 
-	if (!handed || !*handed)
+	if (!handed || !handed->leave)
 		return TC_ACT_SHOT; /* not from pathrtt_out or pathrtt_in */
-	leave = *handed;
-	*handed = 0;
-	if (returning(skb) && only_ack(skb))
+	leave = handed->leave;
+	handed->leave = 0;
+	if (handed->cut && only_ack(skb))
 		return TC_ACT_SHOT;
 	skb->tstamp = leave;
 	return TC_ACT_UNSPEC;
@@ -841,20 +920,58 @@ int pathrtt_order(struct __sk_buff *skb)
 	return skb->cb[0] == WAITED ? -1 : 0;
 }
 
+/* accepts says that the packet opens the connection. One that acknowledges what was never sent is for an
+ * older connection on these ports, or forged. */
+static __always_inline int accepts(struct conn *c, struct seg *s)
+{
+	return (s->flags & (SYN | ACK)) == (SYN | ACK) && s->ack == c->sent && !(c->flags & OPEN);
+}
+
+/* recall goes back to what the kernel itself says has been acknowledged. It may not have taken what it was
+ * told: it drops a packet with a wrong checksum, say. */
+static __always_inline void recall(struct __sk_buff *skb, struct conn *c, struct seg *s)
+{
+	struct bpf_sock_tuple t = {};
+	struct bpf_tcp_sock *tcp;
+	struct bpf_sock *sk;
+
+	if (skb->protocol == bpf_htons(ETH_P_IP)) {
+		t.ipv4.saddr = s->key.site[0];
+		t.ipv4.daddr = s->key.self[0];
+		t.ipv4.sport = s->key.site_port;
+		t.ipv4.dport = s->key.self_port;
+		sk = bpf_sk_lookup_tcp(skb, &t, sizeof(t.ipv4), BPF_F_CURRENT_NETNS, 0);
+	} else {
+		__builtin_memcpy(&t.ipv6, &s->key, sizeof(t.ipv6));
+		sk = bpf_sk_lookup_tcp(skb, &t, sizeof(t.ipv6), BPF_F_CURRENT_NETNS, 0);
+	}
+	if (!sk)
+		return;
+	tcp = bpf_tcp_sock(sk);
+	if (tcp && sk->state != BPF_TCP_LISTEN) {
+		__u32 acked = tcp->snd_una;
+
+		if (before(acked, c->heard))
+			c->heard = c->coming = acked;
+	}
+	bpf_sk_release(sk);
+}
+
 /* hears has the kernel told what the website said a trip ago, which may have said more since. */
 static __always_inline int hears(struct __sk_buff *skb, struct conn *c, struct seg *s)
 {
-	if (s->flags & SYN) {
-		if (!(c->flags & OPEN)) {
-			c->heard = c->coming = s->ack;
-			/* The one window that is not scaled. */
-			c->heard_window = c->coming_window = (s->word & 0xffff) >> s->scale;
-			c->heard_val = s->val;
-			c->came = c->room = s->seq + 1;
-			set(c, OPEN | HAS_HEARD | HAS_ROOM);
-		}
+	if (accepts(c, s)) {
+		c->heard = c->coming = s->ack;
+		/* The one window that is not scaled. */
+		c->heard_window = c->coming_window = (s->word & 0xffff) >> s->scale;
+		c->heard_val = s->val;
+		c->came = c->room = s->seq + 1;
+		set(c, HAS_HEARD | HAS_ROOM);
 		return TC_ACT_UNSPEC;
 	}
+	/* What came before the connection was open is still as it was. */
+	if (!(c->flags & OPEN) || (s->flags & (SYN | FIN | RST | ACK)) != ACK || s->payload)
+		return TC_ACT_UNSPEC;
 	if (before(s->ack, c->heard))
 		return TC_ACT_SHOT;
 	if (!before(c->sent, s->ack)) {
@@ -870,21 +987,56 @@ static __always_inline int hears(struct __sk_buff *skb, struct conn *c, struct s
 	return TC_ACT_UNSPEC;
 }
 
+/* split takes out of a packet that the kernel gets now what it says of what the website has received. A
+ * copy with nothing but that comes at `leave`. */
+static __always_inline void split(struct __sk_buff *skb, struct conn *c, struct handover *handed, struct seg *s, __u8 *h, __u64 leave)
+{
+	__u32 window = s->word & 0xffff, bare = !s->payload && !(s->flags & FIN);
+
+	if (!(c->flags & HAS_HEARD)) { /* since when it has said so is not known: then so be it */
+		c->heard = c->coming = s->ack;
+		c->heard_window = c->coming_window = window;
+		c->heard_val = s->val - (1u << 30); /* the visitor has none of these yet */
+		set(c, HAS_HEARD);
+		return;
+	}
+	if (!before(s->ack, c->heard)) {
+		if (s->sack || before(c->coming, s->ack) || (s->ack == c->coming && window != c->coming_window)) {
+			/* With no room for the copy, it is as if the website had not said so. */
+			if (!set_sender(skb, h) && !copy(skb, c, handed, leave, 1) && !before(s->ack, c->coming)) {
+				c->coming = s->ack;
+				c->coming_window = window;
+			}
+			set_sender(skb, h + ETH_ALEN);
+			count(COUNT_DELAYED);
+		}
+		/* A bare one is here for the kernel to answer it. It is not to count as one more that
+		 * acknowledges the same: without SACK, three of those say that something was lost. */
+		put32(skb, s, s->l4 + 8, s->ack, c->heard - bare);
+		put32(skb, s, s->l4 + 12, s->word, (s->word & 0xffff0000) | (c->heard_window & 0xffff));
+	}
+	no_sack(skb, s); /* which the kernel reads next to an old acknowledgment, too */
+}
+
 /* pathrtt_in sees what arrives by the line. A server where it does not, because somebody else's
  * filter keeps that or it comes by another interface, still gets to its websites. */
 SEC("tc")
 int pathrtt_in(struct __sk_buff *skb)
 {
-	__u32 tcp, window, end, zero = 0;
-	__u64 now, *handed;
+	__u32 tcp, end, zero = 0;
+	struct handover *handed;
 	struct seg s = {};
 	struct conn *c;
+	int junk = 0;
 	__u8 h[12];
+	__u64 now;
 
 	tcp = parse(skb, &s, 0);
-	c = tcp ? bpf_map_lookup_elem(&conns, &s.key) : about(skb);
+	c = tcp ? bpf_map_lookup_elem(&conns, &s.key) : about(skb, &junk);
 	if (!c)
-		return TC_ACT_UNSPEC;
+		return junk ? TC_ACT_SHOT : TC_ACT_UNSPEC;
+	if (tcp && (c->flags & HAS_HEARD) && before(s.ack, c->heard))
+		recall(skb, c, &s);
 	if (returning(skb))
 		return tcp ? hears(skb, c, &s) : TC_ACT_UNSPEC;
 	handed = bpf_map_lookup_elem(&handing, &zero);
@@ -892,30 +1044,29 @@ int pathrtt_in(struct __sk_buff *skb)
 		return TC_ACT_UNSPEC;
 	now = bpf_ktime_get_ns();
 	if (!tcp)
-		return set_sender(skb, h) ? TC_ACT_SHOT : pass(c, handed, now + c->trip);
+		return later(skb, c, handed, h, now + c->trip);
 	if (!(c->flags & ANSWERED)) {
 		set(c, ANSWERED);
 		count(COUNT_ANSWERED);
 	}
-	window = s.word & 0xffff;
-	/* An acknowledgment of what was never sent is for an older connection on these ports, or forged. */
-	if ((s.flags & (SYN | ACK)) == (SYN | ACK) && s.ack == c->sent && !(c->flags & OPEN)) {
-		/* The first will do, unless it was lost while it waited. */
-		if (((c->flags & ACCEPTED) && now < c->opened + c->trip + 50 * MSEC) || set_sender(skb, h))
-			return TC_ACT_SHOT;
-		set(c, ACCEPTED);
-		c->opened = c->last_in = c->spoke = now;
-		return pass(c, handed, now + c->trip);
+	/* Until it is open the kernel sends its SYN again on some things, and answers others. */
+	if (!(c->flags & OPEN)) {
+		if (accepts(c, &s)) {
+			/* The first will do, unless it was lost while it waited. */
+			if ((c->flags & ACCEPTED) && now < c->opened + c->trip + 50 * MSEC)
+				return TC_ACT_SHOT;
+			set(c, ACCEPTED);
+			c->opened = c->last_in = c->spoke = now;
+		}
+		return later(skb, c, handed, h, now + c->trip);
 	}
 	if ((c->flags & HAS_HEARD) && (s.flags & (SYN | FIN | RST | ACK)) == ACK && !s.payload && wanted(c, s.seq) == s.seq) {
 		if (!before(s.ack, c->coming) && !before(c->sent, s.ack)) {
 			c->coming = s.ack;
-			c->coming_window = window;
+			c->coming_window = s.word & 0xffff;
 		}
-		if (set_sender(skb, h))
-			return TC_ACT_SHOT;
 		count(COUNT_DELAYED);
-		return pass(c, handed, now + c->trip);
+		return later(skb, c, handed, h, now + c->trip);
 	}
 	c->last_in = now;
 	if (s.payload || (s.flags & (SYN | FIN)))
@@ -923,34 +1074,8 @@ int pathrtt_in(struct __sk_buff *skb)
 	end = s.seq + s.payload + !!(s.flags & FIN);
 	if ((c->flags & HAS_ROOM) && before(c->came, end) && !before(c->room, end))
 		c->came = end;
-	/* The kernel has the data now, and a copy without it a trip later. */
-	if ((c->flags & OPEN) && (s.flags & (SYN | RST | ACK)) == ACK && !before(c->sent, s.ack) &&
-	    (!(c->flags & HAS_HEARD) || !before(s.ack, c->heard))) {
-		int late = !!(c->flags & HAS_HEARD);
-
-		if (late && (s.sack || before(c->coming, s.ack) || (s.ack == c->coming && window != c->coming_window))) {
-			until(c, handed, now + c->trip);
-			late = !set_sender(skb, h) && !bpf_clone_redirect(skb, queue, 0);
-			*handed = 0;
-			set_sender(skb, h + ETH_ALEN);
-			if (!before(s.ack, c->coming)) {
-				c->coming = s.ack;
-				c->coming_window = window;
-			}
-			count(COUNT_DELAYED);
-		}
-		if (late) {
-			put32(skb, &s, s.l4 + 8, s.ack, c->heard);
-			put32(skb, &s, s.l4 + 12, s.word, (s.word & 0xffff0000) | (c->heard_window & 0xffff));
-			no_sack(skb, &s);
-		} else { /* since when is not known, or there was no memory for it: then so be it */
-			c->heard = c->coming = s.ack;
-			c->heard_window = c->coming_window = window;
-			if (!(c->flags & HAS_HEARD))
-				c->heard_val = s.val - (1u << 30); /* the visitor has none of these yet */
-			set(c, HAS_HEARD);
-		}
-	}
+	if ((s.flags & (SYN | RST | ACK)) == ACK && !before(c->sent, s.ack))
+		split(skb, c, handed, &s, h, now + c->trip);
 	/* The kernel sizes its window by how long data takes from when it asked for it. By the timestamps
 	 * that is since its ACK left here, which was a trip later. */
 	if (s.ts && s.payload && s.echo && !(s.flags & SYN))

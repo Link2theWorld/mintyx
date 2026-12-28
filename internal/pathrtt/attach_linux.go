@@ -71,6 +71,10 @@ func Attach(name string) (*Attached, error) {
 	if line.Attrs().EncapType != "ether" {
 		return nil, fmt.Errorf("%w: %s", ErrInterface, line.Attrs().EncapType)
 	}
+	// One that resolves no addresses sends to its own, by which the program knows what goes back in.
+	if line.Attrs().RawFlags&unix.IFF_NOARP != 0 {
+		return nil, fmt.Errorf("%w: it resolves no addresses", ErrInterface)
+	}
 	_ = rlimit.RemoveMemlock()
 	clean(line)
 	a := &Attached{line: line}

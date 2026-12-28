@@ -15,16 +15,18 @@ ODD="TestLostAnswer TestOldConnection TestTooBig TestKeepalive TestTidy TestUnhe
 # 上传：网站放行以后多久来下一批。
 PACE="TestUploadPace/narrow TestUploadPace/wide"
 CARD="TestAttachAmongOthers TestMeddling TestNothingElseLeaves TestCloseLetsGo TestWaysOut TestRefusedUDP"
+# 网站故意用程序可能认不出的办法，让内核抢着回应。
+TRICKS="TestTricks/today TestTricks/aligned TestSackTricks/today TestSackTricks/aligned TestRepeatedAcks TestFalseNews TestOpeningTricks TestUnfinishedChecksums"
 if [ -n "$VM" ]; then
   case $VM in 12) K=6.1.0-59-amd64 ;; 13) K=6.12.122+deb13-amd64 ;; *) echo "VM 只能是 12 或 13" >&2; exit 2 ;; esac
   docker build -q -t rttvm$VM --build-arg SUITE=$VM --build-arg KERNEL=$K "$H/vm" >/dev/null
   (cd "$P" && GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go test -c -ldflags='-s -w' -o "$O/pathrtt.test" .)
   [ $# = 0 ] && set -- TestHello TestAnswerTakesAck $PACE TestProbes TestUnmarked 'TestDownload/aligned$' 'TestDownload/aligned,.offloaded' 'TestUploadLoss/aligned$' 'TestUploadLoss/aligned,.offloaded$' TestStalledReader/aligned \
-    'TestMess/aligned$' 'TestMess/aligned,' $ODD $CARD TestManyQueues
+    'TestMess/aligned$' 'TestMess/aligned,' $ODD $CARD $TRICKS TestManyQueues
 else
   (cd "$P" && GOOS=linux GOARCH=$(docker version -f '{{.Server.Arch}}') CGO_ENABLED=0 go test -c -o "$O/pathrtt.test" .)
   [ $# = 0 ] && set -- TestHello TestAnswerTakesAck $PACE TestProbes TestUnmarked TestDownload/today 'TestDownload/aligned$' TestUploadLoss/today 'TestUploadLoss/aligned$' 'TestUploadLoss/aligned,.nothing.lost' TestStalledReader/today TestStalledReader/aligned \
-    'TestDownload/aligned,.offloaded' 'TestUploadLoss/aligned,.offloaded$' 'TestUploadLoss/aligned,.offloaded,' 'TestMess/today$' 'TestMess/aligned$' 'TestMess/aligned,' 'TestMess/aligned.without' $ODD $CARD
+    'TestDownload/aligned,.offloaded' 'TestUploadLoss/aligned,.offloaded$' 'TestUploadLoss/aligned,.offloaded,' 'TestMess/today$' 'TestMess/aligned$' 'TestMess/aligned,' 'TestMess/aligned.without' $ODD $CARD $TRICKS
 fi
 if [ -n "$VM" ]; then ARCH=amd64; else ARCH=$(docker version -f '{{.Server.Arch}}'); fi
 R=$(cd "$P/../.." && pwd)

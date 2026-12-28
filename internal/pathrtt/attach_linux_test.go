@@ -516,4 +516,10 @@ func TestWaysOut(t *testing.T) {
 		t.Errorf("新地址走隧道时得到 %v，%v", names, err)
 	}
 	t.Logf("说明：%v", err)
+	l.sh("ip link set exit0 arp off")
+	l.in(l.exit, func() {
+		if _, err := Attach("exit0"); !errors.Is(err, ErrInterface) {
+			t.Errorf("装在不解析地址的网卡上：%v", err)
+		}
+	})
 }

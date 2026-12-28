@@ -132,7 +132,7 @@ func decode(b []byte, wire int) (packet, bool) {
 	}
 	switch binary.BigEndian.Uint16(b[12:]) {
 	case 0x0800:
-		if b[23] != 6 {
+		if b[23] != 6 || binary.BigEndian.Uint16(b[20:])&0x3fff != 0 { // nor a fragment
 			return p, false
 		}
 		p.l4 = 14 + int(b[14]&15)*4
