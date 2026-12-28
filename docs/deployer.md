@@ -512,8 +512,8 @@ Xray 和 Naive 线路用的 Caddy 单独发布。`build/xray/build.sh` 和 `buil
 与 `XrayTag`、`CaddyNaiveTag` 同名的 tag，工作流就会各建一个单独的 Release（不标为 latest，不影响部署器的下载链接）：
 
 ```sh
-git tag xray-v26.11.9-2 && git push origin xray-v26.11.9-2
-git tag caddy-naive-v2.11.7-2 && git push origin caddy-naive-v2.11.7-2
+git tag xray-v26.11.9-3 && git push origin xray-v26.11.9-3
+git tag caddy-naive-v2.11.7-3 && git push origin caddy-naive-v2.11.7-3
 ```
 
 **先发布这两个，再发布部署器**：Xray 的 Release 出现之前，新的部署器装不了服务器（报下载失败，不改动已有的）；

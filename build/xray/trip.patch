@@ -375,7 +375,7 @@ index 0000000..3a9d18b
 +}
 diff --git a/proxy/socks/trip_test.go b/proxy/socks/trip_test.go
 new file mode 100644
-index 0000000..f8345fc
+index 0000000..ed2d330
 --- /dev/null
 +++ b/proxy/socks/trip_test.go
 @@ -0,0 +1,69 @@
@@ -397,7 +397,7 @@ index 0000000..f8345fc
 +// A client may offer methods the server has never heard of; which it takes stays the same.
 +func TestGreetingWithTrip(t *testing.T) {
 +	methods := []byte{0, 2}
-+	for range 24 {
++	for range 52 {
 +		methods = append(methods, 0x81, 0x92)
 +	}
 +	greeting := append([]byte{5, byte(len(methods))}, methods...)
@@ -508,10 +508,10 @@ index f881a20..f58507a 100644
  }
 diff --git a/transport/internet/trip.go b/transport/internet/trip.go
 new file mode 100644
-index 0000000..a8ac8f7
+index 0000000..810bb31
 --- /dev/null
 +++ b/transport/internet/trip.go
-@@ -0,0 +1,336 @@
+@@ -0,0 +1,361 @@
 +package internet
 +
 +// This file is not part of Xray-core. Mintyx adds it, under Xray-core's licence, the MPL-2.0.
@@ -709,12 +709,12 @@ index 0000000..a8ac8f7
 +// server. Mintyx's Caddy describes theirs among the SOCKS methods it offers, in numbers the protocol
 +// leaves to private use, where a server that does not know them looks no further than for its own:
 +// each byte as two methods, 0x80 and its upper half, then 0x90 and its lower half. The bytes are the
-+// address (16), the port (2), the port here they connected to (2), and the round trip in microseconds (4).
-+const greetingLen = 16 + 2 + 2 + 4
++// address (16), the round trip in microseconds (4), and the random number in the TLS hello (32).
++const greetingLen = 16 + 4 + helloRandomLen
 +
 +// GreetedTrip looks for such a description. measure is nil when there is none; fronted then is too.
-+// When the visitor's connection comes from this server as well, it is one REALITY handed on to Caddy:
-+// fronted is the visitor's own, and measure is nil.
++// Of a visitor REALITY handed on Caddy sees only who brought them. Then fronted is their own
++// connection, and measure is nil.
 +func GreetedTrip(methods []byte) (measure func() Trip, fronted net.Conn) {
 +	b := make([]byte, 0, greetingLen)
 +	for i := 0; i+1 < len(methods); i++ {
@@ -726,56 +726,81 @@ index 0000000..a8ac8f7
 +	if len(b) != greetingLen {
 +		return nil, nil
 +	}
++	if conn, ok := frontedConns.Load([helloRandomLen]byte(b[20:])); ok {
++		return nil, conn.(net.Conn)
++	}
 +	ip := net.IP(b[:16])
 +	if ip.IsLoopback() {
-+		conn, _ := frontedConns.Load(frontedPorts{binary.BigEndian.Uint16(b[16:]), binary.BigEndian.Uint16(b[18:])})
-+		fronted, _ = conn.(net.Conn)
-+		return nil, fronted
++		return nil, nil
 +	}
-+	t := tripFrom(ip, time.Duration(binary.BigEndian.Uint32(b[20:]))*time.Microsecond)
++	t := tripFrom(ip, time.Duration(binary.BigEndian.Uint32(b[16:]))*time.Microsecond)
 +	return func() Trip { return t }, nil
 +}
 +
-+// frontedConns has the visitors REALITY is handing on to a website on this server, by the
-+// frontedPorts of the connection it does so with.
++// frontedConns has the visitors REALITY is handing on to its target, by the random number in their TLS
++// hello. The hello gets to the target as they sent it, even by way of a proxy that sorts connections by
++// the name in it; addresses and ports do not.
 +var frontedConns sync.Map
 +
-+// frontedPorts are the ports of a connection from this server to itself. Several can go out from one
-+// port, each to another.
-+type frontedPorts struct{ from, to uint16 }
++// A TLS connection begins with the header of a record (5), that of the hello in it (4), a version (2)
++// and the random number (32).
++const (
++	helloRandomAt  = 5 + 4 + 2
++	helloRandomLen = 32
++)
 +
 +type frontedKey struct{}
 +
-+type frontedConn struct {
++// fronted is a visitor REALITY hands on, and how what they send begins.
++type fronted struct {
 +	visitor net.Conn
-+	ports   frontedPorts
++	begins  [helloRandomAt + helloRandomLen]byte
++	n       int
++}
++
++func (f *fronted) random() [helloRandomLen]byte {
++	return [helloRandomLen]byte(f.begins[helloRandomAt:])
 +}
 +
 +// ContextWithFronted is for REALITY to dial its target in, for visitor. forget is for when it is done
 +// with both.
 +func ContextWithFronted(ctx context.Context, visitor net.Conn) (_ context.Context, forget func()) {
-+	f := &frontedConn{visitor: visitor}
-+	return context.WithValue(ctx, frontedKey{}, f), func() {
-+		if f.ports.from != 0 {
-+			frontedConns.CompareAndDelete(f.ports, f.visitor)
-+		}
-+	}
++	f := &fronted{visitor: visitor}
++	return context.WithValue(ctx, frontedKey{}, f), func() { frontedConns.CompareAndDelete(f.random(), visitor) }
 +}
 +
-+// DialFronted dials REALITY's target, and keeps who for if it is on this server.
++// DialFronted dials REALITY's target, and keeps who for once they said hello.
 +func DialFronted(ctx context.Context, network, address string) (net.Conn, error) {
 +	var dialer net.Dialer
 +	conn, err := dialer.DialContext(ctx, network, address)
 +	if err != nil {
 +		return nil, err
 +	}
-+	if f, _ := ctx.Value(frontedKey{}).(*frontedConn); f != nil {
-+		if to, ok := conn.RemoteAddr().(*net.TCPAddr); ok && to.IP.IsLoopback() {
-+			f.ports = frontedPorts{uint16(conn.LocalAddr().(*net.TCPAddr).Port), uint16(to.Port)}
-+			frontedConns.Store(f.ports, f.visitor)
++	if f, _ := ctx.Value(frontedKey{}).(*fronted); f != nil {
++		if tcp, ok := conn.(*net.TCPConn); ok {
++			return &frontedConn{tcp, f}, nil
 +		}
 +	}
 +	return conn, nil
++}
++
++// frontedConn is a connection to REALITY's target. REALITY writes what the visitor sends to it until it
++// has read their hello. The rest is copied by the embedded connection's ReadFrom, without a detour.
++type frontedConn struct {
++	*net.TCPConn
++	*fronted
++}
++
++func (c *frontedConn) Write(b []byte) (int, error) {
++	if c.n < len(c.begins) {
++		c.n += copy(c.begins[c.n:], b)
++		// In a shorter record that is not all of the number. Of two with the same hello the later one
++		// is somebody repeating it.
++		if c.n == len(c.begins) && binary.BigEndian.Uint16(c.begins[3:]) >= uint16(len(c.begins)-5) {
++			frontedConns.LoadOrStore(c.random(), c.visitor)
++		}
++	}
++	return c.TCPConn.Write(b)
 +}
 +
 +// alignedTrip is the Trip websites are to see for the connection of ctx. Only freedom goes to
@@ -1049,17 +1074,19 @@ index 0000000..6e51fa3
 +func widenForTrip(*net.TCPConn) {}
 diff --git a/transport/internet/trip_test.go b/transport/internet/trip_test.go
 new file mode 100644
-index 0000000..2acf70e
+index 0000000..569f111
 --- /dev/null
 +++ b/transport/internet/trip_test.go
-@@ -0,0 +1,213 @@
+@@ -0,0 +1,260 @@
 +package internet
 +
 +// Mintyx's, like trip.go.
 +
 +import (
++	"bytes"
 +	"context"
 +	"encoding/binary"
++	"io"
 +	"testing"
 +	"time"
 +
@@ -1151,11 +1178,10 @@ index 0000000..2acf70e
 +}
 +
 +// greet describes a visitor as Mintyx's Caddy does, among the methods x/net/proxy offers.
-+func greet(ip net.IP, from, to uint16, took time.Duration) []byte {
++func greet(ip net.IP, took time.Duration, hello []byte) []byte {
 +	b := append([]byte(nil), ip.To16()...)
-+	b = binary.BigEndian.AppendUint16(b, from)
-+	b = binary.BigEndian.AppendUint16(b, to)
 +	b = binary.BigEndian.AppendUint32(b, uint32(took.Microseconds()))
++	b = append(b, hello[helloRandomAt:][:helloRandomLen]...)
 +	methods := []byte{0, 2}
 +	for _, c := range b {
 +		methods = append(methods, 0x80|c>>4, 0x90|c&0x0f)
@@ -1163,56 +1189,102 @@ index 0000000..2acf70e
 +	return methods
 +}
 +
++// helloOf is how somebody's TLS hello begins, in a record of that many bytes.
++func helloOf(random byte, record int) []byte {
++	return append([]byte{22, 3, 1, byte(record >> 8), byte(record), 1, 0, 6, 200, 3, 3}, bytes.Repeat([]byte{random}, 300)...)
++}
++
 +func TestGreetedTrip(t *testing.T) {
-+	measure, fronted := GreetedTrip(greet(net.IP{203, 0, 113, 9}, 50000, 443, 140*ms))
++	outside, caddys := net.IP{203, 0, 113, 9}, net.IP{127, 0, 0, 1}
++	measure, fronted := GreetedTrip(greet(outside, 140*ms, helloOf(1, 1736)))
 +	if measure == nil || fronted != nil || measure().Time != 140*ms || measure().Visitor == 0 {
 +		t.Fatalf("a visitor from outside was not understood")
 +	}
-+	again, _ := GreetedTrip(greet(net.IP{203, 0, 113, 9}, 50001, 443, 143*ms))
++	again, _ := GreetedTrip(greet(outside, 143*ms, helloOf(2, 1736)))
 +	if again().Visitor != measure().Visitor {
 +		t.Error("the same address is two visitors")
 +	}
-+	if other, _ := GreetedTrip(greet(net.IP{203, 0, 113, 10}, 50001, 443, 143*ms)); other().Visitor == measure().Visitor {
++	if other, _ := GreetedTrip(greet(net.IP{203, 0, 113, 10}, 143*ms, helloOf(3, 1736))); other().Visitor == measure().Visitor {
 +		t.Error("two addresses are one visitor")
 +	}
-+	for _, methods := range [][]byte{{0}, {0, 2}, {0, 1, 2, 0x80, 0x90}, greet(net.IP{203, 0, 113, 9}, 1, 443, ms)[:40]} {
++	for _, methods := range [][]byte{{0}, {0, 2}, {0, 1, 2, 0x80, 0x90}, greet(outside, ms, helloOf(1, 1736))[:90], greet(caddys, ms, helloOf(1, 1736))} {
 +		if measure, fronted := GreetedTrip(methods); measure != nil || fronted != nil {
 +			t.Errorf("%x was taken for a visitor", methods)
 +		}
 +	}
++}
 +
-+	// One REALITY handed on: Caddy sees it come from this server.
++// REALITY hands visitors on to Caddy, which may see them come from this server or from a proxy in between.
++func TestFrontedVisitors(t *testing.T) {
 +	target, err := net.Listen("tcp", "127.0.0.1:0")
 +	if err != nil {
 +		t.Fatal(err)
 +	}
 +	defer target.Close()
-+	visitor := new(net.TCPConn)
-+	ctx, forget := ContextWithFronted(context.Background(), visitor)
-+	conn, err := DialFronted(ctx, "tcp", target.Addr().String())
-+	if err != nil {
-+		t.Fatal(err)
++	hand := func(visitor net.Conn, pieces ...[]byte) (forget func()) {
++		t.Helper()
++		ctx, forget := ContextWithFronted(context.Background(), visitor)
++		conn, err := DialFronted(ctx, "tcp", target.Addr().String())
++		if err != nil {
++			t.Fatal(err)
++		}
++		t.Cleanup(func() { conn.Close() })
++		for _, b := range pieces {
++			if n, err := conn.Write(b); n != len(b) || err != nil {
++				t.Fatal(n, err)
++			}
++		}
++		if _, ok := conn.(io.ReaderFrom); !ok {
++			t.Error("what comes after the hello takes a detour")
++		}
++		conn.(interface{ CloseWrite() error }).CloseWrite()
++		there, err := target.Accept()
++		if err != nil {
++			t.Fatal(err)
++		}
++		defer there.Close()
++		if got, _ := io.ReadAll(there); !bytes.Equal(got, bytes.Join(pieces, nil)) {
++			t.Errorf("%x got there as %x", pieces, got)
++		}
++		return forget
 +	}
-+	defer conn.Close()
-+	from, to := conn.LocalAddr().(*net.TCPAddr), uint16(conn.RemoteAddr().(*net.TCPAddr).Port)
-+	methods := greet(from.IP, uint16(from.Port), to, 30*time.Microsecond)
-+	if measure, fronted := GreetedTrip(methods); measure != nil || fronted != net.Conn(visitor) {
-+		t.Errorf("a fronted visitor was not found: %v", fronted)
++	find := func(hello []byte) net.Conn {
++		_, one := GreetedTrip(greet(net.IP{127, 0, 0, 1}, ms, hello))
++		if _, other := GreetedTrip(greet(net.IP{172, 17, 0, 2}, ms, hello)); other != one {
++			t.Error("who a visitor is depends on where Caddy sees them come from")
++		}
++		return one
 +	}
-+	// The same port may go to another line's website at the same time.
-+	other := new(net.TCPConn)
-+	frontedConns.Store(frontedPorts{uint16(from.Port), to + 1}, other)
-+	defer frontedConns.Delete(frontedPorts{uint16(from.Port), to + 1})
-+	if _, fronted := GreetedTrip(methods); fronted != net.Conn(visitor) {
-+		t.Error("a visitor was taken for the one of another line")
++
++	alice, bob, mallory := net.Conn(new(net.TCPConn)), net.Conn(new(net.TCPConn)), net.Conn(new(net.TCPConn))
++	first, second := helloOf(1, 1736), helloOf(2, 1736)
++	aliceLeaves := hand(alice, first)
++	bobLeaves := hand(bob, second[:3], second[3:20], second[20:42], second[42:43], second[43:])
++	if find(first) != alice || find(second) != bob {
++		t.Error("visitors were not told apart")
 +	}
-+	if _, fronted := GreetedTrip(greet(from.IP, uint16(from.Port), to+1, 30*time.Microsecond)); fronted != net.Conn(other) {
-+		t.Error("the visitor of the other line was not found")
++	hand(mallory, first)()
++	if find(first) != alice {
++		t.Error("somebody who repeated a hello was taken for who sent it first, or had them forgotten")
 +	}
-+	forget()
-+	if measure, fronted := GreetedTrip(methods); measure != nil || fronted != nil {
-+		t.Error("a visitor who is gone was found")
++	bobLeaves()
++	if find(first) != alice || find(second) != nil {
++		t.Error("the wrong one was forgotten")
 +	}
++	aliceLeaves()
++
++	// Nothing to know them by.
++	for _, sent := range [][]byte{nil, first[:42], helloOf(1, 37), []byte("GET / HTTP/1.1\r\n\r\n")} {
++		leaves := hand(bob, sent)
++		if got := find(append(sent[:len(sent):len(sent)], make([]byte, 43)...)); got != nil {
++			t.Errorf("%x was taken for the hello of a visitor", sent)
++		}
++		leaves()
++	}
++	frontedConns.Range(func(k, _ any) bool {
++		t.Errorf("%x is still kept", k)
++		return true
++	})
 +}
 +
 +func TestAlignedTrip(t *testing.T) {

@@ -21,7 +21,7 @@ const (
 	// build is reproducible, so the digests in xrayAssets are those in build/xray/SHA256SUMS;
 	// bumping either means rebuilding and updating all of them.
 	XrayVersion     = "26.11.9"
-	XrayTag         = "xray-v26.11.9-2"
+	XrayTag         = "xray-v26.11.9-3"
 	xrayReleaseBase = "https://github.com/Link2theWorld/mintyx/releases/download"
 	// geoReleaseBase has the same version's own release, which geoip.dat and geosite.dat come with.
 	geoReleaseBase = "https://github.com/XTLS/Xray-core/releases/download"
@@ -32,8 +32,8 @@ type asset struct{ name, sha256 string }
 
 // xrayAssets maps a Go architecture to its Xray in XrayTag.
 var xrayAssets = map[string]asset{
-	"amd64": {"xray-linux-amd64", "bb97f8730571e4b365105aeb0ae4d71188b181ccde5b740dc266e03399a2e496"},
-	"arm64": {"xray-linux-arm64", "be76c3a8d3ec3d1a461d7fd909cc5011264846c14fa7b2e0db36569888919e7d"},
+	"amd64": {"xray-linux-amd64", "9e7a60b55530a88f023dca064945f634f7ce41335ee8cdae0c7d1c67f5283512"},
+	"arm64": {"xray-linux-arm64", "e17dd572c38db18e048a0fa82500c9c4c21165b11beef322f9119802da0dccbc"},
 }
 
 // geoAsset is the zip of the official release that the geo files are taken from, whichever

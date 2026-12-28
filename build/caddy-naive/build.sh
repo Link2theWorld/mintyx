@@ -9,8 +9,9 @@
 #     fork calls an API the patch adds). The fork's other patch, caddy-sing-quic-bbrv1.patch, is
 #     left out: it links GPL code, and only matters for HTTP/3, which Mintyx does not turn on.
 #   - github.com/klzgrad/forwardproxy at the commit below, NaiveProxy's fork of the plugin, with
-#     visitor.patch from this directory applied: it tells Xray how far away each visitor is, which
-#     only the Caddy they connect to can measure. See ../xray/README.md for what Xray does with that.
+#     visitor.patch from this directory applied: it tells Xray how far away each visitor is, or, when
+#     REALITY handed them on, which of REALITY's they are. ../xray/README.md has what Xray does with
+#     that. For it to see connections before TLS does, listener.patch adds a method to Caddy.
 # Both are Apache-2.0; their licences ship next to the binaries.
 #
 # Usage: build/caddy-naive/build.sh [--check] [--test]
@@ -21,8 +22,8 @@ cd "$(dirname "$0")"
 
 caddy_version=v2.11.7
 # What `caddy version` says, so that the panel can tell which build it runs. The number is the
-# release's, caddy-naive-v2.11.7-2.
-build=$caddy_version-mintyx2
+# release's, caddy-naive-v2.11.7-3.
+build=$caddy_version-mintyx3
 fork_version=v0.0.0-20261022172731-e747854e7874
 fork_sum=h1:mPxEAShMwwnq1AC2kVYxzYlcPkchA7qLGK7mLgx8XtY=
 patch_name=caddy-read-idle-timeout.patch
@@ -46,7 +47,7 @@ rm -rf caddy forwardproxy
 cp -R "$cache/github.com/caddyserver/caddy/v2@$caddy_version" caddy
 cp -R "$fork_dir" forwardproxy
 chmod -R u+w caddy forwardproxy
-(cd caddy && patch -p1 --no-backup-if-mismatch -s < "$fork_dir/$patch_name")
+(cd caddy && patch -p1 --no-backup-if-mismatch -s < "$fork_dir/$patch_name" && patch -p1 --no-backup-if-mismatch -s < ../listener.patch)
 (cd forwardproxy && patch -p1 --no-backup-if-mismatch -s < ../visitor.patch)
 
 if [ "${1:-}" = "--test" ]; then

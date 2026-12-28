@@ -97,6 +97,7 @@ func TestHello(t *testing.T) {
 		{"naive today", "tcp4", labOptions{plain: true, line: "naive"}},
 		{"naive", "tcp4", labOptions{line: "naive"}},
 		{"naive behind reality", "tcp4", labOptions{line: "naive behind reality"}},
+		{"naive behind reality and a proxy", "tcp4", labOptions{line: "naive behind reality and a proxy"}},
 		{"reality, two relays", "tcp4", labOptions{line: "reality, two relays"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -1,0 +1,20 @@
+diff --git a/modules/caddyhttp/server.go b/modules/caddyhttp/server.go
+index 72c6679..fa34dc1 100644
+--- a/modules/caddyhttp/server.go
++++ b/modules/caddyhttp/server.go
+@@ -1124,6 +1124,15 @@ func (s *Server) RegisterConnContext(f func(ctx context.Context, c net.Conn) con
+ 	s.connContextFuncs = append(s.connContextFuncs, f)
+ }
+ 
++// RegisterListenerWrapper has w wrap the server's listeners before anything else does, so what it sees
++// is not decrypted yet. Not part of Caddy: Mintyx adds it.
++func (s *Server) RegisterListenerWrapper(w caddy.ListenerWrapper) {
++	if len(s.listenerWrappers) == 0 {
++		s.listenerWrappers = []caddy.ListenerWrapper{new(tlsPlaceholderWrapper)}
++	}
++	s.listenerWrappers = append([]caddy.ListenerWrapper{w}, s.listenerWrappers...)
++}
++
+ // RegisterOnShutdown registers f to be invoked when the server begins to shut down.
+ func (s *Server) RegisterOnShutdown(f func()) {
+ 	s.onShutdownFuncs = append(s.onShutdownFuncs, f)

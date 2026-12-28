@@ -9,15 +9,15 @@ import (
 // published as a Mintyx release of its own. The build is reproducible, so the digests below are
 // those in build/caddy-naive/SHA256SUMS; bumping the tag means rebuilding and updating both.
 const (
-	CaddyNaiveTag     = "caddy-naive-v2.11.7-2"
+	CaddyNaiveTag     = "caddy-naive-v2.11.7-3"
 	CaddyNaiveVersion = "2.11.7"
 	caddyReleaseBase  = "https://github.com/Link2theWorld/mintyx/releases/download"
 )
 
 // caddyAssets maps a Go architecture to its Caddy in CaddyNaiveTag.
 var caddyAssets = map[string]asset{
-	"amd64": {"caddy-naive-linux-amd64", "3198a32920df28189519fe9b044553cb5133b245cf2d2b777802a5c25570d54f"},
-	"arm64": {"caddy-naive-linux-arm64", "762c94da209b575df6a7b6c230c9d29bd7899581f656c94c230d7aadddb58af9"},
+	"amd64": {"caddy-naive-linux-amd64", "c4c812e4a654ee01705c7258b0f7fb78879738b6de4c9659b32bb5f9a08e22a1"},
+	"arm64": {"caddy-naive-linux-arm64", "ff09e5eef5baab94502cec0dde06bbe5b7124555dc6ba81aeed885535208aa74"},
 }
 
 // The binary must match the digest pinned in this program; an installed one that already does
