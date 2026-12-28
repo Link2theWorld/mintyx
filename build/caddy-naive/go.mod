@@ -1,6 +1,6 @@
 module mintyx.invalid/caddy-naive
 
-go 1.27.1
+go 1.27.4
 
 require (
 	github.com/caddyserver/caddy/v2 v2.11.7
@@ -173,8 +173,9 @@ require (
 	howett.net/plist v1.0.1 // indirect
 )
 
-// NaiveProxy's fork of forwardproxy keeps the upstream module path.
-replace github.com/caddyserver/forwardproxy => github.com/klzgrad/forwardproxy v0.0.0-20261022172731-e747854e7874
+// NaiveProxy's fork of forwardproxy, which keeps the upstream module path, with visitor.patch
+// applied; build.sh puts it here.
+replace github.com/caddyserver/forwardproxy => ./forwardproxy
 
 // Caddy v2.11.7 with the fork's caddy-read-idle-timeout.patch applied, which the fork needs;
 // build.sh puts it here.
