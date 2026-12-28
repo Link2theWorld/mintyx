@@ -93,5 +93,5 @@ number at the end of `build` and of `XrayTag`.
 Xray-core is under the Mozilla Public License 2.0, and so are the files the patches change and add.
 `upstream.patch` is Xray-core's own later work and `trip.patch` is ours; both are published next to
 every binary, with the licence. The rest of the source is `github.com/xtls/xray-core` at the version
-`build.sh` names, from the Go module proxy or from <https://github.com/XTLS/Xray-core>. The panel starts Xray as a program of its own and
-contains none of its code.
+`build.sh` names, from the Go module proxy or from <https://github.com/XTLS/Xray-core>. The panel
+starts Xray as a program of its own and contains none of its code.
