@@ -83,8 +83,8 @@ func TestDeployEndToEnd(t *testing.T) {
 	if got := unitValues(string(unit), "Service", "KillMode"); !slices.Equal(got, []string{"mixed"}) {
 		t.Fatalf("unit file has KillMode %q, want mixed so a stop reaches the panel before Xray:\n%s", got, unit)
 	}
-	if v.XrayVersion() != XrayVersion {
-		t.Fatalf("installed Xray %q, want %q", v.XrayVersion(), XrayVersion)
+	if want := xrayAssets["amd64"].sha256; v.Xray() != want {
+		t.Fatalf("installed Xray %q, want the pinned amd64 build %q", v.Xray(), want)
 	}
 	readKey := false
 	for _, r := range v.Ran() {
@@ -251,8 +251,8 @@ func TestDeployPicksThePayloadForTheServerCPU(t *testing.T) {
 		t.Fatalf("payload asked for %v, result arch %q; want arm64", asked, res.Arch)
 	}
 	for _, r := range v.Ran() {
-		if r.Name == "xray-install" && r.Vars["ASSET"] != "Xray-linux-arm64-v8a.zip" {
-			t.Fatalf("Xray asset = %q, want the arm64 one", r.Vars["ASSET"])
+		if r.Name == "xray-install" && (r.Vars["ASSET"] != "xray-linux-arm64" || r.Vars["PINNED"] != xrayAssets["arm64"].sha256) {
+			t.Fatalf("Xray asset = %q with digest %q, want the arm64 one", r.Vars["ASSET"], r.Vars["PINNED"])
 		}
 	}
 }

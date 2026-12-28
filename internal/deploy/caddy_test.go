@@ -48,13 +48,25 @@ func TestDeployInstallsCaddyForNaive(t *testing.T) {
 		}
 	})
 
-	t.Run("the same build changes nothing", func(t *testing.T) {
+	// Another build of the same Xray version says the same number, as the official one does.
+	t.Run("another build of Xray restarts the panel, which runs it", func(t *testing.T) {
+		v.Set(func(v *deploytest.VPS) { v.XrayInstalled = "the official build" })
 		got := details{}
 		if _, err := c.Deploy(testContext(t), Request{PanelBinary: fakePayload, Report: got.report}); err != nil {
 			t.Fatal(err)
 		}
-		if !strings.HasSuffix(got[StepXray], "Caddy "+CaddyNaiveVersion+" present") || got[StepService] == "restarted" {
-			t.Fatalf("details = %v, want Caddy present and the panel left running", got)
+		if v.Xray() != xrayAssets["amd64"].sha256 || !strings.HasPrefix(got[StepXray], XrayVersion+" updated, ") || got[StepService] != "restarted" {
+			t.Fatalf("Xray %q, details = %v; want Xray updated and the panel restarted", v.Xray(), got)
+		}
+	})
+
+	t.Run("the same builds change nothing", func(t *testing.T) {
+		got := details{}
+		if _, err := c.Deploy(testContext(t), Request{PanelBinary: fakePayload, Report: got.report}); err != nil {
+			t.Fatal(err)
+		}
+		if want := XrayVersion + " present, geo files kept; Caddy " + CaddyNaiveVersion + " present"; got[StepXray] != want || got[StepService] == "restarted" {
+			t.Fatalf("details = %v, want Xray and Caddy present and the panel left running", got)
 		}
 	})
 }
@@ -77,38 +89,58 @@ func TestDeployGoesOnWithoutCaddy(t *testing.T) {
 	}
 }
 
-// The deployer pins what build/caddy-naive/build.sh produces, so a rebuild anyone can run
-// checks the binaries the deployer installs.
-func TestCaddyPinsMatchTheReproducibleBuild(t *testing.T) {
-	dir := filepath.Join("..", "..", "build", "caddy-naive")
-	f, err := os.Open(filepath.Join(dir, "SHA256SUMS"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	sums := map[string]string{}
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		if sum, name, ok := strings.Cut(strings.TrimSpace(sc.Text()), "  "); ok {
-			sums[name] = sum
-		}
-	}
-	if len(sums) != len(caddyAssets) {
-		t.Fatalf("SHA256SUMS lists %v, want one line per pinned asset", sums)
-	}
-	for arch, a := range caddyAssets {
-		if sums[a.name] != a.sha256 {
-			t.Errorf("%s: pinned %s, SHA256SUMS says %s", arch, a.sha256, sums[a.name])
-		}
-	}
+// The deployer pins what the build.sh of build/xray and build/caddy-naive produce, so a rebuild
+// anyone can run checks the binaries the deployer installs.
+func TestPinsMatchTheReproducibleBuilds(t *testing.T) {
+	for _, tc := range []struct {
+		dir             string
+		assets          map[string]asset
+		tag, version    string
+		versionInScript string
+		// build has the number of the release in what the binary calls itself.
+		build string
+	}{
+		{"xray", xrayAssets, XrayTag, XrayVersion, `(?m)^version=(\S+)`, `(?m)^build=\S+-mintyx(\d+)$`},
+		{"caddy-naive", caddyAssets, CaddyNaiveTag, CaddyNaiveVersion, `(?m)^caddy_version=v(\S+)`, `(?m)^build=\S+-mintyx(\d+)$`},
+	} {
+		t.Run(tc.dir, func(t *testing.T) {
+			dir := filepath.Join("..", "..", "build", tc.dir)
+			f, err := os.Open(filepath.Join(dir, "SHA256SUMS"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			sums := map[string]string{}
+			sc := bufio.NewScanner(f)
+			for sc.Scan() {
+				if sum, name, ok := strings.Cut(strings.TrimSpace(sc.Text()), "  "); ok {
+					sums[name] = sum
+				}
+			}
+			if len(sums) != len(tc.assets) {
+				t.Fatalf("SHA256SUMS lists %v, want one line per pinned asset", sums)
+			}
+			for arch, a := range tc.assets {
+				if sums[a.name] != a.sha256 {
+					t.Errorf("%s: pinned %s, SHA256SUMS says %s", arch, a.sha256, sums[a.name])
+				}
+			}
 
-	script, err := os.ReadFile(filepath.Join(dir, "build.sh"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	m := regexp.MustCompile(`(?m)^caddy_version=v(\S+)`).FindSubmatch(script)
-	if m == nil || string(m[1]) != CaddyNaiveVersion || !strings.HasPrefix(CaddyNaiveTag, "caddy-naive-v"+CaddyNaiveVersion+"-") {
-		t.Fatalf("build.sh builds Caddy %q; deployer says %s, tag %s", m, CaddyNaiveVersion, CaddyNaiveTag)
+			script, err := os.ReadFile(filepath.Join(dir, "build.sh"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			first := func(re string) string {
+				if m := regexp.MustCompile(re).FindSubmatch(script); m != nil {
+					return string(m[1])
+				}
+				return ""
+			}
+			version, build := first(tc.versionInScript), first(tc.build)
+			if version != tc.version || tc.tag != tc.dir+"-v"+version+"-"+build {
+				t.Fatalf("build.sh makes build %q of version %q; deployer says %s, tag %s", build, version, tc.version, tc.tag)
+			}
+		})
 	}
 }
 

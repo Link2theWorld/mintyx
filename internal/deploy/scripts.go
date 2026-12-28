@@ -16,17 +16,29 @@ const (
 	MyntraLinkLock       = "/run/mintyx-link.lock"
 	SSHDConfigPath       = "/etc/ssh/sshd_config"
 
-	// XrayVersion is the one Xray-core release the deployer installs; the digests below are
-	// those of its two Linux assets, so bumping the version means updating all three.
+	// XrayVersion is the one Xray-core release the deployer installs, in the build of it that
+	// build/xray/build.sh makes and that is published as a Mintyx release of its own, XrayTag. The
+	// build is reproducible, so the digests in xrayAssets are those in build/xray/SHA256SUMS;
+	// bumping either means rebuilding and updating all of them.
 	XrayVersion     = "26.11.9"
-	xrayReleaseBase = "https://github.com/XTLS/Xray-core/releases/download"
+	XrayTag         = "xray-v26.11.9-1"
+	xrayReleaseBase = "https://github.com/Link2theWorld/mintyx/releases/download"
+	// geoReleaseBase has the same version's own release, which geoip.dat and geosite.dat come with.
+	geoReleaseBase = "https://github.com/XTLS/Xray-core/releases/download"
 )
 
-// xrayAssets maps a Go architecture to the release asset name and its SHA-256.
-var xrayAssets = map[string]struct{ name, sha256 string }{
-	"amd64": {"Xray-linux-64.zip", "b651f7e1d9966ee2c1b1ee1bf8b52c72771824d3065dce96bbc8bcc19ed95f82"},
-	"arm64": {"Xray-linux-arm64-v8a.zip", "64ed6858982a7f5eb85d88b811089063bd4f17561f4c8f44e0f1dc8e6f6430be"},
+// asset is a file of a release and its SHA-256.
+type asset struct{ name, sha256 string }
+
+// xrayAssets maps a Go architecture to its Xray in XrayTag.
+var xrayAssets = map[string]asset{
+	"amd64": {"xray-linux-amd64", "21b2fef1d42c3425a0a428370652af36405ad41f27654376bca0d1b5c78f5aac"},
+	"arm64": {"xray-linux-arm64", "660c93ed0d2bdb0babbba60a7b7c2936e1f0db000d116605538fa33f2cf70f41"},
 }
+
+// geoAsset is the zip of the official release that the geo files are taken from, whichever
+// architecture the server has.
+var geoAsset = asset{"Xray-linux-64.zip", "b651f7e1d9966ee2c1b1ee1bf8b52c72771824d3065dce96bbc8bcc19ed95f82"}
 
 const unitFile = unitHead + unitExec + unitTail
 
@@ -101,21 +113,24 @@ fetch() {
 }
 `
 
-// The zip must match both the release's own .dgst file and the digest pinned in this program.
-// geoip.dat and geosite.dat already in DIR are kept, also when Xray is upgraded: the admin may
-// have put their own there. Only UPDATE_GEO=1 replaces them with the release's.
+// Xray must match the digest pinned in this program; an installed one that already does is left
+// alone. Other builds of the same version give the same number, so nothing else tells them apart.
+// It is tried where it will live, since /tmp may be mounted noexec.
+//
+// geoip.dat and geosite.dat come from the official zip, which must match both that release's .dgst
+// file and the digest pinned here. Those already in DIR are kept, also when Xray is upgraded: the
+// admin may have put their own there. Only UPDATE_GEO=1 replaces them with the release's.
 const xrayInstallBody = shSHA256 + shInstallPkg + shFetch + `
-has_version() {
-  [ -x "$DIR/xray" ] && "$DIR/xray" version 2>/dev/null | head -n 1 | grep -q "^Xray $VERSION "
-}
 want_geo() {
   [ "$UPDATE_GEO" = 1 ] || [ ! -f "$DIR/geoip.dat" ] || [ ! -f "$DIR/geosite.dat" ]
 }
-had_xray=0
+xray=installed
+if [ -f "$DIR/xray" ]; then
+  if [ "$(sha256_of "$DIR/xray")" = "$PINNED" ]; then xray=present; else xray=updated; fi
+fi
 had_geo=0
-if has_version; then had_xray=1; fi
 if [ -f "$DIR/geoip.dat" ] || [ -f "$DIR/geosite.dat" ]; then had_geo=1; fi
-if [ "$had_xray" = 1 ] && ! want_geo; then
+if [ "$xray" = present ] && ! want_geo; then
   echo "xray=present"
   echo "geo=kept"
   exit 0
@@ -136,44 +151,55 @@ if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
 fi
 
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
-fetch "$BASE/v$VERSION/$ASSET" "$work/xray.zip" || { echo "problem=download"; exit 11; }
-fetch "$BASE/v$VERSION/$ASSET.dgst" "$work/xray.zip.dgst" || { echo "problem=download"; exit 11; }
-
-published=$(awk -F'= *' '$1 == "SHA2-256" || $1 == "SHA256" { print $2; exit }' "$work/xray.zip.dgst" | tr -d ' \r')
-actual=$(sha256_of "$work/xray.zip")
-if [ -z "$published" ] || [ "$actual" != "$published" ] || [ "$actual" != "$PINNED" ]; then
-  echo "problem=digest"
-  echo "Xray download digest: got $actual, release says ${published:-nothing}, expected $PINNED" >&2
-  exit 12
+trap 'rm -rf "$work"; rm -f "$DIR/xray.new"' EXIT
+if [ "$xray" != present ]; then
+  fetch "$BASE/$TAG/$ASSET" "$work/xray" || { echo "problem=download"; exit 11; }
+  actual=$(sha256_of "$work/xray")
+  if [ "$actual" != "$PINNED" ]; then
+    echo "problem=digest"
+    echo "Xray download digest: got $actual, expected $PINNED" >&2
+    exit 12
+  fi
 fi
 
 mkdir "$work/out"
-if ! unpack "$work/xray.zip" "$work/out"; then
-  rm -rf "$work/out"; mkdir "$work/out"
-  install_pkg unzip >&2 && unpack "$work/xray.zip" "$work/out" || { echo "problem=unpack"; exit 13; }
+if want_geo; then
+  fetch "$GEO_BASE/v$VERSION/$GEO_ASSET" "$work/geo.zip" || { echo "problem=download"; exit 11; }
+  fetch "$GEO_BASE/v$VERSION/$GEO_ASSET.dgst" "$work/geo.zip.dgst" || { echo "problem=download"; exit 11; }
+  published=$(awk -F'= *' '$1 == "SHA2-256" || $1 == "SHA256" { print $2; exit }' "$work/geo.zip.dgst" | tr -d ' \r')
+  actual=$(sha256_of "$work/geo.zip")
+  if [ -z "$published" ] || [ "$actual" != "$published" ] || [ "$actual" != "$GEO_PINNED" ]; then
+    echo "problem=digest"
+    echo "geo files download digest: got $actual, release says ${published:-nothing}, expected $GEO_PINNED" >&2
+    exit 12
+  fi
+  if ! unpack "$work/geo.zip" "$work/out"; then
+    rm -rf "$work/out"; mkdir "$work/out"
+    install_pkg unzip >&2 && unpack "$work/geo.zip" "$work/out" || { echo "problem=unpack"; exit 13; }
+  fi
+  [ -f "$work/out/geoip.dat" ] && [ -f "$work/out/geosite.dat" ] || { echo "problem=unpack"; exit 13; }
 fi
-[ -f "$work/out/xray" ] || { echo "problem=unpack"; exit 13; }
 
 mkdir -p "$DIR"
+if [ "$xray" != present ]; then
+  cp "$work/xray" "$DIR/xray.new"
+  chmod 755 "$DIR/xray.new"
+  "$DIR/xray.new" version >/dev/null 2>&1 || { echo "problem=not-runnable"; exit 14; }
+fi
 geo_changed=0
-for f in geoip.dat geosite.dat xray; do
+for f in geoip.dat geosite.dat; do
   [ -f "$work/out/$f" ] || continue
-  if [ "$f" = xray ]; then
-    [ "$had_xray" = 1 ] && continue
-  else
-    if [ -f "$DIR/$f" ]; then
-      [ "$UPDATE_GEO" = 1 ] || continue
-      if cmp -s "$work/out/$f" "$DIR/$f"; then continue; fi
-    fi
-    geo_changed=1
+  if [ -f "$DIR/$f" ]; then
+    [ "$UPDATE_GEO" = 1 ] || continue
+    if cmp -s "$work/out/$f" "$DIR/$f"; then continue; fi
   fi
+  geo_changed=1
   cp "$work/out/$f" "$DIR/$f.new"
-  if [ "$f" = xray ]; then chmod 755 "$DIR/$f.new"; else chmod 644 "$DIR/$f.new"; fi
+  chmod 644 "$DIR/$f.new"
   mv -f "$DIR/$f.new" "$DIR/$f"
 done
-has_version || { echo "problem=not-runnable"; exit 14; }
-if [ "$had_xray" = 1 ]; then echo "xray=present"; else echo "xray=installed"; fi
+if [ "$xray" != present ]; then mv -f "$DIR/xray.new" "$DIR/xray"; fi
+echo "xray=$xray"
 if [ "$geo_changed" = 0 ]; then echo "geo=kept"
 elif [ "$had_geo" = 1 ]; then echo "geo=updated"
 else echo "geo=installed"
@@ -205,10 +231,13 @@ if [ "$restart_unit" = 1 ]; then
   systemctl daemon-reload
 fi
 systemctl enable mintyx.service >/dev/null 2>&1 || systemctl enable mintyx.service
-# An earlier run that stopped after the upload left the new build on disk and the old one running.
+# An earlier run that stopped partway left a new build on disk and the old one running: the panel, or
+# the Xray or Caddy in LIB, which it starts again only when it is itself restarted.
 stale=0
 pid=$(systemctl show -p MainPID mintyx.service 2>/dev/null | cut -d= -f2)
 if [ "${pid:-0}" != 0 ] && [ "$(readlink "$PROC/$pid/exe" 2>/dev/null)" != "$BIN" ]; then
+  stale=1
+elif ls -l "$PROC"/[0-9]*/exe 2>/dev/null | grep -q -- "-> $LIB/.* (deleted)\$"; then
   stale=1
 fi
 if [ "$restart_unit" = 1 ] || [ "$RESTART" = 1 ] || [ "$stale" = 1 ]; then
