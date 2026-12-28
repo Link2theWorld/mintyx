@@ -1,5 +1,5 @@
 # Builds the Xray that Mintyx installs (build/xray), checks that the build gives the bytes in
-# build/xray/SHA256SUMS, which the deployer pins, and runs the tests of its patch. On an xray-v* tag
+# build/xray/SHA256SUMS, which the deployer pins, and runs the tests of its patches. On an xray-v* tag
 # it publishes the binaries as a release of their own, which the deployer downloads. Push the tag
 # named by XrayTag in internal/deploy/scripts.go once that commit is on main; the panel's own v*
 # releases are not affected.
@@ -71,16 +71,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cat > notes.md <<'EOF'
-          Xray-core with one patch, for the servers Mintyx sets up. The deployer installs it; nobody
+          Xray-core with two patches, for the servers Mintyx sets up. The deployer installs it; nobody
           needs to download it by hand.
 
-          With the patch, and a switch that is off unless the panel turns it on, the servers of a
+          `upstream.patch` has security fixes Xray-core made after this version; it names them.
+
+          With `trip.patch`, and a switch that is off unless the panel turns it on, the servers of a
           chain tell each other how far away a visitor is, and the last one keeps what websites
           time in step with it. Everything else is Xray-core as released.
 
-          It is built reproducibly by `build/xray/build.sh` from Xray-core's source and `trip.patch`,
-          both pinned. Running that script gives the same bytes as `SHA256SUMS`. Xray-core and the
-          patch are under the MPL-2.0; the licence and the patch are attached, and
+          It is built reproducibly by `build/xray/build.sh` from Xray-core's source and the two
+          patches, all pinned. Running that script gives the same bytes as `SHA256SUMS`. Xray-core and the
+          patches are under the MPL-2.0; the licence and the patches are attached, and
           `build/xray/README.md` has where the rest of the source is.
           EOF
           gh release create "$GITHUB_REF_NAME" dist/* \

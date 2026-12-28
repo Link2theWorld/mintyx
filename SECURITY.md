@@ -11,7 +11,7 @@
 
 - Every release on [GitHub Releases](https://github.com/Link2theWorld/mintyx/releases) publishes `SHA256SUMS.txt` covering `mintyx-linux-amd64`, `mintyx-linux-arm64`, and `mintyx-deploy-*`.
 - When deploying through Myntra, the deployer verifies the server binary SHA-256 checksum before installing.
-- The Xray it installs is Xray-core with one patch, reproducibly built and verifiable against [`build/xray/SHA256SUMS`](build/xray/SHA256SUMS) via `build/xray/build.sh --check`; [`build/xray/README.md`](build/xray/README.md) says what the patch does.
+- The Xray it installs is Xray-core with two patches, one of them security fixes Xray-core made after that release, reproducibly built and verifiable against [`build/xray/SHA256SUMS`](build/xray/SHA256SUMS) via `build/xray/build.sh --check`; [`build/xray/README.md`](build/xray/README.md) says what they do.
 - The managed `caddy-naive` binary (Caddy + `klzgrad/forwardproxy`) is reproducibly built and verifiable against [`build/caddy-naive/SHA256SUMS`](build/caddy-naive/SHA256SUMS) via `build/caddy-naive/build.sh --check`.
 
 ## Scope

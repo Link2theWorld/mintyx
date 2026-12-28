@@ -104,7 +104,7 @@ func xrayFixture(t *testing.T, dir string) (xray, geo string) {
 		sum := sha256.Sum256(data)
 		return hex.EncodeToString(sum[:])
 	}
-	xray = write(xrayAssets["amd64"].name, []byte("#!/bin/sh\necho \"Xray "+XrayVersion+" (Xray, Penetrates Everything.) 676eaf6-mintyx1 (go1.27.4 linux/amd64)\"\n"))
+	xray = write(xrayAssets["amd64"].name, []byte("#!/bin/sh\necho \"Xray "+XrayVersion+" (Xray, Penetrates Everything.) 676eaf6-mintyx2 (go1.27.4 linux/amd64)\"\n"))
 
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
@@ -212,7 +212,7 @@ cp "$STUB/release/${url##*/}" "$dest"
 			t.Fatalf("exit %d, stdout %q, stderr %q; want xray=installed geo=installed", r.code, r.stdout, r.stderr)
 		}
 		got := installed(t, s)
-		if len(got) != 3 || !strings.Contains(got["xray"], "-mintyx1") || got["geoip.dat"] != "geoip" || got["geosite.dat"] != "geosite" {
+		if len(got) != 3 || !strings.Contains(got["xray"], "-mintyx2") || got["geoip.dat"] != "geoip" || got["geosite.dat"] != "geosite" {
 			t.Fatalf("installed %q, want our Xray and the release's geo files", got)
 		}
 		if fi, err := os.Stat(filepath.Join(s.dir, "xray")); err != nil || fi.Mode().Perm() != 0o755 {
@@ -245,7 +245,7 @@ cp "$STUB/release/${url##*/}" "$dest"
 		if len(got) != 3 || got["geoip.dat"] != "own geoip" || got["geosite.dat"] != "own geosite" {
 			t.Fatalf("files now %q, want the admin's own geo files", got)
 		}
-		if !strings.Contains(got["xray"], "-mintyx1") {
+		if !strings.Contains(got["xray"], "-mintyx2") {
 			t.Fatal("xray was not replaced")
 		}
 		if requests(s) != ownXray {

@@ -36,7 +36,7 @@ Instead of forcing users to guess or recycle popular SNI domains:
 
 ## 3. Managed Xray and Caddy-Naive (Reproducible Builds)
 
-- Xray is Xray-core (MPL 2.0) with one patch, off by default and used only by [matched round trips](#5-matched-round-trips-on-two-server-chains); verifiable via `build/xray/build.sh --check` against [`build/xray/SHA256SUMS`](../build/xray/SHA256SUMS).
+- Xray is Xray-core (MPL 2.0) with two patches: security fixes Xray-core made after the pinned release, and one that is off by default and used only by [matched round trips](#5-matched-round-trips-on-two-server-chains); verifiable via `build/xray/build.sh --check` against [`build/xray/SHA256SUMS`](../build/xray/SHA256SUMS).
 
 Mintyx manages NaiveProxy as a first-class citizen rather than an external manual add-on:
 - Uses a reproducibly built `caddy-naive` binary (Caddy + `klzgrad/forwardproxy`, Apache-2.0), verifiable via `build/caddy-naive/build.sh --check` against [`build/caddy-naive/SHA256SUMS`](../build/caddy-naive/SHA256SUMS).

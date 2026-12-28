@@ -1,0 +1,1252 @@
+Fixes from Xray-core after 26.11.9, for faults that others can use against a server Mintyx sets up.
+They are the upstream commits below, unchanged except where noted, and all of them are in 26.12.22:
+drop this file when moving to that version or a later one.
+
+db6664bd689ea5b5933cc4ab9a686b0ee01a178c  SS2022 proxy: Refinements & fixes (#7488)
+  Any junk UDP packet to a Shadowsocks 2022 line, without a key, took memory for minutes.
+57134e757ca2fcf3ab1289bf1dd6909d03d07443  Sniffing: Return ErrProtoNeedMoreData on incomplete TLS Client Hello (#7544)
+  A TLS hello that came in several pieces got past the rules that go by domain.
+eb6971470b9bd7aeed2f95fda24b7d6cf99711da  XHTTP server: Reject duplicated GET on an active session to avoid panic (#7579)
+  Anyone who knew the path of an XHTTP line could crash Xray, without signing in.
+61fc41d27e4ec44d742e16100791be4884024f11  Hysteria proxy: Fix panic from uint8 fragment-count truncation (#7591)
+  Any visitor of a Hysteria2 line could crash Xray. Of its test file, which 26.11.9 does not have
+  yet, only the test for this is here.
+
+diff --git a/common/protocol/tls/sniff.go b/common/protocol/tls/sniff.go
+index 77c0abe..5b5b652 100644
+--- a/common/protocol/tls/sniff.go
++++ b/common/protocol/tls/sniff.go
+@@ -26,7 +26,14 @@ var (
+ )
+ 
+ func IsValidTLSVersion(major, minor byte) bool {
+-	return major == 3
++	if major != 3 {
++		return false
++	}
++	// 1 = TLS 1.0, 4 = TLS 1.3
++	if minor < 1 || minor > 4 {
++		return false
++	}
++	return true
+ }
+ 
+ // ReadClientHello returns server name (if any) from TLS client hello message.
+@@ -133,19 +140,33 @@ func ReadClientHello(data []byte, h *SniffHeader) error {
+ }
+ 
+ func SniffTLS(b []byte) (*SniffHeader, error) {
+-	if len(b) < 5 {
++	if len(b) < 11 {
+ 		return nil, common.ErrNoClue
+ 	}
+-
+-	if b[0] != 0x16 /* TLS Handshake */ {
++	// Record type: Handshake
++	if b[0] != 0x16 {
+ 		return nil, errNotTLS
+ 	}
++	// Record version
+ 	if !IsValidTLSVersion(b[1], b[2]) {
+ 		return nil, errNotTLS
+ 	}
++	// Message type: ClientHello
++	if b[5] != 0x01 {
++		return nil, errNotClientHello
++	}
++	// Handshake version
++	if !IsValidTLSVersion(b[9], b[10]) {
++		return nil, errNotTLS
++	}
+ 	headerLen := int(binary.BigEndian.Uint16(b[3:5]))
++	// TLS maximum record length
++	if headerLen > 16384 {
++		return nil, errNotTLS
++	}
++	// In rare cases, the record might still be incomplete after 2 read operations
+ 	if 5+headerLen > len(b) {
+-		return nil, common.ErrNoClue
++		return nil, protocol.ErrProtoNeedMoreData
+ 	}
+ 
+ 	h := &SniffHeader{}
+diff --git a/proxy/hysteria/protocol.go b/proxy/hysteria/protocol.go
+index 7209172..7d74422 100644
+--- a/proxy/hysteria/protocol.go
++++ b/proxy/hysteria/protocol.go
+@@ -256,9 +256,12 @@ func FragUDPMessage(m *UDPMessage, maxSize int) []UDPMessage {
+ 	if maxPayloadSize <= 0 {
+ 		return nil
+ 	}
++	fragCount := (len(fullPayload) + maxPayloadSize - 1) / maxPayloadSize // round up
++	if fragCount > 255 {
++		return nil // FragCount is uint8 on the wire
++	}
+ 	off := 0
+ 	fragID := uint8(0)
+-	fragCount := uint8((len(fullPayload) + maxPayloadSize - 1) / maxPayloadSize) // round up
+ 	frags := make([]UDPMessage, fragCount)
+ 	for off < len(fullPayload) {
+ 		payloadSize := len(fullPayload) - off
+@@ -267,7 +270,7 @@ func FragUDPMessage(m *UDPMessage, maxSize int) []UDPMessage {
+ 		}
+ 		frag := *m
+ 		frag.FragID = fragID
+-		frag.FragCount = fragCount
++		frag.FragCount = uint8(fragCount)
+ 		frag.Data = fullPayload[off : off+payloadSize]
+ 		frags[fragID] = frag
+ 		off += payloadSize
+diff --git a/proxy/hysteria/protocol_test.go b/proxy/hysteria/protocol_test.go
+new file mode 100644
+index 0000000..43cc08c
+--- /dev/null
++++ b/proxy/hysteria/protocol_test.go
+@@ -0,0 +1,24 @@
++package hysteria
++
++import "testing"
++
++func TestFragUDPMessageFragCountBoundary(t *testing.T) {
++	msg := &UDPMessage{PacketID: 1, FragCount: 1, Addr: "a.example:443", Data: make([]byte, 255*10)}
++	frags := FragUDPMessage(msg, 10+msg.HeaderSize())
++	if len(frags) != 255 {
++		t.Fatalf("got %d fragments, want 255", len(frags))
++	}
++	for i, frag := range frags {
++		if frag.FragID != uint8(i) || frag.FragCount != 255 {
++			t.Fatalf("frag %d: got FragID=%d FragCount=%d", i, frag.FragID, frag.FragCount)
++		}
++	}
++	if got := len(frags[254].Data); got != 10 {
++		t.Fatalf("last fragment size: got %d, want 10", got)
++	}
++
++	msg.Data = make([]byte, 256*10)
++	if frags := FragUDPMessage(msg, 10+msg.HeaderSize()); frags != nil {
++		t.Fatalf("got %d fragments, want nil", len(frags))
++	}
++}
+diff --git a/proxy/shadowsocks_2022/inbound.go b/proxy/shadowsocks_2022/inbound.go
+index 713c05d..eb58a05 100644
+--- a/proxy/shadowsocks_2022/inbound.go
++++ b/proxy/shadowsocks_2022/inbound.go
+@@ -53,21 +53,23 @@ func NewServer(ctx context.Context, config *ServerConfig) (*Inbound, error) {
+ 		return nil, err
+ 	}
+ 
+-	udpCodec, err := NewUDPServerCodec(method, psk, 500*time.Second)
++	user := &protocol.MemoryUser{
++		Email: config.Email,
++		Level: uint32(config.Level),
++	}
++
++	udpCodec, err := NewUDPServerCodec(method, psk, user, 500*time.Second)
+ 	if err != nil {
+ 		return nil, err
+ 	}
+ 
+ 	v := core.MustFromContext(ctx)
+ 	return &Inbound{
+-		networks:   networks,
+-		method:     method,
+-		psk:        psk,
+-		saltFilter: antireplay.NewMapFilter[[32]byte](60),
+-		user: &protocol.MemoryUser{
+-			Email: config.Email,
+-			Level: uint32(config.Level),
+-		},
++		networks:      networks,
++		method:        method,
++		psk:           psk,
++		saltFilter:    antireplay.NewMapFilter[[32]byte](60),
++		user:          user,
+ 		udpCodec:      udpCodec,
+ 		policyManager: v.GetFeature(policy.ManagerType()).(policy.Manager),
+ 	}, nil
+@@ -155,20 +157,12 @@ func (i *Inbound) processUDP(ctx context.Context, conn stat.Connection, dispatch
+ 		}
+ 
+ 		for _, b := range mb {
+-			decoded, err := i.udpCodec.DecodePacket(b.Bytes())
++			sessionItem, decoded, err := i.udpCodec.DecodePacket(b.Bytes())
+ 			b.Release()
+ 			if err != nil || decoded.HeaderType != HeaderTypeClient {
+ 				continue
+ 			}
+ 
+-			sessionItem := i.udpCodec.GetSession(decoded.SessionID)
+-			if sessionItem.User == nil {
+-				sessionItem.Lock()
+-				if sessionItem.User == nil {
+-					sessionItem.User = i.user
+-				}
+-				sessionItem.Unlock()
+-			}
+ 			link := sessionItem.link.Load()
+ 			if link != nil {
+ 				sessionItem.UpdateConn(conn)
+diff --git a/proxy/shadowsocks_2022/inbound_multi.go b/proxy/shadowsocks_2022/inbound_multi.go
+index 185e061..013a7d8 100644
+--- a/proxy/shadowsocks_2022/inbound_multi.go
++++ b/proxy/shadowsocks_2022/inbound_multi.go
+@@ -2,8 +2,6 @@ package shadowsocks_2022
+ 
+ import (
+ 	"context"
+-	"crypto/cipher"
+-	"encoding/binary"
+ 	"strconv"
+ 	"strings"
+ 	"sync"
+@@ -34,16 +32,15 @@ func init() {
+ 
+ type MultiUserInbound struct {
+ 	sync.Mutex
+-	networks        []net.Network
+-	method          *CipherMethod
+-	masterPSK       []byte
+-	usersByHash     *utils.TypedSyncMap[[AESBlockSize]byte, *protocol.MemoryUser]
+-	usersByEmail    *utils.TypedSyncMap[string, *protocol.MemoryUser]
+-	userCount       atomic.Int64
+-	saltFilter      *antireplay.ReplayFilter[[32]byte]
+-	udpSessions     *UDPSessionManager
+-	udpMasterCipher cipher.Block
+-	policyManager   policy.Manager
++	networks      []net.Network
++	method        *CipherMethod
++	masterPSK     []byte
++	usersByHash   *utils.TypedSyncMap[[AESBlockSize]byte, *protocol.MemoryUser]
++	usersByEmail  *utils.TypedSyncMap[string, *protocol.MemoryUser]
++	userCount     atomic.Int64
++	saltFilter    *antireplay.ReplayFilter[[32]byte]
++	udpCodec      *UDPMultiServerCodec
++	policyManager policy.Manager
+ }
+ 
+ func NewMultiServer(ctx context.Context, config *MultiUserServerConfig) (*MultiUserInbound, error) {
+@@ -68,22 +65,21 @@ func NewMultiServer(ctx context.Context, config *MultiUserServerConfig) (*MultiU
+ 		return nil, err
+ 	}
+ 
+-	masterBlock, err := method.NewBlock(masterPSK)
++	udpCodec, err := NewUDPMultiServerCodec(method, masterPSK, 500*time.Second)
+ 	if err != nil {
+ 		return nil, err
+ 	}
+ 
+ 	v := core.MustFromContext(ctx)
+ 	i := &MultiUserInbound{
+-		networks:        networks,
+-		method:          method,
+-		masterPSK:       masterPSK,
+-		usersByHash:     utils.NewTypedSyncMap[[AESBlockSize]byte, *protocol.MemoryUser](),
+-		usersByEmail:    utils.NewTypedSyncMap[string, *protocol.MemoryUser](),
+-		saltFilter:      antireplay.NewMapFilter[[32]byte](60),
+-		udpSessions:     NewUDPSessionManager(500 * time.Second),
+-		udpMasterCipher: masterBlock,
+-		policyManager:   v.GetFeature(policy.ManagerType()).(policy.Manager),
++		networks:      networks,
++		method:        method,
++		masterPSK:     masterPSK,
++		usersByHash:   utils.NewTypedSyncMap[[AESBlockSize]byte, *protocol.MemoryUser](),
++		usersByEmail:  utils.NewTypedSyncMap[string, *protocol.MemoryUser](),
++		saltFilter:    antireplay.NewMapFilter[[32]byte](60),
++		udpCodec:      udpCodec,
++		policyManager: v.GetFeature(policy.ManagerType()).(policy.Manager),
+ 	}
+ 
+ 	for idx, user := range config.Users {
+@@ -281,68 +277,26 @@ func (i *MultiUserInbound) processUDP(ctx context.Context, conn stat.Connection,
+ 		}
+ 
+ 		for _, b := range mb {
+-			// In multi-user UDP:
+-			// Packet header is 16 bytes: Encrypted(SessionID + PacketID)
+-			// Followed by 16 bytes EIH
+-			packetBytes := b.Bytes()
+-			if len(packetBytes) < 32+1+8+2 {
+-				b.Release()
+-				continue
+-			}
+-
+-			var rawHeader [16]byte
+-			i.udpMasterCipher.Decrypt(rawHeader[:], packetBytes[:16])
+-
+-			sessionID := binary.BigEndian.Uint64(rawHeader[:8])
+-			packetID := binary.BigEndian.Uint64(rawHeader[8:16])
+-
+-			sessionItem := i.udpSessions.GetOrCreate(sessionID)
+-
+-			if !sessionItem.CheckPacketID(packetID) {
+-				b.Release()
+-				continue
+-			}
+-
+-			var userPSK []byte
+-			var currentUser *protocol.MemoryUser
+-			sessionItem.Lock()
+-			currentUser = sessionItem.User
+-			userPSK = sessionItem.UserPSK
+-			sessionItem.Unlock()
+-
+-			if currentUser == nil {
+-				// Decrypt EIH
+-				decryptedHash := DecryptUDPEIH(i.udpMasterCipher, rawHeader[:], packetBytes[16:32])
+-
+-				user, ok := i.usersByHash.Load(decryptedHash)
++			sessionItem, decoded, user, err := i.udpCodec.DecodePacket(b.Bytes(), func(hash [AESBlockSize]byte) (*protocol.MemoryUser, []byte, bool) {
++				u, ok := i.usersByHash.Load(hash)
+ 				if !ok {
+-					b.Release()
+-					continue
++					return nil, nil, false
+ 				}
+-				currentUser = user
+-				userPSK = user.Account.(*MemoryAccount).Key
+-			}
+-
+-			decoded, err := sessionItem.DecryptAESPayload(i.method, userPSK, sessionID, packetID, rawHeader[:], packetBytes[32:])
++				return u, u.Account.(*MemoryAccount).Key, true
++			})
+ 			b.Release()
+-			if err != nil {
++			if err != nil || decoded.HeaderType != HeaderTypeClient {
+ 				continue
+ 			}
+ 
+-			sessionItem.Lock()
+-			if sessionItem.User == nil {
+-				sessionItem.User = currentUser
+-				sessionItem.UserPSK = userPSK
+-			}
+-			sessionItem.Unlock()
+-
+ 			link := sessionItem.link.Load()
+ 			if link != nil {
+ 				sessionItem.UpdateConn(conn)
+ 			} else {
++				userPSK := user.Account.(*MemoryAccount).Key
+ 				var err error
+ 				link, err = sessionItem.EnsureLink(ctx, conn, decoded.Destination, dispatcher, i.policyManager, func(replyDest net.Destination, payload []byte) ([]byte, error) {
+-					return i.encodeServerUDPPacket(sessionID, userPSK, replyDest, payload)
++					return i.udpCodec.EncodeServerPacket(decoded.SessionID, userPSK, replyDest, payload)
+ 				})
+ 				if err != nil {
+ 					continue
+@@ -356,7 +310,3 @@ func (i *MultiUserInbound) processUDP(ctx context.Context, conn stat.Connection,
+ 		}
+ 	}
+ }
+-
+-func (i *MultiUserInbound) encodeServerUDPPacket(clientSessionID uint64, userPSK []byte, dest net.Destination, payload []byte) ([]byte, error) {
+-	return i.udpSessions.EncodeServerPacket(i.method, userPSK, clientSessionID, dest, payload)
+-}
+diff --git a/proxy/shadowsocks_2022/inbound_relay.go b/proxy/shadowsocks_2022/inbound_relay.go
+index f92ce22..d12d838 100644
+--- a/proxy/shadowsocks_2022/inbound_relay.go
++++ b/proxy/shadowsocks_2022/inbound_relay.go
+@@ -243,16 +243,14 @@ func (i *RelayInbound) processUDP(ctx context.Context, conn stat.Connection, dis
+ 			dest.Network = net.Network_UDP
+ 
+ 			sessionItem := i.udpSessions.GetOrCreate(sessionID)
++			sessionItem.Lock()
+ 			if sessionItem.User == nil {
+-				sessionItem.Lock()
+-				if sessionItem.User == nil {
+-					sessionItem.User = &protocol.MemoryUser{
+-						Email: targetDest.email,
+-						Level: targetDest.level,
+-					}
++				sessionItem.User = &protocol.MemoryUser{
++					Email: targetDest.email,
++					Level: targetDest.level,
+ 				}
+-				sessionItem.Unlock()
+ 			}
++			sessionItem.Unlock()
+ 			link := sessionItem.link.Load()
+ 			if link != nil {
+ 				sessionItem.UpdateConn(conn)
+diff --git a/proxy/shadowsocks_2022/outbound.go b/proxy/shadowsocks_2022/outbound.go
+index c7ee1e2..7aff695 100644
+--- a/proxy/shadowsocks_2022/outbound.go
++++ b/proxy/shadowsocks_2022/outbound.go
+@@ -30,7 +30,7 @@ type Outbound struct {
+ 	method        *CipherMethod
+ 	pskList       [][]byte
+ 	finalPSK      []byte
+-	udpCodec      *UDPPacketCodec
++	udpCodec      *UDPClientCodec
+ 	policyManager policy.Manager
+ }
+ 
+@@ -50,9 +50,9 @@ func NewClient(ctx context.Context, config *ClientConfig) (*Outbound, error) {
+ 	}
+ 
+ 	finalPSK := pskList[len(pskList)-1]
+-	udpCodec, err := NewUDPPacketCodec(method, pskList)
++	udpCodec, err := NewUDPClientCodec(method, pskList)
+ 	if err != nil {
+-		return nil, errors.New("failed to create udp packet codec").Base(err)
++		return nil, errors.New("failed to create udp client codec").Base(err)
+ 	}
+ 
+ 	v := core.MustFromContext(ctx)
+diff --git a/proxy/shadowsocks_2022/packet.go b/proxy/shadowsocks_2022/packet.go
+index 310d3d7..521e592 100644
+--- a/proxy/shadowsocks_2022/packet.go
++++ b/proxy/shadowsocks_2022/packet.go
+@@ -7,56 +7,47 @@ import (
+ 	"io"
+ 	"math"
+ 	mrand "math/rand/v2"
++	"sync"
+ 	"sync/atomic"
+ 	"time"
+ 
+ 	"github.com/xtls/xray-core/common/buf"
+ 	"github.com/xtls/xray-core/common/errors"
+ 	"github.com/xtls/xray-core/common/net"
++	"github.com/xtls/xray-core/common/protocol"
+ )
+ 
+-type UDPCodec struct {
++type UDPClientCodec struct {
+ 	method       *CipherMethod
+ 	pskList      [][]byte
+ 	psk          []byte
+ 	blockCipher  cipher.Block
+ 	blockCiphers []cipher.Block
+ 	chachaCipher cipher.AEAD
+-	sessions     *UDPSessionManager
+ }
+ 
+-type (
+-	UDPPacketCodec = UDPCodec
+-	UDPServerCodec = UDPCodec
+-)
+-
+-func newUDPCodec(method *CipherMethod, psk []byte) (*UDPCodec, error) {
+-	c := &UDPCodec{
+-		method: method,
+-		psk:    psk,
+-	}
+-	var err error
+-	if method.IsChaCha {
+-		c.chachaCipher, err = method.NewUDPCipher(psk)
+-	} else {
+-		c.blockCipher, err = method.NewBlock(psk)
+-	}
+-	if err != nil {
+-		return nil, err
++func NewUDPClientCodec(method *CipherMethod, pskList [][]byte) (*UDPClientCodec, error) {
++	if len(pskList) == 0 {
++		return nil, errors.New("empty psk list")
+ 	}
+-	return c, nil
+-}
+-
+-func NewUDPPacketCodec(method *CipherMethod, pskList [][]byte) (*UDPCodec, error) {
+ 	if method.IsChaCha && len(pskList) > 1 {
+ 		return nil, errors.New("multi-key is not supported for chacha20-poly1305")
+ 	}
+ 	finalPSK := pskList[len(pskList)-1]
+-	c, err := newUDPCodec(method, finalPSK)
++	c := &UDPClientCodec{
++		method:  method,
++		pskList: pskList,
++		psk:     finalPSK,
++	}
++	var err error
++	if method.IsChaCha {
++		c.chachaCipher, err = method.NewUDPCipher(finalPSK)
++	} else {
++		c.blockCipher, err = method.NewBlock(finalPSK)
++	}
+ 	if err != nil {
+ 		return nil, err
+ 	}
+-	c.pskList = pskList
+ 	if len(pskList) > 1 {
+ 		c.blockCiphers = make([]cipher.Block, len(pskList))
+ 		for i, psk := range pskList {
+@@ -69,24 +60,161 @@ func NewUDPPacketCodec(method *CipherMethod, pskList [][]byte) (*UDPCodec, error
+ 	return c, nil
+ }
+ 
+-func NewUDPServerCodec(method *CipherMethod, psk []byte, sessionTimeout time.Duration) (*UDPCodec, error) {
+-	c, err := newUDPCodec(method, psk)
++func NewUDPPacketCodec(method *CipherMethod, pskList [][]byte) (*UDPClientCodec, error) {
++	return NewUDPClientCodec(method, pskList)
++}
++
++type UDPServerCodec struct {
++	method       *CipherMethod
++	psk          []byte
++	user         *protocol.MemoryUser
++	blockCipher  cipher.Block
++	chachaCipher cipher.AEAD
++	sessions     *UDPSessionManager
++}
++
++func NewUDPServerCodec(method *CipherMethod, psk []byte, user *protocol.MemoryUser, sessionTimeout time.Duration) (*UDPServerCodec, error) {
++	c := &UDPServerCodec{
++		method:   method,
++		psk:      psk,
++		user:     user,
++		sessions: NewUDPSessionManager(sessionTimeout),
++	}
++	var err error
++	if method.IsChaCha {
++		c.chachaCipher, err = method.NewUDPCipher(psk)
++	} else {
++		c.blockCipher, err = method.NewBlock(psk)
++	}
+ 	if err != nil {
+ 		return nil, err
+ 	}
+-	c.sessions = NewUDPSessionManager(sessionTimeout)
+ 	return c, nil
+ }
+ 
+-func (c *UDPCodec) Sessions() *UDPSessionManager {
++func (c *UDPServerCodec) Sessions() *UDPSessionManager {
++	return c.sessions
++}
++
++func (c *UDPServerCodec) GetSession(sessionID uint64) *ServerUDPSession {
++	if c.sessions == nil {
++		return nil
++	}
++	return c.sessions.Get(sessionID)
++}
++
++type UDPMultiServerCodec struct {
++	method      *CipherMethod
++	masterPSK   []byte
++	masterBlock cipher.Block
++	sessions    *UDPSessionManager
++}
++
++func NewUDPMultiServerCodec(method *CipherMethod, masterPSK []byte, sessionTimeout time.Duration) (*UDPMultiServerCodec, error) {
++	if method.IsChaCha {
++		return nil, errors.New("multi-user is not supported for chacha20-poly1305")
++	}
++	masterBlock, err := method.NewBlock(masterPSK)
++	if err != nil {
++		return nil, err
++	}
++	return &UDPMultiServerCodec{
++		method:      method,
++		masterPSK:   masterPSK,
++		masterBlock: masterBlock,
++		sessions:    NewUDPSessionManager(sessionTimeout),
++	}, nil
++}
++
++func (c *UDPMultiServerCodec) Sessions() *UDPSessionManager {
+ 	return c.sessions
+ }
+ 
+-func (c *UDPCodec) GetSession(sessionID uint64) *ServerUDPSession {
++func (c *UDPMultiServerCodec) GetSession(sessionID uint64) *ServerUDPSession {
+ 	if c.sessions == nil {
+ 		return nil
+ 	}
+-	return c.sessions.GetOrCreate(sessionID)
++	return c.sessions.Get(sessionID)
++}
++
++type UserLookupFunc func(hash [AESBlockSize]byte) (*protocol.MemoryUser, []byte, bool)
++
++func (c *UDPMultiServerCodec) DecodePacket(data []byte, userLookup UserLookupFunc) (*ServerUDPSession, DecodedUDPPacket, *protocol.MemoryUser, error) {
++	if len(data) < 2*AESBlockSize+AEADTagSize+RequestHeaderFixedChunkLength {
++		return nil, DecodedUDPPacket{}, nil, ErrPacketTooShort
++	}
++
++	var rawHeader [16]byte
++	c.masterBlock.Decrypt(rawHeader[:], data[:16])
++
++	sessionID := binary.BigEndian.Uint64(rawHeader[:8])
++	packetID := binary.BigEndian.Uint64(rawHeader[8:16])
++
++	sessionItem := c.sessions.Get(sessionID)
++	var currentUser *protocol.MemoryUser
++	var userPSK []byte
++	var bodyAead cipher.AEAD
++
++	if sessionItem != nil {
++		sessionItem.Lock()
++		currentUser = sessionItem.User
++		userPSK = sessionItem.UserPSK
++		bodyAead = sessionItem.clientBodyCipher
++		sessionItem.Unlock()
++
++		if currentUser != nil {
++			if !sessionItem.CheckPacketID(packetID) {
++				return nil, DecodedUDPPacket{}, nil, ErrPacketIdNotUnique
++			}
++		}
++	}
++
++	if currentUser == nil {
++		decryptedHash := DecryptUDPEIH(c.masterBlock, rawHeader[:], data[16:32])
++		user, psk, ok := userLookup(decryptedHash)
++		if !ok {
++			return nil, DecodedUDPPacket{}, nil, errors.New("user not found")
++		}
++		currentUser = user
++		userPSK = psk
++	}
++
++	if bodyAead == nil {
++		bodyKey := DeriveSessionSubKey(userPSK, rawHeader[:8], c.method.KeySaltLength)
++		var err error
++		bodyAead, err = c.method.NewAEAD(bodyKey)
++		if err != nil {
++			return nil, DecodedUDPPacket{}, nil, err
++		}
++	}
++
++	bodyNonce := rawHeader[4:16]
++	bodyCipher := data[32:]
++	bodyPlain, err := bodyAead.Open(nil, bodyNonce, bodyCipher, nil)
++	if err != nil {
++		return nil, DecodedUDPPacket{}, nil, errors.New("failed to decrypt aes udp body").Base(err)
++	}
++
++	decoded, err := parsePlainUDPPacket(sessionID, packetID, bodyPlain)
++	if err != nil {
++		return nil, DecodedUDPPacket{}, nil, err
++	}
++	if decoded.HeaderType != HeaderTypeClient {
++		return nil, DecodedUDPPacket{}, nil, ErrBadHeaderType
++	}
++
++	if sessionItem == nil {
++		sessionItem = c.sessions.GetOrCreate(sessionID)
++	}
++	if !sessionItem.Commit(packetID, bodyAead, currentUser, userPSK) {
++		return nil, DecodedUDPPacket{}, nil, ErrPacketIdNotUnique
++	}
++
++	return sessionItem, decoded, currentUser, nil
++}
++
++func (c *UDPMultiServerCodec) EncodeServerPacket(clientSessionID uint64, userPSK []byte, dest net.Destination, payload []byte) ([]byte, error) {
++	return c.sessions.EncodeServerPacket(c.method, userPSK, clientSessionID, dest, payload)
+ }
+ 
+ type DecodedUDPPacket struct {
+@@ -193,44 +321,42 @@ func parsePlainUDPPacket(sessionID, packetID uint64, bodyPlain []byte) (DecodedU
+ 	}, nil
+ }
+ 
+-func (c *UDPCodec) DecodePacket(data []byte) (DecodedUDPPacket, error) {
++func (c *UDPServerCodec) DecodePacket(data []byte) (*ServerUDPSession, DecodedUDPPacket, error) {
+ 	if len(data) < PacketMinimalHeaderSize {
+-		return DecodedUDPPacket{}, ErrPacketTooShort
++		return nil, DecodedUDPPacket{}, ErrPacketTooShort
+ 	}
+ 
+ 	if c.method.IsChaCha {
+ 		if len(data) < PacketNonceSize+AEADTagSize {
+-			return DecodedUDPPacket{}, ErrPacketTooShort
++			return nil, DecodedUDPPacket{}, ErrPacketTooShort
+ 		}
+ 		nonce := data[:PacketNonceSize]
+ 		ciphertext := data[PacketNonceSize:]
+ 		plain, err := c.chachaCipher.Open(nil, nonce, ciphertext, nil)
+ 		if err != nil {
+-			return DecodedUDPPacket{}, errors.New("failed to decrypt chacha udp packet").Base(err)
++			return nil, DecodedUDPPacket{}, errors.New("failed to decrypt chacha udp packet").Base(err)
+ 		}
+ 		if len(plain) < 16+1+8+2 {
+-			return DecodedUDPPacket{}, ErrPacketTooShort
++			return nil, DecodedUDPPacket{}, ErrPacketTooShort
+ 		}
+ 
+ 		sessionID := binary.BigEndian.Uint64(plain[:8])
+ 		packetID := binary.BigEndian.Uint64(plain[8:16])
+ 
+-		sessionItem := c.sessions.GetOrCreate(sessionID)
+-		if !sessionItem.CheckPacketID(packetID) {
+-			return DecodedUDPPacket{}, ErrPacketIdNotUnique
+-		}
+-
+ 		decoded, err := parsePlainUDPPacket(sessionID, packetID, plain[16:])
+ 		if err != nil {
+-			return DecodedUDPPacket{}, err
++			return nil, DecodedUDPPacket{}, err
+ 		}
+ 
+ 		if decoded.HeaderType != HeaderTypeClient {
+-			return DecodedUDPPacket{}, ErrBadHeaderType
++			return nil, DecodedUDPPacket{}, ErrBadHeaderType
+ 		}
+ 
+-		sessionItem.AddPacketID(packetID)
+-		return decoded, nil
++		sessionItem := c.sessions.GetOrCreate(sessionID)
++		if !sessionItem.Commit(packetID, nil, c.user, c.psk) {
++			return nil, DecodedUDPPacket{}, ErrPacketIdNotUnique
++		}
++		return sessionItem, decoded, nil
+ 	}
+ 
+ 	// AES mode
+@@ -239,49 +365,48 @@ func (c *UDPCodec) DecodePacket(data []byte) (DecodedUDPPacket, error) {
+ 	sessionID := binary.BigEndian.Uint64(rawHeader[:8])
+ 	packetID := binary.BigEndian.Uint64(rawHeader[8:16])
+ 
+-	sessionItem := c.sessions.GetOrCreate(sessionID)
+-	if !sessionItem.CheckPacketID(packetID) {
+-		return DecodedUDPPacket{}, ErrPacketIdNotUnique
++	sessionItem := c.sessions.Get(sessionID)
++	var bodyAead cipher.AEAD
++	if sessionItem != nil {
++		if !sessionItem.CheckPacketID(packetID) {
++			return nil, DecodedUDPPacket{}, ErrPacketIdNotUnique
++		}
++		sessionItem.Lock()
++		bodyAead = sessionItem.clientBodyCipher
++		sessionItem.Unlock()
+ 	}
+ 
+-	return sessionItem.DecryptAESPayload(c.method, c.psk, sessionID, packetID, rawHeader[:], data[16:])
+-}
+-
+-func (s *ServerUDPSession) DecryptAESPayload(method *CipherMethod, psk []byte, sessionID, packetID uint64, rawHeader, bodyCipher []byte) (DecodedUDPPacket, error) {
+-	bodyAead := s.clientBodyCipher
+-	isNewCipher := false
+ 	if bodyAead == nil {
+-		bodyKey := DeriveSessionSubKey(psk, rawHeader[:8], method.KeySaltLength)
++		bodyKey := DeriveSessionSubKey(c.psk, rawHeader[:8], c.method.KeySaltLength)
+ 		var err error
+-		bodyAead, err = method.NewAEAD(bodyKey)
++		bodyAead, err = c.method.NewAEAD(bodyKey)
+ 		if err != nil {
+-			return DecodedUDPPacket{}, err
++			return nil, DecodedUDPPacket{}, err
+ 		}
+-		isNewCipher = true
+ 	}
+ 
+ 	bodyNonce := rawHeader[4:16]
++	bodyCipher := data[16:]
+ 	bodyPlain, err := bodyAead.Open(nil, bodyNonce, bodyCipher, nil)
+ 	if err != nil {
+-		return DecodedUDPPacket{}, errors.New("failed to decrypt aes udp body").Base(err)
++		return nil, DecodedUDPPacket{}, errors.New("failed to decrypt aes udp body").Base(err)
+ 	}
+ 
+ 	decoded, err := parsePlainUDPPacket(sessionID, packetID, bodyPlain)
+ 	if err != nil {
+-		return DecodedUDPPacket{}, err
++		return nil, DecodedUDPPacket{}, err
+ 	}
+-
+ 	if decoded.HeaderType != HeaderTypeClient {
+-		return DecodedUDPPacket{}, ErrBadHeaderType
++		return nil, DecodedUDPPacket{}, ErrBadHeaderType
+ 	}
+ 
+-	s.AddPacketID(packetID)
+-
+-	if isNewCipher {
+-		s.clientBodyCipher = bodyAead
++	if sessionItem == nil {
++		sessionItem = c.sessions.GetOrCreate(sessionID)
+ 	}
+-
+-	return decoded, nil
++	if !sessionItem.Commit(packetID, bodyAead, c.user, c.psk) {
++		return nil, DecodedUDPPacket{}, ErrPacketIdNotUnique
++	}
++	return sessionItem, decoded, nil
+ }
+ 
+ func (s *ServerUDPSession) EnsureServerState(method *CipherMethod, psk []byte) error {
+@@ -303,6 +428,9 @@ func (s *ServerUDPSession) EnsureServerState(method *CipherMethod, psk []byte) e
+ 	if method.IsChaCha {
+ 		var err error
+ 		s.serverChaCha, err = method.NewUDPCipher(psk)
++		if err != nil {
++			s.ServerSessionID = 0
++		}
+ 		return err
+ 	}
+ 
+@@ -387,11 +515,12 @@ func (s *ServerUDPSession) EncodeServerPacket(method *CipherMethod, clientSessio
+ 	return res, nil
+ }
+ 
+-func (c *UDPCodec) EncodeServerPacket(clientSessionID uint64, dest net.Destination, payload []byte) ([]byte, error) {
++func (c *UDPServerCodec) EncodeServerPacket(clientSessionID uint64, dest net.Destination, payload []byte) ([]byte, error) {
+ 	return c.sessions.EncodeServerPacket(c.method, c.psk, clientSessionID, dest, payload)
+ }
+ 
+ type serverSessionState struct {
++	sync.Mutex
+ 	sessionID uint64
+ 	window    *SlidingWindow
+ 	cipher    cipher.AEAD
+@@ -399,21 +528,24 @@ type serverSessionState struct {
+ }
+ 
+ func (st *serverSessionState) check(packetID uint64) bool {
+-	if st.window == nil {
+-		st.window = new(SlidingWindow)
+-	}
++	st.Lock()
++	defer st.Unlock()
+ 	return st.window.Check(packetID)
+ }
+ 
+-func (st *serverSessionState) add(packetID uint64) {
+-	if st.window == nil {
+-		st.window = new(SlidingWindow)
++func (st *serverSessionState) commit(packetID uint64, now int64) bool {
++	st.Lock()
++	defer st.Unlock()
++	if !st.window.CheckAndAdd(packetID) {
++		return false
+ 	}
+-	st.window.Add(packetID)
++	st.lastSeen.Store(now)
++	return true
+ }
+ 
+ type ClientUDPSession struct {
+-	codec            *UDPCodec
++	mu               sync.Mutex
++	codec            *UDPClientCodec
+ 	clientSessionID  uint64
+ 	nextPacketID     atomic.Uint64
+ 	clientBodyCipher cipher.AEAD
+@@ -421,7 +553,7 @@ type ClientUDPSession struct {
+ 	old              atomic.Pointer[serverSessionState]
+ }
+ 
+-func (c *UDPCodec) NewClientSession() (*ClientUDPSession, error) {
++func (c *UDPClientCodec) NewClientSession() (*ClientUDPSession, error) {
+ 	var sessID [8]byte
+ 	if _, err := io.ReadFull(rand.Reader, sessID[:]); err != nil {
+ 		return nil, err
+@@ -446,51 +578,43 @@ func (c *UDPCodec) NewClientSession() (*ClientUDPSession, error) {
+ 	}, nil
+ }
+ 
+-func (s *ClientUDPSession) getServerSession(sessionID uint64, now int64) (*serverSessionState, error) {
+-	cur := s.current.Load()
+-	if cur != nil && cur.sessionID == sessionID {
++func (s *ClientUDPSession) findServerSession(sessionID uint64, now int64) (*serverSessionState, error) {
++	if cur := s.current.Load(); cur != nil && cur.sessionID == sessionID {
+ 		return cur, nil
+ 	}
+-
+-	old := s.old.Load()
+-	if old != nil && old.sessionID == sessionID {
+-		if now-old.lastSeen.Load() > 60 {
+-			s.old.CompareAndSwap(old, nil)
+-			return nil, errors.New("old server session expired")
++	if old := s.old.Load(); old != nil {
++		if old.sessionID == sessionID {
++			if now-old.lastSeen.Load() > 60 {
++				return nil, errors.New("old server session expired")
++			}
++			return old, nil
++		}
++		// Spec §3.2.4: reject newer server sessions when the last packet received from the old session is less than 1 minute old.
++		if now-old.lastSeen.Load() < 60 {
++			return nil, errors.New("newer server session rejected: old session is less than 1 minute old")
+ 		}
+-		return old, nil
+ 	}
++	return nil, nil
++}
+ 
+-	// New server session:
+-	// Spec §3.2.4: reject newer server sessions when the last packet received from the old session is less than 1 minute old.
+-	if old != nil && now-old.lastSeen.Load() < 60 {
+-		return nil, errors.New("newer server session rejected: old session is less than 1 minute old")
+-	}
++func (s *ClientUDPSession) transitionServerSession(sessionID uint64, cipher cipher.AEAD, now int64) (*serverSessionState, error) {
++	s.mu.Lock()
++	defer s.mu.Unlock()
+ 
+-	var bodyAead cipher.AEAD
+-	if !s.codec.method.IsChaCha {
+-		var sessBytes [8]byte
+-		binary.BigEndian.PutUint64(sessBytes[:], sessionID)
+-		bodyKey := DeriveSessionSubKey(s.codec.psk, sessBytes[:], s.codec.method.KeySaltLength)
+-		var err error
+-		bodyAead, err = s.codec.method.NewAEAD(bodyKey)
+-		if err != nil {
+-			return nil, err
+-		}
++	if st, err := s.findServerSession(sessionID, now); st != nil || err != nil {
++		return st, err
+ 	}
+ 
+ 	newState := &serverSessionState{
+ 		sessionID: sessionID,
+-		cipher:    bodyAead,
++		window:    new(SlidingWindow),
++		cipher:    cipher,
+ 	}
+ 	newState.lastSeen.Store(now)
+ 
+-	if cur == nil {
+-		s.current.CompareAndSwap(nil, newState)
+-		return s.current.Load(), nil
++	if cur := s.current.Load(); cur != nil {
++		s.old.Store(cur)
+ 	}
+-
+-	s.old.Store(cur)
+ 	s.current.Store(newState)
+ 	return newState, nil
+ }
+@@ -505,7 +629,7 @@ func (s *ClientUDPSession) EncodePacket(dest net.Destination, payload []byte) (*
+ 
+ 	var paddingLen int
+ 	if dest.Port == 53 && len(payload) < MaxPaddingLength {
+-		paddingLen = mrand.IntN(MaxPaddingLength) + 1
++		paddingLen = mrand.IntN(MaxPaddingLength-len(payload)) + 1
+ 	}
+ 
+ 	addrPortLen := AddrPortLength(dest)
+@@ -620,6 +744,8 @@ func (s *ClientUDPSession) DecodePacket(data []byte) (DecodedUDPPacket, error) {
+ 		return DecodedUDPPacket{}, ErrPacketTooShort
+ 	}
+ 
++	now := time.Now().Unix()
++
+ 	if s.codec.method.IsChaCha {
+ 		if len(data) < PacketNonceSize+AEADTagSize {
+ 			return DecodedUDPPacket{}, ErrPacketTooShort
+@@ -637,20 +763,10 @@ func (s *ClientUDPSession) DecodePacket(data []byte) (DecodedUDPPacket, error) {
+ 		sessionID := binary.BigEndian.Uint64(plain[:8])
+ 		packetID := binary.BigEndian.Uint64(plain[8:16])
+ 
+-		now := time.Now().Unix()
+-		st, err := s.getServerSession(sessionID, now)
+-		if err != nil {
+-			return DecodedUDPPacket{}, err
+-		}
+-		if !st.check(packetID) {
+-			return DecodedUDPPacket{}, ErrPacketIdNotUnique
+-		}
+-
+ 		decoded, err := parsePlainUDPPacket(sessionID, packetID, plain[16:])
+ 		if err != nil {
+ 			return DecodedUDPPacket{}, err
+ 		}
+-
+ 		if decoded.HeaderType != HeaderTypeServer {
+ 			return DecodedUDPPacket{}, ErrBadHeaderType
+ 		}
+@@ -658,8 +774,20 @@ func (s *ClientUDPSession) DecodePacket(data []byte) (DecodedUDPPacket, error) {
+ 			return DecodedUDPPacket{}, errors.New("client session ID mismatch")
+ 		}
+ 
+-		st.add(packetID)
+-		st.lastSeen.Store(now)
++		st, err := s.findServerSession(sessionID, now)
++		if err != nil {
++			return DecodedUDPPacket{}, err
++		}
++		if st == nil {
++			st, err = s.transitionServerSession(sessionID, nil, now)
++			if err != nil {
++				return DecodedUDPPacket{}, err
++			}
++		}
++
++		if !st.commit(packetID, now) {
++			return DecodedUDPPacket{}, ErrPacketIdNotUnique
++		}
+ 
+ 		return decoded, nil
+ 	}
+@@ -670,19 +798,29 @@ func (s *ClientUDPSession) DecodePacket(data []byte) (DecodedUDPPacket, error) {
+ 	sessionID := binary.BigEndian.Uint64(rawHeader[:8])
+ 	packetID := binary.BigEndian.Uint64(rawHeader[8:16])
+ 
+-	now := time.Now().Unix()
+-	st, err := s.getServerSession(sessionID, now)
++	st, err := s.findServerSession(sessionID, now)
+ 	if err != nil {
+ 		return DecodedUDPPacket{}, err
+ 	}
+-	if !st.check(packetID) {
+-		return DecodedUDPPacket{}, ErrPacketIdNotUnique
++
++	var bodyAead cipher.AEAD
++	if st != nil {
++		if !st.check(packetID) {
++			return DecodedUDPPacket{}, ErrPacketIdNotUnique
++		}
++		bodyAead = st.cipher
++	} else {
++		var sessBytes [8]byte
++		binary.BigEndian.PutUint64(sessBytes[:], sessionID)
++		bodyKey := DeriveSessionSubKey(s.codec.psk, sessBytes[:], s.codec.method.KeySaltLength)
++		bodyAead, err = s.codec.method.NewAEAD(bodyKey)
++		if err != nil {
++			return DecodedUDPPacket{}, err
++		}
+ 	}
+-	bodyAead := st.cipher
+ 
+ 	bodyNonce := rawHeader[4:16]
+-	bodyCipher := data[16:]
+-	bodyPlain, err := bodyAead.Open(nil, bodyNonce, bodyCipher, nil)
++	bodyPlain, err := bodyAead.Open(nil, bodyNonce, data[16:], nil)
+ 	if err != nil {
+ 		return DecodedUDPPacket{}, errors.New("failed to decrypt aes udp body").Base(err)
+ 	}
+@@ -691,7 +829,6 @@ func (s *ClientUDPSession) DecodePacket(data []byte) (DecodedUDPPacket, error) {
+ 	if err != nil {
+ 		return DecodedUDPPacket{}, err
+ 	}
+-
+ 	if decoded.HeaderType != HeaderTypeServer {
+ 		return DecodedUDPPacket{}, ErrBadHeaderType
+ 	}
+@@ -699,8 +836,16 @@ func (s *ClientUDPSession) DecodePacket(data []byte) (DecodedUDPPacket, error) {
+ 		return DecodedUDPPacket{}, errors.New("client session ID mismatch")
+ 	}
+ 
+-	st.add(packetID)
+-	st.lastSeen.Store(now)
++	if st == nil {
++		st, err = s.transitionServerSession(sessionID, bodyAead, now)
++		if err != nil {
++			return DecodedUDPPacket{}, err
++		}
++	}
++
++	if !st.commit(packetID, now) {
++		return DecodedUDPPacket{}, ErrPacketIdNotUnique
++	}
+ 
+ 	return decoded, nil
+ }
+diff --git a/proxy/shadowsocks_2022/relay_test.go b/proxy/shadowsocks_2022/relay_test.go
+index 096852c..bbab8c3 100644
+--- a/proxy/shadowsocks_2022/relay_test.go
++++ b/proxy/shadowsocks_2022/relay_test.go
+@@ -191,7 +191,7 @@ func TestRelayUDPSessionStabilityAndDispatch(t *testing.T) {
+ 	// Verify downstream destination can decode both packets
+ 	method, err := GetCipherMethod(MethodAES128GCM)
+ 	common.Must(err)
+-	destCodec, err := NewUDPServerCodec(method, destKey, 300*time.Second)
++	destCodec, err := NewUDPServerCodec(method, destKey, nil, 300*time.Second)
+ 	common.Must(err)
+ 
+ 	mu.Lock()
+@@ -202,7 +202,8 @@ func TestRelayUDPSessionStabilityAndDispatch(t *testing.T) {
+ 		t.Fatalf("expected 2 received packets at destination, got %d", len(pkts))
+ 	}
+ 
+-	dec1, err := destCodec.DecodePacket(pkts[0])
++	dec1, dec2 := DecodedUDPPacket{}, DecodedUDPPacket{}
++	_, dec1, err = destCodec.DecodePacket(pkts[0])
+ 	if err != nil {
+ 		t.Fatalf("dest failed to decode packet 1: %v", err)
+ 	}
+@@ -210,7 +211,7 @@ func TestRelayUDPSessionStabilityAndDispatch(t *testing.T) {
+ 		t.Fatalf("dec1 mismatch: sess=%x, pktID=%d, payload=%s", dec1.SessionID, dec1.PacketID, string(dec1.Payload))
+ 	}
+ 
+-	dec2, err := destCodec.DecodePacket(pkts[1])
++	_, dec2, err = destCodec.DecodePacket(pkts[1])
+ 	if err != nil {
+ 		t.Fatalf("dest failed to decode packet 2: %v", err)
+ 	}
+diff --git a/proxy/shadowsocks_2022/replay.go b/proxy/shadowsocks_2022/replay.go
+index 056acbb..8f60b85 100644
+--- a/proxy/shadowsocks_2022/replay.go
++++ b/proxy/shadowsocks_2022/replay.go
+@@ -100,19 +100,27 @@ type ServerUDPSession struct {
+ func (s *ServerUDPSession) CheckPacketID(packetID uint64) bool {
+ 	s.Lock()
+ 	defer s.Unlock()
+-	if s.Window == nil {
+-		s.Window = new(SlidingWindow)
+-	}
+ 	return s.Window.Check(packetID)
+ }
+ 
+-func (s *ServerUDPSession) AddPacketID(packetID uint64) {
++func (s *ServerUDPSession) Commit(packetID uint64, bodyAead cipher.AEAD, user *protocol.MemoryUser, userPSK []byte) bool {
+ 	s.Lock()
+ 	defer s.Unlock()
+-	if s.Window == nil {
+-		s.Window = new(SlidingWindow)
++	if s.User != nil && user != nil && s.User != user {
++		return false
++	}
++	if !s.Window.CheckAndAdd(packetID) {
++		return false
++	}
++	if s.clientBodyCipher == nil && bodyAead != nil {
++		s.clientBodyCipher = bodyAead
++	}
++	if s.User == nil && user != nil {
++		s.User = user
++		s.UserPSK = userPSK
+ 	}
+-	s.Window.Add(packetID)
++	s.LastActive.Store(time.Now().Unix())
++	return true
+ }
+ 
+ type UDPSessionManager struct {
+@@ -128,6 +136,13 @@ func NewUDPSessionManager(timeout time.Duration) *UDPSessionManager {
+ 	}
+ }
+ 
++func (m *UDPSessionManager) Get(sessionID uint64) *ServerUDPSession {
++	if s, ok := m.sessions.Load(sessionID); ok {
++		return s
++	}
++	return nil
++}
++
+ func (m *UDPSessionManager) GetOrCreate(sessionID uint64) *ServerUDPSession {
+ 	now := time.Now().Unix()
+ 	if s, ok := m.sessions.Load(sessionID); ok {
+@@ -137,6 +152,7 @@ func (m *UDPSessionManager) GetOrCreate(sessionID uint64) *ServerUDPSession {
+ 
+ 	s := &ServerUDPSession{
+ 		SessionID: sessionID,
++		Window:    new(SlidingWindow),
+ 		manager:   m,
+ 	}
+ 	s.LastActive.Store(now)
+diff --git a/proxy/shadowsocks_2022/shadowsocks_2022.go b/proxy/shadowsocks_2022/shadowsocks_2022.go
+index 1556c33..01c9025 100644
+--- a/proxy/shadowsocks_2022/shadowsocks_2022.go
++++ b/proxy/shadowsocks_2022/shadowsocks_2022.go
+@@ -63,10 +63,16 @@ func (s *ServerUDPSession) EnsureLink(
+ 
+ 	s.currentConn.Store(conn)
+ 
+-	sessCtx, cancel := context.WithCancel(ctx)
++	// UDP Session might travel across multiple connections
++	// don't bind its lifetime to a parent context
++	sessCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+ 	inbound := session.InboundFromContext(sessCtx)
+-	if inbound != nil && s.User != nil {
+-		inbound.User = s.User
++	if inbound != nil {
++		newInbound := *inbound
++		if s.User != nil {
++			newInbound.User = s.User
++		}
++		sessCtx = session.ContextWithInbound(sessCtx, &newInbound)
+ 	}
+ 	var email string
+ 	var level uint32
+diff --git a/proxy/shadowsocks_2022/shadowsocks_2022_test.go b/proxy/shadowsocks_2022/shadowsocks_2022_test.go
+index 382696e..b00eb88 100644
+--- a/proxy/shadowsocks_2022/shadowsocks_2022_test.go
++++ b/proxy/shadowsocks_2022/shadowsocks_2022_test.go
+@@ -265,7 +265,7 @@ func TestUDPCodec(t *testing.T) {
+ 
+ 			clientCodec, err := NewUDPPacketCodec(method, [][]byte{psk})
+ 			common.Must(err)
+-			serverCodec, err := NewUDPServerCodec(method, psk, time.Minute)
++			serverCodec, err := NewUDPServerCodec(method, psk, nil, time.Minute)
+ 			common.Must(err)
+ 
+ 			session, err := clientCodec.NewClientSession()
+@@ -277,7 +277,7 @@ func TestUDPCodec(t *testing.T) {
+ 			rawCopy := make([]byte, pktBuf.Len())
+ 			copy(rawCopy, pktBuf.Bytes())
+ 
+-			decoded, err := serverCodec.DecodePacket(pktBuf.Bytes())
++			_, decoded, err := serverCodec.DecodePacket(pktBuf.Bytes())
+ 			common.Must(err)
+ 
+ 			if decoded.HeaderType != HeaderTypeClient {
+@@ -291,7 +291,7 @@ func TestUDPCodec(t *testing.T) {
+ 			}
+ 
+ 			// Replay same packet wire bytes should fail with ErrPacketIdNotUnique
+-			_, err = serverCodec.DecodePacket(rawCopy)
++			_, _, err = serverCodec.DecodePacket(rawCopy)
+ 			if err != ErrPacketIdNotUnique {
+ 				t.Fatalf("expected ErrPacketIdNotUnique on replay, got: %v", err)
+ 			}
+@@ -427,7 +427,7 @@ func TestClientUDPSessionMultiDestination(t *testing.T) {
+ 
+ 			clientCodec, err := NewUDPPacketCodec(method, [][]byte{rawKey})
+ 			common.Must(err)
+-			serverCodec, err := NewUDPServerCodec(method, rawKey, time.Minute)
++			serverCodec, err := NewUDPServerCodec(method, rawKey, nil, time.Minute)
+ 			common.Must(err)
+ 
+ 			session, err := clientCodec.NewClientSession()
+@@ -448,9 +448,9 @@ func TestClientUDPSessionMultiDestination(t *testing.T) {
+ 			defer pkt2.Release()
+ 
+ 			// Server decodes both
+-			dec1, err := serverCodec.DecodePacket(pkt1.Bytes())
++			_, dec1, err := serverCodec.DecodePacket(pkt1.Bytes())
+ 			common.Must(err)
+-			dec2, err := serverCodec.DecodePacket(pkt2.Bytes())
++			_, dec2, err := serverCodec.DecodePacket(pkt2.Bytes())
+ 			common.Must(err)
+ 
+ 			if dec1.SessionID != session.ClientSessionID() || dec2.SessionID != session.ClientSessionID() {
+diff --git a/proxy/shadowsocks_2022/stream.go b/proxy/shadowsocks_2022/stream.go
+index 1494163..a2b4d00 100644
+--- a/proxy/shadowsocks_2022/stream.go
++++ b/proxy/shadowsocks_2022/stream.go
+@@ -337,7 +337,7 @@ func WriteTCPRequest(w io.Writer, method *CipherMethod, pskList [][]byte, dest n
+ 	addrPortLen := AddrPortLength(dest)
+ 	varHeaderLen := addrPortLen + 2 + paddingLen + payloadLen
+ 
+-	totalHandshakeLen := int32(method.KeySaltLength + len(pskList)*AESBlockSize + RequestHeaderFixedChunkLength + AEADTagSize + varHeaderLen + AEADTagSize)
++	totalHandshakeLen := int32(method.KeySaltLength + (len(pskList)-1)*AESBlockSize + RequestHeaderFixedChunkLength + AEADTagSize + varHeaderLen + AEADTagSize)
+ 	handshakeBuf := buf.NewWithSize(totalHandshakeLen)
+ 	defer handshakeBuf.Release()
+ 
+diff --git a/transport/internet/splithttp/hub.go b/transport/internet/splithttp/hub.go
+index 5ec3173..09c61e7 100644
+--- a/transport/internet/splithttp/hub.go
++++ b/transport/internet/splithttp/hub.go
+@@ -15,6 +15,7 @@ import (
+ 	"strconv"
+ 	"strings"
+ 	"sync"
++	"sync/atomic"
+ 	"time"
+ 
+ 	"github.com/apernet/quic-go"
+@@ -52,6 +53,8 @@ type httpSession struct {
+ 	// after the client connects, this becomes "done" and the session lives as
+ 	// long as the GET request.
+ 	isFullyConnected *done.Instance
++	// ensures at most one GET binds to uploadQueue
++	isGETBound atomic.Bool
+ }
+ 
+ func (h *requestHandler) upsertSession(sessionId string) *httpSession {
+@@ -351,6 +354,11 @@ func (h *requestHandler) ServeHTTP(writer http.ResponseWriter, request *http.Req
+ 		writer.WriteHeader(http.StatusOK)
+ 	} else if request.Method == "GET" || sessionId == "" { // stream-down, stream-one
+ 		if sessionId != "" {
++			if !currentSession.isGETBound.CompareAndSwap(false, true) {
++				errors.LogInfo(context.Background(), "duplicate GET request on session")
++				writer.WriteHeader(http.StatusForbidden)
++				return
++			}
+ 			// after GET is done, the connection is finished. disable automatic
+ 			// session reaping, and handle it in defer
+ 			currentSession.isFullyConnected.Close()
