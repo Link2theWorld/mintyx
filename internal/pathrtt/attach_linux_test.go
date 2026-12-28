@@ -2,12 +2,14 @@ package pathrtt
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
 	"os/exec"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -386,6 +388,68 @@ func TestCloseLetsGo(t *testing.T) {
 		t.Errorf("网站重发了 %d 段", ti.Total_retrans)
 	}
 	t.Logf("卸掉用了 %s 毫秒", ms(took))
+}
+
+// TestManyQueues has the last server's card send by several queues, where a packet can overtake one that
+// went by another: all that has waited goes by the first, and the rest by whichever the kernel likes.
+func TestManyQueues(t *testing.T) {
+	t.Parallel()
+	l := newLab(t, labOptions{queues: 4})
+	if !slices.ContainsFunc(l.at.filters, func(f *netlink.BpfFilter) bool { return f.Name == "pathrtt_order" }) {
+		t.Skip("这个内核没有 act_skbedit，要在 VM=12 或 13 里跑")
+	}
+	sent := func() (first, others int) {
+		t.Helper()
+		var qs []struct {
+			Parent  string
+			Packets int
+		}
+		if err := json.Unmarshal([]byte(l.sh("tc -s -j qdisc show dev eth0")), &qs); err != nil {
+			t.Fatal(err)
+		}
+		for _, q := range qs {
+			if q.Parent == "5:1" {
+				first += q.Packets
+			} else if strings.HasPrefix(q.Parent, "5:") {
+				others += q.Packets
+			}
+		}
+		return first, others
+	}
+	addr := l.echo("11.77.1.2:0")
+	talk := func(trip time.Duration) (first, others int) { // the kernel would spread these over the queues
+		t.Helper()
+		first, others = sent()
+		var wg sync.WaitGroup
+		for range 8 {
+			wg.Go(func() {
+				c, err := l.dial(l.exit, addr, trip)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				defer c.Close()
+				for range 3 {
+					if _, err := ask(c, 5*time.Second); err != nil {
+						t.Error(err)
+					}
+				}
+			})
+		}
+		wg.Wait()
+		a, b := sent()
+		return a - first, b - others
+	}
+	first, others := talk(l.trip)
+	t.Logf("等过的：第一条队列 %d 个包，另外几条 %d 个", first, others)
+	if first < 8*6 || others > 5 { // the kernel's own, to find its neighbours, may be among those
+		t.Error("等过的包没有都走第一条队列")
+	}
+	first, others = talk(0)
+	t.Logf("没有标记的：第一条队列 %d 个包，另外几条 %d 个", first, others)
+	if others < 8*3 {
+		t.Error("没有标记的连接也被改了队列")
+	}
 }
 
 // TestRefusedUDP has a website go on sending over UDP to a visitor who has left.

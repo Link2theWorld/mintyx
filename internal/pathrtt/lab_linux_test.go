@@ -60,6 +60,7 @@ type labOptions struct {
 	rate     string        // netem rate of the visitor's own line
 	buffers  int           // the most a socket may hold, 32 MiB if 0
 	offload  bool          // the last server's network card cuts what it sends to size, and joins what comes
+	queues   int           // how many that card sends by, 1 if 0
 	line     string        // run the real servers, and connect to a line of this kind; see serveChain
 	old      string        // which of those is from before this; see serveChain
 }
@@ -83,10 +84,11 @@ func newLab(t *testing.T, opt labOptions) *lab {
 	if opt.away == 0 {
 		opt.away = visitorTrip
 	}
+	opt.queues = max(opt.queues, 1)
 	script := fmt.Sprintf(`set -e
 for n in v r e w s; do ip netns add ${n}%[1]s; ip -n ${n}%[1]s link set dev lo up; done
-link() { ip link add $2 netns ${1}%[1]s type veth peer name $4 netns ${3}%[1]s; ip -n ${1}%[1]s link set dev $2 up; ip -n ${3}%[1]s link set dev $4 up; }
-link v vis0 r rel0; link r rel1 e exit0; link e eth0 w wa; link w wb s eth0
+link() { ip link add $2 netns ${1}%[1]s ${5:+numtxqueues $5} type veth peer name $4 netns ${3}%[1]s; ip -n ${1}%[1]s link set dev $2 up; ip -n ${3}%[1]s link set dev $4 up; }
+link v vis0 r rel0; link r rel1 e exit0; link e eth0 w wa %[8]d; link w wb s eth0
 ip -n v%[1]s addr add 11.77.3.2/24 dev vis0;   ip -n r%[1]s addr add 11.77.3.1/24 dev rel0
 ip -n r%[1]s addr add 11.77.2.1/24 dev rel1;  ip -n e%[1]s addr add 11.77.2.2/24 dev exit0
 ip -n e%[1]s addr add 11.77.1.1/24 dev eth0; ip -n s%[1]s addr add 11.77.1.2/24 dev eth0
@@ -101,11 +103,14 @@ tc -n w%[1]s qdisc add dev wb root netem limit 200000 delay %[4]dus rate 1gbit %
 for n in v r e s; do ip netns exec ${n}%[1]s sysctl -qw net.ipv4.tcp_rmem="4096 131072 %[7]d" net.ipv4.tcp_wmem="4096 131072 %[7]d"; done
 # Real checksums and segments the size of the wire's, so that a header mended wrongly is dropped.
 ip netns exec e%[1]s ethtool -K eth0 tx off >/dev/null; ip netns exec s%[1]s ethtool -K eth0 tx off gro off >/dev/null
-`, id, opt.away.Microseconds()/2, exitTrip.Microseconds()/2, siteTrip.Microseconds()/2, loss, rate, opt.buffers)
+`, id, opt.away.Microseconds()/2, exitTrip.Microseconds()/2, siteTrip.Microseconds()/2, loss, rate, opt.buffers, opt.queues)
 	// The last server is set up as ours are, where the kernel has BBR.
 	script += fmt.Sprintf(`if grep -qw bbr /proc/sys/net/ipv4/tcp_available_congestion_control; then
 ip netns exec e%[1]s sysctl -qw net.ipv4.tcp_congestion_control=bbr; tc -n e%[1]s qdisc add dev eth0 root fq; fi
 `, id)
+	if opt.queues > 1 {
+		script += fmt.Sprintf("tc -n e%s qdisc replace dev eth0 root handle 5: mq\n", id)
+	}
 	if opt.offload {
 		// The kernel does here what the card would, on the way out of wc and into eth0.
 		script += fmt.Sprintf(`link w wc w wd; ip -n w%[1]s link add br1 type bridge; ip -n w%[1]s link set dev br1 up

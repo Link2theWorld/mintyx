@@ -17,7 +17,7 @@ if [ -n "$VM" ]; then
   docker build -q -t rttvm$VM --build-arg SUITE=$VM --build-arg KERNEL=$K "$H/vm" >/dev/null
   (cd "$P" && GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go test -c -ldflags='-s -w' -o "$O/pathrtt.test" .)
   [ $# = 0 ] && set -- TestHello TestProbes TestUnmarked 'TestDownload/aligned$' 'TestDownload/aligned,.offloaded' 'TestUploadLoss/aligned$' 'TestUploadLoss/aligned,.offloaded$' TestStalledReader/aligned \
-    'TestMess/aligned$' 'TestMess/aligned,' $ODD $CARD
+    'TestMess/aligned$' 'TestMess/aligned,' $ODD $CARD TestManyQueues
 else
   (cd "$P" && GOOS=linux GOARCH=$(docker version -f '{{.Server.Arch}}') CGO_ENABLED=0 go test -c -o "$O/pathrtt.test" .)
   [ $# = 0 ] && set -- TestHello TestProbes TestUnmarked TestDownload/today 'TestDownload/aligned$' TestUploadLoss/today 'TestUploadLoss/aligned$' 'TestUploadLoss/aligned,.nothing.lost' TestStalledReader/today TestStalledReader/aligned \

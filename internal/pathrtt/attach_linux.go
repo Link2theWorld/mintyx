@@ -102,7 +102,7 @@ func (a *Attached) attach() (err error) {
 	if err := a.hook(a.line); err != nil {
 		return err
 	}
-	out, err := room(a.line, netlink.HANDLE_MIN_EGRESS, 2)
+	out, err := room(a.line, netlink.HANDLE_MIN_EGRESS, 3)
 	if err != nil {
 		return err
 	}
@@ -113,6 +113,9 @@ func (a *Attached) attach() (err error) {
 	// Before the queue is there: a network manager may have it ask for an address the moment it
 	// appears, and nothing but what pathrtt_out sends that way is to get out.
 	if err := a.put("pathrtt_leave", a.line, netlink.HANDLE_MIN_EGRESS, out+1); err != nil {
+		return err
+	}
+	if err := a.keepOrder(out + 2); err != nil {
 		return err
 	}
 	if err := a.makeQueue(); err != nil {
@@ -146,20 +149,61 @@ func (a *Attached) hook(link netlink.Link) error {
 
 // put has one of the program's parts see what passes link at parent, in the place prio.
 func (a *Attached) put(part string, link netlink.Link, parent uint32, prio uint16) error {
-	info, err := a.coll.Programs[part].Info()
+	filter, err := a.filter(part, link, parent, prio)
 	if err != nil {
+		return err
+	}
+	if err := netlink.FilterAdd(filter); err != nil {
 		return fmt.Errorf("%s: %w", part, err)
 	}
+	a.filters = append(a.filters, filter)
+	return nil
+}
+
+func (a *Attached) filter(part string, link netlink.Link, parent uint32, prio uint16) (*netlink.BpfFilter, error) {
+	info, err := a.coll.Programs[part].Info()
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", part, err)
+	}
 	id, _ := info.ID()
-	filter := &netlink.BpfFilter{
+	return &netlink.BpfFilter{
 		FilterAttrs:  netlink.FilterAttrs{LinkIndex: link.Attrs().Index, Parent: parent, Handle: handle, Protocol: unix.ETH_P_ALL, Priority: prio},
 		Fd:           a.coll.Programs[part].FD(),
 		Name:         part,
 		DirectAction: true,
 		Id:           int(id),
+	}, nil
+}
+
+// keepOrder has what waited leave by the first of the line's queues, if it has several. A program
+// cannot choose the queue itself: it says which packets an action of the kernel's is for. The netlink
+// package does not know that a filter of this kind may have an action.
+func (a *Attached) keepOrder(prio uint16) error {
+	if a.line.Attrs().NumTxQueues < 2 {
+		return nil
 	}
-	if err := netlink.FilterAdd(filter); err != nil {
-		return fmt.Errorf("%s: %w", part, err)
+	filter, err := a.filter("pathrtt_order", a.line, netlink.HANDLE_MIN_EGRESS, prio)
+	if err != nil {
+		return err
+	}
+	req := nl.NewNetlinkRequest(unix.RTM_NEWTFILTER, unix.NLM_F_CREATE|unix.NLM_F_EXCL|unix.NLM_F_ACK)
+	req.AddData(&nl.TcMsg{Family: nl.FAMILY_ALL, Ifindex: int32(filter.LinkIndex), Handle: filter.Handle, Parent: filter.Parent,
+		Info: netlink.MakeHandle(filter.Priority, nl.Swap16(filter.Protocol))})
+	req.AddData(nl.NewRtAttr(nl.TCA_KIND, nl.ZeroTerminated(filter.Type())))
+	opts := nl.NewRtAttr(nl.TCA_OPTIONS, nil)
+	opts.AddRtAttr(nl.TCA_BPF_FD, nl.Uint32Attr(uint32(filter.Fd)))
+	opts.AddRtAttr(nl.TCA_BPF_NAME, nl.ZeroTerminated(filter.Name))
+	first := &netlink.SkbEditAction{ActionAttrs: netlink.ActionAttrs{Action: netlink.TC_ACT_UNSPEC}, QueueMapping: new(uint16)}
+	if err := netlink.EncodeActions(opts.AddRtAttr(nl.TCA_BPF_ACT, nil), []netlink.Action{first}); err != nil {
+		return err
+	}
+	req.AddData(opts)
+	_, err = req.Execute(unix.NETLINK_ROUTE, 0)
+	if errors.Is(err, unix.ENOENT) { // a kernel without that action: the odd packet gets out too early
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("%s: %w", filter.Name, err)
 	}
 	a.filters = append(a.filters, filter)
 	return nil
@@ -178,7 +222,8 @@ func there(f *netlink.BpfFilter) netlink.Filter {
 
 // room is the first of n places in a row nobody has taken among the filters at parent, one of the ways
 // through link. As far ahead as can be: a filter that is content with a packet lets none after it see
-// it. In a row, for one between pathrtt_out and pathrtt_leave would let out what waits with its tag on.
+// it. In a row, for one between pathrtt_out and pathrtt_leave would let out what waits with its tag on,
+// and one after that would keep pathrtt_order from it.
 func room(link netlink.Link, parent uint32, n uint16) (uint16, error) {
 	others, err := netlink.FilterList(link, parent)
 	if err != nil {
@@ -336,7 +381,7 @@ func (a *Attached) Close() error {
 			note(netlink.FilterDel(on))
 		}
 	}
-	if n := len(a.filters); n == 4 { // the last lets no more in
+	if n := len(a.filters); n > 0 && a.filters[n-1].Name == "pathrtt_out" { // which lets no more in now
 		remove(a.filters[n-1])
 		a.filters = a.filters[:n-1]
 		// Unless somebody has taken pathrtt_leave: what waits would keep its tag.

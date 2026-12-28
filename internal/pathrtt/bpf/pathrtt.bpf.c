@@ -21,7 +21,7 @@
  *     -> a VLAN interface on the line, whose fq sends a packet at its skb->tstamp and not before
  *     -> the line again, with a tag on: pathrtt_leave takes that off and writes what the packet
  *        says, now that it does leave
- *     -> the queue the line always had
+ *     -> the queue the line always had, or of several, by pathrtt_order, the first
  *
  * What a packet says must be written last. A website drops data stamped earlier than what it has
  * already seen, and only then is it known what went before. A VLAN interface hands a packet to
@@ -48,6 +48,8 @@
 #define MARK_UNIT 100000ull
 /* What a packet is marked with here whose old sequence number is on purpose. */
 #define MARK_OLD (MARK_MAGIC | 0xffff)
+/* What pathrtt_leave notes on a packet for pathrtt_order. */
+#define WAITED 1
 #define MSEC 1000000ull
 
 /* What was acknowledged when, kept for a third longer than one round trip. */
@@ -629,6 +631,7 @@ int pathrtt_leave(struct __sk_buff *skb)
 	struct conn *c;
 	__u64 now;
 
+	skb->cb[0] = 0;
 	if (!waited(skb))
 		return TC_ACT_UNSPEC;
 	if (bpf_skb_vlan_pop(skb) || !parse(skb, &s, 1))
@@ -645,6 +648,7 @@ int pathrtt_leave(struct __sk_buff *skb)
 		skb->tstamp = 0;
 		return bpf_redirect(skb->ifindex, BPF_F_INGRESS);
 	}
+	skb->cb[0] = WAITED;
 	old = skb->mark == MARK_OLD;
 	skb->mark = 0; /* An interface below this one may have the program, too: it has had its wait. */
 	c = bpf_map_lookup_elem(&conns, &s.key);
@@ -715,6 +719,15 @@ int pathrtt_leave(struct __sk_buff *skb)
 	}
 	renumber(skb, c);
 	return TC_ACT_UNSPEC;
+}
+
+/* pathrtt_order says which packets have waited: those go by the first of the line's queues. The kernel
+ * would choose one by the processor that sent a packet, and one that goes by another queue can get
+ * out ahead of what left before it. */
+SEC("tc")
+int pathrtt_order(struct __sk_buff *skb)
+{
+	return skb->cb[0] == WAITED ? -1 : 0;
 }
 
 /* pathrtt_in sees what arrives by the line. A server where it does not, because somebody else's
