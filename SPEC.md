@@ -14,7 +14,8 @@
 - 全部代码独立编写，不含 3x-ui 或 x-ui 的代码、翻译文案、数据库结构。
   保持这一点，作者日后才能自行改为 MIT。
 - 引擎是 Xray-core（MPL 2.0），作为独立二进制运行。它由 `build/xray/build.sh` 从固定版本的源码可复现地构建，
-  只打一个补丁 `trip.patch`（为第 9 节的「真实延迟」加的，默认不起作用）；补丁同样按 MPL 2.0 公开，和构建结果
+  打两个补丁：`upstream.patch` 是上游在这个版本之后做的安全修复，`trip.patch` 是为第 9 节的「真实延迟」加的，
+  默认不起作用；补丁同样按 MPL 2.0 公开，和构建结果
   一起单独发布，部署器按固定的 SHA-256 下载。官方的 Xray 也能跑同一份配置，只是没有这一项功能。
 - Naive 线路另由 Caddy（Apache-2.0）加 klzgrad/forwardproxy 插件（Apache-2.0）承接，
   作为独立二进制运行。它由 `build/caddy-naive/build.sh` 从固定版本的源码可复现地构建：

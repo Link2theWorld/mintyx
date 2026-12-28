@@ -197,7 +197,7 @@ sudo mintyx import-3xui -db /etc/x-ui/x-ui.db -data /var/lib/mintyx -apply && su
 | 位置 | 内容 |
 |---|---|
 | `/usr/local/bin/mintyx` | 面板程序 |
-| `/usr/local/lib/mintyx/xray` | Xray，固定版本的 Xray-core 加 Mintyx 的一个补丁（[build/xray](../build/xray/README.md)），来自 Mintyx 自己的 `xray-v*` 发布，下载后校验部署器里固定的 SHA-256。已经装着的只要不是这一份（包括同一版本号的官方 Xray）就会换掉，并重启面板服务 |
+| `/usr/local/lib/mintyx/xray` | Xray，固定版本的 Xray-core 加两个补丁：上游后来的安全修复，和 Mintyx 自己的（[build/xray](../build/xray/README.md)），来自 Mintyx 自己的 `xray-v*` 发布，下载后校验部署器里固定的 SHA-256。已经装着的只要不是这一份（包括同一版本号的官方 Xray）就会换掉，并重启面板服务 |
 | `/usr/local/lib/mintyx/geoip.dat`、`geosite.dat` | 来自 XTLS/Xray-core 官方发布的同一版本，下载后校验 SHA-256。目录里已有的不会被覆盖，升级 Xray 也一样；只有加 `-update-geo` 时才换成官方包里的 |
 | `/usr/local/lib/mintyx/caddy-naive` | Naive 线路用的 Caddy，来自 Mintyx 自己的 `caddy-naive-v*` 发布，下载后校验部署器里固定的 SHA-256。下载不到时部署照常完成，只是暂时建不了 Naive 线路，重新部署一次即可补上 |
 | `/var/lib/mintyx/` | 面板数据（权限 0700） |
@@ -512,7 +512,7 @@ Xray 和 Naive 线路用的 Caddy 单独发布。`build/xray/build.sh` 和 `buil
 与 `XrayTag`、`CaddyNaiveTag` 同名的 tag，工作流就会各建一个单独的 Release（不标为 latest，不影响部署器的下载链接）：
 
 ```sh
-git tag xray-v26.11.9-1 && git push origin xray-v26.11.9-1
+git tag xray-v26.11.9-2 && git push origin xray-v26.11.9-2
 git tag caddy-naive-v2.11.7-2 && git push origin caddy-naive-v2.11.7-2
 ```
 

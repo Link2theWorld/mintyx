@@ -178,7 +178,7 @@ build/caddy-naive/build.sh --check
 
 ## 许可证
 
-根目录 Mintyx 服务端、Web 面板与部署器（`cmd/`、`internal/`、`web/`）当前按 [GPLv3](LICENSE) 发布，代码全部独立编写且仅使用 MIT 兼容依赖，保留日后改为 MIT 的能力；`client/` 目录下的 Myntra 客户端遵循 `client/LICENSE`（GPLv3）。界面里的两款手写字体（Long Cang、Caveat）按 SIL Open Font License 1.1 随附，许可证在 `web/src/assets/fonts/` 下。部署器另外下载的 Xray-core（MPL 2.0，带一个同样公开的补丁，见 [build/xray](build/xray/README.md)）和 caddy-naive（Caddy 与 klzgrad/forwardproxy，均为 Apache-2.0）是独立程序，各自的许可证随其发布。
+根目录 Mintyx 服务端、Web 面板与部署器（`cmd/`、`internal/`、`web/`）当前按 [GPLv3](LICENSE) 发布，代码全部独立编写且仅使用 MIT 兼容依赖，保留日后改为 MIT 的能力；`client/` 目录下的 Myntra 客户端遵循 `client/LICENSE`（GPLv3）。界面里的两款手写字体（Long Cang、Caveat）按 SIL Open Font License 1.1 随附，许可证在 `web/src/assets/fonts/` 下。部署器另外下载的 Xray-core（MPL 2.0，带两个同样公开的补丁，见 [build/xray](build/xray/README.md)）和 caddy-naive（Caddy 与 klzgrad/forwardproxy，均为 Apache-2.0）是独立程序，各自的许可证随其发布。
 
 ---
 

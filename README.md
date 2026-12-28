@@ -180,7 +180,7 @@ Found a bug or want to propose a feature? Open an [Issue](https://github.com/Lin
 
 ## License
 
-Root Mintyx server, React web panel, and `mintyx-deploy` (`cmd/`, `internal/`, `web/`): currently distributed under [GPLv3](LICENSE), authored clean-room with MIT-compatible dependencies only so the server remains MIT-relicensable; `client/` carries the Myntra client under `client/LICENSE` (GPLv3). Bundled handwritten UI fonts (Long Cang, Caveat) are licensed under the SIL Open Font License 1.1 (`web/src/assets/fonts/`). Xray-core (MPL 2.0, with one patch that is public under the same license, see [build/xray](build/xray/README.md)) and `caddy-naive` (Caddy + `klzgrad/forwardproxy`, Apache-2.0) are downloaded and run as separate binaries under their respective licenses.
+Root Mintyx server, React web panel, and `mintyx-deploy` (`cmd/`, `internal/`, `web/`): currently distributed under [GPLv3](LICENSE), authored clean-room with MIT-compatible dependencies only so the server remains MIT-relicensable; `client/` carries the Myntra client under `client/LICENSE` (GPLv3). Bundled handwritten UI fonts (Long Cang, Caveat) are licensed under the SIL Open Font License 1.1 (`web/src/assets/fonts/`). Xray-core (MPL 2.0, with two patches that are public under the same license, see [build/xray](build/xray/README.md)) and `caddy-naive` (Caddy + `klzgrad/forwardproxy`, Apache-2.0) are downloaded and run as separate binaries under their respective licenses.
 
 ---
 

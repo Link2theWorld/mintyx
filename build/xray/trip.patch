@@ -14,7 +14,7 @@ index 6215647..10a8352 100644
  
  	var newCtx context.Context
 diff --git a/proxy/shadowsocks_2022/inbound.go b/proxy/shadowsocks_2022/inbound.go
-index 713c05d..2065ae3 100644
+index eb58a05..1e2f17d 100644
 --- a/proxy/shadowsocks_2022/inbound.go
 +++ b/proxy/shadowsocks_2022/inbound.go
 @@ -15,6 +15,7 @@ import (
@@ -33,15 +33,15 @@ index 713c05d..2065ae3 100644
  }
  
  func NewServer(ctx context.Context, config *ServerConfig) (*Inbound, error) {
-@@ -70,6 +72,7 @@ func NewServer(ctx context.Context, config *ServerConfig) (*Inbound, error) {
- 		},
+@@ -72,6 +74,7 @@ func NewServer(ctx context.Context, config *ServerConfig) (*Inbound, error) {
+ 		user:          user,
  		udpCodec:      udpCodec,
  		policyManager: v.GetFeature(policy.ManagerType()).(policy.Manager),
 +		alignTrip:     internet.WantsTrip(ctx),
  	}, nil
  }
  
-@@ -130,6 +133,8 @@ func (i *Inbound) processTCP(ctx context.Context, conn net.Conn, dispatcher rout
+@@ -132,6 +135,8 @@ func (i *Inbound) processTCP(ctx context.Context, conn net.Conn, dispatcher rout
  
  	errors.LogInfo(ctx, "tunneling request to ", dest)
  
@@ -51,10 +51,10 @@ index 713c05d..2065ae3 100644
  	if err != nil {
  		return err
 diff --git a/proxy/shadowsocks_2022/inbound_multi.go b/proxy/shadowsocks_2022/inbound_multi.go
-index 185e061..d6932f4 100644
+index 013a7d8..ee7cce3 100644
 --- a/proxy/shadowsocks_2022/inbound_multi.go
 +++ b/proxy/shadowsocks_2022/inbound_multi.go
-@@ -23,6 +23,7 @@ import (
+@@ -21,6 +21,7 @@ import (
  	"github.com/xtls/xray-core/core"
  	"github.com/xtls/xray-core/features/policy"
  	"github.com/xtls/xray-core/features/routing"
@@ -62,23 +62,23 @@ index 185e061..d6932f4 100644
  	"github.com/xtls/xray-core/transport/internet/stat"
  )
  
-@@ -44,6 +45,7 @@ type MultiUserInbound struct {
- 	udpSessions     *UDPSessionManager
- 	udpMasterCipher cipher.Block
- 	policyManager   policy.Manager
-+	alignTrip       bool
+@@ -41,6 +42,7 @@ type MultiUserInbound struct {
+ 	saltFilter    *antireplay.ReplayFilter[[32]byte]
+ 	udpCodec      *UDPMultiServerCodec
+ 	policyManager policy.Manager
++	alignTrip     bool
  }
  
  func NewMultiServer(ctx context.Context, config *MultiUserServerConfig) (*MultiUserInbound, error) {
-@@ -84,6 +86,7 @@ func NewMultiServer(ctx context.Context, config *MultiUserServerConfig) (*MultiU
- 		udpSessions:     NewUDPSessionManager(500 * time.Second),
- 		udpMasterCipher: masterBlock,
- 		policyManager:   v.GetFeature(policy.ManagerType()).(policy.Manager),
-+		alignTrip:       internet.WantsTrip(ctx),
+@@ -80,6 +82,7 @@ func NewMultiServer(ctx context.Context, config *MultiUserServerConfig) (*MultiU
+ 		saltFilter:    antireplay.NewMapFilter[[32]byte](60),
+ 		udpCodec:      udpCodec,
+ 		policyManager: v.GetFeature(policy.ManagerType()).(policy.Manager),
++		alignTrip:     internet.WantsTrip(ctx),
  	}
  
  	for idx, user := range config.Users {
-@@ -256,6 +259,7 @@ func (i *MultiUserInbound) processTCP(ctx context.Context, conn net.Conn, dispat
+@@ -252,6 +255,7 @@ func (i *MultiUserInbound) processTCP(ctx context.Context, conn net.Conn, dispat
  
  	errors.LogInfo(ctx, "tunneling request to ", dest, " for user ", user.Email)
  
@@ -87,12 +87,12 @@ index 185e061..d6932f4 100644
  	if err != nil {
  		return err
 diff --git a/proxy/shadowsocks_2022/outbound.go b/proxy/shadowsocks_2022/outbound.go
-index c7ee1e2..1a4c9f1 100644
+index 7aff695..3f09fa9 100644
 --- a/proxy/shadowsocks_2022/outbound.go
 +++ b/proxy/shadowsocks_2022/outbound.go
 @@ -32,6 +32,7 @@ type Outbound struct {
  	finalPSK      []byte
- 	udpCodec      *UDPPacketCodec
+ 	udpCodec      *UDPClientCodec
  	policyManager policy.Manager
 +	tellTrip      bool
  }
@@ -120,7 +120,7 @@ index c7ee1e2..1a4c9f1 100644
  				firstBuf.Release()
  			}
 diff --git a/proxy/shadowsocks_2022/stream.go b/proxy/shadowsocks_2022/stream.go
-index 1494163..1f24c59 100644
+index a2b4d00..de46bed 100644
 --- a/proxy/shadowsocks_2022/stream.go
 +++ b/proxy/shadowsocks_2022/stream.go
 @@ -21,6 +21,7 @@ import (

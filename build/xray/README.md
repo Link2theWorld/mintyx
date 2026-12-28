@@ -1,11 +1,25 @@
 # The Xray that Mintyx installs
 
-Xray-core 26.11.9 with one patch, `trip.patch`. `build.sh` makes it for Linux on amd64 and arm64, and
-the deployer installs what it makes (`internal/deploy/scripts.go`). Everything the patch adds is off
-until the panel turns it on; an Xray without it can run the same configuration, and either can be at
-either end of a chain.
+Xray-core 26.11.9 with two patches. `build.sh` makes it for Linux on amd64 and arm64, and the deployer
+installs what it makes (`internal/deploy/scripts.go`).
 
-## What it is for
+- `upstream.patch` has security fixes that Xray-core made after 26.11.9.
+- `trip.patch` goes on top of it and is ours. Everything it adds is off until the panel turns it on; an
+  Xray without it can run the same configuration, and either can be at either end of a chain.
+
+## The fixes from upstream
+
+All four are in Xray-core 26.12.22, so `upstream.patch` goes away with the move to that version or a
+later one. It is not the version here yet because its other changes break `trip.patch`.
+
+| Fault in 26.11.9 | Who could use it | Upstream |
+|---|---|---|
+| XHTTP: two downloads on one session crash Xray | anyone who knows the line's path | [#7579](https://github.com/XTLS/Xray-core/pull/7579) |
+| Shadowsocks 2022: every junk UDP packet takes memory for minutes | anyone who reaches the port | [#7488](https://github.com/XTLS/Xray-core/pull/7488) |
+| Hysteria2: a reply in more than 255 pieces crashes Xray | any visitor of the line | [#7591](https://github.com/XTLS/Xray-core/pull/7591) |
+| A TLS hello in several pieces gets past the rules that go by domain: it is not blocked, or leaves by another exit | any visitor, on purpose or not | [#7544](https://github.com/XTLS/Xray-core/pull/7544) |
+
+## What trip.patch is for
 
 A visitor comes in through one server, a relay, over REALITY or Naive, and goes out to websites from
 another, which the relay reaches over Shadowsocks 2022. The TCP connection a website sees ends in the
@@ -27,7 +41,7 @@ Nothing changes in the protocols, no port is opened, and nothing of the visitor'
 time and a number that tells their connections from others'. The number is a keyed hash of their
 address; the key is random and never leaves the relay's memory.
 
-## What the patch changes
+## What trip.patch changes
 
 | File | Change |
 |---|---|
@@ -60,23 +74,24 @@ tells this build from others.
 
 ```sh
 build/xray/build.sh --check   # builds into dist/ and compares with SHA256SUMS
-build/xray/build.sh --test    # runs the tests of the packages the patch touches
+build/xray/build.sh --test    # runs the tests of the packages the patches touch
 ```
 
 The same sources and the same Go version give the same bytes everywhere. `.github/workflows/xray.yml`
 does both for every change, and on a tag publishes `dist/` as a release of its own.
 
 To move to another version of Xray-core, change `version`, `source`, `source_sum` and `build` in
-`build.sh`, make the patch apply, run `build.sh`, and put the new digests into `SHA256SUMS` and
-`internal/deploy/scripts.go`, which has the version, the tag and the digests of the geo files too. For
-a change to the patch alone, raise the number at the end of `build` and of `XrayTag`.
+`build.sh`, take out of `upstream.patch` what that version has, make `trip.patch` apply, run
+`build.sh`, and put the new digests into `SHA256SUMS` and `internal/deploy/scripts.go`, which has the
+version, the tag and the digests of the geo files too. For a change to the patches alone, raise the
+number at the end of `build` and of `XrayTag`.
 
 `internal/pathrtt/lab/run.sh` runs the whole chain in containers and measures what a website can.
 
 ## Licence
 
-Xray-core is under the Mozilla Public License 2.0, and so are the files the patch changes and adds.
-What we changed is `trip.patch`; the rest of the source is `github.com/xtls/xray-core` at the version
-`build.sh` names, from the Go module proxy or from <https://github.com/XTLS/Xray-core>. Both are
-published next to every binary, with the licence. The panel starts Xray as a program of its own and
-contains none of its code.
+Xray-core is under the Mozilla Public License 2.0, and so are the files the patches change and add.
+`upstream.patch` is Xray-core's own later work and `trip.patch` is ours; both are published next to
+every binary, with the licence. The rest of the source is `github.com/xtls/xray-core` at the version
+`build.sh` names, from the Go module proxy or from <https://github.com/XTLS/Xray-core>. The panel
+starts Xray as a program of its own and contains none of its code.
