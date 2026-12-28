@@ -2,7 +2,7 @@ import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
-import type { Line, LineDraft, LineSaved, Region } from "../api/schemas";
+import type { Engine, Line, LineDraft, LineSaved, Region } from "../api/schemas";
 import { LANG_KEY } from "../i18n/I18nProvider";
 import { renderWithProviders } from "../test/render";
 import { LinesPage, REGION_KEY } from "./LinesPage";
@@ -271,5 +271,47 @@ describe("lines whose certificate the panel keeps", () => {
     renderWithProviders(<LinesPage />);
     expect(await screen.findByText(/Certificate renews itself/)).toHaveTextContent("Certificate renews itself · expires 2027-03-01");
     expect(screen.getByText("Certificate renewal failed: port 80 is closed")).toBeInTheDocument();
+  });
+});
+
+describe("a line that shows websites visitors' real latency", () => {
+  const line = (matchRtt: boolean): Line => ({
+    id: 1, name: "landing", protocol: "shadowsocks", port: 23456, enabled: true, host: "", createdAt: "", exitId: null, firewall: "open",
+    shadowsocks: { method: "2022-blake3-aes-128-gcm", matchRtt },
+  });
+  const engine = (rtt: Partial<NonNullable<Engine["rtt"]>>): Engine => ({
+    running: true, pid: 1, startedAt: null, lastExit: "", restarts: 0, version: "26.11.9", binaryFound: true, naive: null,
+    rtt: { xray: true, caddy: false, wanted: true, interfaces: ["eth0"], problem: "", detail: "", connections: 0, ...rtt },
+  });
+
+  it.each([
+    ["an official Xray", { xray: false }, "The Xray on this server cannot do this yet"],
+    ["an old kernel", { problem: "unsupported" as const }, "this takes Linux 6.1 or later"],
+    ["IPv6 through a tunnel", { problem: "interface" as const }, "such as a tunnel for IPv6"],
+    ["a traffic shaper", { problem: "conflict" as const }, "such as a traffic shaper, is in the way"],
+    ["a container", { problem: "refused" as const }, "The kernel would not take it"],
+  ])("says why it does not with %s", async (_name, rtt, why) => {
+    localStorage.setItem(LANG_KEY, "en");
+    vi.spyOn(api, "lines").mockResolvedValue([line(true)]);
+    vi.spyOn(api, "engine").mockResolvedValue(engine(rtt));
+    renderWithProviders(<LinesPage />);
+    expect(await screen.findByText(new RegExp(`has no effect, or not for every website.*${why}`))).toBeInTheDocument();
+  });
+
+  it("has nothing to say while it works, and asks nothing for a line without it", async () => {
+    localStorage.setItem(LANG_KEY, "en");
+    const lines = vi.spyOn(api, "lines").mockResolvedValue([line(true)]);
+    const asked = vi.spyOn(api, "engine").mockResolvedValue(engine({}));
+    const page = renderWithProviders(<LinesPage />);
+    await waitFor(() => expect(asked).toHaveBeenCalled());
+    expect(await screen.findByText("landing")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    page.unmount();
+
+    asked.mockClear();
+    lines.mockResolvedValue([line(false)]);
+    renderWithProviders(<LinesPage />);
+    expect(await screen.findByText("landing")).toBeInTheDocument();
+    expect(asked).not.toHaveBeenCalled();
   });
 });

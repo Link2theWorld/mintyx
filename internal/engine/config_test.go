@@ -426,7 +426,7 @@ func TestBuildConfigValidatesWithRealXray(t *testing.T) {
 	if err := Validate(context.Background(), bin, nil, []byte(`{"inbounds":[{"protocol":"nope"}]}`)); err == nil {
 		t.Error("xray accepted an unknown protocol; Validate is not reporting failures")
 	}
-	if v, err := Version(context.Background(), bin); err != nil || v == "" {
+	if v, err := Version(context.Background(), bin); err != nil || v.Number == "" {
 		t.Errorf("Version = %q, %v", v, err)
 	}
 }

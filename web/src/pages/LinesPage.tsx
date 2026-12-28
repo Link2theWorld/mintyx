@@ -9,8 +9,10 @@ import { PageHeader } from "../components/PageHeader";
 import { Ticket } from "../components/Paper";
 import { QueryState } from "../components/QueryState";
 import { useI18n } from "../i18n/I18nProvider";
+import type { MessageKey } from "../i18n/zh";
 import { errorText, isEngineError } from "../lib/errors";
 import { formatDate } from "../lib/format";
+import { lineRttTrouble } from "../lib/rtt";
 import { readPref, writePref } from "../lib/storage";
 import { useIsMobile } from "../lib/useIsMobile";
 import { LineForm, type NaiveTarget } from "./LineForm";
@@ -30,9 +32,10 @@ function savedRegion(): Region | "" {
   return saved.success ? saved.data : "";
 }
 
-function CreateLine({ protocol, naiveLines, onProtocolChange, onSetCover, onSubmit, onCancel }: {
+function CreateLine({ protocol, naiveLines, rttTrouble, onProtocolChange, onSetCover, onSubmit, onCancel }: {
   protocol: Protocol;
   naiveLines: NaiveTarget[];
+  rttTrouble: MessageKey | null;
   onProtocolChange: (p: Protocol) => void;
   onSetCover: (id: number, cover: string) => Promise<void>;
   onSubmit: (l: LineDraft) => Promise<void>;
@@ -68,6 +71,7 @@ function CreateLine({ protocol, naiveLines, onProtocolChange, onSetCover, onSubm
       region={region}
       onRegionChange={changeRegion}
       naiveMissing={naiveMissing}
+      rttTrouble={rttTrouble}
       onSetCover={onSetCover}
       onSubmit={onSubmit}
       onCancel={onCancel}
@@ -137,10 +141,15 @@ export function LinesPage() {
   const mobile = useIsMobile();
   const lines = useLines();
   const [editing, setEditing] = useState<Editing>(null);
+  const matchesRtt = lines.data?.some((l) => l.protocol === "shadowsocks" && l.enabled && l.shadowsocks.matchRtt) ?? false;
+  const editingSS = (editing?.mode === "create" ? editing.protocol : editing?.line.protocol) === "shadowsocks";
+  const engine = useQuery({ queryKey: keys.engine, queryFn: api.engine, enabled: matchesRtt || editingSS });
+  const rttTrouble = lineRttTrouble(engine.data);
 
   const refresh = () => Promise.all([
     qc.invalidateQueries({ queryKey: keys.lines }),
     qc.invalidateQueries({ queryKey: keys.status }),
+    qc.invalidateQueries({ queryKey: keys.engine }),
   ]);
 
   // An "engine" error means the line was saved but Xray rejected it: close and warn.
@@ -243,6 +252,9 @@ export function LinesPage() {
           })}
         />
       )}
+      {matchesRtt && rttTrouble && (
+        <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={t("lines.rttTrouble", { why: t(rttTrouble) })} />
+      )}
       {lines.data && data.length === 0 && <Card><Empty description={t("lines.empty")} /></Card>}
       {data.length > 0 && (mobile ? (
         <div className="card-list">
@@ -305,6 +317,7 @@ export function LinesPage() {
           <CreateLine
             protocol={editing.protocol}
             naiveLines={naiveLines}
+            rttTrouble={rttTrouble}
             onProtocolChange={(p) => setEditing({ mode: "create", protocol: p })}
             onSetCover={setCover}
             onSubmit={save}
@@ -317,6 +330,7 @@ export function LinesPage() {
             mode="edit"
             initial={toDraft(editing.line)}
             naiveLines={naiveLines}
+            rttTrouble={rttTrouble}
             onSetCover={setCover}
             onSubmit={save}
             onCancel={() => setEditing(null)}

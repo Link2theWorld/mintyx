@@ -60,6 +60,10 @@ func TestLineParamsRoundTrip(t *testing.T) {
 			Name: "fu", Protocol: model.Forward, Port: 5353, Enabled: true,
 			Forward: &model.ForwardParams{Host: "198.51.100.53", Port: 53, Network: model.UDP, Sources: []string{}},
 		},
+		{
+			Name: "ss", Protocol: model.Shadowsocks, Port: 23456, Enabled: true,
+			Shadowsocks: &model.ShadowsocksParams{Method: model.SS2022AES128, Key: "AAAAAAAAAAAAAAAAAAAAAA==", MatchRTT: true},
+		},
 	}
 	ctx := context.Background()
 	s := openTest(t)

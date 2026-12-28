@@ -1,5 +1,5 @@
 import { CopyOutlined, DeleteOutlined } from "@ant-design/icons";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, App, Button, Checkbox, Collapse, Descriptions, Drawer, Flex, Form, Input, InputNumber, Segmented, Select, Switch, Typography } from "antd";
 import { useEffect, useState } from "react";
 import { ApiError, api } from "../../api/client";
@@ -7,6 +7,7 @@ import { keys } from "../../api/queries";
 import { freedomDomainStrategies, regions, tcpCongestions, type Exit, type ExitLatency, type ExitSummary } from "../../api/schemas";
 import { useI18n } from "../../i18n/I18nProvider";
 import { errorText, fieldErrorText, isEngineError } from "../../lib/errors";
+import { exitRttTrouble, takesRtt } from "../../lib/rtt";
 import { useIsMobile } from "../../lib/useIsMobile";
 import { exitKind, exitValues, formFieldOf, hostPort, parseReserved, tcpTunable, toExitInput, type ExitKind, type ExitValues } from "./exitForm";
 
@@ -76,6 +77,10 @@ export function ExitDrawer({ open, exit, latency, onClose }: {
   // The link the exit will have: the one just pasted, else the one it keeps.
   const linkSummary = preview?.summary ?? (exit && exitKind(exit.summary) === "link" ? exit.summary : undefined);
   const tcp = tcpTunable(kind, linkSummary);
+  const rtt = kind === "link" && takesRtt(linkSummary);
+  const sendRtt = Form.useWatch("soSendRtt", form) as boolean | undefined;
+  const engine = useQuery({ queryKey: keys.engine, queryFn: api.engine, enabled: open && rtt });
+  const rttTrouble = exitRttTrouble(engine.data);
 
   // Shows what the panel reads from a pasted link before anything is saved.
   useEffect(() => {
@@ -100,7 +105,9 @@ export function ExitDrawer({ open, exit, latency, onClose }: {
     setBusy(true);
     setFormError("");
     try {
-      const input = toExitInput(v, kind, exit, (fields) => form.isFieldsTouched([...fields]), tcp);
+      // Saved before the preview came, a link has yet to say what kind of exit it makes.
+      const made = link && !preview ? (await api.parseExit(link)).summary : linkSummary;
+      const input = toExitInput(v, kind, exit, (fields) => form.isFieldsTouched([...fields]), tcpTunable(kind, made), kind === "link" && takesRtt(made));
       if (exit) await api.updateExit(exit.id, input);
       else await api.createExit(input);
       void message.success(exit ? t("common.saved") : t("exitForm.created"));
@@ -283,6 +290,11 @@ export function ExitDrawer({ open, exit, latency, onClose }: {
               <Summary s={preview.summary} />
             </div>
           )}
+          {/* Kept while hidden: a link that is being replaced has no preview for a moment. */}
+          <Form.Item name="soSendRtt" label={t("exitForm.sendRtt")} extra={t("exitForm.sendRttHelp")} valuePropName="checked" hidden={!rtt}>
+            <Switch aria-label={t("exitForm.sendRtt")} />
+          </Form.Item>
+          {rtt && sendRtt && rttTrouble && <Alert type="warning" showIcon title={t(rttTrouble)} style={{ marginTop: -8, marginBottom: 18 }} />}
           {tcp && (
             <Collapse
               size="small"

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"time"
 
 	"github.com/Link2theWorld/mintyx/internal/model"
 	"github.com/Link2theWorld/mintyx/internal/naive"
@@ -39,7 +40,9 @@ type naiveRunner struct {
 	started bool
 	// running is stamp() when Caddy was last started.
 	running string
-	version string
+	// version is that of the Caddy started at versionOf.
+	version   string
+	versionOf time.Time
 }
 
 // configStorer is a Process that can take a config without a restart; see Supervisor.Store.
@@ -188,12 +191,12 @@ func (n *naiveRunner) stop() {
 
 func (n *naiveRunner) status(ctx context.Context) panel.NaiveStatus {
 	_, lookErr := exec.LookPath(n.bin)
-	if n.version == "" && lookErr == nil {
+	st := n.proc.Status()
+	if lookErr == nil && (n.version == "" || !st.StartedAt.Equal(n.versionOf)) {
 		if v, err := naive.Version(ctx, n.bin); err == nil {
-			n.version = v
+			n.version, n.versionOf = v, st.StartedAt
 		}
 	}
-	st := n.proc.Status()
 	return panel.NaiveStatus{
 		BinaryFound: lookErr == nil,
 		Running:     st.Running,

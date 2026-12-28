@@ -134,16 +134,18 @@ func TestEngineAndStatus(t *testing.T) {
 	f := newFixture(t, nil)
 	c := f.setup()
 	w := f.do("GET", "/api/engine", nil, withCookie(c))
-	if got := strings.TrimSpace(w.Body.String()); got != `{"binaryFound":true,"lastExit":"","naive":null,"pid":42,"recentRestarts":0,"restarts":0,"running":true,"startedAt":null,"version":"25.1.1"}` {
+	if got := strings.TrimSpace(w.Body.String()); got != `{"binaryFound":true,"lastExit":"","naive":null,"pid":42,"recentRestarts":0,"restarts":0,"rtt":{"caddy":false,"connections":0,"detail":"","interfaces":[],"problem":"","wanted":false,"xray":false},"running":true,"startedAt":null,"version":"25.1.1"}` {
 		t.Fatalf("engine = %s", got)
 	}
 	f.eng.withCaddy(&NaiveStatus{BinaryFound: true, Running: true, PID: 77, Version: "2.11.7", Restarts: 5, RecentRestarts: 3})
 	f.eng.mu.Lock()
 	f.eng.recentRestarts = 4
+	f.eng.rtt = RTTStatus{Xray: true, Caddy: true, Wanted: true, On: []string{"eth0"}, Problem: RTTInterface, Detail: "sit0", Conns: 12}
 	f.eng.mu.Unlock()
 	w = f.do("GET", "/api/engine", nil, withCookie(c))
 	if got := strings.TrimSpace(w.Body.String()); !strings.Contains(got, `"naive":{"binaryFound":true,"lastExit":"","pid":77,"recentRestarts":3,"restarts":5,"running":true,"startedAt":null,"version":"2.11.7"}`) ||
-		!strings.Contains(got, `"pid":42,"recentRestarts":4,`) {
+		!strings.Contains(got, `"pid":42,"recentRestarts":4,`) ||
+		!strings.Contains(got, `"rtt":{"caddy":true,"connections":12,"detail":"sit0","interfaces":["eth0"],"problem":"interface","wanted":true,"xray":true}`) {
 		t.Fatalf("engine with Caddy = %s", got)
 	}
 	expectStatus(t, f.do("POST", "/api/engine/restart", nil, withCookie(c)), http.StatusNoContent)

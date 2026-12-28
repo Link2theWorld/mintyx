@@ -326,13 +326,19 @@ func (d *deployRun) run(ctx context.Context) error {
 			updateGeo = "1"
 		}
 		out, err := d.c.RunRoot(ctx, Script{Name: "xray-install", Body: xrayInstallBody, Vars: []Var{
-			{"DIR", XrayDir}, {"VERSION", XrayVersion}, {"BASE", xrayReleaseBase},
-			{"ASSET", asset.name}, {"PINNED", asset.sha256}, {"UPDATE_GEO", updateGeo},
+			{"DIR", XrayDir}, {"BASE", xrayReleaseBase}, {"TAG", XrayTag},
+			{"ASSET", asset.name}, {"PINNED", asset.sha256},
+			{"GEO_BASE", geoReleaseBase}, {"VERSION", XrayVersion},
+			{"GEO_ASSET", geoAsset.name}, {"GEO_PINNED", geoAsset.sha256}, {"UPDATE_GEO", updateGeo},
 		}})
 		if err != nil {
 			return "", xrayProblem(out, err)
 		}
 		values := out.Values()
+		if values["xray"] == "updated" {
+			// The running panel keeps the old Xray running until it restarts.
+			restartService = true
+		}
 		geo := values["geo"]
 		if (d.req.GeoDir == "" || path.Clean(d.req.GeoDir) == XrayDir) && (geo == "updated" || geo == "installed") {
 			restartService = true
@@ -360,7 +366,7 @@ func (d *deployRun) run(ctx context.Context) error {
 		}
 		out, err := d.c.RunRoot(ctx, Script{Name: "service", Body: serviceBody, Vars: []Var{
 			{"DATA", DataDir}, {"UNIT_PATH", UnitPath}, {"UNIT", unitFor(d.req.GeoDir)}, {"RESTART", restart},
-			{"BIN", PanelBinaryPath}, {"PROC", "/proc"},
+			{"BIN", PanelBinaryPath}, {"LIB", XrayDir}, {"PROC", "/proc"},
 		}})
 		if err != nil {
 			return "", err
@@ -567,11 +573,11 @@ func xrayProblem(out Output, err error) error {
 	case "download":
 		return fmt.Errorf("the server could not download Xray from GitHub: %w", err)
 	case "digest":
-		return fmt.Errorf("the Xray download does not match its published checksum, nothing was installed: %w", err)
+		return fmt.Errorf("the Xray download does not match its pinned checksum, nothing was installed: %w", err)
 	case "unpack":
 		return fmt.Errorf("the server could not unpack the Xray archive: %w", err)
 	case "not-runnable":
-		return fmt.Errorf("Xray was installed but does not run on this server: %w", err)
+		return fmt.Errorf("Xray does not run on this server: %w", err)
 	}
 	return err
 }

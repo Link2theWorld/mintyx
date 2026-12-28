@@ -37,7 +37,7 @@ const drafts: Record<LineDraft["protocol"], LineDraft> = {
   forward: forwardDraft,
   shadowsocks: {
     protocol: "shadowsocks", name: "SS2022 23456", port: 23456, enabled: true, host: "", listen: "",
-    shadowsocks: { method: "2022-blake3-aes-128-gcm" },
+    shadowsocks: { method: "2022-blake3-aes-128-gcm", matchRtt: false },
   },
   socks: { protocol: "socks", name: "SOCKS5 23457", port: 23457, enabled: true, host: "", listen: "", socks: {} },
 };
@@ -190,7 +190,23 @@ describe("LineForm for lines other servers use", () => {
     await userEvent.type(screen.getByLabelText("Server key (optional)"), " AAAAAAAAAAAAAAAAAAAAAA== ");
     await userEvent.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({
-      ...drafts.shadowsocks, shadowsocks: { method: "2022-blake3-aes-128-gcm", key: "AAAAAAAAAAAAAAAAAAAAAA==" },
+      ...drafts.shadowsocks, shadowsocks: { method: "2022-blake3-aes-128-gcm", matchRtt: false, key: "AAAAAAAAAAAAAAAAAAAAAA==" },
+    }));
+  });
+
+  it("offers to show websites visitors' real latency, and says when this server cannot", async () => {
+    localStorage.setItem(LANG_KEY, "en");
+    const onSubmit = vi.fn(() => Promise.resolve());
+    renderWithProviders(<LineForm mode="create" initial={drafts.shadowsocks} rttTrouble="rtt.noXray" onSubmit={onSubmit} onCancel={() => undefined} />);
+    const rtt = screen.getByRole("switch", { name: "Show websites visitors' real latency" });
+    expect(rtt).not.toBeChecked();
+    // Nobody asked for it yet, so there is nothing to warn about.
+    expect(screen.queryByText(/The Xray on this server cannot do this yet/)).toBeNull();
+    await userEvent.click(rtt);
+    expect(await screen.findByText(/The Xray on this server cannot do this yet/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({
+      ...drafts.shadowsocks, shadowsocks: { method: "2022-blake3-aes-128-gcm", matchRtt: true },
     }));
   });
 
@@ -472,6 +488,7 @@ describe("formPathFor", () => {
     ["forward.host", "naive", null],
     ["shadowsocks.key", "shadowsocks", ["shadowsocks", "key"]],
     ["method", "shadowsocks", ["shadowsocks", "method"]],
+    ["shadowsocks.matchRtt", "shadowsocks", ["shadowsocks", "matchRtt"]],
     ["shadowsocks.key", "socks", null],
   ] as const)("%s on %s → %j", (field, protocol, want) => {
     expect(formPathFor(field, protocol)).toEqual(want);

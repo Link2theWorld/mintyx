@@ -2,7 +2,10 @@ package panel
 
 import (
 	"context"
+	"encoding/base64"
 	"net/http"
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/Link2theWorld/mintyx/internal/model"
@@ -69,8 +72,8 @@ func TestExitSockopt(t *testing.T) {
 	w := f.do("POST", "/api/exits", map[string]any{"name": "A", "link": realityLink("203.0.113.7", 443, "A"), "sockopt": tuned}, withCookie(c))
 	expectStatus(t, w, http.StatusCreated)
 	a := decodeBody[exitDTO](t, w)
-	want := sockoptDTO{TCPFastOpen: true, KeepAliveIdle: 30, Congestion: "bbr"}
-	if a.Sockopt != want {
+	want := sockoptDTO{TCPFastOpen: true, KeepAliveIdle: 30, Congestion: "bbr", SendRTT: new(false)}
+	if !reflect.DeepEqual(a.Sockopt, want) {
 		t.Fatalf("created sockopt = %+v", a.Sockopt)
 	}
 	if got := f.lastAudit(); got.Detail != "vless reality 203.0.113.7:443; TCP fast open, keepalive idle 30s, bbr" {
@@ -88,11 +91,11 @@ func TestExitSockopt(t *testing.T) {
 	path := "/api/exits/" + itoa(a.ID)
 	expectStatus(t, f.do("PUT", path, map[string]any{"name": "A2"}, withCookie(c)), http.StatusOK)
 	expectStatus(t, f.do("PUT", path, map[string]any{"name": "A2", "link": realityLink("203.0.113.8", 443, "A")}, withCookie(c)), http.StatusOK)
-	if got := stored(); got != want.model() {
+	if got := stored(); got != want.model(model.ExitSockopt{}) {
 		t.Fatalf("stored = %+v", got)
 	}
 	cp := decodeBody[exitDTO](t, f.do("POST", "/api/exits/"+itoa(a.ID)+"/copy", nil, withCookie(c)))
-	if cp.Sockopt != want {
+	if !reflect.DeepEqual(cp.Sockopt, want) {
 		t.Fatalf("copy sockopt = %+v", cp.Sockopt)
 	}
 
@@ -120,6 +123,55 @@ func TestExitSockopt(t *testing.T) {
 	expectStatus(t, f.do("PUT", "/api/exits/"+itoa(cp.ID), map[string]any{"name": cp.Name, "sockopt": map[string]any{}}, withCookie(c)), http.StatusOK)
 	if got := f.lastAudit(); got.Action != "exit.update" || got.Detail != "default TCP options" {
 		t.Fatalf("audit = %+v", got)
+	}
+}
+
+// Only a Shadowsocks 2022 exit can be told how far away visitors are. A client from before the
+// switch sends the other options back without it, which leaves it as it was.
+func TestExitIsToldVisitorsDistance(t *testing.T) {
+	f := newFixture(t, nil)
+	c := f.setup()
+	ss := "ss://" + base64.RawURLEncoding.EncodeToString([]byte("2022-blake3-aes-128-gcm:"+base64.StdEncoding.EncodeToString(make([]byte, 16)))) + "@203.0.113.9:8388"
+	w := f.do("POST", "/api/exits", map[string]any{"name": "landing", "link": ss, "sockopt": map[string]any{"sendRtt": true}}, withCookie(c))
+	expectStatus(t, w, http.StatusCreated)
+	a := decodeBody[exitDTO](t, w)
+	if a.Sockopt.SendRTT == nil || !*a.Sockopt.SendRTT {
+		t.Fatalf("created = %s", w.Body)
+	}
+	if got := f.lastAudit(); !strings.HasSuffix(got.Detail, "; TCP told visitors' distance") {
+		t.Fatalf("audit = %+v", got)
+	}
+	path := "/api/exits/" + itoa(a.ID)
+	sends := func() bool {
+		t.Helper()
+		e, err := f.st.GetExit(t.Context(), a.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e.Sockopt.SendRTT
+	}
+	expectStatus(t, f.do("PUT", path, map[string]any{"name": "landing", "sockopt": map[string]any{"tcpFastOpen": true}}, withCookie(c)), http.StatusOK)
+	if !sends() {
+		t.Error("options without the switch turned it off")
+	}
+	expectStatus(t, f.do("PUT", path, map[string]any{"name": "landing", "sockopt": map[string]any{"sendRtt": false}}, withCookie(c)), http.StatusOK)
+	if sends() {
+		t.Error("it was not turned off")
+	}
+
+	expectStatus(t, f.do("PUT", path, map[string]any{"name": "landing", "sockopt": map[string]any{"sendRtt": true}}, withCookie(c)), http.StatusOK)
+	reality := realityLink("203.0.113.7", 443, "A")
+	expectError(t, f.do("PUT", path, map[string]any{"name": "landing", "link": reality, "sockopt": map[string]any{"sendRtt": true}}, withCookie(c)),
+		http.StatusBadRequest, codeInvalid, "sockopt.sendRtt")
+	expectError(t, f.do("POST", "/api/exits", map[string]any{"name": "R", "link": reality, "sockopt": map[string]any{"sendRtt": true}}, withCookie(c)),
+		http.StatusBadRequest, codeInvalid, "sockopt.sendRtt")
+	if !sends() {
+		t.Error("a refused change turned it off")
+	}
+	// A link that turns the exit into one with no place for it takes the switch away, quietly.
+	expectStatus(t, f.do("PUT", path, map[string]any{"name": "landing", "link": reality}, withCookie(c)), http.StatusOK)
+	if sends() {
+		t.Error("a REALITY exit is still to be told")
 	}
 }
 

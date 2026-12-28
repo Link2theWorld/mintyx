@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { noSockopt, type Exit } from "../../api/schemas";
@@ -25,7 +25,7 @@ const warp: Exit = {
 const ss: Exit = {
   id: 5, name: "Osaka", region: "jp", nextId: null, createdAt: "2026-01-01T00:00:00Z",
   summary: { ...base, protocol: "shadowsocks", host: "203.0.113.9", port: 8388, method: "2022-blake3-aes-128-gcm", udp: false },
-  sockopt: { tcpFastOpen: false, keepAliveIdle: 30, keepAliveInterval: 0, congestion: "bbr" },
+  sockopt: { tcpFastOpen: false, keepAliveIdle: 30, keepAliveInterval: 0, congestion: "bbr", sendRtt: false },
 };
 
 const created = (body: unknown) => ({ status: 201, body: { ...warp, id: 9, ...(body as object) } });
@@ -65,7 +65,10 @@ describe("exit form values", () => {
     expect([v.soFastOpen, v.soKeepAliveIdle, v.soKeepAliveInterval, v.soCongestion]).toEqual([false, 30, null, "bbr"]);
     expect(toExitInput(v, "link", ss, () => false)).toEqual({ name: "Osaka", region: "jp" });
     const changed = toExitInput({ ...v, soCongestion: "" }, "link", ss, (f) => f.includes("soCongestion"));
-    expect(changed).toEqual({ name: "Osaka", region: "jp", sockopt: { tcpFastOpen: false, keepAliveIdle: 30, keepAliveInterval: 0, congestion: "" } });
+    expect(changed).toEqual({ name: "Osaka", region: "jp", sockopt: { tcpFastOpen: false, keepAliveIdle: 30, keepAliveInterval: 0, congestion: "", sendRtt: false } });
+    // The switch goes along only where the exit has a place for what it sends.
+    expect(toExitInput({ ...v, soSendRtt: true }, "link", ss, () => true, true, true).sockopt?.sendRtt).toBe(true);
+    expect(toExitInput({ ...v, soSendRtt: true }, "link", ss, () => true, true, false).sockopt?.sendRtt).toBe(false);
     expect(toExitInput(v, "link", ss, () => true, false).sockopt).toBeUndefined();
     expect(toExitInput(exitValues(warp), "wireguard", warp, () => true).sockopt).toBeUndefined();
     expect(tcpTunable("link", ss.summary)).toBe(true);
@@ -154,7 +157,63 @@ describe("ExitDrawer", () => {
     await userEvent.click(screen.getByRole("switch", { name: "TCP Fast Open" }));
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body).toEqual({
-      name: "Osaka", region: "jp", sockopt: { tcpFastOpen: true, keepAliveIdle: 30, keepAliveInterval: 0, congestion: "bbr" },
+      name: "Osaka", region: "jp", sockopt: { tcpFastOpen: true, keepAliveIdle: 30, keepAliveInterval: 0, congestion: "bbr", sendRtt: false },
     }));
+  });
+
+  const engine = (xray: boolean, caddy: boolean) => ({ "GET /api/engine": { body: {
+    running: true, pid: 1, startedAt: null, lastExit: "", restarts: 0, version: "26.11.9", binaryFound: true,
+    naive: { running: true, pid: 2, startedAt: null, lastExit: "", restarts: 0, version: "2.11.7", binaryFound: true },
+    rtt: { xray, caddy, wanted: false, interfaces: [], problem: "", detail: "", connections: 0 },
+  } } });
+  const tellIt = () => screen.queryByRole("switch", { name: "Tell it how far away visitors are" });
+
+  it("has a Shadowsocks 2022 exit told how far away visitors are", async () => {
+    const calls = renderDrawer(ss, { ...engine(true, true), "PUT /api/exits/5": (c) => ({ body: { ...ss, ...(c.body as object) } }) });
+    const tell = screen.getByRole("switch", { name: "Tell it how far away visitors are" });
+    await userEvent.click(tell);
+    await waitFor(() => expect(calls.some((c) => c.path === "/api/engine")).toBe(true));
+    expect(screen.queryByText(/on this server cannot do this yet/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body).toEqual({
+      name: "Osaka", region: "jp", sockopt: { ...ss.sockopt, sendRtt: true },
+    }));
+  });
+
+  it("reads a link saved before its preview came, to know what the switch means for it", async () => {
+    const other: Exit["summary"] = { ...ss.summary, protocol: "vless", method: "" };
+    const routes = {
+      ...engine(true, true),
+      "POST /api/exits/parse": (c: { body: unknown }) => ({ body: { name: "", summary: (c.body as { link: string }).link.startsWith("ss:") ? ss.summary : other } }),
+      "POST /api/exits": (c: { body: unknown }) => created(c.body),
+      "PUT /api/exits/5": (c: { body: unknown }) => ({ body: { ...ss, ...(c.body as object) } }),
+    };
+    const type = (link: string) => fireEvent.change(screen.getByRole("textbox", { name: "Share link" }), { target: { value: link } });
+    const added = renderDrawer(null, routes);
+    type("ss://a@203.0.113.9:8388");
+    await userEvent.click(await screen.findByRole("switch", { name: "Tell it how far away visitors are" }));
+    type("ss://a@203.0.113.9:8389");
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(added.find((c) => c.path === "/api/exits" && c.method === "POST")?.body).toMatchObject({ link: "ss://a@203.0.113.9:8389", sockopt: { sendRtt: true } }));
+    cleanup();
+
+    const changed = renderDrawer({ ...ss, sockopt: { ...ss.sockopt, sendRtt: true } }, routes);
+    await userEvent.click(screen.getByRole("switch", { name: "TCP Fast Open" }));
+    type("vless://a@203.0.113.9:443");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(changed.find((c) => c.method === "PUT")?.body).toMatchObject({ link: "vless://a@203.0.113.9:443", sockopt: { tcpFastOpen: true, sendRtt: false } }));
+  });
+
+  it.each([
+    ["Xray", false, true, /The Xray on this server cannot do this yet/],
+    ["Caddy", true, false, /The Caddy on this server cannot do this yet/],
+  ])("says so when this server's %s cannot", async (_name, xray, caddy, says) => {
+    renderDrawer({ ...ss, sockopt: { ...ss.sockopt, sendRtt: true } }, engine(xray, caddy));
+    expect(await screen.findByText(says)).toBeInTheDocument();
+  });
+
+  it("does not offer it for other exits", () => {
+    renderDrawer({ ...ss, summary: { ...ss.summary, method: "aes-128-gcm" } });
+    expect(tellIt()).toBeNull();
   });
 });

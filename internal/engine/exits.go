@@ -195,8 +195,9 @@ func ExitOutbound(id int64, tag string, p model.ExitParams, dialer string, udpNe
 // tuneSockopt adds an exit's TCP options to out, its outbound when this server dials it
 // directly. Hysteria2 and WireGuard dial over UDP, which the options do not touch; a hop
 // dialled through another exit rides that exit's connection, so Xray would ignore them there.
-func tuneSockopt(out obj, p model.ExitProtocol, o model.ExitSockopt) {
-	if o.IsZero() || p.Network() != model.TCP {
+func tuneSockopt(out obj, p model.ExitParams, o model.ExitSockopt) {
+	o.SendRTT = o.SendRTT && p.TakesRTT()
+	if o.IsZero() || p.Protocol.Network() != model.TCP {
 		return
 	}
 	stream, _ := out["streamSettings"].(obj)
@@ -220,6 +221,9 @@ func tuneSockopt(out obj, p model.ExitProtocol, o model.ExitSockopt) {
 	}
 	if o.Congestion != "" {
 		sockopt["tcpcongestion"] = o.Congestion
+	}
+	if o.SendRTT {
+		sockopt["customSockopt"] = tripSwitch()
 	}
 }
 
@@ -462,7 +466,10 @@ func (rt *router) chain(first int64) (string, error) {
 			return "", &ExitError{ExitID: e.ID, Field: "Sockopt." + field, Problem: problem}
 		}
 		if dialer == "" {
-			tuneSockopt(out, e.Params.Protocol, e.Sockopt)
+			o := e.Sockopt
+			// Told how far away visitors are, it would hold back its connection to the next exit.
+			o.SendRTT = o.SendRTT && i == len(chain)-1
+			tuneSockopt(out, e.Params, o)
 		}
 		rt.hops = append(rt.hops, hop{path: slices.Clone(ids[:i+1]), out: out})
 	}

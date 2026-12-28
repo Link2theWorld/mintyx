@@ -34,7 +34,9 @@ Instead of forcing users to guess or recycle popular SNI domains:
 
 ---
 
-## 3. Managed Caddy-Naive (Reproducible Builds)
+## 3. Managed Xray and Caddy-Naive (Reproducible Builds)
+
+- Xray is Xray-core (MPL 2.0) with one patch, off by default and used only by [matched round trips](#5-matched-round-trips-on-two-server-chains); verifiable via `build/xray/build.sh --check` against [`build/xray/SHA256SUMS`](../build/xray/SHA256SUMS).
 
 Mintyx manages NaiveProxy as a first-class citizen rather than an external manual add-on:
 - Uses a reproducibly built `caddy-naive` binary (Caddy + `klzgrad/forwardproxy`, Apache-2.0), verifiable via `build/caddy-naive/build.sh --check` against [`build/caddy-naive/SHA256SUMS`](../build/caddy-naive/SHA256SUMS).
@@ -50,3 +52,19 @@ Mintyx manages NaiveProxy as a first-class citizen rather than an external manua
   - A **WireGuard** outbound (paste a Cloudflare WARP or WireGuard config directly)
   - A secondary host network interface (NIC)
 - **Ordered Rules:** Match traffic by guest, line, domain, IP, protocol, or source to route Direct, Block, or via a chosen outbound exit, with per-guest defaults and fallback exits.
+
+---
+
+## 5. Matched Round Trips on Two-Server Chains
+
+A guest who enters through a relay and leaves through a second server shows a website two different latencies: TCP is answered by the last server within a few milliseconds, TLS by the guest, who may be 150 ms away. With Mintyx on both servers the two can be made equal. It takes two switches, both off by default:
+
+1. On the last server, in its **Shadowsocks 2022** line: **Show websites visitors' real latency**.
+2. On the relay, in the exit that points at that line: **Tell it how far away visitors are**.
+
+- **How it works:** the relay's kernel already measures each guest's connection. Xray puts that figure in the padding of the Shadowsocks 2022 request header (inside the encryption, so the protocol is unchanged and servers that do not know it skip it). The last server adds its own distance to the relay, and a small eBPF program ([`internal/pathrtt`](../internal/pathrtt)) holds back what its kernel would answer by itself (ACKs, answers to probes, resets) until the guest could have answered. What the website has received, and how much more it will take, the kernel is likewise told only when the guest would have heard, so uploads and retransmissions keep the guest's pace too. What comes before a connection is open, in fragments, or behind IPv6 extension headers waits as a whole, since the kernel answers some of that at once. The guest's address is never sent.
+- **Which guests:** those on **REALITY** and **NaiveProxy** lines. Guests on Hysteria2 and XHTTP lines are left as they were, and so are chains of several exits on one server.
+- **More than two servers:** the relay measures whoever connects to it. A server in front of it has to use the same two things, a Shadowsocks 2022 exit with **Tell it how far away visitors are** on; then the distances add up. A machine that only forwards ports cannot pass anything on: the measurement ends there.
+- **What it needs:** the Xray and Caddy builds the deployer installs, on both servers; Linux 6.1 or later and an Ethernet interface on the last one. When something is missing, or another program such as a traffic shaper has that interface to itself, the line still works, and the panel says why websites are not shown the latency.
+- **What it costs:** one more round trip for each new connection, and uploads that pick up speed as slowly as they do over that distance: both the same as visiting the website directly. Turn BBR on for the last server, or a line to the website that loses packets slows uploads a lot.
+- **What it cannot change:** a server that is near the website on a map but answers from far away, and connections that look like Linux's whatever the guest uses. What answers a ping, or a connection to one of the server's own ports, is not covered either: let its firewall answer only your own machines. While the switch is on, the last server sends no "port unreachable" for UDP, and takes no ICMP errors in fragments and no IPv6 packets with eight or more extension headers; honest traffic has neither.

@@ -224,6 +224,11 @@ type ShadowsocksParams struct {
 	// Key is the server's own key (the identity PSK), standard base64 of SSKeySize(Method) bytes.
 	// Every visitor's link carries it in front of the visitor's key; it lets no one in by itself.
 	Key string
+	// MatchRTT makes websites time this server's connections at how far away the visitor really is,
+	// not at how far this server is: its kernel would answer them in milliseconds. It takes a line at
+	// the end of a chain, whose visitors come through a server with ExitSockopt.SendRTT on; a visitor
+	// nobody told the distance of goes as before. See internal/pathrtt.
+	MatchRTT bool
 }
 
 // SOCKSParams describe a SOCKS5 line. There is nothing to set yet: every visitor signs in with

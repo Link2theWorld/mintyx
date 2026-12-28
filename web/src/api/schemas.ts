@@ -85,6 +85,8 @@ export const ssMethods = ["2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm"] 
 export const shadowsocksSchema = z.object({
   method: z.enum(ssMethods),
   key: z.string().optional(),
+  /** Websites time this line's visitors at how far away they are; it needs the relay's exit to say so. */
+  matchRtt: z.boolean().default(false),
 });
 export const socksSchema = z.object({});
 
@@ -229,10 +231,27 @@ const processSchema = {
 /** Caddy for Naive lines: runs only while an enabled Naive line needs it. */
 export const naiveEngineSchema = z.object(processSchema);
 export type NaiveEngine = z.infer<typeof naiveEngineSchema>;
+/**
+ * What showing websites visitors' real latency takes: xray and caddy say whether this server's are
+ * the builds that take part, the rest is the kernel's part, wanted while an enabled line has
+ * matchRtt on.
+ */
+export const rttStatusSchema = z.object({
+  xray: z.boolean(),
+  caddy: z.boolean(),
+  wanted: z.boolean(),
+  interfaces: z.array(z.string()),
+  /** Why the kernel's part does not work, or not for every website; "" when it does. */
+  problem: z.enum(["", "unsupported", "interface", "conflict", "refused"]).catch("refused"),
+  detail: z.string(),
+  connections: z.number().int(),
+});
+export type RttStatus = z.infer<typeof rttStatusSchema>;
 export const engineSchema = z.object({
   ...processSchema,
   // null when the panel runs without a Caddy for Naive lines; absent from older servers.
   naive: naiveEngineSchema.nullable().default(null),
+  rtt: rttStatusSchema.nullable().default(null),
 });
 export type Engine = z.infer<typeof engineSchema>;
 
@@ -529,9 +548,11 @@ export const exitSockoptSchema = z.object({
   keepAliveIdle: z.number().int(),
   keepAliveInterval: z.number().int(),
   congestion: z.string(),
+  /** Tells the exit how far away visitors are, for its line's matchRtt; Shadowsocks 2022 only. */
+  sendRtt: z.boolean().default(false),
 });
 export type ExitSockopt = z.infer<typeof exitSockoptSchema>;
-export const noSockopt: ExitSockopt = { tcpFastOpen: false, keepAliveIdle: 0, keepAliveInterval: 0, congestion: "" };
+export const noSockopt: ExitSockopt = { tcpFastOpen: false, keepAliveIdle: 0, keepAliveInterval: 0, congestion: "", sendRtt: false };
 
 /** Another proxy server lines can leave through. Its credentials never reach the browser. */
 export const exitSchema = z.object({

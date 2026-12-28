@@ -78,6 +78,8 @@ type VPS struct {
 	OtherConfigKeepsPasswords bool
 	// SSHDSilent emulates an sshd whose `sshd -T` fails, so its settings cannot be read.
 	SSHDSilent bool
+	// XrayInstalled is the digest of the Xray on the server, "" for none.
+	XrayInstalled string
 	// CaddyUnreachable emulates a server that cannot download Caddy for Naive lines.
 	CaddyUnreachable bool
 	// CaddyInstalled is the digest of the caddy-naive on the server, "" for none.
@@ -122,7 +124,6 @@ type VPS struct {
 	// setupKeyFile is where the panel keeps its setup key; it never changes after New.
 	setupKeyFile string
 	files        map[string][]byte
-	xrayVersion  string
 	geoInstalled bool
 	panelRunning bool
 	// runningPanel is the binary the panel process was started from; replacing the file does not change it.
@@ -373,10 +374,11 @@ func (v *VPS) Uploads() int {
 	return v.uploads
 }
 
-func (v *VPS) XrayVersion() string {
+// Xray is the digest of the Xray on the server, "" for none.
+func (v *VPS) Xray() string {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	return v.xrayVersion
+	return v.XrayInstalled
 }
 
 // Caddy is the digest of the caddy-naive on the server, "" for none.
@@ -571,12 +573,15 @@ func (v *VPS) script(e *sshtest.Exec, in io.Reader, asRoot bool) int {
 	case "panel-release-install":
 		return v.panelReleaseInstall(e, vars)
 	case "xray-install":
-		if v.xrayVersion == vars["VERSION"] {
+		switch v.XrayInstalled {
+		case vars["PINNED"]:
 			say("xray=present")
-		} else {
-			v.xrayVersion = vars["VERSION"]
+		case "":
 			say("xray=installed")
+		default:
+			say("xray=updated")
 		}
+		v.XrayInstalled = vars["PINNED"]
 		switch {
 		case !v.geoInstalled:
 			v.geoInstalled = true

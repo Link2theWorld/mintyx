@@ -75,6 +75,8 @@ type EngineStatus struct {
 	BinaryFound bool
 	// Naive is Caddy's part, nil when the panel runs without a Caddy for Naive lines.
 	Naive *NaiveStatus
+	// RTT is the part that has websites time visitors at their real distance.
+	RTT RTTStatus
 	// RecentRestarts is how many of Restarts happened in the last hour.
 	RecentRestarts int
 }
@@ -91,6 +93,40 @@ type NaiveStatus struct {
 	// RecentRestarts is how many of Restarts happened in the last hour.
 	RecentRestarts int
 }
+
+// RTTStatus is how it stands with what model.ShadowsocksParams.MatchRTT and
+// model.ExitSockopt.SendRTT ask for. The switches change nothing on a server whose Xray or kernel
+// cannot do it: its lines and exits work as they did.
+type RTTStatus struct {
+	// Xray is whether this server's is the build of Mintyx's that takes part in it. Caddy is the same
+	// for the visitors of Naive lines; an old one leaves them out.
+	Xray, Caddy bool
+	// Wanted is whether an enabled line has MatchRTT on, and On lists the network interfaces the
+	// kernel's part works on.
+	Wanted bool
+	On     []string
+	// Problem is why the kernel's part does not work, or not for every website; "" when it does.
+	// Detail is the same in the words of the system.
+	Problem RTTProblem
+	Detail  string
+	// Conns is how many connections were matched since it was turned on.
+	Conns uint64
+}
+
+// RTTProblem is a kind of trouble with the kernel's part of MatchRTT.
+type RTTProblem string
+
+const (
+	// RTTUnsupported: this takes Linux 6.1 or later.
+	RTTUnsupported RTTProblem = "unsupported"
+	// RTTInterface: websites are reached through an interface that is no Ethernet, a tunnel say.
+	RTTInterface RTTProblem = "interface"
+	// RTTConflict: another program on the server has the interface to itself, a traffic shaper say, or
+	// what websites answer comes in by another interface.
+	RTTConflict RTTProblem = "conflict"
+	// RTTRefused: the kernel would not have it, which a missing module or a container explains.
+	RTTRefused RTTProblem = "refused"
+)
 
 // PortFreer stops the other programs listening on a TCP port a line needs. keep lists processes
 // to leave alone (the panel's Xray); the panel itself is always left alone. It returns what it

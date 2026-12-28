@@ -55,8 +55,9 @@ type forwardJSON struct {
 }
 
 type shadowsocksJSON struct {
-	Method string `json:"method"`
-	Key    string `json:"key"`
+	Method   string `json:"method"`
+	Key      string `json:"key"`
+	MatchRTT bool   `json:"match_rtt,omitempty"`
 }
 
 // socksJSON is stored as {} for now; it is a struct so fields can be added later.
@@ -95,7 +96,7 @@ func encodeParams(l *model.Line) (string, error) {
 		}
 		v = forwardJSON{f.Host, f.Port, string(f.Network), sources}
 	case l.Protocol == model.Shadowsocks && l.Shadowsocks != nil:
-		v = shadowsocksJSON{l.Shadowsocks.Method, l.Shadowsocks.Key}
+		v = shadowsocksJSON{l.Shadowsocks.Method, l.Shadowsocks.Key, l.Shadowsocks.MatchRTT}
 	case l.Protocol == model.SOCKS && l.SOCKS != nil:
 		v = socksJSON{}
 	default:
@@ -136,7 +137,7 @@ func decodeParams(l *model.Line, raw string) error {
 	case model.Shadowsocks:
 		var s shadowsocksJSON
 		if err = json.Unmarshal([]byte(raw), &s); err == nil {
-			l.Shadowsocks = &model.ShadowsocksParams{Method: s.Method, Key: s.Key}
+			l.Shadowsocks = &model.ShadowsocksParams{Method: s.Method, Key: s.Key, MatchRTT: s.MatchRTT}
 		}
 	case model.SOCKS:
 		var s socksJSON

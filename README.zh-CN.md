@@ -99,6 +99,7 @@ Myntra 里的服务器显示“需要重新配对”时，用部署器连上这�
 - **分享**：订阅地址和单条链接，按对方的手机系统推荐 App。可以把别的服务器上的线路并进同一个订阅。
 - **连通性检测**：定时从国内探测点测线路，分清是被墙还是服务器本身出了问题，有变化就发邮件。
 - **线路图**：访客、线路、出口和互联网画在一张图上，拖一条线就能换出口。出口可以是另一台服务器的分享链接、WireGuard（比如 Cloudflare WARP，可直接粘贴配置文件），或本机另一张网卡。
+- **真实延迟**：访客经中转机再从落地机出去时，网站量到的 TCP 延迟只有几毫秒、TLS 延迟却有一百多毫秒，一比就知道是代理。两台都装着 Mintyx 时可以让它们一致，默认关，见[协议与分流说明](docs/PROTOCOLS_AND_ROUTING.md#5-matched-round-trips-on-two-server-chains)。
 - **分流**：按访客、线路、域名、IP、协议或来源排出有顺序的规则，送去直连、拦截或某个出口；访客可以有自己的出口，没被认领的流量走兜底出口。
 - **攻击记录**：谁在扫端口、谁在猜密码，按类型和来源汇总，可以生成英文举报信。
 - **应用**：Nginx、Docker 等常用软件，以及 Claude Code、Codex 等 AI 智能体，点一下安装。
@@ -156,9 +157,10 @@ scripts/package-release.sh   # macOS 上生成 dist/release/{mintyx-linux-*,mint
 
 生成的独立服务端二进制 `mintyx-linux-amd64`、`mintyx-linux-arm64`（已内嵌 `web/dist`）和各平台部署器都在 `dist/` 下。若直接运行 `go build ./cmd/mintyx-deploy` 编译不含内嵌面板的轻量部署器，也可加 `-release-tag <标签> [-release-sha256 <摘要>]` 让远程服务器从指定 Release 下载并校验安装面板。详见[部署器说明](docs/deployer.md#构建)。
 
-Naive 线路用的 Caddy 单独构建和发布，构建可复现，结果应与 `build/caddy-naive/SHA256SUMS` 一致：
+Xray 和 Naive 线路用的 Caddy 单独构建和发布，构建可复现，结果应与 `build/xray/SHA256SUMS`、`build/caddy-naive/SHA256SUMS` 一致：
 
 ```sh
+build/xray/build.sh --check
 build/caddy-naive/build.sh --check
 ```
 
@@ -176,7 +178,7 @@ build/caddy-naive/build.sh --check
 
 ## 许可证
 
-根目录 Mintyx 服务端、Web 面板与部署器（`cmd/`、`internal/`、`web/`）当前按 [GPLv3](LICENSE) 发布，代码全部独立编写且仅使用 MIT 兼容依赖，保留日后改为 MIT 的能力；`client/` 目录下的 Myntra 客户端遵循 `client/LICENSE`（GPLv3）。界面里的两款手写字体（Long Cang、Caveat）按 SIL Open Font License 1.1 随附，许可证在 `web/src/assets/fonts/` 下。部署器另外下载的 Xray-core（MPL 2.0）和 caddy-naive（Caddy 与 klzgrad/forwardproxy，均为 Apache-2.0）是独立程序，各自的许可证随其发布。
+根目录 Mintyx 服务端、Web 面板与部署器（`cmd/`、`internal/`、`web/`）当前按 [GPLv3](LICENSE) 发布，代码全部独立编写且仅使用 MIT 兼容依赖，保留日后改为 MIT 的能力；`client/` 目录下的 Myntra 客户端遵循 `client/LICENSE`（GPLv3）。界面里的两款手写字体（Long Cang、Caveat）按 SIL Open Font License 1.1 随附，许可证在 `web/src/assets/fonts/` 下。部署器另外下载的 Xray-core（MPL 2.0，带一个同样公开的补丁，见 [build/xray](build/xray/README.md)）和 caddy-naive（Caddy 与 klzgrad/forwardproxy，均为 Apache-2.0）是独立程序，各自的许可证随其发布。
 
 ---
 

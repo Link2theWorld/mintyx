@@ -1,0 +1,291 @@
+diff --git a/forwardproxy.go b/forwardproxy.go
+index ec13e91..990f2c2 100644
+--- a/forwardproxy.go
++++ b/forwardproxy.go
+@@ -225,10 +225,11 @@ func (h *Handler) Provision(ctx caddy.Context) error {
+ 		proxy.RegisterDialerType("https", registerHTTPDialer)
+ 		proxy.RegisterDialerType("http", registerHTTPDialer)
+ 
+-		upstreamDialer, err := proxy.FromURL(h.upstream, dialer)
++		upstreamDialer, err := proxy.FromURL(h.upstream, visitorDialer{dialer}) // Mintyx: see visitor.go
+ 		if err != nil {
+ 			return errors.New("failed to create proxy to upstream: " + err.Error())
+ 		}
++		keepConns(ctx) // Mintyx
+ 
+ 		if ctxDialer, ok := upstreamDialer.(dialContexter); ok {
+ 			// upstreamDialer has DialContext - use it
+@@ -281,7 +282,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request, next caddyht
+ 			fmt.Errorf("unsupported HTTP major version: %d", r.ProtoMajor))
+ 	}
+ 
+-	ctx := context.Background()
++	ctx := withVisitor(context.Background(), r) // Mintyx: see visitor.go
+ 	if !h.HideIP {
+ 		ctxHeader := make(http.Header)
+ 		for k, v := range r.Header {
+diff --git a/visitor.go b/visitor.go
+new file mode 100644
+index 0000000..0a51446
+--- /dev/null
++++ b/visitor.go
+@@ -0,0 +1,103 @@
++package forwardproxy
++
++// This file is not part of forwardproxy: Mintyx adds it, under forwardproxy's licence, Apache-2.0.
++//
++// Behind this proxy is Mintyx's Xray, which tells the next server of a chain how far away the visitor
++// is. Only this end of the visitor's connection can measure that, so it goes along to Xray.
++
++import (
++	"context"
++	"encoding/binary"
++	"net"
++	"net/http"
++	"time"
++
++	"github.com/caddyserver/caddy/v2"
++	"github.com/caddyserver/caddy/v2/modules/caddyhttp"
++)
++
++type (
++	connKey    struct{} // the connection a request came on, in the request's context
++	visitorKey struct{} // what describe says of it, in the context the upstream is dialed in
++)
++
++// keepConns has the server being provisioned put each connection in the context of its requests.
++func keepConns(ctx caddy.Context) {
++	srv, ok := ctx.Value(caddyhttp.ServerCtxKey).(*caddyhttp.Server)
++	if !ok {
++		return
++	}
++	srv.RegisterConnContext(func(ctx context.Context, c net.Conn) context.Context {
++		if ctx.Value(connKey{}) != nil { // another forward_proxy on this server did
++			return ctx
++		}
++		return context.WithValue(ctx, connKey{}, c)
++	})
++}
++
++// withVisitor is ctx for dialing the upstream on behalf of r. It must come before anything is sent in
++// answer to r: until that is acknowledged the connection looks measured more lately than it was.
++func withVisitor(ctx context.Context, r *http.Request) context.Context {
++	c, _ := r.Context().Value(connKey{}).(net.Conn)
++	if t, ok := c.(interface{ NetConn() net.Conn }); ok { // *tls.Conn
++		c = t.NetConn()
++	}
++	if tcp, ok := c.(*net.TCPConn); ok {
++		return context.WithValue(ctx, visitorKey{}, describe(tcp))
++	}
++	return ctx
++}
++
++// visitorDialer dials a SOCKS upstream. The greeting then describes the visitor.
++type visitorDialer struct{ *net.Dialer }
++
++func (d visitorDialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
++	c, err := d.Dialer.DialContext(ctx, network, address)
++	if err != nil {
++		return nil, err
++	}
++	if methods, ok := ctx.Value(visitorKey{}).([]byte); ok {
++		c = &greeter{Conn: c, methods: methods}
++	}
++	return c, nil
++}
++
++// greeter adds methods to those a SOCKS5 client offers, the first thing it writes.
++type greeter struct {
++	net.Conn
++	methods []byte
++}
++
++func (g *greeter) Write(b []byte) (int, error) {
++	methods := g.methods
++	g.methods = nil
++	if len(methods) == 0 || len(b) < 2 || b[0] != 5 || len(b) != 2+int(b[1]) || int(b[1])+len(methods) > 255 {
++		return g.Conn.Write(b)
++	}
++	greeting := append([]byte{5, b[1] + byte(len(methods))}, b[2:]...)
++	if _, err := g.Conn.Write(append(greeting, methods...)); err != nil {
++		return 0, err
++	}
++	return len(b), nil
++}
++
++// describe tells of a visitor in SOCKS methods RFC 1928 leaves to private use, which a server that
++// does not know them passes over: each byte as 0x80 and its upper half, then 0x90 and its lower half.
++// The bytes are the visitor's address (16) and port (2), the port here they connected to (2), then the
++// round trip to them in microseconds (4). Xray reads this in transport/internet/trip.go, GreetedTrip.
++func describe(visitor *net.TCPConn) []byte {
++	from, _ := visitor.RemoteAddr().(*net.TCPAddr)
++	to, _ := visitor.LocalAddr().(*net.TCPAddr)
++	if from == nil || to == nil || from.IP.To16() == nil {
++		return nil
++	}
++	b := append(make([]byte, 0, 24), from.IP.To16()...)
++	b = binary.BigEndian.AppendUint16(b, uint16(from.Port))
++	b = binary.BigEndian.AppendUint16(b, uint16(to.Port))
++	b = binary.BigEndian.AppendUint32(b, uint32(min(tcpTrip(visitor), time.Minute).Microseconds()))
++	methods := make([]byte, 0, 2*len(b))
++	for _, c := range b {
++		methods = append(methods, 0x80|c>>4, 0x90|c&0x0f)
++	}
++	return methods
++}
+diff --git a/visitor_linux.go b/visitor_linux.go
+new file mode 100644
+index 0000000..a11d4ff
+--- /dev/null
++++ b/visitor_linux.go
+@@ -0,0 +1,32 @@
++package forwardproxy
++
++// Mintyx's, like visitor.go.
++
++import (
++	"net"
++	"time"
++
++	"golang.org/x/sys/unix"
++)
++
++// tcpTrip is the round trip the kernel last measured of a connection, 0 when it has not yet. One that
++// sent nothing for a while was measured as long ago, maybe while it was busy; then it is the shortest
++// the kernel remembers. Xray does the same for those who connect to it.
++func tcpTrip(c *net.TCPConn) (took time.Duration) {
++	raw, err := c.SyscallConn()
++	if err != nil {
++		return 0
++	}
++	_ = raw.Control(func(fd uintptr) {
++		info, err := unix.GetsockoptTCPInfo(int(fd), unix.IPPROTO_TCP, unix.TCP_INFO)
++		if err != nil {
++			return
++		}
++		us := info.Rtt
++		if info.Last_data_sent > 10_000 { // milliseconds
++			us = min(us, info.Min_rtt)
++		}
++		took = time.Duration(us) * time.Microsecond
++	})
++	return took
++}
+diff --git a/visitor_other.go b/visitor_other.go
+new file mode 100644
+index 0000000..bdcaa9f
+--- /dev/null
++++ b/visitor_other.go
+@@ -0,0 +1,12 @@
++//go:build !linux
++
++package forwardproxy
++
++// Mintyx's, like visitor.go. Its servers are all Linux.
++
++import (
++	"net"
++	"time"
++)
++
++func tcpTrip(*net.TCPConn) time.Duration { return 0 }
+diff --git a/visitor_test.go b/visitor_test.go
+new file mode 100644
+index 0000000..c682fe5
+--- /dev/null
++++ b/visitor_test.go
+@@ -0,0 +1,94 @@
++package forwardproxy
++
++// Mintyx's, like visitor.go.
++
++import (
++	"bytes"
++	"context"
++	"io"
++	"net"
++	"net/http/httptest"
++	"testing"
++
++	"golang.org/x/net/proxy"
++)
++
++func TestVisitorIsDescribedInGreeting(t *testing.T) {
++	upstream, err := net.Listen("tcp", "127.0.0.1:0")
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer upstream.Close()
++
++	// The visitor's end and this server's end of one connection.
++	visitor, err := net.Dial("tcp", upstream.Addr().String())
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer visitor.Close()
++	accepted, err := upstream.Accept()
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer accepted.Close()
++
++	d, err := proxy.SOCKS5("tcp", upstream.Addr().String(), &proxy.Auth{User: "u", Password: "p"}, visitorDialer{&net.Dialer{}})
++	if err != nil {
++		t.Fatal(err)
++	}
++	r := httptest.NewRequest("CONNECT", "https://www.example.com:443", nil)
++	for _, c := range []struct {
++		name  string
++		ctx   context.Context
++		extra int
++	}{
++		{"known", withVisitor(context.Background(), r.WithContext(context.WithValue(r.Context(), connKey{}, accepted))), 48},
++		{"unknown", withVisitor(context.Background(), r), 0},
++	} {
++		greeting := make(chan []byte, 1)
++		go func() {
++			conn, err := upstream.Accept()
++			if err != nil {
++				return
++			}
++			defer conn.Close()
++			head := make([]byte, 2)
++			io.ReadFull(conn, head)
++			methods := make([]byte, head[1])
++			io.ReadFull(conn, methods)
++			greeting <- append(head, methods...)
++			conn.Write([]byte{5, 2})
++			io.ReadFull(conn, make([]byte, 5)) // 01 01 u 01 p
++			conn.Write([]byte{1, 0})
++			io.ReadFull(conn, make([]byte, 4+1+len("www.example.com")+2))
++			conn.Write([]byte{5, 0, 0, 1, 0, 0, 0, 0, 0, 0})
++			io.WriteString(conn, "hello")
++		}()
++		conn, err := d.(proxy.ContextDialer).DialContext(c.ctx, "tcp", "www.example.com:443")
++		if err != nil {
++			t.Fatalf("%s: %v", c.name, err)
++		}
++		if got, _ := io.ReadAll(conn); string(got) != "hello" {
++			t.Errorf("%s: read %q through the upstream", c.name, got)
++		}
++		conn.Close()
++		got := <-greeting
++		if int(got[1]) != len(got)-2 || len(got) != 4+c.extra || !bytes.HasPrefix(got[2:], []byte{0, 2}) {
++			t.Fatalf("%s: greeting %x", c.name, got)
++		}
++		if c.extra == 0 {
++			continue
++		}
++		var said []byte
++		for i := 4; i < len(got); i += 2 {
++			if got[i]>>4 != 8 || got[i+1]>>4 != 9 {
++				t.Fatalf("methods %x", got[4:])
++			}
++			said = append(said, got[i]<<4|got[i+1]&15)
++		}
++		from, to := visitor.LocalAddr().(*net.TCPAddr), visitor.RemoteAddr().(*net.TCPAddr)
++		if !net.IP(said[:16]).Equal(from.IP) || int(said[16])<<8|int(said[17]) != from.Port || int(said[18])<<8|int(said[19]) != to.Port {
++			t.Errorf("described %x, want %v to %v", said, from, to)
++		}
++	}
++}

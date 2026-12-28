@@ -70,6 +70,10 @@ type ExitSockopt struct {
 	KeepAliveInterval int
 	// Congestion is the TCP congestion control, one of TCPCongestions; "" for the system's.
 	Congestion string
+	// SendRTT tells the exit how far away each visitor is, inside the encrypted request, for its
+	// line's ShadowsocksParams.MatchRTT. Only a Shadowsocks 2022 exit has a place for it, and only one
+	// of the admin's own servers should be told.
+	SendRTT bool
 }
 
 // TCPCongestions are the congestion controls an exit may ask for: ones a stock Linux kernel
@@ -93,6 +97,11 @@ func (o ExitSockopt) Check() (field, problem string) {
 		return "Congestion", fmt.Sprintf("unknown value %q", o.Congestion)
 	}
 	return "", ""
+}
+
+// TakesRTT reports whether an exit has a place in its requests for ExitSockopt.SendRTT.
+func (p ExitParams) TakesRTT() bool {
+	return p.Protocol == ExitShadowsocks && strings.HasPrefix(p.Method, "2022-")
 }
 
 // ExitParams is everything needed to dial an exit, parsed from its share link.

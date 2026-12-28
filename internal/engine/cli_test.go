@@ -69,9 +69,19 @@ func TestParseStatsQueryEmptyAndInvalid(t *testing.T) {
 }
 
 func TestParseVersion(t *testing.T) {
-	got, err := ParseVersion([]byte("Xray 26.3.27 (Xray, Penetrates Everything.) 1c2b3a4 (go1.26.1 linux/amd64)\nA unified platform for anti-censorship.\n"))
-	if err != nil || got != "26.3.27" {
-		t.Errorf("ParseVersion = %q, %v; want 26.3.27", got, err)
+	for _, tc := range []struct {
+		out  string
+		want Release
+		own  bool
+	}{
+		{"Xray 26.3.27 (Xray, Penetrates Everything.) 1c2b3a4 (go1.26.1 linux/amd64)\nA unified platform for anti-censorship.\n", Release{"26.3.27", "1c2b3a4"}, false},
+		{"Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6-mintyx1 (go1.27.4 linux/amd64)\n", Release{"26.11.9", "676eaf6-mintyx1"}, true},
+		{"Xray 26.3.27 (Xray, Penetrates Everything.) (go1.26.1 linux/amd64)\n", Release{"26.3.27", ""}, false},
+		{"Xray v26.3.27\n", Release{"26.3.27", ""}, false},
+	} {
+		if got, err := ParseVersion([]byte(tc.out)); err != nil || got != tc.want || got.Own() != tc.own {
+			t.Errorf("ParseVersion(%q) = %+v, own %v, %v; want %+v, %v", tc.out, got, got.Own(), err, tc.want, tc.own)
+		}
 	}
 	if _, err := ParseVersion([]byte("V2Ray 5.1.0\n")); err == nil {
 		t.Error("non-Xray output accepted")
@@ -86,8 +96,8 @@ func fakeBinEnv(t *testing.T) {
 func TestVersionRunsBinary(t *testing.T) {
 	fakeBinEnv(t)
 	got, err := Version(context.Background(), os.Args[0])
-	if err != nil || got != "26.3.27" {
-		t.Errorf("Version = %q, %v", got, err)
+	if err != nil || got.Number != "26.3.27" {
+		t.Errorf("Version = %+v, %v", got, err)
 	}
 }
 

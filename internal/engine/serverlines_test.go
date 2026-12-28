@@ -41,6 +41,14 @@ func TestBuildConfigShadowsocksAndSOCKS(t *testing.T) {
 	if _, ok := in["sniffing"]; !ok {
 		t.Error("the shadowsocks inbound does not sniff; rules by domain would miss its traffic")
 	}
+	if s, ok := in["streamSettings"]; ok {
+		t.Errorf("the shadowsocks inbound has %v", s)
+	}
+	matched := ssLine(1, 23456, model.SS2022AES128)
+	matched.Shadowsocks.MatchRTT = true
+	assertEqual(t, "an inbound whose visitors' distance websites see",
+		inboundByTag(t, buildJSON(t, []model.Line{matched}, testClients), "line-1")["streamSettings"],
+		jsonObj{"sockopt": jsonObj{"customSockopt": []any{jsonObj{"system": "mintyx", "type": "trip"}}}})
 
 	in = inboundByTag(t, cfg, "line-2")
 	assertEqual(t, "socks protocol", in["protocol"], "socks")
