@@ -1,0 +1,90 @@
+# Builds the Xray that Mintyx installs (build/xray), checks that the build gives the bytes in
+# build/xray/SHA256SUMS, which the deployer pins, and runs the tests of its patch. On an xray-v* tag
+# it publishes the binaries as a release of their own, which the deployer downloads. Push the tag
+# named by XrayTag in internal/deploy/scripts.go once that commit is on main; the panel's own v*
+# releases are not affected.
+name: xray
+
+on:
+  push:
+    branches: [main]
+    # Path filters do not apply to tag pushes.
+    tags: ["xray-v*"]
+    paths:
+      - build/xray/**
+      - internal/deploy/scripts.go
+      - .github/workflows/xray.yml
+  pull_request:
+    paths:
+      - build/xray/**
+      - internal/deploy/scripts.go
+      - .github/workflows/xray.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          # The one build.sh asks for, which would download it otherwise.
+          go-version: 1.27.4
+          cache: false
+      - name: the tag is the one the deployer downloads
+        if: github.ref_type == 'tag'
+        run: grep -Eq "XrayTag[[:space:]]*=[[:space:]]*\"$GITHUB_REF_NAME\"" internal/deploy/scripts.go
+      - name: build and compare with SHA256SUMS
+        run: build/xray/build.sh --check
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xray
+          path: build/xray/dist/
+          if-no-files-found: error
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: 1.27.4
+          cache: false
+      - run: build/xray/build.sh --test
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [build, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: xray
+          path: dist
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<'EOF'
+          Xray-core with one patch, for the servers Mintyx sets up. The deployer installs it; nobody
+          needs to download it by hand.
+
+          With the patch, and a switch that is off unless the panel turns it on, the servers of a
+          chain tell each other how far away a visitor is, and the last one keeps what websites
+          time in step with it. Everything else is Xray-core as released.
+
+          It is built reproducibly by `build/xray/build.sh` from Xray-core's source and `trip.patch`,
+          both pinned. Running that script gives the same bytes as `SHA256SUMS`. Xray-core and the
+          patch are under the MPL-2.0; the licence and the patch are attached, and
+          `build/xray/README.md` has where the rest of the source is.
+          EOF
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "xray ${GITHUB_REF_NAME#xray-v}" \
+            --notes-file notes.md \
+            --latest=false

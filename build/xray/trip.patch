@@ -1,0 +1,1278 @@
+diff --git a/proxy/freedom/freedom.go b/proxy/freedom/freedom.go
+index 6215647..10a8352 100644
+--- a/proxy/freedom/freedom.go
++++ b/proxy/freedom/freedom.go
+@@ -397,6 +397,10 @@ func (h *Handler) Process(ctx context.Context, link *transport.Link, dialer inte
+ 		}
+ 	}
+ 	defer conn.Close()
++	if destination.Network == net.Network_TCP {
++		raw, _, _ := proxy.UnwrapRawConn(conn)
++		defer internet.FollowTrip(ctx, raw)()
++	}
+ 	errors.LogInfo(ctx, "connection opened to ", destination, ", local endpoint ", conn.LocalAddr(), ", remote endpoint ", conn.RemoteAddr())
+ 
+ 	var newCtx context.Context
+diff --git a/proxy/shadowsocks_2022/inbound.go b/proxy/shadowsocks_2022/inbound.go
+index 713c05d..2065ae3 100644
+--- a/proxy/shadowsocks_2022/inbound.go
++++ b/proxy/shadowsocks_2022/inbound.go
+@@ -15,6 +15,7 @@ import (
+ 	"github.com/xtls/xray-core/core"
+ 	"github.com/xtls/xray-core/features/policy"
+ 	"github.com/xtls/xray-core/features/routing"
++	"github.com/xtls/xray-core/transport/internet"
+ 	"github.com/xtls/xray-core/transport/internet/stat"
+ )
+ 
+@@ -32,6 +33,7 @@ type Inbound struct {
+ 	saltFilter    *antireplay.ReplayFilter[[32]byte]
+ 	udpCodec      *UDPServerCodec
+ 	policyManager policy.Manager
++	alignTrip     bool
+ }
+ 
+ func NewServer(ctx context.Context, config *ServerConfig) (*Inbound, error) {
+@@ -70,6 +72,7 @@ func NewServer(ctx context.Context, config *ServerConfig) (*Inbound, error) {
+ 		},
+ 		udpCodec:      udpCodec,
+ 		policyManager: v.GetFeature(policy.ManagerType()).(policy.Manager),
++		alignTrip:     internet.WantsTrip(ctx),
+ 	}, nil
+ }
+ 
+@@ -130,6 +133,8 @@ func (i *Inbound) processTCP(ctx context.Context, conn net.Conn, dispatcher rout
+ 
+ 	errors.LogInfo(ctx, "tunneling request to ", dest)
+ 
++	ctx = contextWithTrip(ctx, conn, reqHeader.Trip, i.alignTrip)
++
+ 	link, err := dispatcher.Dispatch(ctx, dest)
+ 	if err != nil {
+ 		return err
+diff --git a/proxy/shadowsocks_2022/inbound_multi.go b/proxy/shadowsocks_2022/inbound_multi.go
+index 185e061..d6932f4 100644
+--- a/proxy/shadowsocks_2022/inbound_multi.go
++++ b/proxy/shadowsocks_2022/inbound_multi.go
+@@ -23,6 +23,7 @@ import (
+ 	"github.com/xtls/xray-core/core"
+ 	"github.com/xtls/xray-core/features/policy"
+ 	"github.com/xtls/xray-core/features/routing"
++	"github.com/xtls/xray-core/transport/internet"
+ 	"github.com/xtls/xray-core/transport/internet/stat"
+ )
+ 
+@@ -44,6 +45,7 @@ type MultiUserInbound struct {
+ 	udpSessions     *UDPSessionManager
+ 	udpMasterCipher cipher.Block
+ 	policyManager   policy.Manager
++	alignTrip       bool
+ }
+ 
+ func NewMultiServer(ctx context.Context, config *MultiUserServerConfig) (*MultiUserInbound, error) {
+@@ -84,6 +86,7 @@ func NewMultiServer(ctx context.Context, config *MultiUserServerConfig) (*MultiU
+ 		udpSessions:     NewUDPSessionManager(500 * time.Second),
+ 		udpMasterCipher: masterBlock,
+ 		policyManager:   v.GetFeature(policy.ManagerType()).(policy.Manager),
++		alignTrip:       internet.WantsTrip(ctx),
+ 	}
+ 
+ 	for idx, user := range config.Users {
+@@ -256,6 +259,7 @@ func (i *MultiUserInbound) processTCP(ctx context.Context, conn net.Conn, dispat
+ 
+ 	errors.LogInfo(ctx, "tunneling request to ", dest, " for user ", user.Email)
+ 
++	ctx = contextWithTrip(ctx, conn, reqHeader.Trip, i.alignTrip)
+ 	link, err := dispatcher.Dispatch(ctx, dest)
+ 	if err != nil {
+ 		return err
+diff --git a/proxy/shadowsocks_2022/outbound.go b/proxy/shadowsocks_2022/outbound.go
+index c7ee1e2..1a4c9f1 100644
+--- a/proxy/shadowsocks_2022/outbound.go
++++ b/proxy/shadowsocks_2022/outbound.go
+@@ -32,6 +32,7 @@ type Outbound struct {
+ 	finalPSK      []byte
+ 	udpCodec      *UDPPacketCodec
+ 	policyManager policy.Manager
++	tellTrip      bool
+ }
+ 
+ func NewClient(ctx context.Context, config *ClientConfig) (*Outbound, error) {
+@@ -67,6 +68,7 @@ func NewClient(ctx context.Context, config *ClientConfig) (*Outbound, error) {
+ 		finalPSK:      finalPSK,
+ 		udpCodec:      udpCodec,
+ 		policyManager: v.GetFeature(policy.ManagerType()).(policy.Manager),
++		tellTrip:      internet.WantsTrip(ctx),
+ 	}, nil
+ }
+ 
+@@ -140,7 +142,11 @@ func (o *Outbound) Process(ctx context.Context, link *transport.Link, dialer int
+ 				}
+ 			}
+ 
+-			bodyWriter, err := WriteTCPRequest(conn, o.method, o.pskList, destination, clientSaltSlice, initialPayload)
++			var note []byte
++			if o.tellTrip {
++				note = visitorTrip(ctx).Note()
++			}
++			bodyWriter, err := WriteTCPRequest(conn, o.method, o.pskList, destination, clientSaltSlice, initialPayload, note...)
+ 			if firstBuf != nil {
+ 				firstBuf.Release()
+ 			}
+diff --git a/proxy/shadowsocks_2022/stream.go b/proxy/shadowsocks_2022/stream.go
+index 1494163..1f24c59 100644
+--- a/proxy/shadowsocks_2022/stream.go
++++ b/proxy/shadowsocks_2022/stream.go
+@@ -21,6 +21,7 @@ import (
+ 	"github.com/xtls/xray-core/common/task"
+ 	"github.com/xtls/xray-core/features/policy"
+ 	"github.com/xtls/xray-core/transport"
++	"github.com/xtls/xray-core/transport/internet"
+ )
+ 
+ var addrParser = protocol.NewAddressParser(
+@@ -240,6 +241,7 @@ func (r *StreamReader) ReadMultiBuffer() (buf.MultiBuffer, error) {
+ type ClientRequestHeader struct {
+ 	Destination net.Destination
+ 	EarlyData   []byte
++	Trip        *internet.Trip // how far away the client says its visitor is, nil if it says nothing
+ }
+ 
+ func ReadClientRequestHeaderWithFixed(reader *StreamReader, fixedChunk []byte) (*ClientRequestHeader, error) {
+@@ -298,6 +300,7 @@ func ReadClientRequestHeaderWithFixed(reader *StreamReader, fixedChunk []byte) (
+ 	if len(plainVar) < offset+paddingLen {
+ 		return nil, ErrNoPadding
+ 	}
++	trip := internet.TripInNote(plainVar[offset : offset+paddingLen])
+ 	offset += paddingLen
+ 
+ 	var earlyData []byte
+@@ -315,11 +318,13 @@ func ReadClientRequestHeaderWithFixed(reader *StreamReader, fixedChunk []byte) (
+ 	return &ClientRequestHeader{
+ 		Destination: dest,
+ 		EarlyData:   earlyData,
++		Trip:        trip,
+ 	}, nil
+ }
+ 
+ // WriteTCPRequest writes the Shadowsocks 2022 request header into w and returns a body writer.
+-func WriteTCPRequest(w io.Writer, method *CipherMethod, pskList [][]byte, dest net.Destination, clientSalt []byte, payload []byte) (buf.Writer, error) {
++// The padding opens with note.
++func WriteTCPRequest(w io.Writer, method *CipherMethod, pskList [][]byte, dest net.Destination, clientSalt []byte, payload []byte, note ...byte) (buf.Writer, error) {
+ 	finalPSK := pskList[len(pskList)-1]
+ 	sessionKey := DeriveSessionSubKey(finalPSK, clientSalt, method.KeySaltLength)
+ 	aead, err := method.NewAEAD(sessionKey)
+@@ -334,6 +339,9 @@ func WriteTCPRequest(w io.Writer, method *CipherMethod, pskList [][]byte, dest n
+ 	if payloadLen < MaxPaddingLength {
+ 		paddingLen = mrand.IntN(MaxPaddingLength) + 1
+ 	}
++	if paddingLen < len(note) {
++		paddingLen = len(note) + mrand.IntN(64)
++	}
+ 	addrPortLen := AddrPortLength(dest)
+ 	varHeaderLen := addrPortLen + 2 + paddingLen + payloadLen
+ 
+@@ -377,7 +385,8 @@ func WriteTCPRequest(w io.Writer, method *CipherMethod, pskList [][]byte, dest n
+ 	varHeaderBuf.Write(padLenBytes[:])
+ 
+ 	if paddingLen > 0 {
+-		varHeaderBuf.Write(zeroPadding[:paddingLen])
++		varHeaderBuf.Write(note)
++		varHeaderBuf.Write(zeroPadding[:paddingLen-len(note)])
+ 	}
+ 
+ 	if payloadLen > 0 {
+diff --git a/proxy/shadowsocks_2022/trip.go b/proxy/shadowsocks_2022/trip.go
+new file mode 100644
+index 0000000..8a012d1
+--- /dev/null
++++ b/proxy/shadowsocks_2022/trip.go
+@@ -0,0 +1,36 @@
++package shadowsocks_2022
++
++// This file is not part of Xray-core: Mintyx adds it, under Xray-core's licence, the MPL-2.0. See
++// transport/internet/trip.go.
++
++import (
++	"context"
++
++	"github.com/xtls/xray-core/common/net"
++	"github.com/xtls/xray-core/common/session"
++	"github.com/xtls/xray-core/proxy"
++	"github.com/xtls/xray-core/transport/internet"
++)
++
++// visitorTrip is how far away the visitor is whose connection ctx belongs to.
++func visitorTrip(ctx context.Context) internet.Trip {
++	if t, ok := internet.TripFromContext(ctx); ok {
++		return t
++	}
++	inbound := session.InboundFromContext(ctx)
++	if inbound == nil || inbound.Conn == nil {
++		return internet.Trip{}
++	}
++	raw, _, _ := proxy.UnwrapRawConn(inbound.Conn)
++	return internet.TripOf(raw)
++}
++
++// contextWithTrip adds how far away the visitor is, going by what the server they came through said in
++// its request on conn. When it said nothing ctx stays as it is: whoever is there is the visitor.
++func contextWithTrip(ctx context.Context, conn net.Conn, said *internet.Trip, align bool) context.Context {
++	if said == nil {
++		return ctx
++	}
++	raw, _, _ := proxy.UnwrapRawConn(conn)
++	return internet.ContextWithTrip(ctx, func() internet.Trip { return said.Then(raw) }, align)
++}
+diff --git a/proxy/shadowsocks_2022/trip_test.go b/proxy/shadowsocks_2022/trip_test.go
+new file mode 100644
+index 0000000..2e35e4a
+--- /dev/null
++++ b/proxy/shadowsocks_2022/trip_test.go
+@@ -0,0 +1,76 @@
++package shadowsocks_2022
++
++// Mintyx's, like trip.go.
++
++import (
++	"bytes"
++	"context"
++	"crypto/rand"
++	"testing"
++	"time"
++
++	"github.com/xtls/xray-core/common/net"
++	"github.com/xtls/xray-core/transport/internet"
++)
++
++func TestTripInRequest(t *testing.T) {
++	const name = "2022-blake3-aes-256-gcm"
++	method, err := GetCipherMethod(name)
++	if err != nil {
++		t.Fatal(err)
++	}
++	key := make([]byte, method.KeySaltLength)
++	dest := net.TCPDestination(net.DomainAddress("www.example.com"), 443)
++	want := internet.Trip{Time: 137 * time.Millisecond, Visitor: 42}
++	for _, note := range [][]byte{want.Note(), nil} {
++		for _, size := range []int{0, 1, 517, MaxPaddingLength - 1, MaxPaddingLength, 1800, 8192} {
++			for range 50 {
++				salt := make([]byte, method.KeySaltLength)
++				rand.Read(salt)
++				payload := make([]byte, size)
++				rand.Read(payload)
++
++				var wire bytes.Buffer
++				if _, err := WriteTCPRequest(&wire, method, [][]byte{key}, dest, salt, payload, note...); err != nil {
++					t.Fatal(err)
++				}
++				aead, err := method.NewAEAD(DeriveSessionSubKey(key, salt, method.KeySaltLength))
++				if err != nil {
++					t.Fatal(err)
++				}
++				request := wire.Bytes()[method.KeySaltLength:]
++				fixed := request[:RequestHeaderFixedChunkLength+AEADTagSize]
++				got, err := ReadClientRequestHeaderWithFixed(NewStreamReader(bytes.NewReader(request[len(fixed):]), aead), fixed)
++				if err != nil {
++					t.Fatalf("payload of %d: %v", size, err)
++				}
++				if got.Destination != dest || !bytes.Equal(got.EarlyData, payload) {
++					t.Fatalf("payload of %d: the request did not come over whole", size)
++				}
++				if (got.Trip != nil) != (note != nil) || note != nil && *got.Trip != want {
++					t.Fatalf("payload of %d, note of %d: got %+v", size, len(note), got.Trip)
++				}
++				padding := wire.Len() - method.KeySaltLength - len(fixed) - AddrPortLength(dest) - 2 - size - AEADTagSize
++				if padding > MaxPaddingLength || padding < len(note) || note == nil && size >= MaxPaddingLength && padding != 0 {
++					t.Fatalf("payload of %d, note of %d: %d bytes of padding", size, len(note), padding)
++				}
++			}
++		}
++	}
++}
++
++// A server that cannot tell how far away its visitor is says so, and is not taken for the visitor.
++func TestVisitorTrip(t *testing.T) {
++	ctx := context.Background()
++	if _, ok := internet.TripFromContext(contextWithTrip(ctx, nil, nil, true)); ok {
++		t.Error("something is known though nothing was said")
++	}
++	said := contextWithTrip(ctx, nil, internet.TripInNote(internet.Trip{}.Note()), true)
++	if got, ok := internet.TripFromContext(said); !ok || got != (internet.Trip{}) {
++		t.Errorf("a visitor nobody could time: got %+v, %v", got, ok)
++	}
++	want := internet.Trip{Time: 137 * time.Millisecond, Visitor: 42}
++	if got := visitorTrip(contextWithTrip(ctx, nil, &want, false)); got != want {
++		t.Errorf("got %+v, want %+v", got, want)
++	}
++}
+diff --git a/proxy/socks/protocol.go b/proxy/socks/protocol.go
+index d71c0fb..635c96c 100644
+--- a/proxy/socks/protocol.go
++++ b/proxy/socks/protocol.go
+@@ -47,6 +47,7 @@ type ServerSession struct {
+ 	address      net.Address
+ 	port         net.Port
+ 	localAddress net.Address
++	methods      []byte // the client offered
+ }
+ 
+ func (s *ServerSession) handshake4(cmd byte, reader io.Reader, writer io.Writer) (*protocol.RequestHeader, error) {
+@@ -105,6 +106,7 @@ func (s *ServerSession) auth5(nMethod byte, reader io.Reader, writer io.Writer)
+ 	if _, err = buffer.ReadFullFrom(reader, int32(nMethod)); err != nil {
+ 		return "", errors.New("failed to read auth methods").Base(err)
+ 	}
++	s.methods = append(s.methods, buffer.Bytes()...)
+ 
+ 	var expectedAuth byte = authNotRequired
+ 	if s.config.AuthType == AuthType_PASSWORD {
+diff --git a/proxy/socks/server.go b/proxy/socks/server.go
+index d68e5c4..304a7bc 100644
+--- a/proxy/socks/server.go
++++ b/proxy/socks/server.go
+@@ -143,6 +143,7 @@ func (s *Server) processTCP(ctx context.Context, conn stat.Connection, dispatche
+ 	if request.Command == protocol.RequestCommandTCP {
+ 		dest := request.Destination()
+ 		errors.LogInfo(ctx, "TCP Connect request to ", dest)
++		ctx = contextWithTrip(ctx, conn, svrSession.methods)
+ 		if inbound.Source.IsValid() {
+ 			ctx = log.ContextWithAccessMessage(ctx, &log.AccessMessage{
+ 				From:   inbound.Source,
+diff --git a/proxy/socks/trip.go b/proxy/socks/trip.go
+new file mode 100644
+index 0000000..3a9d18b
+--- /dev/null
++++ b/proxy/socks/trip.go
+@@ -0,0 +1,29 @@
++package socks
++
++// This file is not part of Xray-core: Mintyx adds it, under Xray-core's licence, the MPL-2.0. See
++// transport/internet/trip.go.
++
++import (
++	"context"
++
++	"github.com/xtls/xray-core/common/net"
++	"github.com/xtls/xray-core/proxy"
++	"github.com/xtls/xray-core/transport/internet"
++)
++
++// contextWithTrip adds how far away the visitor is that Mintyx's Caddy brings on conn, going by the
++// methods it offered. Only a program on this server is believed.
++func contextWithTrip(ctx context.Context, conn net.Conn, methods []byte) context.Context {
++	if from, ok := conn.RemoteAddr().(*net.TCPAddr); !ok || !from.IP.IsLoopback() {
++		return ctx
++	}
++	measure, fronted := internet.GreetedTrip(methods)
++	if fronted != nil {
++		raw, _, _ := proxy.UnwrapRawConn(fronted)
++		measure = func() internet.Trip { return internet.TripOf(raw) }
++	}
++	if measure == nil {
++		return ctx
++	}
++	return internet.ContextWithTrip(ctx, measure, false)
++}
+diff --git a/proxy/socks/trip_test.go b/proxy/socks/trip_test.go
+new file mode 100644
+index 0000000..f8345fc
+--- /dev/null
++++ b/proxy/socks/trip_test.go
+@@ -0,0 +1,69 @@
++package socks
++
++// Mintyx's, like trip.go.
++
++import (
++	"bytes"
++	"context"
++	"io"
++	gonet "net"
++	"testing"
++
++	"github.com/xtls/xray-core/common/net"
++	"github.com/xtls/xray-core/transport/internet"
++)
++
++// A client may offer methods the server has never heard of; which it takes stays the same.
++func TestGreetingWithTrip(t *testing.T) {
++	methods := []byte{0, 2}
++	for range 24 {
++		methods = append(methods, 0x81, 0x92)
++	}
++	greeting := append([]byte{5, byte(len(methods))}, methods...)
++	greeting = append(greeting, "\x01\x04user\x04pass"+"\x05\x01\x00\x01\xcb\x00\x71\x01\x01\xbb"...)
++
++	server, client := gonet.Pipe()
++	defer client.Close()
++	var answer bytes.Buffer
++	done := make(chan struct{})
++	go func() {
++		defer close(done)
++		io.Copy(&answer, client)
++	}()
++	s := &ServerSession{
++		config:       &ServerConfig{AuthType: AuthType_PASSWORD, Accounts: map[string]string{"user": "pass"}},
++		address:      net.LocalHostIP,
++		localAddress: net.LocalHostIP,
++	}
++	request, _, err := s.Handshake(bytes.NewReader(greeting), server)
++	server.Close()
++	<-done
++	if err != nil {
++		t.Fatal(err)
++	}
++	if request.User.Email != "user" || request.Port != 443 || !bytes.HasPrefix(answer.Bytes(), []byte{5, 2, 1, 0, 5, 0}) {
++		t.Errorf("request %+v, answer %x", request, answer.Bytes())
++	}
++	if !bytes.Equal(s.methods, methods) {
++		t.Errorf("kept %x", s.methods)
++	}
++
++	from := func(ip string) net.Conn { return addressed{addr: &net.TCPAddr{IP: net.ParseIP(ip), Port: 1}} }
++	ctx := contextWithTrip(context.Background(), from("127.0.0.1"), s.methods)
++	if trip, ok := internet.TripFromContext(ctx); !ok || trip.Time == 0 {
++		t.Errorf("a program on this server was not believed: %+v", trip)
++	}
++	if _, ok := internet.TripFromContext(contextWithTrip(context.Background(), from("203.0.113.5"), s.methods)); ok {
++		t.Error("somebody from outside was believed")
++	}
++	if _, ok := internet.TripFromContext(contextWithTrip(context.Background(), from("127.0.0.1"), []byte{0, 2})); ok {
++		t.Error("a client that said nothing was understood to say something")
++	}
++}
++
++type addressed struct {
++	net.Conn
++	addr net.Addr
++}
++
++func (a addressed) RemoteAddr() net.Addr { return a.addr }
+diff --git a/transport/internet/reality/config.go b/transport/internet/reality/config.go
+index 4e1b625..3db096c 100644
+--- a/transport/internet/reality/config.go
++++ b/transport/internet/reality/config.go
+@@ -5,7 +5,6 @@ import (
+ 	"crypto/ecdh"
+ 	"crypto/mldsa"
+ 	"io"
+-	"net"
+ 	"os"
+ 	"time"
+ 
+@@ -15,9 +14,8 @@ import (
+ )
+ 
+ func (c *Config) GetREALITYConfig() *reality.Config {
+-	var dialer net.Dialer
+ 	config := &reality.Config{
+-		DialContext: dialer.DialContext,
++		DialContext: internet.DialFronted,
+ 
+ 		Show: c.Show,
+ 		Type: c.Type,
+diff --git a/transport/internet/reality/reality.go b/transport/internet/reality/reality.go
+index 4431a17..0edbf1b 100644
+--- a/transport/internet/reality/reality.go
++++ b/transport/internet/reality/reality.go
+@@ -31,6 +31,7 @@ import (
+ 	"github.com/xtls/xray-core/common/net"
+ 	"github.com/xtls/xray-core/common/utils"
+ 	"github.com/xtls/xray-core/core"
++	"github.com/xtls/xray-core/transport/internet"
+ 	"github.com/xtls/xray-core/transport/internet/tls"
+ 	"golang.org/x/net/http2"
+ )
+@@ -63,7 +64,9 @@ func (c *Conn) HandshakeAddress() net.Address {
+ }
+ 
+ func Server(c net.Conn, config *reality.Config) (net.Conn, error) {
+-	realityConn, err := reality.Server(context.Background(), c, config)
++	ctx, forget := internet.ContextWithFronted(context.Background(), c)
++	defer forget()
++	realityConn, err := reality.Server(ctx, c, config)
+ 	return &Conn{Conn: realityConn}, err
+ }
+ 
+diff --git a/transport/internet/system_dialer.go b/transport/internet/system_dialer.go
+index f881a20..f58507a 100644
+--- a/transport/internet/system_dialer.go
++++ b/transport/internet/system_dialer.go
+@@ -167,6 +167,7 @@ func (d *DefaultSystemDialer) Dial(ctx context.Context, src net.Address, dest ne
+ 			return nil
+ 		}
+ 	}
++	dialer.Control = controlTrip(ctx, dialer.Control)
+ 
+ 	return dialer.DialContext(ctx, dest.Network.SystemString(), dest.NetAddr())
+ }
+diff --git a/transport/internet/trip.go b/transport/internet/trip.go
+new file mode 100644
+index 0000000..849fa08
+--- /dev/null
++++ b/transport/internet/trip.go
+@@ -0,0 +1,352 @@
++package internet
++
++// This file is not part of Xray-core. Mintyx adds it, under Xray-core's licence, the MPL-2.0.
++//
++// At the last server of a chain a website times that server's kernel, which answers within
++// milliseconds, while the visitor behind the chain is a long way off. To keep the two in step the
++// last server has to know how far off. Each server on the way measures the connection it takes the
++// visitor on, and says so to the next in the padding of the Shadowsocks 2022 request, which is
++// encrypted and which any other server skips. The last one puts the sum on the socket it dials the
++// website with, as a mark. A program of Mintyx's in that server's kernel goes by the mark.
++
++import (
++	"context"
++	"encoding/binary"
++	"hash/maphash"
++	"sync"
++	"time"
++
++	"github.com/xtls/xray-core/common/net"
++	"github.com/xtls/xray-core/common/session"
++)
++
++// Trip is how far away the visitor of a connection is, as the time a round trip takes. The zero
++// Trip is one nobody could tell.
++type Trip struct {
++	Time time.Duration
++	// Visitor tells a visitor's connections from others' without telling who it is.
++	Visitor uint64
++}
++
++// WantsTrip reports whether the inbound or outbound being made in ctx has the switch for this on:
++//
++//	"sockopt": {"customSockopt": [{"system": "mintyx", "type": "trip"}]}
++//
++// A Shadowsocks 2022 outbound then says how far away visitors are, and what a Shadowsocks 2022
++// inbound hands to freedom is marked. To an Xray-core without this file the option is one for some
++// other operating system, and it passes over it.
++func WantsTrip(ctx context.Context) bool {
++	settings, ok := session.StreamSettingsFromContext(ctx).(*MemoryStreamConfig)
++	if !ok || settings == nil {
++		return false
++	}
++	for _, opt := range settings.SocketSettings.GetCustomSockopt() {
++		if opt.System == "mintyx" && opt.Type == "trip" {
++			return true
++		}
++	}
++	return false
++}
++
++type tripKey struct{}
++
++// tripInfo is what a connection's context knows about its visitor. measure is called when the Trip
++// is needed rather than once: a connection just accepted may not have been timed yet.
++type tripInfo struct {
++	measure func() Trip
++	align   bool
++}
++
++// ContextWithTrip adds the visitor's Trip to a connection's context. align says that the websites it
++// goes to are to see it.
++func ContextWithTrip(ctx context.Context, measure func() Trip, align bool) context.Context {
++	return context.WithValue(ctx, tripKey{}, &tripInfo{measure, align})
++}
++
++// TripFromContext measures the Trip ContextWithTrip added; ok is false when none was.
++func TripFromContext(ctx context.Context) (t Trip, ok bool) {
++	if info, _ := ctx.Value(tripKey{}).(*tripInfo); info != nil {
++		return info.measure(), true
++	}
++	return Trip{}, false
++}
++
++// TripOf measures the connection a visitor came on, which must be the bare TCP connection. One from
++// this very server says nothing of where the visitor is.
++func TripOf(conn net.Conn) Trip {
++	tcp, ok := conn.(*net.TCPConn)
++	if !ok {
++		return Trip{}
++	}
++	from, ok := tcp.RemoteAddr().(*net.TCPAddr)
++	if !ok || from.IP.IsLoopback() {
++		return Trip{}
++	}
++	return tripFrom(from.IP, tcpTrip(tcp))
++}
++
++var tripSeed = maphash.MakeSeed()
++
++func tripFrom(ip net.IP, took time.Duration) Trip {
++	t := Trip{Time: seenTrips.steady(string(ip.To16()), took, time.Now())}
++	if t.Time != 0 {
++		t.Visitor = maphash.Bytes(tripSeed, ip.To16())
++	}
++	return t
++}
++
++// seenTrips has the shortest round trip each address was seen to take in the last minute or two.
++var seenTrips = tripsSeen{by: map[string]*shortestTrip{}}
++
++type tripsSeen struct {
++	sync.Mutex
++	by    map[string]*shortestTrip
++	swept time.Time
++}
++
++type shortestTrip struct {
++	since       time.Time     // when least began to be kept
++	least, last time.Duration // the shortest since then, and in the while before that; 0 for none
++	used        time.Time
++}
++
++const (
++	tripWindow = time.Minute
++	tripKept   = time.Hour
++)
++
++// steady is the round trip measured on one of an address's connections, held to little more than the
++// shortest of them all: one that is busy just then says far too much, and the visitor would be kept
++// waiting for it on every other. If the way there really got longer it takes two windows to say so in
++// full. took is 0 for a connection too new to have been timed, one opened with TCP Fast Open; it gets
++// the shortest.
++func (s *tripsSeen) steady(address string, took time.Duration, now time.Time) time.Duration {
++	s.Lock()
++	defer s.Unlock()
++	if now.Sub(s.swept) > tripWindow {
++		s.swept = now
++		for a, t := range s.by {
++			if now.Sub(t.used) > tripKept {
++				delete(s.by, a)
++			}
++		}
++	}
++	t := s.by[address]
++	if t == nil {
++		if took <= 0 {
++			return 0
++		}
++		t = &shortestTrip{since: now}
++		s.by[address] = t
++	}
++	t.used = now
++	if took > 0 {
++		switch age := now.Sub(t.since); {
++		case age > 2*tripWindow:
++			t.since, t.last, t.least = now, 0, took
++		case age > tripWindow:
++			t.since, t.last, t.least = now, t.least, took
++		case t.least == 0 || took < t.least:
++			t.least = took
++		}
++	}
++	shortest := t.least
++	if t.last != 0 && t.last < shortest {
++		shortest = t.last
++	}
++	return min(max(took, shortest), shortest+max(10*time.Millisecond, shortest/4))
++}
++
++// tripNote opens the padding of a Shadowsocks 2022 request that has a Trip in it. Other servers and
++// clients have zeros there.
++const tripNote = 0x9d52545431c60b7e
++
++const tripNoteLen = 8 + 4 + 8
++
++// Note is the Trip as it goes to the next server. The zero Trip goes as well: told nothing, that
++// server would take this one for the visitor.
++func (t Trip) Note() []byte {
++	b := binary.BigEndian.AppendUint64(make([]byte, 0, tripNoteLen), tripNote)
++	b = binary.BigEndian.AppendUint32(b, uint32(min(t.Time, time.Minute).Microseconds()))
++	return binary.BigEndian.AppendUint64(b, t.Visitor)
++}
++
++// TripInNote is the Trip in a request's padding, nil when there is none.
++func TripInNote(padding []byte) *Trip {
++	if len(padding) < tripNoteLen || binary.BigEndian.Uint64(padding) != tripNote {
++		return nil
++	}
++	return &Trip{
++		Time:    time.Duration(binary.BigEndian.Uint32(padding[8:])) * time.Microsecond,
++		Visitor: binary.BigEndian.Uint64(padding[12:]),
++	}
++}
++
++// Then is how far the visitor is from here, when t is how far they are from the server that sent it
++// and conn is the bare TCP connection it was sent on.
++func (t Trip) Then(conn net.Conn) Trip {
++	if t.Time != 0 {
++		t.Time += TripOf(conn).Time
++	}
++	return t
++}
++
++// Visitors of a Naive line reach Xray through the Caddy in front of it, on a connection from this very
++// server. Mintyx's Caddy describes theirs among the SOCKS methods it offers, in numbers the protocol
++// leaves to private use, where a server that does not know them looks no further than for its own:
++// each byte as two methods, 0x80 and its upper half, then 0x90 and its lower half. The bytes are the
++// address (16), the port (2), the port here they connected to (2), and the round trip in microseconds (4).
++const greetingLen = 16 + 2 + 2 + 4
++
++// GreetedTrip looks for such a description. measure is nil when there is none; fronted then is too.
++// When the visitor's connection comes from this server as well, it is one REALITY handed on to Caddy:
++// fronted is the visitor's own, and measure is nil.
++func GreetedTrip(methods []byte) (measure func() Trip, fronted net.Conn) {
++	b := make([]byte, 0, greetingLen)
++	for i := 0; i+1 < len(methods); i++ {
++		if methods[i]&0xf0 == 0x80 && methods[i+1]&0xf0 == 0x90 {
++			b = append(b, methods[i]<<4|methods[i+1]&0x0f)
++			i++
++		}
++	}
++	if len(b) != greetingLen {
++		return nil, nil
++	}
++	ip := net.IP(b[:16])
++	if ip.IsLoopback() {
++		conn, _ := frontedConns.Load(frontedPorts{binary.BigEndian.Uint16(b[16:]), binary.BigEndian.Uint16(b[18:])})
++		fronted, _ = conn.(net.Conn)
++		return nil, fronted
++	}
++	t := tripFrom(ip, time.Duration(binary.BigEndian.Uint32(b[20:]))*time.Microsecond)
++	return func() Trip { return t }, nil
++}
++
++// frontedConns has the visitors REALITY is handing on to a website on this server, by the
++// frontedPorts of the connection it does so with.
++var frontedConns sync.Map
++
++// frontedPorts are the ports of a connection from this server to itself. Several can go out from one
++// port, each to another.
++type frontedPorts struct{ from, to uint16 }
++
++type frontedKey struct{}
++
++type frontedConn struct {
++	visitor net.Conn
++	ports   frontedPorts
++}
++
++// ContextWithFronted is for REALITY to dial its target in, for visitor. forget is for when it is done
++// with both.
++func ContextWithFronted(ctx context.Context, visitor net.Conn) (_ context.Context, forget func()) {
++	f := &frontedConn{visitor: visitor}
++	return context.WithValue(ctx, frontedKey{}, f), func() {
++		if f.ports.from != 0 {
++			frontedConns.CompareAndDelete(f.ports, f.visitor)
++		}
++	}
++}
++
++// DialFronted dials REALITY's target, and keeps who for if it is on this server.
++func DialFronted(ctx context.Context, network, address string) (net.Conn, error) {
++	var dialer net.Dialer
++	conn, err := dialer.DialContext(ctx, network, address)
++	if err != nil {
++		return nil, err
++	}
++	if f, _ := ctx.Value(frontedKey{}).(*frontedConn); f != nil {
++		if to, ok := conn.RemoteAddr().(*net.TCPAddr); ok && to.IP.IsLoopback() {
++			f.ports = frontedPorts{uint16(conn.LocalAddr().(*net.TCPAddr).Port), uint16(to.Port)}
++			frontedConns.Store(f.ports, f.visitor)
++		}
++	}
++	return conn, nil
++}
++
++// alignedTrip is the Trip websites are to see for the connection of ctx. Only freedom goes to
++// websites; what another outbound dials is the next server, also when it does so through freedom.
++func alignedTrip(ctx context.Context) Trip {
++	info, _ := ctx.Value(tripKey{}).(*tripInfo)
++	if info == nil || !info.align {
++		return Trip{}
++	}
++	outbounds := session.OutboundsFromContext(ctx)
++	if len(outbounds) != 1 || outbounds[0].Name != "freedom" {
++		return Trip{}
++	}
++	return info.measure()
++}
++
++// shownTrips has what websites are being shown, by visitor.
++var shownTrips = tripsShown{by: map[uint64]*shownTrip{}, mark: markTrip}
++
++type tripsShown struct {
++	sync.Mutex
++	by    map[uint64]*shownTrip
++	swept time.Time
++	mark  func(*net.TCPConn, time.Duration)
++}
++
++type shownTrip struct {
++	time  time.Duration
++	conns map[*net.TCPConn]struct{}
++	used  time.Time
++}
++
++// settle is what a visitor's connections are to show, now that one of them was measured. They all show
++// the same, and go on doing so until the visitor is really somewhere else or on another path; then the
++// ones already open change too, as they would for somebody with nobody in between.
++func (s *tripsShown) settle(t Trip, now time.Time) time.Duration {
++	s.Lock()
++	defer s.Unlock()
++	return s.of(t, now).time
++}
++
++func (s *tripsShown) of(t Trip, now time.Time) *shownTrip {
++	if now.Sub(s.swept) > tripWindow {
++		s.swept = now
++		for v, shown := range s.by {
++			if len(shown.conns) == 0 && now.Sub(shown.used) > 5*tripWindow {
++				delete(s.by, v)
++			}
++		}
++	}
++	shown := s.by[t.Visitor]
++	if shown == nil {
++		shown = &shownTrip{time: t.Time, conns: map[*net.TCPConn]struct{}{}}
++		s.by[t.Visitor] = shown
++	}
++	shown.used = now
++	if (t.Time - shown.time).Abs() > max(3*time.Millisecond, shown.time/32) {
++		shown.time = t.Time
++		for conn := range shown.conns {
++			s.mark(conn, shown.time)
++		}
++	}
++	return shown
++}
++
++func (s *tripsShown) follow(conn *net.TCPConn, t Trip, now time.Time) (stop func()) {
++	s.Lock()
++	defer s.Unlock()
++	shown := s.of(t, now)
++	s.mark(conn, shown.time) // it may have been dialed before there was anything to go by
++	shown.conns[conn] = struct{}{}
++	return func() {
++		s.Lock()
++		defer s.Unlock()
++		delete(shown.conns, conn)
++	}
++}
++
++// FollowTrip keeps a connection to a website in step with its visitor from when it is open until stop.
++func FollowTrip(ctx context.Context, conn net.Conn) (stop func()) {
++	t := alignedTrip(ctx)
++	tcp, ok := conn.(*net.TCPConn)
++	if !ok || t.Time == 0 {
++		return func() {}
++	}
++	widenForTrip(tcp)
++	return shownTrips.follow(tcp, t, time.Now())
++}
+diff --git a/transport/internet/trip_linux.go b/transport/internet/trip_linux.go
+new file mode 100644
+index 0000000..daec162
+--- /dev/null
++++ b/transport/internet/trip_linux.go
+@@ -0,0 +1,115 @@
++package internet
++
++// Mintyx's, like trip.go.
++
++import (
++	"context"
++	"syscall"
++	"time"
++
++	"github.com/xtls/xray-core/common/errors"
++	"github.com/xtls/xray-core/common/net"
++	"golang.org/x/sys/unix"
++)
++
++// tcpTrip is the round trip the kernel last measured of a connection, 0 when it has not yet. One that
++// sent nothing for a while was measured as long ago, maybe while it was busy; then it is the shortest
++// the kernel remembers.
++func tcpTrip(conn *net.TCPConn) (took time.Duration) {
++	raw, err := conn.SyscallConn()
++	if err != nil {
++		return 0
++	}
++	_ = raw.Control(func(fd uintptr) {
++		info, err := unix.GetsockoptTCPInfo(int(fd), unix.IPPROTO_TCP, unix.TCP_INFO)
++		if err != nil {
++			return
++		}
++		us := info.Rtt
++		if info.Last_data_sent > 10_000 { // milliseconds
++			us = min(us, info.Min_rtt)
++		}
++		took = time.Duration(us) * time.Microsecond
++	})
++	return took
++}
++
++// tripMark is the mark Mintyx's kernel program goes by: how many tenths of a millisecond away the
++// visitor is, up to a second.
++func tripMark(t time.Duration) int {
++	const unit = 100 * time.Microsecond
++	if t < unit {
++		return 0
++	}
++	return tripMagic | int(min(t, time.Second)/unit)
++}
++
++const tripMagic = 0x52540000
++
++// setTripMark leaves a socket alone that has some other mark, which the configuration gave it.
++func setTripMark(fd uintptr, mark int) error {
++	if has, err := unix.GetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_MARK); err == nil && has != 0 && has&^0xffff != tripMagic {
++		return nil
++	}
++	return unix.SetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_MARK, mark)
++}
++
++func markTrip(conn *net.TCPConn, t time.Duration) {
++	if raw, err := conn.SyscallConn(); err == nil {
++		_ = raw.Control(func(fd uintptr) { _ = setTripMark(fd, tripMark(t)) })
++	}
++}
++
++// controlTrip marks a connection to a website before its first packet; it returns control when there
++// is nothing to mark it with.
++func controlTrip(ctx context.Context, control func(network, address string, c syscall.RawConn) error) func(network, address string, c syscall.RawConn) error {
++	t := alignedTrip(ctx)
++	if t.Time == 0 {
++		return control
++	}
++	mark := tripMark(shownTrips.settle(t, time.Now()))
++	return func(network, address string, c syscall.RawConn) error {
++		if control != nil {
++			if err := control(network, address, c); err != nil {
++				return err
++			}
++		}
++		return c.Control(func(fd uintptr) {
++			if err := setTripMark(fd, mark); err != nil {
++				errors.LogInfoInner(ctx, err, "failed to mark the connection with how far away the visitor is")
++			}
++		})
++	}
++}
++
++// widenForTrip gives a connection to a website a larger window to begin with.
++//
++// The kernel makes the window larger by how much is read in one round trip. Since Linux 6.16 it leaves
++// out what has arrived and is yet to be read: from a website this near, and with a round trip made this
++// long, a whole window comes at once and that is all of it, so the window stays the 64 KiB it began
++// with. A larger one takes longer to come than to read.
++//
++// Before the connection is open would be too early: its first packet would say so, and the window could
++// never become larger than this. One opened with TCP Fast Open is not open yet, and goes without.
++func widenForTrip(conn *net.TCPConn) {
++	const window = 1 << 20
++	raw, err := conn.SyscallConn()
++	if err != nil {
++		return
++	}
++	_ = raw.Control(func(fd uintptr) {
++		info, err := unix.GetsockoptTCPInfo(int(fd), unix.IPPROTO_TCP, unix.TCP_INFO)
++		if err != nil || info.State != unix.BPF_TCP_ESTABLISHED {
++			return
++		}
++		// The next turns the kernel's own adjusting off, and before Linux 5.15 nothing turns it on again.
++		if _, err := unix.GetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_BUF_LOCK); err != nil {
++			return
++		}
++		if unix.SetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_RCVBUFFORCE, window) != nil { // the kernel doubles it
++			return
++		}
++		_ = unix.SetsockoptInt(int(fd), unix.IPPROTO_TCP, unix.TCP_WINDOW_CLAMP, window)
++		_ = unix.SetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_BUF_LOCK, 0)
++	})
++}
+diff --git a/transport/internet/trip_linux_test.go b/transport/internet/trip_linux_test.go
+new file mode 100644
+index 0000000..cab0775
+--- /dev/null
++++ b/transport/internet/trip_linux_test.go
+@@ -0,0 +1,43 @@
++package internet
++
++// Mintyx's, like trip.go.
++
++import (
++	"testing"
++
++	"github.com/xtls/xray-core/common/net"
++	"golang.org/x/sys/unix"
++)
++
++func TestTripMark(t *testing.T) {
++	l, err := net.Listen("tcp", "127.0.0.1:0")
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer l.Close()
++	conn, err := net.Dial("tcp", l.Addr().String())
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer conn.Close()
++	raw, err := conn.(*net.TCPConn).SyscallConn()
++	if err != nil {
++		t.Fatal(err)
++	}
++	for _, c := range []struct{ has, want int }{
++		{0, tripMagic | 1450},
++		{tripMagic | 900, tripMagic | 1450}, // the visitor went somewhere else
++		{0x10, 0x10},                        // the configuration's own
++	} {
++		raw.Control(func(fd uintptr) { err = unix.SetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_MARK, c.has) })
++		if err != nil {
++			t.Skip("marking needs CAP_NET_ADMIN: ", err)
++		}
++		markTrip(conn.(*net.TCPConn), 145*ms)
++		var got int
++		raw.Control(func(fd uintptr) { got, err = unix.GetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_MARK) })
++		if err != nil || got != c.want {
++			t.Errorf("a socket marked %#x now has %#x (%v), want %#x", c.has, got, err, c.want)
++		}
++	}
++}
+diff --git a/transport/internet/trip_other.go b/transport/internet/trip_other.go
+new file mode 100644
+index 0000000..6e51fa3
+--- /dev/null
++++ b/transport/internet/trip_other.go
+@@ -0,0 +1,23 @@
++//go:build !linux
++
++package internet
++
++// Mintyx's, like trip.go. Its servers are all Linux.
++
++import (
++	"context"
++	"syscall"
++	"time"
++
++	"github.com/xtls/xray-core/common/net"
++)
++
++func tcpTrip(*net.TCPConn) time.Duration { return 0 }
++
++func markTrip(*net.TCPConn, time.Duration) {}
++
++func controlTrip(_ context.Context, control func(network, address string, c syscall.RawConn) error) func(network, address string, c syscall.RawConn) error {
++	return control
++}
++
++func widenForTrip(*net.TCPConn) {}
+diff --git a/transport/internet/trip_test.go b/transport/internet/trip_test.go
+new file mode 100644
+index 0000000..01f6d50
+--- /dev/null
++++ b/transport/internet/trip_test.go
+@@ -0,0 +1,207 @@
++package internet
++
++// Mintyx's, like trip.go.
++
++import (
++	"context"
++	"encoding/binary"
++	"testing"
++	"time"
++
++	"github.com/xtls/xray-core/common/net"
++	"github.com/xtls/xray-core/common/session"
++)
++
++const ms = time.Millisecond
++
++func TestTripNote(t *testing.T) {
++	trip := Trip{Time: 137*ms + 250*time.Microsecond, Visitor: 0x0123456789abcdef}
++	for sent, want := range map[Trip]Trip{trip: trip, {}: {}, {Time: time.Hour}: {Time: time.Minute}} {
++		if got := TripInNote(append(sent.Note(), make([]byte, 40)...)); got == nil || *got != want {
++			t.Errorf("%+v went over as %+v, want %+v", sent, got, want)
++		}
++	}
++	for _, padding := range [][]byte{nil, make([]byte, 900), trip.Note()[:19]} {
++		if got := TripInNote(padding); got != nil {
++			t.Errorf("%d bytes of something else read as %+v", len(padding), got)
++		}
++	}
++}
++
++func TestSteadyTrip(t *testing.T) {
++	s := tripsSeen{by: map[string]*shortestTrip{}}
++	start := time.Now()
++	for i, step := range []struct {
++		at         time.Duration
++		took, want time.Duration
++	}{
++		{0, 0, 0}, // not timed yet, nothing to go by
++		{1 * time.Second, 137 * ms, 137 * ms},
++		{2 * time.Second, 140 * ms, 140 * ms},                  // the usual ups and downs
++		{3 * time.Second, 400 * ms, 171250 * time.Microsecond}, // busy
++		{4 * time.Second, 0, 137 * ms},                         // too new to be timed
++		{5 * time.Second, 60 * ms, 60 * ms},                    // now nearer
++		{50 * time.Second, 137 * ms, 75 * ms},                  // and away again: held for a while
++		{70 * time.Second, 137 * ms, 75 * ms},                  // the minute before still counts
++		{140 * time.Second, 137 * ms, 137 * ms},                // no longer
++		{30 * time.Minute, 200 * ms, 200 * ms},                 // back after a while, on another way
++		{80 * time.Minute, 0, 200 * ms},                        // still known
++		{80*time.Minute + 2*tripKept, 0, 0},                    // forgotten
++	} {
++		if got := s.steady("a", step.took, start.Add(step.at)); got != step.want {
++			t.Errorf("step %d: got %v, want %v", i, got, step.want)
++		}
++	}
++	if got := s.steady("b", 20*ms, start); got != 20*ms {
++		t.Errorf("another address got %v", got)
++	}
++}
++
++func TestShownTrips(t *testing.T) {
++	marked := map[*net.TCPConn]time.Duration{}
++	s := tripsShown{by: map[uint64]*shownTrip{}, mark: func(c *net.TCPConn, d time.Duration) { marked[c] = d }}
++	now := time.Now()
++	one, two, other := new(net.TCPConn), new(net.TCPConn), new(net.TCPConn)
++
++	if got := s.settle(Trip{Time: 145 * ms, Visitor: 1}, now); got != 145*ms {
++		t.Fatalf("the first shows %v", got)
++	}
++	stop := s.follow(one, Trip{Time: 145 * ms, Visitor: 1}, now)
++	s.follow(other, Trip{Time: 30 * ms, Visitor: 2}, now)
++	s.follow(two, Trip{Time: 149 * ms, Visitor: 1}, now) // no more than the usual ups and downs
++	if marked[one] != 145*ms || marked[two] != 145*ms || marked[other] != 30*ms {
++		t.Fatalf("marked %v", marked)
++	}
++	s.settle(Trip{Time: 180 * ms, Visitor: 1}, now)
++	if marked[one] != 180*ms || marked[two] != 180*ms || marked[other] != 30*ms {
++		t.Fatalf("after one visitor moved: %v", marked)
++	}
++	stop()
++	s.settle(Trip{Time: 60 * ms, Visitor: 1}, now)
++	if marked[one] != 180*ms || marked[two] != 60*ms {
++		t.Fatalf("after a connection was closed: %v", marked)
++	}
++	// A visitor who still has connections open is kept, one without any is not.
++	s.settle(Trip{Time: 10 * ms, Visitor: 3}, now)
++	s.settle(Trip{Time: 10 * ms, Visitor: 4}, now.Add(5*tripWindow+time.Second))
++	if s.by[1] == nil || s.by[3] != nil {
++		t.Errorf("kept %v", s.by)
++	}
++}
++
++// greet describes a visitor as Mintyx's Caddy does, among the methods x/net/proxy offers.
++func greet(ip net.IP, from, to uint16, took time.Duration) []byte {
++	b := append([]byte(nil), ip.To16()...)
++	b = binary.BigEndian.AppendUint16(b, from)
++	b = binary.BigEndian.AppendUint16(b, to)
++	b = binary.BigEndian.AppendUint32(b, uint32(took.Microseconds()))
++	methods := []byte{0, 2}
++	for _, c := range b {
++		methods = append(methods, 0x80|c>>4, 0x90|c&0x0f)
++	}
++	return methods
++}
++
++func TestGreetedTrip(t *testing.T) {
++	measure, fronted := GreetedTrip(greet(net.IP{203, 0, 113, 9}, 50000, 443, 140*ms))
++	if measure == nil || fronted != nil || measure().Time != 140*ms || measure().Visitor == 0 {
++		t.Fatalf("a visitor from outside was not understood")
++	}
++	again, _ := GreetedTrip(greet(net.IP{203, 0, 113, 9}, 50001, 443, 143*ms))
++	if again().Visitor != measure().Visitor {
++		t.Error("the same address is two visitors")
++	}
++	if other, _ := GreetedTrip(greet(net.IP{203, 0, 113, 10}, 50001, 443, 143*ms)); other().Visitor == measure().Visitor {
++		t.Error("two addresses are one visitor")
++	}
++	for _, methods := range [][]byte{{0}, {0, 2}, {0, 1, 2, 0x80, 0x90}, greet(net.IP{203, 0, 113, 9}, 1, 443, ms)[:40]} {
++		if measure, fronted := GreetedTrip(methods); measure != nil || fronted != nil {
++			t.Errorf("%x was taken for a visitor", methods)
++		}
++	}
++
++	// One REALITY handed on: Caddy sees it come from this server.
++	target, err := net.Listen("tcp", "127.0.0.1:0")
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer target.Close()
++	visitor := new(net.TCPConn)
++	ctx, forget := ContextWithFronted(context.Background(), visitor)
++	conn, err := DialFronted(ctx, "tcp", target.Addr().String())
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer conn.Close()
++	from, to := conn.LocalAddr().(*net.TCPAddr), uint16(conn.RemoteAddr().(*net.TCPAddr).Port)
++	methods := greet(from.IP, uint16(from.Port), to, 30*time.Microsecond)
++	if measure, fronted := GreetedTrip(methods); measure != nil || fronted != net.Conn(visitor) {
++		t.Errorf("a fronted visitor was not found: %v", fronted)
++	}
++	// The same port may go to another line's website at the same time.
++	other := new(net.TCPConn)
++	frontedConns.Store(frontedPorts{uint16(from.Port), to + 1}, other)
++	defer frontedConns.Delete(frontedPorts{uint16(from.Port), to + 1})
++	if _, fronted := GreetedTrip(methods); fronted != net.Conn(visitor) {
++		t.Error("a visitor was taken for the one of another line")
++	}
++	if _, fronted := GreetedTrip(greet(from.IP, uint16(from.Port), to+1, 30*time.Microsecond)); fronted != net.Conn(other) {
++		t.Error("the visitor of the other line was not found")
++	}
++	forget()
++	if measure, fronted := GreetedTrip(methods); measure != nil || fronted != nil {
++		t.Error("a visitor who is gone was found")
++	}
++}
++
++func TestAlignedTrip(t *testing.T) {
++	trip := Trip{Time: 145 * ms, Visitor: 7}
++	measure := func() Trip { return trip }
++	through := func(ctx context.Context, names ...string) context.Context {
++		var obs []*session.Outbound
++		for _, name := range names {
++			obs = append(obs, &session.Outbound{Name: name})
++		}
++		return session.ContextWithOutbounds(ctx, obs)
++	}
++	ctx := context.Background()
++	for _, c := range []struct {
++		name string
++		ctx  context.Context
++		want Trip
++	}{
++		{"to a website", through(ContextWithTrip(ctx, measure, true), "freedom"), trip},
++		{"switched off", through(ContextWithTrip(ctx, measure, false), "freedom"), Trip{}},
++		{"to the next server", through(ContextWithTrip(ctx, measure, true), "shadowsocks-2022"), Trip{}},
++		{"to the next server by another interface", through(ContextWithTrip(ctx, measure, true), "shadowsocks-2022", "freedom"), Trip{}},
++		{"nobody said", through(ctx, "freedom"), Trip{}},
++		{"no outbound", ContextWithTrip(ctx, measure, true), Trip{}},
++	} {
++		if got := alignedTrip(c.ctx); got != c.want {
++			t.Errorf("%s: got %+v, want %+v", c.name, got, c.want)
++		}
++	}
++	if got, ok := TripFromContext(ContextWithTrip(ctx, measure, false)); !ok || got != trip {
++		t.Errorf("to pass on: got %+v, %v", got, ok)
++	}
++	FollowTrip(ctx, nil)()
++}
++
++func TestWantsTrip(t *testing.T) {
++	with := func(opts ...*CustomSockopt) context.Context {
++		return session.ContextWithStreamSettings(context.Background(), &MemoryStreamConfig{SocketSettings: &SocketConfig{CustomSockopt: opts}})
++	}
++	if !WantsTrip(with(&CustomSockopt{System: "linux", Type: "int"}, &CustomSockopt{System: "mintyx", Type: "trip"})) {
++		t.Error("the switch was not seen")
++	}
++	for name, ctx := range map[string]context.Context{
++		"no settings":        context.Background(),
++		"nil settings":       session.ContextWithStreamSettings(context.Background(), (*MemoryStreamConfig)(nil)),
++		"no socket settings": session.ContextWithStreamSettings(context.Background(), &MemoryStreamConfig{}),
++		"other options":      with(&CustomSockopt{System: "linux", Type: "int"}, &CustomSockopt{System: "mintyx", Type: "other"}),
++	} {
++		if WantsTrip(ctx) {
++			t.Errorf("%s: on", name)
++		}
++	}
++}
