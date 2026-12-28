@@ -3,6 +3,11 @@ module github.com/Link2theWorld/mintyx
 go 1.27
 
 require (
+	github.com/cilium/ebpf v0.22.0
+	github.com/coder/websocket v1.8.12
+	github.com/creack/pty v1.1.24
+	github.com/vishvananda/netlink v1.3.1
+	github.com/vishvananda/netns v0.0.5
 	golang.org/x/crypto v0.59.0
 	golang.org/x/sys v0.50.0
 	gopkg.in/yaml.v3 v3.0.1
@@ -11,8 +16,6 @@ require (
 )
 
 require (
-	github.com/coder/websocket v1.8.12 // indirect
-	github.com/creack/pty v1.1.24 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
