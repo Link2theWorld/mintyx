@@ -13,8 +13,8 @@ authors:
   - name: "Mint Ryu"
     website: "https://github.com/Link2theWorld"
     email: "i@fand.dev"
-version: "1.0.0"
-date-released: 2026-12-23
+version: "1.1.0"
+date-released: 2026-12-28
 repository-code: "https://github.com/Link2theWorld/mintyx"
 url: "https://link2theworld.github.io/mintyx/"
 license: GPL-3.0
