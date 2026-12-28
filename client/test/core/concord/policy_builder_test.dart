@@ -85,7 +85,7 @@ void main() {
       expect(routed, isNot(contains('sub-rules')));
       expect(
         (routed['rules'] as List).where((rule) => '$rule'.contains('DIRECT')),
-        everyElement(startsWith('RULE-SET,myntra-')),
+        everyElement(contains('RULE-SET,myntra-')),
       );
       expect((routed['rules'] as List).last, 'MATCH,REJECT');
     });
@@ -110,6 +110,10 @@ void main() {
         geodata: (cnDomainPath: 'a.mrs', cnIpPath: 'b.mrs'),
       );
       expect(routed['rules'], [
+        ...buildChinaDirectRuleLines(
+          hasCnDomain: true,
+          hasCnIp: true,
+        ).where((line) => line.startsWith('AND,')),
         'RULE-SET,myntra-cn-domain,DIRECT',
         'RULE-SET,myntra-cn-ip,DIRECT,no-resolve',
         'RULE-SET,myntra-as132203,DIRECT,no-resolve',
@@ -560,7 +564,7 @@ void main() {
           'DOMAIN,$name,Myntra',
           'DOMAIN,$name,$concordRefusalGroup',
         ],
-        startsWith('RULE-SET,myntra-'),
+        contains('RULE-SET,myntra-'),
       ]);
       expect(route({'hosts': hosts, 'proxies': null})['hosts'], {
         'edge.test': ['203.0.113.3', '2001:db8::3'],

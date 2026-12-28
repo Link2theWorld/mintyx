@@ -7,6 +7,7 @@ import 'package:fl_clash/common/panel_client.dart';
 import 'package:fl_clash/features/form/form.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/providers/panel.dart';
 import 'package:fl_clash/providers/panel_admin.dart';
 import 'package:fl_clash/views/profiles/panel/common.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -309,6 +310,7 @@ enum _Field {
   soKeepAliveIdle,
   soKeepAliveInterval,
   soCongestion,
+  soSendRtt,
 }
 
 /// The row a refused save names, by the request field the panel blames.
@@ -333,6 +335,7 @@ _Field? _fieldOf(String field) {
     'sockopt.keepAliveIdle' => _Field.soKeepAliveIdle,
     'sockopt.keepAliveInterval' => _Field.soKeepAliveInterval,
     'sockopt.congestion' => _Field.soCongestion,
+    'sockopt.sendRtt' => _Field.soSendRtt,
     _ => null,
   };
 }
@@ -381,6 +384,7 @@ class _PanelExitFormState extends ConsumerState<PanelExitForm> {
   late String _frDomainStrategy;
   late String _soCongestion;
   late bool _soFastOpen;
+  late bool _soSendRtt;
   bool _wgRemovePsk = false;
   final _touched = <_Block>{};
   ({String link, PanelExitPreview preview})? _preview;
@@ -433,6 +437,7 @@ class _PanelExitFormState extends ConsumerState<PanelExitForm> {
     _frDomainStrategy = freedom?.domainStrategy ?? '';
     _soCongestion = sockopt.congestion;
     _soFastOpen = sockopt.tcpFastOpen;
+    _soSendRtt = _hadSendRtt;
   }
 
   @override
@@ -478,15 +483,20 @@ class _PanelExitFormState extends ConsumerState<PanelExitForm> {
     _ => null,
   };
 
+  PanelExitSummary? get _linkSummary =>
+      _currentPreview?.summary ??
+      (_savedKind == _ExitKind.link ? widget.exit?.summary : null);
+
   bool get _tcpTunable => switch (_kind) {
     _ExitKind.wireguard => false,
     _ExitKind.freedom => true,
-    _ExitKind.link =>
-      (_currentPreview?.summary ??
-                  (_savedKind == _ExitKind.link ? widget.exit?.summary : null))
-              ?.udp !=
-          true,
+    _ExitKind.link => _linkSummary?.udp != true,
   };
+
+  bool get _takesRtt =>
+      _kind == _ExitKind.link && (_linkSummary?.takesRtt ?? false);
+
+  bool get _hadSendRtt => widget.exit?.sockopt.sendRtt ?? false;
 
   void _edited([_Block? block]) {
     if (block != null) {
@@ -643,6 +653,9 @@ class _PanelExitFormState extends ConsumerState<PanelExitForm> {
               keepAliveIdle: number(_soKeepAliveIdle),
               keepAliveInterval: number(_soKeepAliveInterval),
               congestion: _soCongestion,
+              sendRtt: _takesRtt && _soSendRtt != _hadSendRtt
+                  ? _soSendRtt
+                  : null,
             )
           : null,
     );
@@ -707,11 +720,19 @@ class _PanelExitFormState extends ConsumerState<PanelExitForm> {
     final appLocalizations = context.appLocalizations;
     final admin = ref.read(panelAdminProvider.notifier);
     final exit = widget.exit;
-    final input = _input();
     setState(() {
       _saving = true;
       _serverError = null;
     });
+    final link = _link.text.trim();
+    if (_kind == _ExitKind.link && link.isNotEmpty && _currentPreview == null) {
+      _parseTimer?.cancel();
+      await _parse(link);
+      if (!mounted) {
+        return;
+      }
+    }
+    final input = _input();
     var applied = false;
     final error = await panelFormChange(() async {
       if (exit == null) {
@@ -831,9 +852,11 @@ class _PanelExitFormState extends ConsumerState<PanelExitForm> {
     required String title,
     required bool value,
     required ValueChanged<bool> onChanged,
+    bool invalid = false,
   }) {
     return FormRow(
       title: title,
+      invalid: invalid,
       onPressed: () => onChanged(!value),
       trailing: Switch(
         value: value,
@@ -1073,6 +1096,38 @@ class _PanelExitFormState extends ConsumerState<PanelExitForm> {
     ];
   }
 
+  List<Widget> _rttSections(AppLocalizations l, _Field? invalid) {
+    final overview = ref.watch(panelOverviewProvider(widget.serverId)).value;
+    final engine = overview?.engine;
+    final known = switch (widget.exit) {
+      final exit? => exit.sockopt.sendRtt != null,
+      null => engine?.rtt != null,
+    };
+    if (!known) {
+      return const [];
+    }
+    final trouble = _soSendRtt ? panelExitRttTrouble(l, engine) : null;
+    return [
+      generateSection(
+        footer: l.panelExitSendRttHelp,
+        items: [
+          _switchRow(
+            title: l.panelExitSendRtt,
+            invalid: invalid == _Field.soSendRtt,
+            value: _soSendRtt,
+            onChanged: (value) {
+              setState(() {
+                _soSendRtt = value;
+              });
+              _edited(_Block.sockopt);
+            },
+          ),
+          if (trouble != null) panelSectionWarning(context, trouble),
+        ],
+      ),
+    ];
+  }
+
   Widget _tcpSection(AppLocalizations l, _Field? invalid) {
     return generateSection(
       title: l.panelExitTcpTitle,
@@ -1169,6 +1224,7 @@ class _PanelExitFormState extends ConsumerState<PanelExitForm> {
           _ExitKind.wireguard => _wireGuardSections(appLocalizations, invalid),
           _ExitKind.freedom => _freedomSections(appLocalizations, invalid),
         },
+        if (_takesRtt) ..._rttSections(appLocalizations, invalid),
         if (_tcpTunable) _tcpSection(appLocalizations, invalid),
         generateSection(
           footer: appLocalizations.panelExitNameHelp,

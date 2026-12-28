@@ -215,6 +215,16 @@ class PanelLineItem extends ConsumerWidget {
             ),
           );
     final rule = '${line.port}/${line.network}';
+    final rttTrouble = line.enabled && line.shadowsocks?.matchRtt == true
+        ? panelLineRttTrouble(
+            appLocalizations,
+            ref.watch(
+              panelOverviewProvider(
+                server.id,
+              ).select((value) => value.value?.engine),
+            ),
+          )
+        : null;
     return [
       if (forward != null)
         Text(
@@ -242,6 +252,8 @@ class PanelLineItem extends ConsumerWidget {
         Text(appLocalizations.panelLineFirewallClosed(rule), style: warning)
       else if (line.enabled && line.firewall == 'unknown')
         Text(appLocalizations.panelLineFirewallUnknown(rule), style: warning),
+      if (rttTrouble != null)
+        Text(appLocalizations.panelLineRttTrouble(rttTrouble), style: warning),
     ];
   }
 

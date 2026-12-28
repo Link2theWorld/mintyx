@@ -100,6 +100,7 @@ _PanelSockopt _$PanelSockoptFromJson(Map<String, dynamic> json) =>
       keepAliveIdle: (json['keepAliveIdle'] as num?)?.toInt() ?? 0,
       keepAliveInterval: (json['keepAliveInterval'] as num?)?.toInt() ?? 0,
       congestion: json['congestion'] as String? ?? '',
+      sendRtt: json['sendRtt'] as bool?,
     );
 
 Map<String, dynamic> _$PanelSockoptToJson(_PanelSockopt instance) =>
@@ -108,6 +109,7 @@ Map<String, dynamic> _$PanelSockoptToJson(_PanelSockopt instance) =>
       'keepAliveIdle': instance.keepAliveIdle,
       'keepAliveInterval': instance.keepAliveInterval,
       'congestion': instance.congestion,
+      'sendRtt': ?instance.sendRtt,
     };
 
 _PanelExit _$PanelExitFromJson(Map<String, dynamic> json) => _PanelExit(

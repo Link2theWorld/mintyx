@@ -1169,7 +1169,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get disclaimerProhibitedContent =>
-      '본 소프트웨어는 개인이 자신의 기기에서 개인 정보를 보호하기 위한 것입니다. 다음 용도는 모두 금지합니다.\n• 중국 본토에서의 사용.\n• 사기, 도박, 자금 세탁, 불법 정보 유포 및 그 밖에 현지 법률을 위반하는 활동.\n• 계정 대량 등록, 계정 육성이나 비축, 계정 풀 운영.\n• 계정의 매매, 대여, 공유 또는 API 재판매나 중계.\n• 서비스의 차단이나 악용 방지 조치 회피. 차단된 뒤 계정이나 IP 주소를 바꿔 계속 사용하는 것을 포함합니다.\n• 트래픽 조작, 허위 주문, 혜택 부정 수급, 크리덴셜 스터핑, 악의적인 스크래핑 등 자동화된 악용.\n\n개발자는 이러한 용도에 어떠한 도움도 제공하지 않습니다. 본 소프트웨어를 이렇게 사용하는 사람이 모든 법적 책임을 지며, 개발자는 이와 무관합니다.';
+      '본 소프트웨어는 개인이 자신의 기기에서 개인 정보를 보호하기 위한 것입니다. 다음 용도는 모두 금지합니다.\n• 중국 본토에서의 사용.\n• 사기, 도박, 자금 세탁, 불법 정보 유포 및 그 밖에 현지 법률을 위반하는 활동.\n• 계정 대량 등록, 계정 육성이나 비축, 계정 풀 운영.\n• AI 모델 증류. 모델의 답변을 대량으로 수집해 다른 모델을 학습시키는 것을 포함합니다.\n• 계정의 매매, 대여, 공유 또는 API 재판매나 중계.\n• 서비스의 차단이나 악용 방지 조치 회피. 차단된 뒤 계정이나 IP 주소를 바꿔 계속 사용하는 것을 포함합니다.\n• 트래픽 조작, 허위 주문, 혜택 부정 수급, 크리덴셜 스터핑, 악의적인 스크래핑 등 자동화된 악용.\n\n개발자는 이러한 용도에 어떠한 도움도 제공하지 않습니다. 본 소프트웨어를 이렇게 사용하는 사람이 모든 법적 책임을 지며, 개발자는 이와 무관합니다.';
 
   @override
   String get disclaimerResponsibilityTitle => '사용자의 책임';
@@ -5006,6 +5006,14 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String get panelOverviewRttOn => '작동 중';
+
+  @override
+  String panelOverviewRttConnections(int count) {
+    return '지금까지 연결 $count개를 맞춤';
+  }
+
+  @override
   String get panelOverviewSshPassword => 'SSH가 비밀번호 로그인을 허용함';
 
   @override
@@ -5185,6 +5193,30 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get panelNoCaddy =>
       '이 서버에는 Naive 라인에 필요한 Caddy가 없습니다. 배포 프로그램을 다시 실행하면 설치됩니다.';
+
+  @override
+  String get panelRttNoXray =>
+      '이 서버의 Xray는 아직 지원하지 않아 켜도 효과가 없습니다. “서버 구성 요소 업그레이드”를 실행하면 지원하는 것으로 바뀝니다.';
+
+  @override
+  String get panelRttNoCaddy =>
+      '이 서버의 Caddy는 아직 지원하지 않아 Naive 라인으로 들어온 방문자는 빠집니다. “서버 구성 요소 업그레이드”를 실행하면 지원하는 것으로 바뀝니다.';
+
+  @override
+  String get panelRttUnsupported =>
+      '서버의 시스템이 너무 오래되었습니다. Linux 커널 6.1 이상이 필요합니다(Debian 12부터 해당합니다). 웹사이트에는 여전히 이 서버의 지연 시간이 보입니다.';
+
+  @override
+  String get panelRttInterface =>
+      '이 서버에서 일부 웹사이트로 가는 경로가 이더넷이 아닌 인터페이스(예: IPv6용 터널)를 지납니다. 그런 웹사이트에는 여전히 이 서버의 지연 시간이 보입니다.';
+
+  @override
+  String get panelRttConflict =>
+      '이 서버의 네트워크 인터페이스를 관리하는 다른 프로그램(예: 속도 제한)이 막고 있거나, 웹사이트의 응답이 다른 인터페이스로 들어옵니다. 웹사이트에는 여전히 이 서버의 지연 시간이 보입니다.';
+
+  @override
+  String get panelRttRefused =>
+      '서버의 커널이 받아들이지 않았습니다(컨테이너형 VPS에서 흔합니다). 웹사이트에는 여전히 이 서버의 지연 시간이 보입니다.';
 
   @override
   String get panelCertNoAddress =>
@@ -5560,6 +5592,13 @@ class AppLocalizationsKo extends AppLocalizations {
       '이 IP 주소나 대역(예: 203.0.113.0/24)만 포트를 쓸 수 있습니다. 한 줄에 하나씩 또는 쉼표로 구분해 최대 64개까지이며, 그 밖의 주소는 바로 끊어집니다. 비워 두면 누구나 쓸 수 있습니다.';
 
   @override
+  String get panelLineMatchRtt => '웹사이트에 방문자의 실제 지연 시간 보여 주기';
+
+  @override
+  String get panelLineMatchRttHelp =>
+      '방문자가 중계 서버를 거쳐 들어올 때 씁니다. 끄면 웹사이트가 재는 TCP 지연 시간은 이 서버의 것이어서 몇 밀리초뿐인데 TLS 지연 시간은 방문자의 것이라, 둘을 비교하면 프록시임이 드러납니다. 켜면 둘이 일치합니다. 중계 서버에서 이 라인으로 연결하는 출구에도 “방문자까지의 거리 알려 주기”를 켜야 합니다. 대신 새로 연결할 때마다 왕복이 한 번 늘어나고 업로드도 처음에는 조금 느려지며, 방문자가 웹사이트에 직접 연결할 때와 같습니다.';
+
+  @override
   String get panelLineCoverCdn =>
       '위장 사이트가 CDN 뒤에 있습니다. CDN 응답 헤더를 제거했으므로 이 라인이 사이트를 중계한다는 것이 드러나지 않습니다.';
 
@@ -5591,6 +5630,11 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String panelLineFirewallUnknown(String rule) {
     return '패널이 아는 방화벽을 찾지 못해 $rule을(를) 열지 않았습니다. 서버에 방화벽이 있다면 직접 여세요.';
+  }
+
+  @override
+  String panelLineRttTrouble(String why) {
+    return '“웹사이트에 방문자의 실제 지연 시간 보여 주기”가 적용되지 않았거나 일부 웹사이트에는 적용되지 않았습니다. $why';
   }
 
   @override
@@ -6366,6 +6410,13 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get panelExitTcpKeepAliveHelp =>
       '킵얼라이브: 연결이 얼마나 유휴 상태이면 보내기 시작하고, 그 뒤 얼마 간격으로 보낼지 정합니다. 비워 두면 시스템 설정을 씁니다.';
+
+  @override
+  String get panelExitSendRtt => '방문자까지의 거리 알려 주기';
+
+  @override
+  String get panelExitSendRttHelp =>
+      '출구가 자신의 서버이고, 이 서버가 직접 연결하며, 방문자가 거기서 웹사이트로 나갈 때만 작동합니다. 그 서버의 라인에도 “웹사이트에 방문자의 실제 지연 시간 보여 주기”를 켜야 합니다. REALITY와 Naive 라인으로 들어온 방문자에게만 적용되고, 다른 라인의 방문자는 그대로입니다.';
 
   @override
   String get panelExitRoutingLive => '라인 트래픽이 지나가는 중';
@@ -10585,6 +10636,58 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get fingerprintRootUnplacedTip => '어느 나라의 것인지 알 수 없습니다.';
+
+  @override
+  String get realLatency => '실제 지연 시간';
+
+  @override
+  String get realLatencyHelp =>
+      '서버 두 대를 거치면 웹사이트가 재는 TCP 지연 시간은 마지막 서버의 것이어서 몇 밀리초뿐인데 TLS 지연 시간은 내 것이라, 둘을 비교하면 프록시임이 드러납니다. 켜면 둘이 일치합니다.';
+
+  @override
+  String get realLatencyPrice =>
+      '대신 새로 연결할 때마다 왕복이 한 번 늘어나고 업로드도 처음에는 조금 느려지며, 웹사이트에 직접 연결할 때와 같습니다.';
+
+  @override
+  String get realLatencyOn => 'TCP와 TLS 지연 시간이 일치합니다';
+
+  @override
+  String get realLatencyOff => '꺼짐: TCP와 TLS 지연 시간이 다릅니다';
+
+  @override
+  String get realLatencyHalf => '둘 중 한쪽에만 켜져 있습니다';
+
+  @override
+  String get realLatencyPartly => '일부 서버에만 켜져 있습니다';
+
+  @override
+  String get realLatencyTrouble => '켜져 있지만 완전히 작동하지는 않습니다';
+
+  @override
+  String get realLatencyOutdated => '먼저 서버를 업그레이드해야 합니다';
+
+  @override
+  String realLatencyUnpaired(Object servers) {
+    return '먼저 추가할 서버: $servers';
+  }
+
+  @override
+  String realLatencyChanging(Object server) {
+    return '$server 변경 중…';
+  }
+
+  @override
+  String realLatencyMessage(Object servers) {
+    return '서버를 하나씩 차례로 변경합니다: $servers. 서버마다 연결이 몇 초간 끊깁니다.';
+  }
+
+  @override
+  String realLatencyUnread(Object servers) {
+    return '응답 없음: $servers';
+  }
+
+  @override
+  String get realLatencyFailed => '일부는 변경하지 못했습니다';
 
   @override
   String get aiTalks => '진행 중인 대화';

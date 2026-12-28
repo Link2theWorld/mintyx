@@ -111,6 +111,30 @@ Map<String, dynamic> _$PanelProcessToJson(_PanelProcess instance) =>
       'binaryFound': instance.binaryFound,
     };
 
+_PanelRtt _$PanelRttFromJson(Map<String, dynamic> json) => _PanelRtt(
+  xray: json['xray'] as bool? ?? false,
+  caddy: json['caddy'] as bool? ?? false,
+  wanted: json['wanted'] as bool? ?? false,
+  interfaces:
+      (json['interfaces'] as List<dynamic>?)
+          ?.map((e) => e as String)
+          .toList() ??
+      const [],
+  problem: json['problem'] as String? ?? '',
+  detail: json['detail'] as String? ?? '',
+  connections: (json['connections'] as num?)?.toInt() ?? 0,
+);
+
+Map<String, dynamic> _$PanelRttToJson(_PanelRtt instance) => <String, dynamic>{
+  'xray': instance.xray,
+  'caddy': instance.caddy,
+  'wanted': instance.wanted,
+  'interfaces': instance.interfaces,
+  'problem': instance.problem,
+  'detail': instance.detail,
+  'connections': instance.connections,
+};
+
 _PanelEngine _$PanelEngineFromJson(Map<String, dynamic> json) => _PanelEngine(
   running: json['running'] as bool? ?? false,
   binaryFound: json['binaryFound'] as bool? ?? false,
@@ -125,6 +149,9 @@ _PanelEngine _$PanelEngineFromJson(Map<String, dynamic> json) => _PanelEngine(
   naive: json['naive'] == null
       ? null
       : PanelProcess.fromJson(json['naive'] as Map<String, dynamic>),
+  rtt: json['rtt'] == null
+      ? null
+      : PanelRtt.fromJson(json['rtt'] as Map<String, dynamic>),
 );
 
 Map<String, dynamic> _$PanelEngineToJson(_PanelEngine instance) =>
@@ -138,6 +165,7 @@ Map<String, dynamic> _$PanelEngineToJson(_PanelEngine instance) =>
       'pid': instance.pid,
       'lastExit': instance.lastExit,
       'naive': instance.naive,
+      'rtt': instance.rtt,
     };
 
 _PanelReality _$PanelRealityFromJson(Map<String, dynamic> json) =>
@@ -246,6 +274,18 @@ Map<String, dynamic> _$PanelForwardToJson(_PanelForward instance) =>
       'sources': instance.sources,
     };
 
+_PanelShadowsocks _$PanelShadowsocksFromJson(Map<String, dynamic> json) =>
+    _PanelShadowsocks(
+      method: json['method'] as String? ?? '',
+      matchRtt: json['matchRtt'] as bool?,
+    );
+
+Map<String, dynamic> _$PanelShadowsocksToJson(_PanelShadowsocks instance) =>
+    <String, dynamic>{
+      'method': instance.method,
+      'matchRtt': ?instance.matchRtt,
+    };
+
 _PanelLine _$PanelLineFromJson(Map<String, dynamic> json) => _PanelLine(
   id: (json['id'] as num).toInt(),
   name: json['name'] as String? ?? '',
@@ -274,6 +314,9 @@ _PanelLine _$PanelLineFromJson(Map<String, dynamic> json) => _PanelLine(
   forward: json['forward'] == null
       ? null
       : PanelForward.fromJson(json['forward'] as Map<String, dynamic>),
+  shadowsocks: json['shadowsocks'] == null
+      ? null
+      : PanelShadowsocks.fromJson(json['shadowsocks'] as Map<String, dynamic>),
 );
 
 Map<String, dynamic> _$PanelLineToJson(_PanelLine instance) =>
@@ -293,6 +336,7 @@ Map<String, dynamic> _$PanelLineToJson(_PanelLine instance) =>
       'hysteria2': instance.hysteria2,
       'naive': instance.naive,
       'forward': instance.forward,
+      'shadowsocks': instance.shadowsocks,
     };
 
 _PanelLineInput _$PanelLineInputFromJson(Map<String, dynamic> json) =>
@@ -318,6 +362,11 @@ _PanelLineInput _$PanelLineInputFromJson(Map<String, dynamic> json) =>
       forward: json['forward'] == null
           ? null
           : PanelForward.fromJson(json['forward'] as Map<String, dynamic>),
+      shadowsocks: json['shadowsocks'] == null
+          ? null
+          : PanelShadowsocks.fromJson(
+              json['shadowsocks'] as Map<String, dynamic>,
+            ),
     );
 
 Map<String, dynamic> _$PanelLineInputToJson(_PanelLineInput instance) =>
@@ -333,6 +382,7 @@ Map<String, dynamic> _$PanelLineInputToJson(_PanelLineInput instance) =>
       'hysteria2': ?instance.hysteria2?.toJson(),
       'naive': ?instance.naive?.toJson(),
       'forward': ?instance.forward?.toJson(),
+      'shadowsocks': ?instance.shadowsocks?.toJson(),
     };
 
 _PanelVisitor _$PanelVisitorFromJson(Map<String, dynamic> json) =>

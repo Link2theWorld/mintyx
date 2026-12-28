@@ -1220,7 +1220,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get disclaimerProhibitedContent =>
-      'Le Logiciel est conçu pour les particuliers qui protègent leur vie privée sur leurs propres appareils. Les usages suivants sont interdits :\n• Toute utilisation en Chine continentale.\n• La fraude, les jeux d’argent, le blanchiment d’argent, la diffusion de contenus illégaux et toute autre activité contraire à la loi du lieu où vous êtes.\n• L’inscription massive, l’élevage ou le stockage de comptes, ou l’exploitation de réserves de comptes.\n• L’achat, la vente, la location ou le partage de comptes, ou la revente ou le relais d’accès à des API.\n• Le contournement des blocages ou des mesures anti-abus d’un service, y compris revenir avec un autre compte ou une autre adresse IP après un bannissement.\n• Le faux trafic, les fausses commandes, l’abus de promotions, le bourrage d’identifiants, l’extraction abusive de données et tout autre abus automatisé.\n\nLes développeurs n’apportent aucune aide à ces usages. Quiconque utilise le Logiciel de cette manière en assume l’entière responsabilité juridique ; les développeurs n’y sont pour rien.';
+      'Le Logiciel est conçu pour les particuliers qui protègent leur vie privée sur leurs propres appareils. Les usages suivants sont interdits :\n• Toute utilisation en Chine continentale.\n• La fraude, les jeux d’argent, le blanchiment d’argent, la diffusion de contenus illégaux et toute autre activité contraire à la loi du lieu où vous êtes.\n• L’inscription massive, l’élevage ou le stockage de comptes, ou l’exploitation de réserves de comptes.\n• La distillation de modèles d’IA, y compris la collecte en masse des réponses d’un modèle pour en entraîner un autre.\n• L’achat, la vente, la location ou le partage de comptes, ou la revente ou le relais d’accès à des API.\n• Le contournement des blocages ou des mesures anti-abus d’un service, y compris revenir avec un autre compte ou une autre adresse IP après un bannissement.\n• Le faux trafic, les fausses commandes, l’abus de promotions, le bourrage d’identifiants, l’extraction abusive de données et tout autre abus automatisé.\n\nLes développeurs n’apportent aucune aide à ces usages. Quiconque utilise le Logiciel de cette manière en assume l’entière responsabilité juridique ; les développeurs n’y sont pour rien.';
 
   @override
   String get disclaimerResponsibilityTitle => 'Votre responsabilité';
@@ -5327,6 +5327,20 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get panelOverviewRttOn => 'Fonctionne';
+
+  @override
+  String panelOverviewRttConnections(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count connexions ajustées',
+      one: '1 connexion ajustée',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get panelOverviewSshPassword =>
       'Le SSH accepte les connexions par mot de passe';
 
@@ -5529,6 +5543,30 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get panelNoCaddy =>
       'Ce serveur n’a pas le Caddy dont les lignes Naive ont besoin. Relancez l’outil de déploiement pour l’installer.';
+
+  @override
+  String get panelRttNoXray =>
+      'Le Xray de ce serveur ne sait pas encore le faire, l’option n’a donc aucun effet. Lancez « Mettre à jour les composants du serveur » pour en installer un qui sait le faire.';
+
+  @override
+  String get panelRttNoCaddy =>
+      'Le Caddy de ce serveur ne sait pas encore le faire : les visiteurs qui arrivent par les lignes Naive sont laissés de côté. Lancez « Mettre à jour les composants du serveur » pour en installer un qui sait le faire.';
+
+  @override
+  String get panelRttUnsupported =>
+      'Le système de ce serveur est trop ancien : il faut Linux 6.1 ou plus récent (Debian 12 l’a). Les sites voient toujours la latence de ce serveur.';
+
+  @override
+  String get panelRttInterface =>
+      'Certains sites sont joints par autre chose qu’une interface Ethernet, un tunnel pour IPv6 par exemple. Ceux-là voient toujours la latence de ce serveur.';
+
+  @override
+  String get panelRttConflict =>
+      'Un autre programme qui gère l’interface réseau de ce serveur, un limiteur de débit par exemple, l’en empêche, ou les réponses des sites arrivent par une autre interface. Les sites voient toujours la latence de ce serveur.';
+
+  @override
+  String get panelRttRefused =>
+      'Le noyau l’a refusé, comme souvent sur les VPS en conteneur. Les sites voient toujours la latence de ce serveur.';
 
   @override
   String get panelCertNoAddress =>
@@ -5912,6 +5950,13 @@ class AppLocalizationsFr extends AppLocalizations {
       'Seules ces adresses IP ou plages, comme 203.0.113.0/24, peuvent utiliser le port, jusqu’à 64, une par ligne ou séparées par des virgules ; les autres sont coupées. Laissez vide pour ouvrir le port à tous.';
 
   @override
+  String get panelLineMatchRtt => 'Montrer aux sites la latence réelle';
+
+  @override
+  String get panelLineMatchRttHelp =>
+      'Pour les visiteurs qui passent par un relais. Option désactivée, la latence TCP que mesure un site est celle de ce serveur, quelques millisecondes, alors que la latence TLS est celle du visiteur ; comparer les deux trahit un proxy. Option activée, elles concordent. Sur le relais, la sortie vers cette ligne doit aussi avoir « Lui dire la distance des visiteurs » activé. Le prix est un aller-retour de plus à chaque nouvelle connexion et des envois un peu plus lents au début, comme si le visiteur se connectait directement au site.';
+
+  @override
   String get panelLineCoverCdn =>
       'Le site de couverture est derrière un CDN. Ses en-têtes CDN sont retirés, pour que la ligne ne trahisse pas qu’elle relaie le site.';
 
@@ -5943,6 +5988,11 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String panelLineFirewallUnknown(String rule) {
     return 'Le panneau n’a trouvé aucun pare-feu qu’il connaît et n’a donc pas ouvert $rule. Si le serveur a un pare-feu, ouvrez-le vous-même.';
+  }
+
+  @override
+  String panelLineRttTrouble(String why) {
+    return '« Montrer aux sites la latence réelle » n’a aucun effet, ou pas pour tous les sites. $why';
   }
 
   @override
@@ -6750,6 +6800,13 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get panelExitTcpKeepAliveHelp =>
       'Keepalive : après combien de temps d’inactivité d’une connexion les envois commencent, puis à quel intervalle ils se répètent. Vide, le réglage du système est utilisé.';
+
+  @override
+  String get panelExitSendRtt => 'Lui dire la distance des visiteurs';
+
+  @override
+  String get panelExitSendRttHelp =>
+      'Ne fonctionne que si c’est un serveur à vous, que ce serveur-ci s’y connecte directement et que les visiteurs repartent de là vers les sites. Sa ligne doit aussi avoir « Montrer aux sites la latence réelle » activé. Cela vaut pour les visiteurs qui arrivent par les lignes REALITY et Naive ; pour ceux des autres lignes, rien ne change.';
 
   @override
   String get panelExitRoutingLive => 'Le trafic des lignes y passe';
@@ -11244,6 +11301,58 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get fingerprintRootUnplacedTip =>
       'Rien n’indique de quel pays il vient.';
+
+  @override
+  String get realLatency => 'Latence réelle';
+
+  @override
+  String get realLatencyHelp =>
+      'Quand vous passez par deux serveurs, la latence TCP que mesure un site est celle du dernier, quelques millisecondes, alors que la latence TLS est la vôtre ; comparer les deux trahit un proxy. Une fois l’option activée, elles concordent.';
+
+  @override
+  String get realLatencyPrice =>
+      'Le prix est un aller-retour de plus à chaque nouvelle connexion et des envois un peu plus lents au début, comme si vous vous connectiez directement au site.';
+
+  @override
+  String get realLatencyOn => 'Les latences TCP et TLS concordent';
+
+  @override
+  String get realLatencyOff => 'Désactivé : les latences TCP et TLS diffèrent';
+
+  @override
+  String get realLatencyHalf => 'Activé sur un seul des deux';
+
+  @override
+  String get realLatencyPartly => 'Activé sur certains serveurs seulement';
+
+  @override
+  String get realLatencyTrouble => 'Activé, mais ne fonctionne pas entièrement';
+
+  @override
+  String get realLatencyOutdated => 'Le serveur doit d’abord être mis à jour';
+
+  @override
+  String realLatencyUnpaired(Object servers) {
+    return 'Ajoutez d’abord $servers';
+  }
+
+  @override
+  String realLatencyChanging(Object server) {
+    return 'Modification de $server…';
+  }
+
+  @override
+  String realLatencyMessage(Object servers) {
+    return 'Les serveurs seront modifiés l’un après l’autre : $servers. Chacun coupe ses connexions pendant quelques secondes.';
+  }
+
+  @override
+  String realLatencyUnread(Object servers) {
+    return 'Sans réponse : $servers';
+  }
+
+  @override
+  String get realLatencyFailed => 'Tout n’a pas été modifié';
 
   @override
   String get aiTalks => 'En cours';

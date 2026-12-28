@@ -96,6 +96,64 @@ void main() {
     expect(stopped.version, isEmpty);
   });
 
+  test('PanelEngine reads how it matches round trips, also a trouble it does '
+      'not know; an older panel says nothing of it', () {
+    final engine = PanelEngine.fromJson(
+      _json('''
+        {"running": true, "binaryFound": true,
+         "rtt": {"xray": true, "caddy": false, "wanted": true,
+                 "interfaces": ["eth0"], "problem": "newer",
+                 "detail": "tc: busy", "connections": 12}}
+      '''),
+    );
+    expect(
+      engine.rtt,
+      const PanelRtt(
+        xray: true,
+        wanted: true,
+        interfaces: ['eth0'],
+        problem: 'newer',
+        detail: 'tc: busy',
+        connections: 12,
+      ),
+    );
+    expect(PanelEngine.fromJson(_json('{"running": true}')).rtt, isNull);
+  });
+
+  test('a Shadowsocks line goes back with its method, and with matchRtt only '
+      'to a panel that has it', () {
+    for (final block in [
+      {'method': '2022-blake3-aes-256-gcm', 'matchRtt': true},
+      {'method': '2022-blake3-aes-256-gcm'},
+    ]) {
+      final line = PanelLine.fromJson({
+        'id': 4,
+        'name': 'Last hop',
+        'protocol': 'shadowsocks',
+        'port': 8388,
+        'shadowsocks': block,
+      });
+      expect(line.shadowsocks?.matchRtt, block['matchRtt']);
+      expect(line.toInput().toJson()['shadowsocks'], block);
+    }
+  });
+
+  test('PanelSockopt sends sendRtt only when it has one', () {
+    const options = {
+      'tcpFastOpen': false,
+      'keepAliveIdle': 30,
+      'keepAliveInterval': 0,
+      'congestion': 'bbr',
+    };
+    for (final sockopt in [
+      options,
+      {...options, 'sendRtt': false},
+    ]) {
+      expect(PanelSockopt.fromJson(sockopt).sendRtt, sockopt['sendRtt']);
+      expect(PanelSockopt.fromJson(sockopt).toJson(), sockopt);
+    }
+  });
+
   test('PanelLine reads a line from GET /api/lines', () {
     final line = PanelLine.fromJson(
       _json('''

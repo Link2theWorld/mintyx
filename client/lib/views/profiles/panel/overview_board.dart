@@ -117,6 +117,23 @@ String? _memoryReading(
   );
 }
 
+/// Null while no line asks for `matchRtt`, or when its trouble says it all.
+String? _rttReading(AppLocalizations appLocalizations, PanelEngine engine) {
+  final rtt = engine.rtt;
+  if (rtt == null || !rtt.wanted) {
+    return null;
+  }
+  final reading = [
+    if (panelLineRttTrouble(appLocalizations, engine) == null)
+      appLocalizations.panelOverviewRttOn,
+    if (rtt.interfaces.isNotEmpty) ...[
+      ...rtt.interfaces,
+      appLocalizations.panelOverviewRttConnections(rtt.connections),
+    ],
+  ].join(' · ');
+  return reading.isEmpty ? null : reading;
+}
+
 /// The panel's own reason, unless it only says the pairing is gone, which
 /// "needs pairing again" already does.
 String? _pairingCause(AppLocalizations appLocalizations, Object error) =>
@@ -385,6 +402,10 @@ class _PanelOverviewBoardState extends ConsumerState<PanelOverviewBoard>
     required PanelReachStatus? reach,
   }) {
     final caddy = engine.naive;
+    final rtt = engine.rtt;
+    final rttTrouble = rtt != null && rtt.wanted
+        ? panelLineRttTrouble(appLocalizations, engine)
+        : null;
     final issues = <_Issue>[
       ..._repair(appLocalizations, server, error),
       if (!engine.running)
@@ -422,6 +443,16 @@ class _PanelOverviewBoardState extends ConsumerState<PanelOverviewBoard>
           level: _caddyLevel(lines),
           title: appLocalizations.panelOverviewCaddyMissing,
           detail: appLocalizations.panelNoCaddy,
+          fix: null,
+        ),
+      if (rtt != null && rttTrouble != null)
+        (
+          level: _Level.warn,
+          title: appLocalizations.panelLineMatchRtt,
+          detail: [
+            rttTrouble,
+            if (rtt.detail.isNotEmpty) rtt.detail,
+          ].join('\n'),
           fix: null,
         ),
       if (sshPasswordLogin)
@@ -485,6 +516,12 @@ class _PanelOverviewBoardState extends ConsumerState<PanelOverviewBoard>
           color: caddy.binaryFound
               ? null
               : _caddyLevel(lines).colorOf(colorScheme),
+        ),
+      if (_rttReading(appLocalizations, engine) case final reading?)
+        (
+          label: appLocalizations.panelLineMatchRtt,
+          value: reading,
+          color: null,
         ),
       // A panel too old to report on its host leaves the uptime out.
       if (health != null || !host.hasValue)

@@ -91,6 +91,22 @@ abstract class PanelProcess with _$PanelProcess {
 }
 
 @freezed
+abstract class PanelRtt with _$PanelRtt {
+  const factory PanelRtt({
+    @Default(false) bool xray,
+    @Default(false) bool caddy,
+    @Default(false) bool wanted,
+    @Default([]) List<String> interfaces,
+    @Default('') String problem,
+    @Default('') String detail,
+    @Default(0) int connections,
+  }) = _PanelRtt;
+
+  factory PanelRtt.fromJson(Map<String, Object?> json) =>
+      _$PanelRttFromJson(json);
+}
+
+@freezed
 abstract class PanelEngine with _$PanelEngine {
   const factory PanelEngine({
     @Default(false) bool running,
@@ -102,6 +118,7 @@ abstract class PanelEngine with _$PanelEngine {
     @Default(0) int pid,
     @Default('') String lastExit,
     PanelProcess? naive,
+    PanelRtt? rtt,
   }) = _PanelEngine;
 
   factory PanelEngine.fromJson(Map<String, Object?> json) =>
@@ -118,6 +135,7 @@ abstract final class PanelProtocols {
   static const hysteria2 = 'hysteria2';
   static const naive = 'naive';
   static const forward = 'forward';
+  static const shadowsocks = 'shadowsocks';
 
   static const all = [reality, xhttp, hysteria2, naive, forward];
 }
@@ -202,6 +220,18 @@ abstract class PanelForward with _$PanelForward {
       _$PanelForwardFromJson(json);
 }
 
+/// [matchRtt] is null from a panel that cannot, and then left out of a save.
+@freezed
+abstract class PanelShadowsocks with _$PanelShadowsocks {
+  const factory PanelShadowsocks({
+    @Default('') String method,
+    @JsonKey(includeIfNull: false) bool? matchRtt,
+  }) = _PanelShadowsocks;
+
+  factory PanelShadowsocks.fromJson(Map<String, Object?> json) =>
+      _$PanelShadowsocksFromJson(json);
+}
+
 /// [exitId] is read-only, null for straight out. [firewall] is `open`,
 /// `closed`, `unknown` or "" when the panel left it out.
 @freezed
@@ -222,6 +252,7 @@ abstract class PanelLine with _$PanelLine {
     PanelHysteria2? hysteria2,
     PanelNaive? naive,
     PanelForward? forward,
+    PanelShadowsocks? shadowsocks,
   }) = _PanelLine;
 
   factory PanelLine.fromJson(Map<String, Object?> json) =>
@@ -243,6 +274,7 @@ abstract class PanelLineInput with _$PanelLineInput {
     @JsonKey(includeIfNull: false) PanelHysteria2? hysteria2,
     @JsonKey(includeIfNull: false) PanelNaive? naive,
     @JsonKey(includeIfNull: false) PanelForward? forward,
+    @JsonKey(includeIfNull: false) PanelShadowsocks? shadowsocks,
   }) = _PanelLineInput;
 
   factory PanelLineInput.fromJson(Map<String, Object?> json) =>
@@ -264,6 +296,7 @@ extension PanelLineInputExt on PanelLineInput {
         ? naive?.copyWith(frontLineId: null)
         : null,
     forward: protocol == PanelProtocols.forward ? forward : null,
+    shadowsocks: protocol == PanelProtocols.shadowsocks ? shadowsocks : null,
   );
 }
 
@@ -288,6 +321,7 @@ extension PanelLineExt on PanelLine {
     hysteria2: hysteria2,
     naive: naive,
     forward: forward,
+    shadowsocks: shadowsocks,
   ).onlyOwnBlock;
 }
 

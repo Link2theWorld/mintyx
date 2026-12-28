@@ -40,6 +40,11 @@ pinned() {
   tr -d '\r' <"$source_file" | awk -v key="$1" '$1 == key { print $2, $3 }'
 }
 
+# The domains the script drops from the geosite: `exclude <domain>` lines, kept across pins.
+excluded() {
+  tr -d '\r' <"$source_file" | awk '$1 == "exclude" { print $2 }'
+}
+
 fetch() {
   case "$1" in
     git:*) git -C "$root" cat-file blob "${1#git:}" >"$2" ;;
@@ -80,6 +85,7 @@ done
   CGO_ENABLED=0 go run ./cmd/gengeodata \
     -geosite-dat "$(native "$tmp/GEOSITE.dat")" \
     -mmdb "$(native "$tmp/GEOIP.metadb")" \
+    -exclude "$(excluded | paste -sd, -)" \
     -out-dir geodata
 )
 
@@ -90,6 +96,7 @@ notes='/^#/'
   tr -d '\r' <"$source_file" | awk "$notes"
   printf 'geosite %s %s\n' "$geosite_url" "$(sha256 "$tmp/GEOSITE.dat")"
   printf 'geoip %s %s\n' "$geoip_url" "$(sha256 "$tmp/GEOIP.metadb")"
+  excluded | sed 's/^/exclude /'
   printf 'cn_domain.mrs %s\n' "$(sha256 "$root/core/geodata/cn_domain.mrs")"
   printf 'cn_ip.mrs %s\n' "$(sha256 "$root/core/geodata/cn_ip.mrs")"
 } >"$tmp/SOURCE"

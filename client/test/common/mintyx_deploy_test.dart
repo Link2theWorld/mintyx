@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:dartssh2/dartssh2.dart';
 import 'package:dio/dio.dart';
 import 'package:fl_clash/common/mintyx_deploy.dart';
+import 'package:fl_clash/common/mintyx_deploy_scripts.dart';
 import 'package:fl_clash/common/pairing_inbox.dart';
 import 'package:fl_clash/common/panel.dart';
 import 'package:fl_clash/common/panel_ssh.dart';
@@ -172,6 +173,12 @@ class _MockMintyxVps {
   final allowedRootKeys = <String>{};
 
   var remotePanelDownloadProblem = '';
+  var xrayProblem = '';
+
+  /// The digests of what is installed, empty for nothing.
+  var xrayInstalled = '';
+  var caddyInstalled = '';
+  var geoInstalled = false;
   var corruptNextUpload = false;
   var hasDatabase = false;
   var needsSetup = true;
@@ -425,6 +432,12 @@ class _MockMintyxVps {
     return vars;
   }
 
+  String _installState(String installed, String pinned) => installed.isEmpty
+      ? 'installed'
+      : installed == pinned
+      ? 'present'
+      : 'updated';
+
   MintyxExecOutcome _runRootScript(String scriptText) {
     final firstLine = scriptText.split('\n').first.trim();
     final scriptName = firstLine.startsWith('# mintyx:')
@@ -450,7 +463,7 @@ class _MockMintyxVps {
         final dest = vars['DEST']!;
         final had = installedFiles.containsKey(dest);
         installedFiles[dest] = Uint8List.fromList(utf8.encode('mintyx-bin'));
-        return _reply('panel=${had ? 'updated' : 'downloaded'}\n');
+        return _reply('panel=${had ? 'unchanged' : 'downloaded'}\n');
       case 'file-sha256':
         final file = vars['FILE']!;
         final existing = installedFiles[file];
@@ -472,12 +485,22 @@ class _MockMintyxVps {
         installedFiles[dest] = uploaded;
         return _reply('checksum=ok\n');
       case 'xray-install':
-        final updateGeo = vars['UPDATE_GEO'] == '1';
-        return _reply(
-          'xray=installed\ngeo=${updateGeo ? 'updated' : 'installed'}\n',
-        );
+        if (xrayProblem.isNotEmpty) {
+          return _reply('problem=$xrayProblem\n', exitCode: 12);
+        }
+        final xray = _installState(xrayInstalled, vars['PINNED']!);
+        xrayInstalled = vars['PINNED']!;
+        final geo = !geoInstalled
+            ? 'installed'
+            : vars['UPDATE_GEO'] == '1'
+            ? 'updated'
+            : 'kept';
+        geoInstalled = true;
+        return _reply('xray=$xray\ngeo=$geo\n');
       case 'caddy-install':
-        return _reply('caddy=installed\n');
+        final caddy = _installState(caddyInstalled, vars['PINNED']!);
+        caddyInstalled = vars['PINNED']!;
+        return _reply('caddy=$caddy\n');
       case 'service':
         final dbState = hasDatabase ? 'existing' : 'new';
         hasDatabase = true;
@@ -1965,6 +1988,105 @@ void main() {
     );
 
     test(
+      'restarts the panel for another build of Xray, not for the same one',
+      () async {
+        final vps = _MockMintyxVps(unameArch: 'aarch64')
+          ..hasDatabase = true
+          ..needsSetup = false
+          ..installedFiles[mintyxPanelBinaryPath] = Uint8List(1)
+          ..xrayInstalled = 'the official build'
+          ..caddyInstalled = mintyxCaddyAssets['arm64']!.sha256
+          ..geoInstalled = true;
+        final deployer = MintyxDeployer(
+          knownHosts: MintyxKnownHosts.inMemory(),
+          onTrustHostKey: _trustAllHostKeys,
+          sshConnector: vps.connector,
+          releaseTag: _testReleaseTag,
+          linuxArm64Sha256: _testArm64Sha256,
+          findProxy: (_) => 'DIRECT',
+        );
+        Future<Map<MintyxDeployStep, String?>> deploy() async {
+          final details = <MintyxDeployStep, String?>{};
+          await deployer.deploy(
+            MintyxDeployRequest(
+              host: '203.0.113.24',
+              auth: MintyxPasswordAuth(vps.rootPassword),
+              pairWithMyntra: false,
+            ),
+            onStep: (step, _, detail) => details[step] = detail,
+          );
+          return details;
+        }
+
+        final first = await deploy();
+        expect(first[MintyxDeployStep.panel], 'unchanged');
+        expect(
+          first[MintyxDeployStep.xray],
+          '$mintyxXrayVersion updated, geo files kept; '
+          'Caddy $mintyxCaddyNaiveVersion present',
+        );
+        expect(first[MintyxDeployStep.service], 'restarted');
+        expect(vps.lastScriptVars['xray-install'], {
+          'DIR': mintyxXrayDir,
+          'BASE': mintyxXrayReleaseBase,
+          'TAG': mintyxXrayTag,
+          'ASSET': 'xray-linux-arm64',
+          'PINNED': mintyxXrayAssets['arm64']!.sha256,
+          'GEO_BASE': mintyxGeoReleaseBase,
+          'VERSION': mintyxXrayVersion,
+          'GEO_ASSET': 'Xray-linux-64.zip',
+          'GEO_PINNED': mintyxGeoAsset.sha256,
+          'UPDATE_GEO': '0',
+        });
+
+        final again = await deploy();
+        expect(
+          again[MintyxDeployStep.xray],
+          '$mintyxXrayVersion present, geo files kept; '
+          'Caddy $mintyxCaddyNaiveVersion present',
+        );
+        expect(again[MintyxDeployStep.service], 'started');
+      },
+    );
+
+    test('stops at an Xray download that is not the pinned one', () async {
+      final vps = _MockMintyxVps()..xrayProblem = 'digest';
+      final deployer = MintyxDeployer(
+        knownHosts: MintyxKnownHosts.inMemory(),
+        onTrustHostKey: _trustAllHostKeys,
+        sshConnector: vps.connector,
+        releaseTag: _testReleaseTag,
+        linuxAmd64Sha256: _testAmd64Sha256,
+        findProxy: (_) => 'DIRECT',
+      );
+      await expectLater(
+        deployer.deploy(
+          MintyxDeployRequest(
+            host: '203.0.113.25',
+            auth: MintyxPasswordAuth(vps.rootPassword),
+            pairWithMyntra: false,
+          ),
+        ),
+        throwsA(
+          isA<MintyxDeployException>()
+              .having(
+                (e) => e.code,
+                'code',
+                MintyxDeployErrorCode.uploadCorrupt,
+              )
+              .having(
+                (e) => e.message,
+                'message',
+                contains(
+                  'does not match its pinned checksum, nothing was installed',
+                ),
+              ),
+        ),
+      );
+      expect(vps.executedScripts, isNot(contains('service')));
+    });
+
+    test(
       'NEVER loses adminPassword on partial deploy failures after setup',
       () async {
         final coverFailVps = _MockMintyxVps()..realityCoverSite = '';
@@ -2261,7 +2383,8 @@ void main() {
 
         final vps = _MockMintyxVps()
           ..hasDatabase = true
-          ..needsSetup = false;
+          ..needsSetup = false
+          ..geoInstalled = true;
         final deployer = MintyxDeployer(
           knownHosts: MintyxKnownHosts.inMemory(),
           onTrustHostKey: _trustAllHostKeys,
@@ -2281,6 +2404,42 @@ void main() {
         expect(upgraded.panelDetail, 'downloaded');
         expect(upgraded.xrayDetail, contains('geo files updated'));
         expect(upgraded.caddyDetail, contains('Caddy'));
+      },
+    );
+
+    test(
+      'upgradeServer restarts the panel for another build of Xray, not for the same one',
+      () async {
+        final vps = _MockMintyxVps()
+          ..hasDatabase = true
+          ..needsSetup = false
+          ..installedFiles[mintyxPanelBinaryPath] = Uint8List(1)
+          ..xrayInstalled = 'the official build'
+          ..caddyInstalled = mintyxCaddyAssets['amd64']!.sha256
+          ..geoInstalled = true;
+        final deployer = MintyxDeployer(
+          knownHosts: MintyxKnownHosts.inMemory(),
+          onTrustHostKey: _trustAllHostKeys,
+          sshConnector: vps.connector,
+          releaseTag: _testReleaseTag,
+          linuxAmd64Sha256: _testAmd64Sha256,
+          findProxy: (_) => 'DIRECT',
+        );
+        Future<MintyxUpgradeResult> upgrade() => deployer.upgradeServer(
+          MintyxUpgradeRequest(
+            host: '203.0.113.62',
+            auth: MintyxPasswordAuth(vps.rootPassword),
+          ),
+        );
+
+        final first = await upgrade();
+        expect(first.panelDetail, 'unchanged');
+        expect(first.xrayDetail, '$mintyxXrayVersion updated, geo files kept');
+        expect(vps.lastScriptVars['upgrade-restart']?['RESTART'], '1');
+
+        final again = await upgrade();
+        expect(again.xrayDetail, '$mintyxXrayVersion present, geo files kept');
+        expect(vps.lastScriptVars['upgrade-restart']?['RESTART'], '0');
       },
     );
 

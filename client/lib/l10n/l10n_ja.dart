@@ -1169,7 +1169,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get disclaimerProhibitedContent =>
-      '本ソフトウェアは、個人がご自身の端末でプライバシーを守るためのものです。次の用途は禁止します。\n• 中国大陸での使用。\n• 詐欺、賭博、マネーロンダリング、違法情報の拡散、その他お住まいの地域の法律に反する活動。\n• アカウントの大量登録、育成、買いだめ、またはアカウントプールの運営。\n• アカウントの売買、貸与、共有、または API の転売や中継。\n• サービスによる利用停止や不正対策の回避。停止後に別のアカウントや IP アドレスで使い続けることを含みます。\n• 水増し、架空注文、特典の不正取得、パスワードリスト攻撃、悪質なスクレイピングなど、自動化による不正行為。\n\n開発者はこれらの用途を一切支援しません。本ソフトウェアをこれらの用途に使用した方がすべての法的責任を負い、開発者は一切関与しません。';
+      '本ソフトウェアは、個人がご自身の端末でプライバシーを守るためのものです。次の用途は禁止します。\n• 中国大陸での使用。\n• 詐欺、賭博、マネーロンダリング、違法情報の拡散、その他お住まいの地域の法律に反する活動。\n• アカウントの大量登録、育成、買いだめ、またはアカウントプールの運営。\n• AI モデルの蒸留。モデルの回答を大量に収集し、別のモデルの学習に使うことを含みます。\n• アカウントの売買、貸与、共有、または API の転売や中継。\n• サービスによる利用停止や不正対策の回避。停止後に別のアカウントや IP アドレスで使い続けることを含みます。\n• 水増し、架空注文、特典の不正取得、パスワードリスト攻撃、悪質なスクレイピングなど、自動化による不正行為。\n\n開発者はこれらの用途を一切支援しません。本ソフトウェアをこれらの用途に使用した方がすべての法的責任を負い、開発者は一切関与しません。';
 
   @override
   String get disclaimerResponsibilityTitle => '利用者の責任';
@@ -4929,6 +4929,14 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get panelOverviewRttOn => '動作中';
+
+  @override
+  String panelOverviewRttConnections(int count) {
+    return 'これまでに $count 件の接続を調整';
+  }
+
+  @override
   String get panelOverviewSshPassword => 'SSH にパスワードでログインできます';
 
   @override
@@ -5107,6 +5115,30 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get panelNoCaddy =>
       'このサーバーには Naive ラインに必要な Caddy がありません。デプロイツールをもう一度実行するとインストールされます。';
+
+  @override
+  String get panelRttNoXray =>
+      'このサーバーの Xray はまだ対応していないため、有効にしても効果がありません。「サーバーコンポーネントを更新」を実行すると、対応したものに入れ替わります。';
+
+  @override
+  String get panelRttNoCaddy =>
+      'このサーバーの Caddy はまだ対応していないため、Naive ラインから入った訪問者の距離は伝わりません。「サーバーコンポーネントを更新」を実行すると、対応したものに入れ替わります。';
+
+  @override
+  String get panelRttUnsupported =>
+      'サーバーのシステムが古すぎます。Linux カーネル 6.1 以降が必要です（Debian 12 以降なら条件を満たします）。サイトから見えるのは、引き続きこのサーバーの遅延です。';
+
+  @override
+  String get panelRttInterface =>
+      'このサーバーからサイトへの経路の一部が、イーサネット以外のインターフェース（IPv6 用のトンネルなど）を通っています。その先のサイトから見えるのは、引き続きこのサーバーの遅延です。';
+
+  @override
+  String get panelRttConflict =>
+      'このサーバーのネットワークインターフェースを管理する別のプログラム（帯域制限など）が妨げているか、サイトからの応答が別のインターフェースに届いています。サイトから見えるのは、引き続きこのサーバーの遅延です。';
+
+  @override
+  String get panelRttRefused =>
+      'サーバーのカーネルが受け付けませんでした（コンテナ型の VPS ではよくあります）。サイトから見えるのは、引き続きこのサーバーの遅延です。';
 
   @override
   String get panelCertNoAddress =>
@@ -5480,6 +5512,13 @@ class AppLocalizationsJa extends AppLocalizations {
       'この IP アドレスや範囲（例：203.0.113.0/24）だけがポートを使えます。1 行に 1 つか、カンマで区切って最大 64 個まで。それ以外からの接続はすぐに切断されます。空にすると誰でも使えます。';
 
   @override
+  String get panelLineMatchRtt => '訪問者の実際の遅延をサイトに見せる';
+
+  @override
+  String get panelLineMatchRttHelp =>
+      '訪問者が中継サーバーを経由して入ってくるときに使います。無効のままだと、サイトが測る TCP の遅延はこのサーバーのもので数ミリ秒しかないのに、TLS の遅延は訪問者のものになり、比べるとプロキシだと分かってしまいます。有効にすると両方が一致します。中継サーバーでこのラインに接続する出口の「訪問者までの距離を伝える」も有効にしてください。その代わり、新しい接続のたびに往復が 1 回増え、アップロードも始めは少し遅くなります。訪問者がサイトに直接接続するときと同じです。';
+
+  @override
   String get panelLineCoverCdn =>
       '偽装サイトは CDN の後ろにあります。CDN のレスポンスヘッダーを取り除いたので、このラインがサイトを中継していることは外から分かりません。';
 
@@ -5511,6 +5550,11 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String panelLineFirewallUnknown(String rule) {
     return 'パネルが既知のファイアウォールを見つけられなかったため、$rule を開けていません。サーバーにファイアウォールがあるなら自分で開けてください。';
+  }
+
+  @override
+  String panelLineRttTrouble(String why) {
+    return '「訪問者の実際の遅延をサイトに見せる」が効いていないか、一部のサイトには効いていません。$why';
   }
 
   @override
@@ -6284,6 +6328,13 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get panelExitTcpKeepAliveHelp =>
       'キープアライブ：接続が何秒アイドルになったら送り始めるか、その後何秒ごとに送るか。空欄ならシステムの設定を使います。';
+
+  @override
+  String get panelExitSendRtt => '訪問者までの距離を伝える';
+
+  @override
+  String get panelExitSendRttHelp =>
+      '出口が自分のサーバーで、このサーバーが直接接続し、訪問者がそこからサイトへ出ていくときだけ効きます。出口側のラインでも「訪問者の実際の遅延をサイトに見せる」を有効にする必要があります。伝わるのは REALITY ラインと Naive ラインから入った訪問者だけで、ほかのラインの訪問者はこれまでどおりです。';
 
   @override
   String get panelExitRoutingLive => 'ラインの通信が通っています';
@@ -10455,6 +10506,58 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get fingerprintRootUnplacedTip => 'どの国のものかは分かりません。';
+
+  @override
+  String get realLatency => '実際の遅延';
+
+  @override
+  String get realLatencyHelp =>
+      '2 台のサーバーを経由すると、サイトが測る TCP の遅延は最後のサーバーのもので数ミリ秒しかないのに、TLS の遅延はあなたのものになり、比べるとプロキシだと分かってしまいます。有効にすると両方が一致します。';
+
+  @override
+  String get realLatencyPrice =>
+      'その代わり、新しい接続のたびに往復が 1 回増え、アップロードも始めは少し遅くなります。サイトに直接接続するときと同じです。';
+
+  @override
+  String get realLatencyOn => 'TCP と TLS の遅延が一致しています';
+
+  @override
+  String get realLatencyOff => '無効：TCP と TLS の遅延が一致しません';
+
+  @override
+  String get realLatencyHalf => '片方でしか有効になっていません';
+
+  @override
+  String get realLatencyPartly => '一部のサーバーでしか有効になっていません';
+
+  @override
+  String get realLatencyTrouble => '有効ですが、完全には機能していません';
+
+  @override
+  String get realLatencyOutdated => '先にサーバーの更新が必要です';
+
+  @override
+  String realLatencyUnpaired(Object servers) {
+    return '先に $servers を追加してください';
+  }
+
+  @override
+  String realLatencyChanging(Object server) {
+    return '$server を変更中…';
+  }
+
+  @override
+  String realLatencyMessage(Object servers) {
+    return 'サーバーを 1 台ずつ変更します：$servers。どれも接続が数秒間切れます。';
+  }
+
+  @override
+  String realLatencyUnread(Object servers) {
+    return '応答なし：$servers';
+  }
+
+  @override
+  String get realLatencyFailed => '一部を変更できませんでした';
 
   @override
   String get aiTalks => '進行中の会話';

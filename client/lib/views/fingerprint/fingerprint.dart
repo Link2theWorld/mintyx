@@ -13,6 +13,7 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/fingerprint.dart';
 import 'package:fl_clash/providers/outbound_ip.dart';
 import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/providers/real_latency.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -21,6 +22,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'labels.dart';
 import 'pickers.dart';
+import 'real_latency.dart';
 import 'tiles.dart';
 
 const _sectionGap = 20.0;
@@ -48,6 +50,7 @@ class _FingerprintViewState extends ConsumerState<FingerprintView> {
   var _taps = 0;
   FingerprintPersona? _tapped;
   Timer? _tapGap;
+  var _isActive = true;
 
   /// Any portrait gives the hidden persona away once pressed often enough in
   /// a row.
@@ -74,6 +77,17 @@ class _FingerprintViewState extends ConsumerState<FingerprintView> {
         unawaited(ref.read(hostDiagnosticsStateProvider.notifier).refresh());
       },
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final wasActive = _isActive;
+    _isActive = PageActivityScope.isActiveOf(context);
+    if (wasActive || !_isActive) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) askRealLatencyAgain(ref);
+    });
   }
 
   @override
@@ -109,6 +123,11 @@ class _FingerprintViewState extends ConsumerState<FingerprintView> {
                   (report) => report.of(FingerprintGroup.security).isNotEmpty,
                 ),
               );
+              final hasRealLatency = ref.watch(
+                realLatencyProvider.select(
+                  (latency) => latency.pairs.isNotEmpty,
+                ),
+              );
               final machine = [
                 const _SystemSection(),
                 const _PrivacySection(),
@@ -131,6 +150,7 @@ class _FingerprintViewState extends ConsumerState<FingerprintView> {
                   children: [
                     _ExitCard(onPortraitTap: _countTap),
                     _Personas(found: _found, onPortraitTap: _countTap),
+                    if (hasRealLatency) const RealLatencyCard(),
                     if (paired)
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,

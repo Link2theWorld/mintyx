@@ -939,6 +939,9 @@ rules: ['DOMAIN,localhost,Pick', 'MATCH,Pick']
   expect(await request(), 'A');
   final rules = (await backend.call('rule.list'))['rules'] as List;
   expect(rules.map((rule) => (rule as Map)['target']), [
+    'REJECT',
+    'Myntra UDP',
+    'REJECT',
     'DIRECT',
     'DIRECT',
     'DIRECT',

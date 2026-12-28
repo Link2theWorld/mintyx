@@ -1175,9 +1175,303 @@ as bool,
 
 
 /// @nodoc
+mixin _$PanelRtt {
+
+ bool get xray; bool get caddy; bool get wanted; List<String> get interfaces; String get problem; String get detail; int get connections;
+/// Create a copy of PanelRtt
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$PanelRttCopyWith<PanelRtt> get copyWith => _$PanelRttCopyWithImpl<PanelRtt>(this as PanelRtt, _$identity);
+
+  /// Serializes this PanelRtt to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  final _this = this as PanelRtt;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is PanelRtt&&(identical(other.xray, _this.xray) || other.xray == _this.xray)&&(identical(other.caddy, _this.caddy) || other.caddy == _this.caddy)&&(identical(other.wanted, _this.wanted) || other.wanted == _this.wanted)&&const DeepCollectionEquality().equals(other.interfaces, _this.interfaces)&&(identical(other.problem, _this.problem) || other.problem == _this.problem)&&(identical(other.detail, _this.detail) || other.detail == _this.detail)&&(identical(other.connections, _this.connections) || other.connections == _this.connections));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+  final _this = this as PanelRtt;
+  return Object.hash(runtimeType,_this.xray,_this.caddy,_this.wanted,const DeepCollectionEquality().hash(_this.interfaces),_this.problem,_this.detail,_this.connections);
+}
+
+@override
+String toString() {
+  final _this = this as PanelRtt;
+  return 'PanelRtt(xray: ${_this.xray}, caddy: ${_this.caddy}, wanted: ${_this.wanted}, interfaces: ${_this.interfaces}, problem: ${_this.problem}, detail: ${_this.detail}, connections: ${_this.connections})';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $PanelRttCopyWith<$Res>  {
+  factory $PanelRttCopyWith(PanelRtt value, $Res Function(PanelRtt) _then) = _$PanelRttCopyWithImpl;
+@useResult
+$Res call({
+ bool xray, bool caddy, bool wanted, List<String> interfaces, String problem, String detail, int connections
+});
+
+
+
+
+}
+/// @nodoc
+class _$PanelRttCopyWithImpl<$Res>
+    implements $PanelRttCopyWith<$Res> {
+  _$PanelRttCopyWithImpl(this._self, this._then);
+
+  final PanelRtt _self;
+  final $Res Function(PanelRtt) _then;
+
+/// Create a copy of PanelRtt
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? xray = null,Object? caddy = null,Object? wanted = null,Object? interfaces = null,Object? problem = null,Object? detail = null,Object? connections = null,}) {
+  return _then(PanelRtt(
+xray: null == xray ? _self.xray : xray // ignore: cast_nullable_to_non_nullable
+as bool,caddy: null == caddy ? _self.caddy : caddy // ignore: cast_nullable_to_non_nullable
+as bool,wanted: null == wanted ? _self.wanted : wanted // ignore: cast_nullable_to_non_nullable
+as bool,interfaces: null == interfaces ? _self.interfaces : interfaces // ignore: cast_nullable_to_non_nullable
+as List<String>,problem: null == problem ? _self.problem : problem // ignore: cast_nullable_to_non_nullable
+as String,detail: null == detail ? _self.detail : detail // ignore: cast_nullable_to_non_nullable
+as String,connections: null == connections ? _self.connections : connections // ignore: cast_nullable_to_non_nullable
+as int,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [PanelRtt].
+extension PanelRttPatterns on PanelRtt {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _PanelRtt value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _PanelRtt() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _PanelRtt value)  $default,){
+final _that = this;
+switch (_that) {
+case _PanelRtt():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _PanelRtt value)?  $default,){
+final _that = this;
+switch (_that) {
+case _PanelRtt() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( bool xray,  bool caddy,  bool wanted,  List<String> interfaces,  String problem,  String detail,  int connections)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _PanelRtt() when $default != null:
+return $default(_that.xray,_that.caddy,_that.wanted,_that.interfaces,_that.problem,_that.detail,_that.connections);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( bool xray,  bool caddy,  bool wanted,  List<String> interfaces,  String problem,  String detail,  int connections)  $default,) {final _that = this;
+switch (_that) {
+case _PanelRtt():
+return $default(_that.xray,_that.caddy,_that.wanted,_that.interfaces,_that.problem,_that.detail,_that.connections);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( bool xray,  bool caddy,  bool wanted,  List<String> interfaces,  String problem,  String detail,  int connections)?  $default,) {final _that = this;
+switch (_that) {
+case _PanelRtt() when $default != null:
+return $default(_that.xray,_that.caddy,_that.wanted,_that.interfaces,_that.problem,_that.detail,_that.connections);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _PanelRtt implements PanelRtt {
+  const _PanelRtt({this.xray = false, this.caddy = false, this.wanted = false,  List<String> interfaces = const [], this.problem = '', this.detail = '', this.connections = 0}): _interfaces = interfaces;
+  factory _PanelRtt.fromJson(Map<String, dynamic> json) => _$PanelRttFromJson(json);
+
+@override@JsonKey() final  bool xray;
+@override@JsonKey() final  bool caddy;
+@override@JsonKey() final  bool wanted;
+ final  List<String> _interfaces;
+@override@JsonKey() List<String> get interfaces {
+  if (_interfaces is EqualUnmodifiableListView) return _interfaces;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_interfaces);
+}
+
+@override@JsonKey() final  String problem;
+@override@JsonKey() final  String detail;
+@override@JsonKey() final  int connections;
+
+/// Create a copy of PanelRtt
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$PanelRttCopyWith<_PanelRtt> get copyWith => __$PanelRttCopyWithImpl<_PanelRtt>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$PanelRttToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _PanelRtt&&(identical(other.xray, xray) || other.xray == xray)&&(identical(other.caddy, caddy) || other.caddy == caddy)&&(identical(other.wanted, wanted) || other.wanted == wanted)&&const DeepCollectionEquality().equals(other.interfaces, _interfaces)&&(identical(other.problem, problem) || other.problem == problem)&&(identical(other.detail, detail) || other.detail == detail)&&(identical(other.connections, connections) || other.connections == connections));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+    return Object.hash(runtimeType,xray,caddy,wanted,const DeepCollectionEquality().hash(_interfaces),problem,detail,connections);
+}
+
+@override
+String toString() {
+    return 'PanelRtt(xray: $xray, caddy: $caddy, wanted: $wanted, interfaces: $interfaces, problem: $problem, detail: $detail, connections: $connections)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$PanelRttCopyWith<$Res> implements $PanelRttCopyWith<$Res> {
+  factory _$PanelRttCopyWith(_PanelRtt value, $Res Function(_PanelRtt) _then) = __$PanelRttCopyWithImpl;
+@override @useResult
+$Res call({
+ bool xray, bool caddy, bool wanted, List<String> interfaces, String problem, String detail, int connections
+});
+
+
+
+
+}
+/// @nodoc
+class __$PanelRttCopyWithImpl<$Res>
+    implements _$PanelRttCopyWith<$Res> {
+  __$PanelRttCopyWithImpl(this._self, this._then);
+
+  final _PanelRtt _self;
+  final $Res Function(_PanelRtt) _then;
+
+/// Create a copy of PanelRtt
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? xray = null,Object? caddy = null,Object? wanted = null,Object? interfaces = null,Object? problem = null,Object? detail = null,Object? connections = null,}) {
+  return _then(_PanelRtt(
+xray: null == xray ? _self.xray : xray // ignore: cast_nullable_to_non_nullable
+as bool,caddy: null == caddy ? _self.caddy : caddy // ignore: cast_nullable_to_non_nullable
+as bool,wanted: null == wanted ? _self.wanted : wanted // ignore: cast_nullable_to_non_nullable
+as bool,interfaces: null == interfaces ? _self._interfaces : interfaces // ignore: cast_nullable_to_non_nullable
+as List<String>,problem: null == problem ? _self.problem : problem // ignore: cast_nullable_to_non_nullable
+as String,detail: null == detail ? _self.detail : detail // ignore: cast_nullable_to_non_nullable
+as String,connections: null == connections ? _self.connections : connections // ignore: cast_nullable_to_non_nullable
+as int,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
 mixin _$PanelEngine {
 
- bool get running; bool get binaryFound; String get version; int get restarts; int get recentRestarts; DateTime? get startedAt; int get pid; String get lastExit; PanelProcess? get naive;
+ bool get running; bool get binaryFound; String get version; int get restarts; int get recentRestarts; DateTime? get startedAt; int get pid; String get lastExit; PanelProcess? get naive; PanelRtt? get rtt;
 /// Create a copy of PanelEngine
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -1191,20 +1485,20 @@ $PanelEngineCopyWith<PanelEngine> get copyWith => _$PanelEngineCopyWithImpl<Pane
 @override
 bool operator ==(Object other) {
   final _this = this as PanelEngine;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is PanelEngine&&(identical(other.running, _this.running) || other.running == _this.running)&&(identical(other.binaryFound, _this.binaryFound) || other.binaryFound == _this.binaryFound)&&(identical(other.version, _this.version) || other.version == _this.version)&&(identical(other.restarts, _this.restarts) || other.restarts == _this.restarts)&&(identical(other.recentRestarts, _this.recentRestarts) || other.recentRestarts == _this.recentRestarts)&&(identical(other.startedAt, _this.startedAt) || other.startedAt == _this.startedAt)&&(identical(other.pid, _this.pid) || other.pid == _this.pid)&&(identical(other.lastExit, _this.lastExit) || other.lastExit == _this.lastExit)&&(identical(other.naive, _this.naive) || other.naive == _this.naive));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is PanelEngine&&(identical(other.running, _this.running) || other.running == _this.running)&&(identical(other.binaryFound, _this.binaryFound) || other.binaryFound == _this.binaryFound)&&(identical(other.version, _this.version) || other.version == _this.version)&&(identical(other.restarts, _this.restarts) || other.restarts == _this.restarts)&&(identical(other.recentRestarts, _this.recentRestarts) || other.recentRestarts == _this.recentRestarts)&&(identical(other.startedAt, _this.startedAt) || other.startedAt == _this.startedAt)&&(identical(other.pid, _this.pid) || other.pid == _this.pid)&&(identical(other.lastExit, _this.lastExit) || other.lastExit == _this.lastExit)&&(identical(other.naive, _this.naive) || other.naive == _this.naive)&&(identical(other.rtt, _this.rtt) || other.rtt == _this.rtt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as PanelEngine;
-  return Object.hash(runtimeType,_this.running,_this.binaryFound,_this.version,_this.restarts,_this.recentRestarts,_this.startedAt,_this.pid,_this.lastExit,_this.naive);
+  return Object.hash(runtimeType,_this.running,_this.binaryFound,_this.version,_this.restarts,_this.recentRestarts,_this.startedAt,_this.pid,_this.lastExit,_this.naive,_this.rtt);
 }
 
 @override
 String toString() {
   final _this = this as PanelEngine;
-  return 'PanelEngine(running: ${_this.running}, binaryFound: ${_this.binaryFound}, version: ${_this.version}, restarts: ${_this.restarts}, recentRestarts: ${_this.recentRestarts}, startedAt: ${_this.startedAt}, pid: ${_this.pid}, lastExit: ${_this.lastExit}, naive: ${_this.naive})';
+  return 'PanelEngine(running: ${_this.running}, binaryFound: ${_this.binaryFound}, version: ${_this.version}, restarts: ${_this.restarts}, recentRestarts: ${_this.recentRestarts}, startedAt: ${_this.startedAt}, pid: ${_this.pid}, lastExit: ${_this.lastExit}, naive: ${_this.naive}, rtt: ${_this.rtt})';
 }
 
 
@@ -1215,11 +1509,11 @@ abstract mixin class $PanelEngineCopyWith<$Res>  {
   factory $PanelEngineCopyWith(PanelEngine value, $Res Function(PanelEngine) _then) = _$PanelEngineCopyWithImpl;
 @useResult
 $Res call({
- bool running, bool binaryFound, String version, int restarts, int recentRestarts, DateTime? startedAt, int pid, String lastExit, PanelProcess? naive
+ bool running, bool binaryFound, String version, int restarts, int recentRestarts, DateTime? startedAt, int pid, String lastExit, PanelProcess? naive, PanelRtt? rtt
 });
 
 
-$PanelProcessCopyWith<$Res>? get naive;
+$PanelProcessCopyWith<$Res>? get naive;$PanelRttCopyWith<$Res>? get rtt;
 
 }
 /// @nodoc
@@ -1232,7 +1526,7 @@ class _$PanelEngineCopyWithImpl<$Res>
 
 /// Create a copy of PanelEngine
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? running = null,Object? binaryFound = null,Object? version = null,Object? restarts = null,Object? recentRestarts = null,Object? startedAt = freezed,Object? pid = null,Object? lastExit = null,Object? naive = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? running = null,Object? binaryFound = null,Object? version = null,Object? restarts = null,Object? recentRestarts = null,Object? startedAt = freezed,Object? pid = null,Object? lastExit = null,Object? naive = freezed,Object? rtt = freezed,}) {
   return _then(PanelEngine(
 running: null == running ? _self.running : running // ignore: cast_nullable_to_non_nullable
 as bool,binaryFound: null == binaryFound ? _self.binaryFound : binaryFound // ignore: cast_nullable_to_non_nullable
@@ -1243,7 +1537,8 @@ as int,startedAt: freezed == startedAt ? _self.startedAt : startedAt // ignore: 
 as DateTime?,pid: null == pid ? _self.pid : pid // ignore: cast_nullable_to_non_nullable
 as int,lastExit: null == lastExit ? _self.lastExit : lastExit // ignore: cast_nullable_to_non_nullable
 as String,naive: freezed == naive ? _self.naive : naive // ignore: cast_nullable_to_non_nullable
-as PanelProcess?,
+as PanelProcess?,rtt: freezed == rtt ? _self.rtt : rtt // ignore: cast_nullable_to_non_nullable
+as PanelRtt?,
   ));
 }
 /// Create a copy of PanelEngine
@@ -1257,6 +1552,18 @@ $PanelProcessCopyWith<$Res>? get naive {
 
   return $PanelProcessCopyWith<$Res>(_self.naive!, (value) {
     return _then(_self.copyWith(naive: value));
+  });
+}/// Create a copy of PanelEngine
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$PanelRttCopyWith<$Res>? get rtt {
+    if (_self.rtt == null) {
+    return null;
+  }
+
+  return $PanelRttCopyWith<$Res>(_self.rtt!, (value) {
+    return _then(_self.copyWith(rtt: value));
   });
 }
 }
@@ -1340,10 +1647,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( bool running,  bool binaryFound,  String version,  int restarts,  int recentRestarts,  DateTime? startedAt,  int pid,  String lastExit,  PanelProcess? naive)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( bool running,  bool binaryFound,  String version,  int restarts,  int recentRestarts,  DateTime? startedAt,  int pid,  String lastExit,  PanelProcess? naive,  PanelRtt? rtt)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _PanelEngine() when $default != null:
-return $default(_that.running,_that.binaryFound,_that.version,_that.restarts,_that.recentRestarts,_that.startedAt,_that.pid,_that.lastExit,_that.naive);case _:
+return $default(_that.running,_that.binaryFound,_that.version,_that.restarts,_that.recentRestarts,_that.startedAt,_that.pid,_that.lastExit,_that.naive,_that.rtt);case _:
   return orElse();
 
 }
@@ -1361,10 +1668,10 @@ return $default(_that.running,_that.binaryFound,_that.version,_that.restarts,_th
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( bool running,  bool binaryFound,  String version,  int restarts,  int recentRestarts,  DateTime? startedAt,  int pid,  String lastExit,  PanelProcess? naive)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( bool running,  bool binaryFound,  String version,  int restarts,  int recentRestarts,  DateTime? startedAt,  int pid,  String lastExit,  PanelProcess? naive,  PanelRtt? rtt)  $default,) {final _that = this;
 switch (_that) {
 case _PanelEngine():
-return $default(_that.running,_that.binaryFound,_that.version,_that.restarts,_that.recentRestarts,_that.startedAt,_that.pid,_that.lastExit,_that.naive);case _:
+return $default(_that.running,_that.binaryFound,_that.version,_that.restarts,_that.recentRestarts,_that.startedAt,_that.pid,_that.lastExit,_that.naive,_that.rtt);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -1381,10 +1688,10 @@ return $default(_that.running,_that.binaryFound,_that.version,_that.restarts,_th
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( bool running,  bool binaryFound,  String version,  int restarts,  int recentRestarts,  DateTime? startedAt,  int pid,  String lastExit,  PanelProcess? naive)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( bool running,  bool binaryFound,  String version,  int restarts,  int recentRestarts,  DateTime? startedAt,  int pid,  String lastExit,  PanelProcess? naive,  PanelRtt? rtt)?  $default,) {final _that = this;
 switch (_that) {
 case _PanelEngine() when $default != null:
-return $default(_that.running,_that.binaryFound,_that.version,_that.restarts,_that.recentRestarts,_that.startedAt,_that.pid,_that.lastExit,_that.naive);case _:
+return $default(_that.running,_that.binaryFound,_that.version,_that.restarts,_that.recentRestarts,_that.startedAt,_that.pid,_that.lastExit,_that.naive,_that.rtt);case _:
   return null;
 
 }
@@ -1396,7 +1703,7 @@ return $default(_that.running,_that.binaryFound,_that.version,_that.restarts,_th
 @JsonSerializable()
 
 class _PanelEngine implements PanelEngine {
-  const _PanelEngine({this.running = false, this.binaryFound = false, this.version = '', this.restarts = 0, this.recentRestarts = 0, this.startedAt, this.pid = 0, this.lastExit = '', this.naive});
+  const _PanelEngine({this.running = false, this.binaryFound = false, this.version = '', this.restarts = 0, this.recentRestarts = 0, this.startedAt, this.pid = 0, this.lastExit = '', this.naive, this.rtt});
   factory _PanelEngine.fromJson(Map<String, dynamic> json) => _$PanelEngineFromJson(json);
 
 @override@JsonKey() final  bool running;
@@ -1408,6 +1715,7 @@ class _PanelEngine implements PanelEngine {
 @override@JsonKey() final  int pid;
 @override@JsonKey() final  String lastExit;
 @override final  PanelProcess? naive;
+@override final  PanelRtt? rtt;
 
 /// Create a copy of PanelEngine
 /// with the given fields replaced by the non-null parameter values.
@@ -1422,18 +1730,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _PanelEngine&&(identical(other.running, running) || other.running == running)&&(identical(other.binaryFound, binaryFound) || other.binaryFound == binaryFound)&&(identical(other.version, version) || other.version == version)&&(identical(other.restarts, restarts) || other.restarts == restarts)&&(identical(other.recentRestarts, recentRestarts) || other.recentRestarts == recentRestarts)&&(identical(other.startedAt, startedAt) || other.startedAt == startedAt)&&(identical(other.pid, pid) || other.pid == pid)&&(identical(other.lastExit, lastExit) || other.lastExit == lastExit)&&(identical(other.naive, naive) || other.naive == naive));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _PanelEngine&&(identical(other.running, running) || other.running == running)&&(identical(other.binaryFound, binaryFound) || other.binaryFound == binaryFound)&&(identical(other.version, version) || other.version == version)&&(identical(other.restarts, restarts) || other.restarts == restarts)&&(identical(other.recentRestarts, recentRestarts) || other.recentRestarts == recentRestarts)&&(identical(other.startedAt, startedAt) || other.startedAt == startedAt)&&(identical(other.pid, pid) || other.pid == pid)&&(identical(other.lastExit, lastExit) || other.lastExit == lastExit)&&(identical(other.naive, naive) || other.naive == naive)&&(identical(other.rtt, rtt) || other.rtt == rtt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,running,binaryFound,version,restarts,recentRestarts,startedAt,pid,lastExit,naive);
+    return Object.hash(runtimeType,running,binaryFound,version,restarts,recentRestarts,startedAt,pid,lastExit,naive,rtt);
 }
 
 @override
 String toString() {
-    return 'PanelEngine(running: $running, binaryFound: $binaryFound, version: $version, restarts: $restarts, recentRestarts: $recentRestarts, startedAt: $startedAt, pid: $pid, lastExit: $lastExit, naive: $naive)';
+    return 'PanelEngine(running: $running, binaryFound: $binaryFound, version: $version, restarts: $restarts, recentRestarts: $recentRestarts, startedAt: $startedAt, pid: $pid, lastExit: $lastExit, naive: $naive, rtt: $rtt)';
 }
 
 
@@ -1444,11 +1752,11 @@ abstract mixin class _$PanelEngineCopyWith<$Res> implements $PanelEngineCopyWith
   factory _$PanelEngineCopyWith(_PanelEngine value, $Res Function(_PanelEngine) _then) = __$PanelEngineCopyWithImpl;
 @override @useResult
 $Res call({
- bool running, bool binaryFound, String version, int restarts, int recentRestarts, DateTime? startedAt, int pid, String lastExit, PanelProcess? naive
+ bool running, bool binaryFound, String version, int restarts, int recentRestarts, DateTime? startedAt, int pid, String lastExit, PanelProcess? naive, PanelRtt? rtt
 });
 
 
-@override $PanelProcessCopyWith<$Res>? get naive;
+@override $PanelProcessCopyWith<$Res>? get naive;@override $PanelRttCopyWith<$Res>? get rtt;
 
 }
 /// @nodoc
@@ -1461,7 +1769,7 @@ class __$PanelEngineCopyWithImpl<$Res>
 
 /// Create a copy of PanelEngine
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? running = null,Object? binaryFound = null,Object? version = null,Object? restarts = null,Object? recentRestarts = null,Object? startedAt = freezed,Object? pid = null,Object? lastExit = null,Object? naive = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? running = null,Object? binaryFound = null,Object? version = null,Object? restarts = null,Object? recentRestarts = null,Object? startedAt = freezed,Object? pid = null,Object? lastExit = null,Object? naive = freezed,Object? rtt = freezed,}) {
   return _then(_PanelEngine(
 running: null == running ? _self.running : running // ignore: cast_nullable_to_non_nullable
 as bool,binaryFound: null == binaryFound ? _self.binaryFound : binaryFound // ignore: cast_nullable_to_non_nullable
@@ -1472,7 +1780,8 @@ as int,startedAt: freezed == startedAt ? _self.startedAt : startedAt // ignore: 
 as DateTime?,pid: null == pid ? _self.pid : pid // ignore: cast_nullable_to_non_nullable
 as int,lastExit: null == lastExit ? _self.lastExit : lastExit // ignore: cast_nullable_to_non_nullable
 as String,naive: freezed == naive ? _self.naive : naive // ignore: cast_nullable_to_non_nullable
-as PanelProcess?,
+as PanelProcess?,rtt: freezed == rtt ? _self.rtt : rtt // ignore: cast_nullable_to_non_nullable
+as PanelRtt?,
   ));
 }
 
@@ -1487,6 +1796,18 @@ $PanelProcessCopyWith<$Res>? get naive {
 
   return $PanelProcessCopyWith<$Res>(_self.naive!, (value) {
     return _then(_self.copyWith(naive: value));
+  });
+}/// Create a copy of PanelEngine
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$PanelRttCopyWith<$Res>? get rtt {
+    if (_self.rtt == null) {
+    return null;
+  }
+
+  return $PanelRttCopyWith<$Res>(_self.rtt!, (value) {
+    return _then(_self.copyWith(rtt: value));
   });
 }
 }
@@ -2930,9 +3251,282 @@ as List<String>,
 
 
 /// @nodoc
+mixin _$PanelShadowsocks {
+
+ String get method;@JsonKey(includeIfNull: false) bool? get matchRtt;
+/// Create a copy of PanelShadowsocks
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$PanelShadowsocksCopyWith<PanelShadowsocks> get copyWith => _$PanelShadowsocksCopyWithImpl<PanelShadowsocks>(this as PanelShadowsocks, _$identity);
+
+  /// Serializes this PanelShadowsocks to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  final _this = this as PanelShadowsocks;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is PanelShadowsocks&&(identical(other.method, _this.method) || other.method == _this.method)&&(identical(other.matchRtt, _this.matchRtt) || other.matchRtt == _this.matchRtt));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+  final _this = this as PanelShadowsocks;
+  return Object.hash(runtimeType,_this.method,_this.matchRtt);
+}
+
+@override
+String toString() {
+  final _this = this as PanelShadowsocks;
+  return 'PanelShadowsocks(method: ${_this.method}, matchRtt: ${_this.matchRtt})';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $PanelShadowsocksCopyWith<$Res>  {
+  factory $PanelShadowsocksCopyWith(PanelShadowsocks value, $Res Function(PanelShadowsocks) _then) = _$PanelShadowsocksCopyWithImpl;
+@useResult
+$Res call({
+ String method,@JsonKey(includeIfNull: false) bool? matchRtt
+});
+
+
+
+
+}
+/// @nodoc
+class _$PanelShadowsocksCopyWithImpl<$Res>
+    implements $PanelShadowsocksCopyWith<$Res> {
+  _$PanelShadowsocksCopyWithImpl(this._self, this._then);
+
+  final PanelShadowsocks _self;
+  final $Res Function(PanelShadowsocks) _then;
+
+/// Create a copy of PanelShadowsocks
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? method = null,Object? matchRtt = freezed,}) {
+  return _then(PanelShadowsocks(
+method: null == method ? _self.method : method // ignore: cast_nullable_to_non_nullable
+as String,matchRtt: freezed == matchRtt ? _self.matchRtt : matchRtt // ignore: cast_nullable_to_non_nullable
+as bool?,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [PanelShadowsocks].
+extension PanelShadowsocksPatterns on PanelShadowsocks {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _PanelShadowsocks value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _PanelShadowsocks() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _PanelShadowsocks value)  $default,){
+final _that = this;
+switch (_that) {
+case _PanelShadowsocks():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _PanelShadowsocks value)?  $default,){
+final _that = this;
+switch (_that) {
+case _PanelShadowsocks() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String method, @JsonKey(includeIfNull: false)  bool? matchRtt)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _PanelShadowsocks() when $default != null:
+return $default(_that.method,_that.matchRtt);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String method, @JsonKey(includeIfNull: false)  bool? matchRtt)  $default,) {final _that = this;
+switch (_that) {
+case _PanelShadowsocks():
+return $default(_that.method,_that.matchRtt);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String method, @JsonKey(includeIfNull: false)  bool? matchRtt)?  $default,) {final _that = this;
+switch (_that) {
+case _PanelShadowsocks() when $default != null:
+return $default(_that.method,_that.matchRtt);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _PanelShadowsocks implements PanelShadowsocks {
+  const _PanelShadowsocks({this.method = '', @JsonKey(includeIfNull: false) this.matchRtt});
+  factory _PanelShadowsocks.fromJson(Map<String, dynamic> json) => _$PanelShadowsocksFromJson(json);
+
+@override@JsonKey() final  String method;
+@override@JsonKey(includeIfNull: false) final  bool? matchRtt;
+
+/// Create a copy of PanelShadowsocks
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$PanelShadowsocksCopyWith<_PanelShadowsocks> get copyWith => __$PanelShadowsocksCopyWithImpl<_PanelShadowsocks>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$PanelShadowsocksToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _PanelShadowsocks&&(identical(other.method, method) || other.method == method)&&(identical(other.matchRtt, matchRtt) || other.matchRtt == matchRtt));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+    return Object.hash(runtimeType,method,matchRtt);
+}
+
+@override
+String toString() {
+    return 'PanelShadowsocks(method: $method, matchRtt: $matchRtt)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$PanelShadowsocksCopyWith<$Res> implements $PanelShadowsocksCopyWith<$Res> {
+  factory _$PanelShadowsocksCopyWith(_PanelShadowsocks value, $Res Function(_PanelShadowsocks) _then) = __$PanelShadowsocksCopyWithImpl;
+@override @useResult
+$Res call({
+ String method,@JsonKey(includeIfNull: false) bool? matchRtt
+});
+
+
+
+
+}
+/// @nodoc
+class __$PanelShadowsocksCopyWithImpl<$Res>
+    implements _$PanelShadowsocksCopyWith<$Res> {
+  __$PanelShadowsocksCopyWithImpl(this._self, this._then);
+
+  final _PanelShadowsocks _self;
+  final $Res Function(_PanelShadowsocks) _then;
+
+/// Create a copy of PanelShadowsocks
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? method = null,Object? matchRtt = freezed,}) {
+  return _then(_PanelShadowsocks(
+method: null == method ? _self.method : method // ignore: cast_nullable_to_non_nullable
+as String,matchRtt: freezed == matchRtt ? _self.matchRtt : matchRtt // ignore: cast_nullable_to_non_nullable
+as bool?,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
 mixin _$PanelLine {
 
- int get id; String get name; String get protocol; int get port; bool get enabled; String get host; String get listen; DateTime? get createdAt; int? get exitId; String get firewall; PanelReality? get reality; PanelXhttp? get xhttp; PanelHysteria2? get hysteria2; PanelNaive? get naive; PanelForward? get forward;
+ int get id; String get name; String get protocol; int get port; bool get enabled; String get host; String get listen; DateTime? get createdAt; int? get exitId; String get firewall; PanelReality? get reality; PanelXhttp? get xhttp; PanelHysteria2? get hysteria2; PanelNaive? get naive; PanelForward? get forward; PanelShadowsocks? get shadowsocks;
 /// Create a copy of PanelLine
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -2946,20 +3540,20 @@ $PanelLineCopyWith<PanelLine> get copyWith => _$PanelLineCopyWithImpl<PanelLine>
 @override
 bool operator ==(Object other) {
   final _this = this as PanelLine;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is PanelLine&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.protocol, _this.protocol) || other.protocol == _this.protocol)&&(identical(other.port, _this.port) || other.port == _this.port)&&(identical(other.enabled, _this.enabled) || other.enabled == _this.enabled)&&(identical(other.host, _this.host) || other.host == _this.host)&&(identical(other.listen, _this.listen) || other.listen == _this.listen)&&(identical(other.createdAt, _this.createdAt) || other.createdAt == _this.createdAt)&&(identical(other.exitId, _this.exitId) || other.exitId == _this.exitId)&&(identical(other.firewall, _this.firewall) || other.firewall == _this.firewall)&&(identical(other.reality, _this.reality) || other.reality == _this.reality)&&(identical(other.xhttp, _this.xhttp) || other.xhttp == _this.xhttp)&&(identical(other.hysteria2, _this.hysteria2) || other.hysteria2 == _this.hysteria2)&&(identical(other.naive, _this.naive) || other.naive == _this.naive)&&(identical(other.forward, _this.forward) || other.forward == _this.forward));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is PanelLine&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.protocol, _this.protocol) || other.protocol == _this.protocol)&&(identical(other.port, _this.port) || other.port == _this.port)&&(identical(other.enabled, _this.enabled) || other.enabled == _this.enabled)&&(identical(other.host, _this.host) || other.host == _this.host)&&(identical(other.listen, _this.listen) || other.listen == _this.listen)&&(identical(other.createdAt, _this.createdAt) || other.createdAt == _this.createdAt)&&(identical(other.exitId, _this.exitId) || other.exitId == _this.exitId)&&(identical(other.firewall, _this.firewall) || other.firewall == _this.firewall)&&(identical(other.reality, _this.reality) || other.reality == _this.reality)&&(identical(other.xhttp, _this.xhttp) || other.xhttp == _this.xhttp)&&(identical(other.hysteria2, _this.hysteria2) || other.hysteria2 == _this.hysteria2)&&(identical(other.naive, _this.naive) || other.naive == _this.naive)&&(identical(other.forward, _this.forward) || other.forward == _this.forward)&&(identical(other.shadowsocks, _this.shadowsocks) || other.shadowsocks == _this.shadowsocks));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as PanelLine;
-  return Object.hash(runtimeType,_this.id,_this.name,_this.protocol,_this.port,_this.enabled,_this.host,_this.listen,_this.createdAt,_this.exitId,_this.firewall,_this.reality,_this.xhttp,_this.hysteria2,_this.naive,_this.forward);
+  return Object.hash(runtimeType,_this.id,_this.name,_this.protocol,_this.port,_this.enabled,_this.host,_this.listen,_this.createdAt,_this.exitId,_this.firewall,_this.reality,_this.xhttp,_this.hysteria2,_this.naive,_this.forward,_this.shadowsocks);
 }
 
 @override
 String toString() {
   final _this = this as PanelLine;
-  return 'PanelLine(id: ${_this.id}, name: ${_this.name}, protocol: ${_this.protocol}, port: ${_this.port}, enabled: ${_this.enabled}, host: ${_this.host}, listen: ${_this.listen}, createdAt: ${_this.createdAt}, exitId: ${_this.exitId}, firewall: ${_this.firewall}, reality: ${_this.reality}, xhttp: ${_this.xhttp}, hysteria2: ${_this.hysteria2}, naive: ${_this.naive}, forward: ${_this.forward})';
+  return 'PanelLine(id: ${_this.id}, name: ${_this.name}, protocol: ${_this.protocol}, port: ${_this.port}, enabled: ${_this.enabled}, host: ${_this.host}, listen: ${_this.listen}, createdAt: ${_this.createdAt}, exitId: ${_this.exitId}, firewall: ${_this.firewall}, reality: ${_this.reality}, xhttp: ${_this.xhttp}, hysteria2: ${_this.hysteria2}, naive: ${_this.naive}, forward: ${_this.forward}, shadowsocks: ${_this.shadowsocks})';
 }
 
 
@@ -2970,11 +3564,11 @@ abstract mixin class $PanelLineCopyWith<$Res>  {
   factory $PanelLineCopyWith(PanelLine value, $Res Function(PanelLine) _then) = _$PanelLineCopyWithImpl;
 @useResult
 $Res call({
- int id, String name, String protocol, int port, bool enabled, String host, String listen, DateTime? createdAt, int? exitId, String firewall, PanelReality? reality, PanelXhttp? xhttp, PanelHysteria2? hysteria2, PanelNaive? naive, PanelForward? forward
+ int id, String name, String protocol, int port, bool enabled, String host, String listen, DateTime? createdAt, int? exitId, String firewall, PanelReality? reality, PanelXhttp? xhttp, PanelHysteria2? hysteria2, PanelNaive? naive, PanelForward? forward, PanelShadowsocks? shadowsocks
 });
 
 
-$PanelRealityCopyWith<$Res>? get reality;$PanelXhttpCopyWith<$Res>? get xhttp;$PanelHysteria2CopyWith<$Res>? get hysteria2;$PanelNaiveCopyWith<$Res>? get naive;$PanelForwardCopyWith<$Res>? get forward;
+$PanelRealityCopyWith<$Res>? get reality;$PanelXhttpCopyWith<$Res>? get xhttp;$PanelHysteria2CopyWith<$Res>? get hysteria2;$PanelNaiveCopyWith<$Res>? get naive;$PanelForwardCopyWith<$Res>? get forward;$PanelShadowsocksCopyWith<$Res>? get shadowsocks;
 
 }
 /// @nodoc
@@ -2987,7 +3581,7 @@ class _$PanelLineCopyWithImpl<$Res>
 
 /// Create a copy of PanelLine
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? name = null,Object? protocol = null,Object? port = null,Object? enabled = null,Object? host = null,Object? listen = null,Object? createdAt = freezed,Object? exitId = freezed,Object? firewall = null,Object? reality = freezed,Object? xhttp = freezed,Object? hysteria2 = freezed,Object? naive = freezed,Object? forward = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? name = null,Object? protocol = null,Object? port = null,Object? enabled = null,Object? host = null,Object? listen = null,Object? createdAt = freezed,Object? exitId = freezed,Object? firewall = null,Object? reality = freezed,Object? xhttp = freezed,Object? hysteria2 = freezed,Object? naive = freezed,Object? forward = freezed,Object? shadowsocks = freezed,}) {
   return _then(PanelLine(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as int,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
@@ -3004,7 +3598,8 @@ as PanelReality?,xhttp: freezed == xhttp ? _self.xhttp : xhttp // ignore: cast_n
 as PanelXhttp?,hysteria2: freezed == hysteria2 ? _self.hysteria2 : hysteria2 // ignore: cast_nullable_to_non_nullable
 as PanelHysteria2?,naive: freezed == naive ? _self.naive : naive // ignore: cast_nullable_to_non_nullable
 as PanelNaive?,forward: freezed == forward ? _self.forward : forward // ignore: cast_nullable_to_non_nullable
-as PanelForward?,
+as PanelForward?,shadowsocks: freezed == shadowsocks ? _self.shadowsocks : shadowsocks // ignore: cast_nullable_to_non_nullable
+as PanelShadowsocks?,
   ));
 }
 /// Create a copy of PanelLine
@@ -3066,6 +3661,18 @@ $PanelForwardCopyWith<$Res>? get forward {
 
   return $PanelForwardCopyWith<$Res>(_self.forward!, (value) {
     return _then(_self.copyWith(forward: value));
+  });
+}/// Create a copy of PanelLine
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$PanelShadowsocksCopyWith<$Res>? get shadowsocks {
+    if (_self.shadowsocks == null) {
+    return null;
+  }
+
+  return $PanelShadowsocksCopyWith<$Res>(_self.shadowsocks!, (value) {
+    return _then(_self.copyWith(shadowsocks: value));
   });
 }
 }
@@ -3149,10 +3756,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id,  String name,  String protocol,  int port,  bool enabled,  String host,  String listen,  DateTime? createdAt,  int? exitId,  String firewall,  PanelReality? reality,  PanelXhttp? xhttp,  PanelHysteria2? hysteria2,  PanelNaive? naive,  PanelForward? forward)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id,  String name,  String protocol,  int port,  bool enabled,  String host,  String listen,  DateTime? createdAt,  int? exitId,  String firewall,  PanelReality? reality,  PanelXhttp? xhttp,  PanelHysteria2? hysteria2,  PanelNaive? naive,  PanelForward? forward,  PanelShadowsocks? shadowsocks)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _PanelLine() when $default != null:
-return $default(_that.id,_that.name,_that.protocol,_that.port,_that.enabled,_that.host,_that.listen,_that.createdAt,_that.exitId,_that.firewall,_that.reality,_that.xhttp,_that.hysteria2,_that.naive,_that.forward);case _:
+return $default(_that.id,_that.name,_that.protocol,_that.port,_that.enabled,_that.host,_that.listen,_that.createdAt,_that.exitId,_that.firewall,_that.reality,_that.xhttp,_that.hysteria2,_that.naive,_that.forward,_that.shadowsocks);case _:
   return orElse();
 
 }
@@ -3170,10 +3777,10 @@ return $default(_that.id,_that.name,_that.protocol,_that.port,_that.enabled,_tha
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id,  String name,  String protocol,  int port,  bool enabled,  String host,  String listen,  DateTime? createdAt,  int? exitId,  String firewall,  PanelReality? reality,  PanelXhttp? xhttp,  PanelHysteria2? hysteria2,  PanelNaive? naive,  PanelForward? forward)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id,  String name,  String protocol,  int port,  bool enabled,  String host,  String listen,  DateTime? createdAt,  int? exitId,  String firewall,  PanelReality? reality,  PanelXhttp? xhttp,  PanelHysteria2? hysteria2,  PanelNaive? naive,  PanelForward? forward,  PanelShadowsocks? shadowsocks)  $default,) {final _that = this;
 switch (_that) {
 case _PanelLine():
-return $default(_that.id,_that.name,_that.protocol,_that.port,_that.enabled,_that.host,_that.listen,_that.createdAt,_that.exitId,_that.firewall,_that.reality,_that.xhttp,_that.hysteria2,_that.naive,_that.forward);case _:
+return $default(_that.id,_that.name,_that.protocol,_that.port,_that.enabled,_that.host,_that.listen,_that.createdAt,_that.exitId,_that.firewall,_that.reality,_that.xhttp,_that.hysteria2,_that.naive,_that.forward,_that.shadowsocks);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -3190,10 +3797,10 @@ return $default(_that.id,_that.name,_that.protocol,_that.port,_that.enabled,_tha
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id,  String name,  String protocol,  int port,  bool enabled,  String host,  String listen,  DateTime? createdAt,  int? exitId,  String firewall,  PanelReality? reality,  PanelXhttp? xhttp,  PanelHysteria2? hysteria2,  PanelNaive? naive,  PanelForward? forward)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id,  String name,  String protocol,  int port,  bool enabled,  String host,  String listen,  DateTime? createdAt,  int? exitId,  String firewall,  PanelReality? reality,  PanelXhttp? xhttp,  PanelHysteria2? hysteria2,  PanelNaive? naive,  PanelForward? forward,  PanelShadowsocks? shadowsocks)?  $default,) {final _that = this;
 switch (_that) {
 case _PanelLine() when $default != null:
-return $default(_that.id,_that.name,_that.protocol,_that.port,_that.enabled,_that.host,_that.listen,_that.createdAt,_that.exitId,_that.firewall,_that.reality,_that.xhttp,_that.hysteria2,_that.naive,_that.forward);case _:
+return $default(_that.id,_that.name,_that.protocol,_that.port,_that.enabled,_that.host,_that.listen,_that.createdAt,_that.exitId,_that.firewall,_that.reality,_that.xhttp,_that.hysteria2,_that.naive,_that.forward,_that.shadowsocks);case _:
   return null;
 
 }
@@ -3205,7 +3812,7 @@ return $default(_that.id,_that.name,_that.protocol,_that.port,_that.enabled,_tha
 @JsonSerializable()
 
 class _PanelLine implements PanelLine {
-  const _PanelLine({required this.id, this.name = '', this.protocol = '', this.port = 0, this.enabled = true, this.host = '', this.listen = '', this.createdAt, this.exitId, this.firewall = '', this.reality, this.xhttp, this.hysteria2, this.naive, this.forward});
+  const _PanelLine({required this.id, this.name = '', this.protocol = '', this.port = 0, this.enabled = true, this.host = '', this.listen = '', this.createdAt, this.exitId, this.firewall = '', this.reality, this.xhttp, this.hysteria2, this.naive, this.forward, this.shadowsocks});
   factory _PanelLine.fromJson(Map<String, dynamic> json) => _$PanelLineFromJson(json);
 
 @override final  int id;
@@ -3223,6 +3830,7 @@ class _PanelLine implements PanelLine {
 @override final  PanelHysteria2? hysteria2;
 @override final  PanelNaive? naive;
 @override final  PanelForward? forward;
+@override final  PanelShadowsocks? shadowsocks;
 
 /// Create a copy of PanelLine
 /// with the given fields replaced by the non-null parameter values.
@@ -3237,18 +3845,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _PanelLine&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.protocol, protocol) || other.protocol == protocol)&&(identical(other.port, port) || other.port == port)&&(identical(other.enabled, enabled) || other.enabled == enabled)&&(identical(other.host, host) || other.host == host)&&(identical(other.listen, listen) || other.listen == listen)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.exitId, exitId) || other.exitId == exitId)&&(identical(other.firewall, firewall) || other.firewall == firewall)&&(identical(other.reality, reality) || other.reality == reality)&&(identical(other.xhttp, xhttp) || other.xhttp == xhttp)&&(identical(other.hysteria2, hysteria2) || other.hysteria2 == hysteria2)&&(identical(other.naive, naive) || other.naive == naive)&&(identical(other.forward, forward) || other.forward == forward));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _PanelLine&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.protocol, protocol) || other.protocol == protocol)&&(identical(other.port, port) || other.port == port)&&(identical(other.enabled, enabled) || other.enabled == enabled)&&(identical(other.host, host) || other.host == host)&&(identical(other.listen, listen) || other.listen == listen)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.exitId, exitId) || other.exitId == exitId)&&(identical(other.firewall, firewall) || other.firewall == firewall)&&(identical(other.reality, reality) || other.reality == reality)&&(identical(other.xhttp, xhttp) || other.xhttp == xhttp)&&(identical(other.hysteria2, hysteria2) || other.hysteria2 == hysteria2)&&(identical(other.naive, naive) || other.naive == naive)&&(identical(other.forward, forward) || other.forward == forward)&&(identical(other.shadowsocks, shadowsocks) || other.shadowsocks == shadowsocks));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,id,name,protocol,port,enabled,host,listen,createdAt,exitId,firewall,reality,xhttp,hysteria2,naive,forward);
+    return Object.hash(runtimeType,id,name,protocol,port,enabled,host,listen,createdAt,exitId,firewall,reality,xhttp,hysteria2,naive,forward,shadowsocks);
 }
 
 @override
 String toString() {
-    return 'PanelLine(id: $id, name: $name, protocol: $protocol, port: $port, enabled: $enabled, host: $host, listen: $listen, createdAt: $createdAt, exitId: $exitId, firewall: $firewall, reality: $reality, xhttp: $xhttp, hysteria2: $hysteria2, naive: $naive, forward: $forward)';
+    return 'PanelLine(id: $id, name: $name, protocol: $protocol, port: $port, enabled: $enabled, host: $host, listen: $listen, createdAt: $createdAt, exitId: $exitId, firewall: $firewall, reality: $reality, xhttp: $xhttp, hysteria2: $hysteria2, naive: $naive, forward: $forward, shadowsocks: $shadowsocks)';
 }
 
 
@@ -3259,11 +3867,11 @@ abstract mixin class _$PanelLineCopyWith<$Res> implements $PanelLineCopyWith<$Re
   factory _$PanelLineCopyWith(_PanelLine value, $Res Function(_PanelLine) _then) = __$PanelLineCopyWithImpl;
 @override @useResult
 $Res call({
- int id, String name, String protocol, int port, bool enabled, String host, String listen, DateTime? createdAt, int? exitId, String firewall, PanelReality? reality, PanelXhttp? xhttp, PanelHysteria2? hysteria2, PanelNaive? naive, PanelForward? forward
+ int id, String name, String protocol, int port, bool enabled, String host, String listen, DateTime? createdAt, int? exitId, String firewall, PanelReality? reality, PanelXhttp? xhttp, PanelHysteria2? hysteria2, PanelNaive? naive, PanelForward? forward, PanelShadowsocks? shadowsocks
 });
 
 
-@override $PanelRealityCopyWith<$Res>? get reality;@override $PanelXhttpCopyWith<$Res>? get xhttp;@override $PanelHysteria2CopyWith<$Res>? get hysteria2;@override $PanelNaiveCopyWith<$Res>? get naive;@override $PanelForwardCopyWith<$Res>? get forward;
+@override $PanelRealityCopyWith<$Res>? get reality;@override $PanelXhttpCopyWith<$Res>? get xhttp;@override $PanelHysteria2CopyWith<$Res>? get hysteria2;@override $PanelNaiveCopyWith<$Res>? get naive;@override $PanelForwardCopyWith<$Res>? get forward;@override $PanelShadowsocksCopyWith<$Res>? get shadowsocks;
 
 }
 /// @nodoc
@@ -3276,7 +3884,7 @@ class __$PanelLineCopyWithImpl<$Res>
 
 /// Create a copy of PanelLine
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? name = null,Object? protocol = null,Object? port = null,Object? enabled = null,Object? host = null,Object? listen = null,Object? createdAt = freezed,Object? exitId = freezed,Object? firewall = null,Object? reality = freezed,Object? xhttp = freezed,Object? hysteria2 = freezed,Object? naive = freezed,Object? forward = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? name = null,Object? protocol = null,Object? port = null,Object? enabled = null,Object? host = null,Object? listen = null,Object? createdAt = freezed,Object? exitId = freezed,Object? firewall = null,Object? reality = freezed,Object? xhttp = freezed,Object? hysteria2 = freezed,Object? naive = freezed,Object? forward = freezed,Object? shadowsocks = freezed,}) {
   return _then(_PanelLine(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as int,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
@@ -3293,7 +3901,8 @@ as PanelReality?,xhttp: freezed == xhttp ? _self.xhttp : xhttp // ignore: cast_n
 as PanelXhttp?,hysteria2: freezed == hysteria2 ? _self.hysteria2 : hysteria2 // ignore: cast_nullable_to_non_nullable
 as PanelHysteria2?,naive: freezed == naive ? _self.naive : naive // ignore: cast_nullable_to_non_nullable
 as PanelNaive?,forward: freezed == forward ? _self.forward : forward // ignore: cast_nullable_to_non_nullable
-as PanelForward?,
+as PanelForward?,shadowsocks: freezed == shadowsocks ? _self.shadowsocks : shadowsocks // ignore: cast_nullable_to_non_nullable
+as PanelShadowsocks?,
   ));
 }
 
@@ -3357,6 +3966,18 @@ $PanelForwardCopyWith<$Res>? get forward {
   return $PanelForwardCopyWith<$Res>(_self.forward!, (value) {
     return _then(_self.copyWith(forward: value));
   });
+}/// Create a copy of PanelLine
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$PanelShadowsocksCopyWith<$Res>? get shadowsocks {
+    if (_self.shadowsocks == null) {
+    return null;
+  }
+
+  return $PanelShadowsocksCopyWith<$Res>(_self.shadowsocks!, (value) {
+    return _then(_self.copyWith(shadowsocks: value));
+  });
 }
 }
 
@@ -3364,7 +3985,7 @@ $PanelForwardCopyWith<$Res>? get forward {
 /// @nodoc
 mixin _$PanelLineInput {
 
- String get name; String get protocol; int get port; bool get enabled; String get host; String get listen;@JsonKey(includeIfNull: false) PanelReality? get reality;@JsonKey(includeIfNull: false) PanelXhttp? get xhttp;@JsonKey(includeIfNull: false) PanelHysteria2? get hysteria2;@JsonKey(includeIfNull: false) PanelNaive? get naive;@JsonKey(includeIfNull: false) PanelForward? get forward;
+ String get name; String get protocol; int get port; bool get enabled; String get host; String get listen;@JsonKey(includeIfNull: false) PanelReality? get reality;@JsonKey(includeIfNull: false) PanelXhttp? get xhttp;@JsonKey(includeIfNull: false) PanelHysteria2? get hysteria2;@JsonKey(includeIfNull: false) PanelNaive? get naive;@JsonKey(includeIfNull: false) PanelForward? get forward;@JsonKey(includeIfNull: false) PanelShadowsocks? get shadowsocks;
 /// Create a copy of PanelLineInput
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -3378,20 +3999,20 @@ $PanelLineInputCopyWith<PanelLineInput> get copyWith => _$PanelLineInputCopyWith
 @override
 bool operator ==(Object other) {
   final _this = this as PanelLineInput;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is PanelLineInput&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.protocol, _this.protocol) || other.protocol == _this.protocol)&&(identical(other.port, _this.port) || other.port == _this.port)&&(identical(other.enabled, _this.enabled) || other.enabled == _this.enabled)&&(identical(other.host, _this.host) || other.host == _this.host)&&(identical(other.listen, _this.listen) || other.listen == _this.listen)&&(identical(other.reality, _this.reality) || other.reality == _this.reality)&&(identical(other.xhttp, _this.xhttp) || other.xhttp == _this.xhttp)&&(identical(other.hysteria2, _this.hysteria2) || other.hysteria2 == _this.hysteria2)&&(identical(other.naive, _this.naive) || other.naive == _this.naive)&&(identical(other.forward, _this.forward) || other.forward == _this.forward));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is PanelLineInput&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.protocol, _this.protocol) || other.protocol == _this.protocol)&&(identical(other.port, _this.port) || other.port == _this.port)&&(identical(other.enabled, _this.enabled) || other.enabled == _this.enabled)&&(identical(other.host, _this.host) || other.host == _this.host)&&(identical(other.listen, _this.listen) || other.listen == _this.listen)&&(identical(other.reality, _this.reality) || other.reality == _this.reality)&&(identical(other.xhttp, _this.xhttp) || other.xhttp == _this.xhttp)&&(identical(other.hysteria2, _this.hysteria2) || other.hysteria2 == _this.hysteria2)&&(identical(other.naive, _this.naive) || other.naive == _this.naive)&&(identical(other.forward, _this.forward) || other.forward == _this.forward)&&(identical(other.shadowsocks, _this.shadowsocks) || other.shadowsocks == _this.shadowsocks));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as PanelLineInput;
-  return Object.hash(runtimeType,_this.name,_this.protocol,_this.port,_this.enabled,_this.host,_this.listen,_this.reality,_this.xhttp,_this.hysteria2,_this.naive,_this.forward);
+  return Object.hash(runtimeType,_this.name,_this.protocol,_this.port,_this.enabled,_this.host,_this.listen,_this.reality,_this.xhttp,_this.hysteria2,_this.naive,_this.forward,_this.shadowsocks);
 }
 
 @override
 String toString() {
   final _this = this as PanelLineInput;
-  return 'PanelLineInput(name: ${_this.name}, protocol: ${_this.protocol}, port: ${_this.port}, enabled: ${_this.enabled}, host: ${_this.host}, listen: ${_this.listen}, reality: ${_this.reality}, xhttp: ${_this.xhttp}, hysteria2: ${_this.hysteria2}, naive: ${_this.naive}, forward: ${_this.forward})';
+  return 'PanelLineInput(name: ${_this.name}, protocol: ${_this.protocol}, port: ${_this.port}, enabled: ${_this.enabled}, host: ${_this.host}, listen: ${_this.listen}, reality: ${_this.reality}, xhttp: ${_this.xhttp}, hysteria2: ${_this.hysteria2}, naive: ${_this.naive}, forward: ${_this.forward}, shadowsocks: ${_this.shadowsocks})';
 }
 
 
@@ -3402,11 +4023,11 @@ abstract mixin class $PanelLineInputCopyWith<$Res>  {
   factory $PanelLineInputCopyWith(PanelLineInput value, $Res Function(PanelLineInput) _then) = _$PanelLineInputCopyWithImpl;
 @useResult
 $Res call({
- String name, String protocol, int port, bool enabled, String host, String listen,@JsonKey(includeIfNull: false) PanelReality? reality,@JsonKey(includeIfNull: false) PanelXhttp? xhttp,@JsonKey(includeIfNull: false) PanelHysteria2? hysteria2,@JsonKey(includeIfNull: false) PanelNaive? naive,@JsonKey(includeIfNull: false) PanelForward? forward
+ String name, String protocol, int port, bool enabled, String host, String listen,@JsonKey(includeIfNull: false) PanelReality? reality,@JsonKey(includeIfNull: false) PanelXhttp? xhttp,@JsonKey(includeIfNull: false) PanelHysteria2? hysteria2,@JsonKey(includeIfNull: false) PanelNaive? naive,@JsonKey(includeIfNull: false) PanelForward? forward,@JsonKey(includeIfNull: false) PanelShadowsocks? shadowsocks
 });
 
 
-$PanelRealityCopyWith<$Res>? get reality;$PanelXhttpCopyWith<$Res>? get xhttp;$PanelHysteria2CopyWith<$Res>? get hysteria2;$PanelNaiveCopyWith<$Res>? get naive;$PanelForwardCopyWith<$Res>? get forward;
+$PanelRealityCopyWith<$Res>? get reality;$PanelXhttpCopyWith<$Res>? get xhttp;$PanelHysteria2CopyWith<$Res>? get hysteria2;$PanelNaiveCopyWith<$Res>? get naive;$PanelForwardCopyWith<$Res>? get forward;$PanelShadowsocksCopyWith<$Res>? get shadowsocks;
 
 }
 /// @nodoc
@@ -3419,7 +4040,7 @@ class _$PanelLineInputCopyWithImpl<$Res>
 
 /// Create a copy of PanelLineInput
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? name = null,Object? protocol = null,Object? port = null,Object? enabled = null,Object? host = null,Object? listen = null,Object? reality = freezed,Object? xhttp = freezed,Object? hysteria2 = freezed,Object? naive = freezed,Object? forward = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? name = null,Object? protocol = null,Object? port = null,Object? enabled = null,Object? host = null,Object? listen = null,Object? reality = freezed,Object? xhttp = freezed,Object? hysteria2 = freezed,Object? naive = freezed,Object? forward = freezed,Object? shadowsocks = freezed,}) {
   return _then(PanelLineInput(
 name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String,protocol: null == protocol ? _self.protocol : protocol // ignore: cast_nullable_to_non_nullable
@@ -3432,7 +4053,8 @@ as PanelReality?,xhttp: freezed == xhttp ? _self.xhttp : xhttp // ignore: cast_n
 as PanelXhttp?,hysteria2: freezed == hysteria2 ? _self.hysteria2 : hysteria2 // ignore: cast_nullable_to_non_nullable
 as PanelHysteria2?,naive: freezed == naive ? _self.naive : naive // ignore: cast_nullable_to_non_nullable
 as PanelNaive?,forward: freezed == forward ? _self.forward : forward // ignore: cast_nullable_to_non_nullable
-as PanelForward?,
+as PanelForward?,shadowsocks: freezed == shadowsocks ? _self.shadowsocks : shadowsocks // ignore: cast_nullable_to_non_nullable
+as PanelShadowsocks?,
   ));
 }
 /// Create a copy of PanelLineInput
@@ -3494,6 +4116,18 @@ $PanelForwardCopyWith<$Res>? get forward {
 
   return $PanelForwardCopyWith<$Res>(_self.forward!, (value) {
     return _then(_self.copyWith(forward: value));
+  });
+}/// Create a copy of PanelLineInput
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$PanelShadowsocksCopyWith<$Res>? get shadowsocks {
+    if (_self.shadowsocks == null) {
+    return null;
+  }
+
+  return $PanelShadowsocksCopyWith<$Res>(_self.shadowsocks!, (value) {
+    return _then(_self.copyWith(shadowsocks: value));
   });
 }
 }
@@ -3577,10 +4211,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String name,  String protocol,  int port,  bool enabled,  String host,  String listen, @JsonKey(includeIfNull: false)  PanelReality? reality, @JsonKey(includeIfNull: false)  PanelXhttp? xhttp, @JsonKey(includeIfNull: false)  PanelHysteria2? hysteria2, @JsonKey(includeIfNull: false)  PanelNaive? naive, @JsonKey(includeIfNull: false)  PanelForward? forward)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String name,  String protocol,  int port,  bool enabled,  String host,  String listen, @JsonKey(includeIfNull: false)  PanelReality? reality, @JsonKey(includeIfNull: false)  PanelXhttp? xhttp, @JsonKey(includeIfNull: false)  PanelHysteria2? hysteria2, @JsonKey(includeIfNull: false)  PanelNaive? naive, @JsonKey(includeIfNull: false)  PanelForward? forward, @JsonKey(includeIfNull: false)  PanelShadowsocks? shadowsocks)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _PanelLineInput() when $default != null:
-return $default(_that.name,_that.protocol,_that.port,_that.enabled,_that.host,_that.listen,_that.reality,_that.xhttp,_that.hysteria2,_that.naive,_that.forward);case _:
+return $default(_that.name,_that.protocol,_that.port,_that.enabled,_that.host,_that.listen,_that.reality,_that.xhttp,_that.hysteria2,_that.naive,_that.forward,_that.shadowsocks);case _:
   return orElse();
 
 }
@@ -3598,10 +4232,10 @@ return $default(_that.name,_that.protocol,_that.port,_that.enabled,_that.host,_t
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String name,  String protocol,  int port,  bool enabled,  String host,  String listen, @JsonKey(includeIfNull: false)  PanelReality? reality, @JsonKey(includeIfNull: false)  PanelXhttp? xhttp, @JsonKey(includeIfNull: false)  PanelHysteria2? hysteria2, @JsonKey(includeIfNull: false)  PanelNaive? naive, @JsonKey(includeIfNull: false)  PanelForward? forward)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String name,  String protocol,  int port,  bool enabled,  String host,  String listen, @JsonKey(includeIfNull: false)  PanelReality? reality, @JsonKey(includeIfNull: false)  PanelXhttp? xhttp, @JsonKey(includeIfNull: false)  PanelHysteria2? hysteria2, @JsonKey(includeIfNull: false)  PanelNaive? naive, @JsonKey(includeIfNull: false)  PanelForward? forward, @JsonKey(includeIfNull: false)  PanelShadowsocks? shadowsocks)  $default,) {final _that = this;
 switch (_that) {
 case _PanelLineInput():
-return $default(_that.name,_that.protocol,_that.port,_that.enabled,_that.host,_that.listen,_that.reality,_that.xhttp,_that.hysteria2,_that.naive,_that.forward);case _:
+return $default(_that.name,_that.protocol,_that.port,_that.enabled,_that.host,_that.listen,_that.reality,_that.xhttp,_that.hysteria2,_that.naive,_that.forward,_that.shadowsocks);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -3618,10 +4252,10 @@ return $default(_that.name,_that.protocol,_that.port,_that.enabled,_that.host,_t
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String name,  String protocol,  int port,  bool enabled,  String host,  String listen, @JsonKey(includeIfNull: false)  PanelReality? reality, @JsonKey(includeIfNull: false)  PanelXhttp? xhttp, @JsonKey(includeIfNull: false)  PanelHysteria2? hysteria2, @JsonKey(includeIfNull: false)  PanelNaive? naive, @JsonKey(includeIfNull: false)  PanelForward? forward)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String name,  String protocol,  int port,  bool enabled,  String host,  String listen, @JsonKey(includeIfNull: false)  PanelReality? reality, @JsonKey(includeIfNull: false)  PanelXhttp? xhttp, @JsonKey(includeIfNull: false)  PanelHysteria2? hysteria2, @JsonKey(includeIfNull: false)  PanelNaive? naive, @JsonKey(includeIfNull: false)  PanelForward? forward, @JsonKey(includeIfNull: false)  PanelShadowsocks? shadowsocks)?  $default,) {final _that = this;
 switch (_that) {
 case _PanelLineInput() when $default != null:
-return $default(_that.name,_that.protocol,_that.port,_that.enabled,_that.host,_that.listen,_that.reality,_that.xhttp,_that.hysteria2,_that.naive,_that.forward);case _:
+return $default(_that.name,_that.protocol,_that.port,_that.enabled,_that.host,_that.listen,_that.reality,_that.xhttp,_that.hysteria2,_that.naive,_that.forward,_that.shadowsocks);case _:
   return null;
 
 }
@@ -3633,7 +4267,7 @@ return $default(_that.name,_that.protocol,_that.port,_that.enabled,_that.host,_t
 
 @JsonSerializable(explicitToJson: true)
 class _PanelLineInput implements PanelLineInput {
-  const _PanelLineInput({this.name = '', required this.protocol, this.port = 0, this.enabled = true, this.host = '', this.listen = '', @JsonKey(includeIfNull: false) this.reality, @JsonKey(includeIfNull: false) this.xhttp, @JsonKey(includeIfNull: false) this.hysteria2, @JsonKey(includeIfNull: false) this.naive, @JsonKey(includeIfNull: false) this.forward});
+  const _PanelLineInput({this.name = '', required this.protocol, this.port = 0, this.enabled = true, this.host = '', this.listen = '', @JsonKey(includeIfNull: false) this.reality, @JsonKey(includeIfNull: false) this.xhttp, @JsonKey(includeIfNull: false) this.hysteria2, @JsonKey(includeIfNull: false) this.naive, @JsonKey(includeIfNull: false) this.forward, @JsonKey(includeIfNull: false) this.shadowsocks});
   factory _PanelLineInput.fromJson(Map<String, dynamic> json) => _$PanelLineInputFromJson(json);
 
 @override@JsonKey() final  String name;
@@ -3647,6 +4281,7 @@ class _PanelLineInput implements PanelLineInput {
 @override@JsonKey(includeIfNull: false) final  PanelHysteria2? hysteria2;
 @override@JsonKey(includeIfNull: false) final  PanelNaive? naive;
 @override@JsonKey(includeIfNull: false) final  PanelForward? forward;
+@override@JsonKey(includeIfNull: false) final  PanelShadowsocks? shadowsocks;
 
 /// Create a copy of PanelLineInput
 /// with the given fields replaced by the non-null parameter values.
@@ -3661,18 +4296,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _PanelLineInput&&(identical(other.name, name) || other.name == name)&&(identical(other.protocol, protocol) || other.protocol == protocol)&&(identical(other.port, port) || other.port == port)&&(identical(other.enabled, enabled) || other.enabled == enabled)&&(identical(other.host, host) || other.host == host)&&(identical(other.listen, listen) || other.listen == listen)&&(identical(other.reality, reality) || other.reality == reality)&&(identical(other.xhttp, xhttp) || other.xhttp == xhttp)&&(identical(other.hysteria2, hysteria2) || other.hysteria2 == hysteria2)&&(identical(other.naive, naive) || other.naive == naive)&&(identical(other.forward, forward) || other.forward == forward));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _PanelLineInput&&(identical(other.name, name) || other.name == name)&&(identical(other.protocol, protocol) || other.protocol == protocol)&&(identical(other.port, port) || other.port == port)&&(identical(other.enabled, enabled) || other.enabled == enabled)&&(identical(other.host, host) || other.host == host)&&(identical(other.listen, listen) || other.listen == listen)&&(identical(other.reality, reality) || other.reality == reality)&&(identical(other.xhttp, xhttp) || other.xhttp == xhttp)&&(identical(other.hysteria2, hysteria2) || other.hysteria2 == hysteria2)&&(identical(other.naive, naive) || other.naive == naive)&&(identical(other.forward, forward) || other.forward == forward)&&(identical(other.shadowsocks, shadowsocks) || other.shadowsocks == shadowsocks));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,name,protocol,port,enabled,host,listen,reality,xhttp,hysteria2,naive,forward);
+    return Object.hash(runtimeType,name,protocol,port,enabled,host,listen,reality,xhttp,hysteria2,naive,forward,shadowsocks);
 }
 
 @override
 String toString() {
-    return 'PanelLineInput(name: $name, protocol: $protocol, port: $port, enabled: $enabled, host: $host, listen: $listen, reality: $reality, xhttp: $xhttp, hysteria2: $hysteria2, naive: $naive, forward: $forward)';
+    return 'PanelLineInput(name: $name, protocol: $protocol, port: $port, enabled: $enabled, host: $host, listen: $listen, reality: $reality, xhttp: $xhttp, hysteria2: $hysteria2, naive: $naive, forward: $forward, shadowsocks: $shadowsocks)';
 }
 
 
@@ -3683,11 +4318,11 @@ abstract mixin class _$PanelLineInputCopyWith<$Res> implements $PanelLineInputCo
   factory _$PanelLineInputCopyWith(_PanelLineInput value, $Res Function(_PanelLineInput) _then) = __$PanelLineInputCopyWithImpl;
 @override @useResult
 $Res call({
- String name, String protocol, int port, bool enabled, String host, String listen,@JsonKey(includeIfNull: false) PanelReality? reality,@JsonKey(includeIfNull: false) PanelXhttp? xhttp,@JsonKey(includeIfNull: false) PanelHysteria2? hysteria2,@JsonKey(includeIfNull: false) PanelNaive? naive,@JsonKey(includeIfNull: false) PanelForward? forward
+ String name, String protocol, int port, bool enabled, String host, String listen,@JsonKey(includeIfNull: false) PanelReality? reality,@JsonKey(includeIfNull: false) PanelXhttp? xhttp,@JsonKey(includeIfNull: false) PanelHysteria2? hysteria2,@JsonKey(includeIfNull: false) PanelNaive? naive,@JsonKey(includeIfNull: false) PanelForward? forward,@JsonKey(includeIfNull: false) PanelShadowsocks? shadowsocks
 });
 
 
-@override $PanelRealityCopyWith<$Res>? get reality;@override $PanelXhttpCopyWith<$Res>? get xhttp;@override $PanelHysteria2CopyWith<$Res>? get hysteria2;@override $PanelNaiveCopyWith<$Res>? get naive;@override $PanelForwardCopyWith<$Res>? get forward;
+@override $PanelRealityCopyWith<$Res>? get reality;@override $PanelXhttpCopyWith<$Res>? get xhttp;@override $PanelHysteria2CopyWith<$Res>? get hysteria2;@override $PanelNaiveCopyWith<$Res>? get naive;@override $PanelForwardCopyWith<$Res>? get forward;@override $PanelShadowsocksCopyWith<$Res>? get shadowsocks;
 
 }
 /// @nodoc
@@ -3700,7 +4335,7 @@ class __$PanelLineInputCopyWithImpl<$Res>
 
 /// Create a copy of PanelLineInput
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? name = null,Object? protocol = null,Object? port = null,Object? enabled = null,Object? host = null,Object? listen = null,Object? reality = freezed,Object? xhttp = freezed,Object? hysteria2 = freezed,Object? naive = freezed,Object? forward = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? name = null,Object? protocol = null,Object? port = null,Object? enabled = null,Object? host = null,Object? listen = null,Object? reality = freezed,Object? xhttp = freezed,Object? hysteria2 = freezed,Object? naive = freezed,Object? forward = freezed,Object? shadowsocks = freezed,}) {
   return _then(_PanelLineInput(
 name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String,protocol: null == protocol ? _self.protocol : protocol // ignore: cast_nullable_to_non_nullable
@@ -3713,7 +4348,8 @@ as PanelReality?,xhttp: freezed == xhttp ? _self.xhttp : xhttp // ignore: cast_n
 as PanelXhttp?,hysteria2: freezed == hysteria2 ? _self.hysteria2 : hysteria2 // ignore: cast_nullable_to_non_nullable
 as PanelHysteria2?,naive: freezed == naive ? _self.naive : naive // ignore: cast_nullable_to_non_nullable
 as PanelNaive?,forward: freezed == forward ? _self.forward : forward // ignore: cast_nullable_to_non_nullable
-as PanelForward?,
+as PanelForward?,shadowsocks: freezed == shadowsocks ? _self.shadowsocks : shadowsocks // ignore: cast_nullable_to_non_nullable
+as PanelShadowsocks?,
   ));
 }
 
@@ -3776,6 +4412,18 @@ $PanelForwardCopyWith<$Res>? get forward {
 
   return $PanelForwardCopyWith<$Res>(_self.forward!, (value) {
     return _then(_self.copyWith(forward: value));
+  });
+}/// Create a copy of PanelLineInput
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$PanelShadowsocksCopyWith<$Res>? get shadowsocks {
+    if (_self.shadowsocks == null) {
+    return null;
+  }
+
+  return $PanelShadowsocksCopyWith<$Res>(_self.shadowsocks!, (value) {
+    return _then(_self.copyWith(shadowsocks: value));
   });
 }
 }

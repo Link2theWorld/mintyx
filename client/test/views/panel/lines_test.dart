@@ -48,6 +48,18 @@ const _reality = PanelLine(
   ),
 );
 
+const _lastHop = PanelLine(
+  id: 5,
+  name: 'Last hop',
+  protocol: PanelProtocols.shadowsocks,
+  port: 8388,
+  firewall: 'open',
+  shadowsocks: PanelShadowsocks(
+    method: '2022-blake3-aes-256-gcm',
+    matchRtt: false,
+  ),
+);
+
 /// Takes each link once, as the real import skips what Home already has.
 class _ImportingProfilesAction extends ProfilesAction {
   _ImportingProfilesAction(this.imported);
@@ -253,6 +265,12 @@ void main() {
     );
     expect(panelLineFormField('host', PanelProtocols.forward), 'host');
     expect(panelLineFormField('forward.host', PanelProtocols.naive), isNull);
+    const shadowsocks = PanelProtocols.shadowsocks;
+    expect(
+      panelLineFormField('shadowsocks.matchRtt', shadowsocks),
+      'shadowsocks.matchRtt',
+    );
+    expect(panelLineFormField('shadowsocks.method', shadowsocks), isNull);
     expect(panelLineFormField('protocol', reality), isNull);
     expect(panelLineFormField('', reality), isNull);
   });
@@ -468,6 +486,112 @@ void main() {
         'target': 'www.example.com:443',
       },
     });
+  });
+
+  testWidgets('a Shadowsocks line matches round trips on request, keeps its '
+      'method, and says in its form and its row why this server cannot', (
+    tester,
+  ) async {
+    panels
+      ..lines = const [_lastHop]
+      ..engine = const PanelEngine(running: true, rtt: PanelRtt());
+    await pumpServer(tester);
+    final l = currentAppLocalizations;
+    final rowTrouble = find.text(l.panelLineRttTrouble(l.panelRttNoXray));
+    expect(find.text('Shadowsocks · ${l.port} 8388'), findsOneWidget);
+    expect(rowTrouble, findsNothing);
+
+    await tester.tap(find.text('Last hop'));
+    await tester.pumpAndSettle();
+    expect(find.text(l.panelLineMatchRttHelp), findsOneWidget);
+    expect(find.text(l.panelRttNoXray), findsNothing);
+    await tapRow(tester, row(l.panelLineMatchRtt));
+    expect(find.text(l.panelRttNoXray), findsOneWidget);
+
+    await save(tester, l.save);
+    expect(panels.bodies['updateLine 5'], {
+      'name': 'Last hop',
+      'protocol': PanelProtocols.shadowsocks,
+      'port': 8388,
+      'enabled': true,
+      'host': '',
+      'listen': '',
+      'shadowsocks': {'method': '2022-blake3-aes-256-gcm', 'matchRtt': true},
+    });
+    expect(find.byType(FormPage), findsNothing);
+    expect(rowTrouble, findsOneWidget);
+  });
+
+  testWidgets('a panel that cannot match round trips offers no switch, and '
+      'its Shadowsocks line still keeps its method', (tester) async {
+    panels.lines = [
+      _lastHop.copyWith(shadowsocks: const PanelShadowsocks(method: 'aes')),
+    ];
+    await pumpServer(tester);
+    final l = currentAppLocalizations;
+
+    await tester.tap(find.text('Last hop'));
+    await tester.pumpAndSettle();
+    expect(row(l.panelLineHost), findsOneWidget);
+    expect(row(l.panelLineAdvanced), findsOneWidget);
+    expect(row(l.panelLineMatchRtt), findsNothing);
+
+    await type(tester, l.name, 'Osaka');
+    await save(tester, l.save);
+    expect(
+      panels.bodies['updateLine 5'],
+      containsPair('shadowsocks', {'method': 'aes'}),
+    );
+  });
+
+  testWidgets('only a line that is on and matches round trips warns, whatever '
+      'stops them, and a new line cannot be a Shadowsocks one', (tester) async {
+    final matching = _lastHop.copyWith(
+      shadowsocks: _lastHop.shadowsocks?.copyWith(matchRtt: true),
+    );
+    panels
+      ..lines = [
+        _lastHop,
+        matching.copyWith(id: 6, name: 'Off', port: 8389, enabled: false),
+        matching.copyWith(id: 7, name: 'On', port: 8390),
+      ]
+      ..engine = const PanelEngine(running: true);
+    await pumpServer(tester);
+    final l = currentAppLocalizations;
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(PanelServerView)),
+    );
+    expect(find.textContaining(l.panelLineRttTrouble('')), findsNothing);
+
+    for (final (problem, why) in [
+      ('', null),
+      ('unsupported', l.panelRttUnsupported),
+      ('interface', l.panelRttInterface),
+      ('conflict', l.panelRttConflict),
+      ('refused', l.panelRttRefused),
+      ('newer', l.panelRttRefused),
+    ]) {
+      panels.engine = PanelEngine(
+        running: true,
+        rtt: PanelRtt(xray: true, wanted: true, problem: problem),
+      );
+      container.invalidate(panelOverviewProvider(_tokyo.id));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining(l.panelLineRttTrouble('')),
+        why == null ? findsNothing : findsOneWidget,
+        reason: problem,
+      );
+      if (why != null) {
+        expect(find.text(l.panelLineRttTrouble(why)), findsOneWidget);
+      }
+    }
+
+    await tester.tap(find.byTooltip(l.panelAddLine));
+    await tester.pumpAndSettle();
+    expect(find.text('Hysteria2'), findsOneWidget);
+    expect(find.text('Shadowsocks'), findsNothing);
   });
 
   testWidgets('deleting from the row menu says what visitors lose first', (

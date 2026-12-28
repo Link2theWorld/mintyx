@@ -423,7 +423,7 @@
   "disclaimerSoftwareTitle": "What the Software is",
   "disclaimerSoftwareContent": "The Software is an open-source network proxy client. The desktop versions use the Concord core and the iOS and Android versions use the mihomo core. It is only a tool for managing configurations, routing and forwarding traffic, blocking leaks with a kill switch, checking your fingerprint, and managing your own servers.\n\nIt provides no proxy server, node, subscription, or network access service, and its developers have no partnership, agency, or guarantee relationship with anyone who does.\n\nOfficial releases are free on GitHub. Anyone who charges for the Software, bundles it for sale, or builds a commercial service on it does so with no connection to the developers, who do not endorse, support, or guarantee it.",
   "disclaimerProhibitedTitle": "Prohibited use",
-  "disclaimerProhibitedContent": "The Software is made for individuals protecting their privacy on their own devices. The following uses are prohibited:\n• Any use in mainland China.\n• Fraud, gambling, money laundering, spreading illegal content, and anything else that breaks the law where you are.\n• Mass account registration, account farming or stockpiling, or running account pools.\n• Buying, selling, renting, or sharing accounts, or reselling or relaying API access.\n• Evading a service's bans or anti-abuse measures, including returning with a new account or IP address after a ban.\n• Fake traffic, fake orders, promotion abuse, credential stuffing, abusive scraping, and other automated abuse.\n\nThe developers give these uses no help of any kind. Anyone who uses the Software this way bears the full legal responsibility, and the developers have no part in it.",
+  "disclaimerProhibitedContent": "The Software is made for individuals protecting their privacy on their own devices. The following uses are prohibited:\n• Any use in mainland China.\n• Fraud, gambling, money laundering, spreading illegal content, and anything else that breaks the law where you are.\n• Mass account registration, account farming or stockpiling, or running account pools.\n• Distilling AI models, including collecting a model's answers in bulk to train another model.\n• Buying, selling, renting, or sharing accounts, or reselling or relaying API access.\n• Evading a service's bans or anti-abuse measures, including returning with a new account or IP address after a ban.\n• Fake traffic, fake orders, promotion abuse, credential stuffing, abusive scraping, and other automated abuse.\n\nThe developers give these uses no help of any kind. Anyone who uses the Software this way bears the full legal responsibility, and the developers have no part in it.",
   "disclaimerResponsibilityTitle": "Your responsibility",
   "disclaimerResponsibilityContent": "Before using the Software, make sure it is lawful in your country or region, and follow the law there. You bear the legal responsibility for what you do with it and for what follows.\n\nYou choose and add the servers, subscriptions, nodes, configurations, rules, and scripts. Most of them come from third parties. The developers do not review them or guarantee that they are lawful, accurate, safe, or reliable. Your traffic passes through the server you choose, and whoever runs it may see which sites you visit, so use only servers you trust.\n\nAny data leak, financial loss, account ban, or other loss caused by third-party content or services is to be settled between you and the third party. The developers bear no responsibility for it.",
   "disclaimerLimitsTitle": "What it cannot protect you from",
@@ -1977,6 +1977,15 @@
       }
     }
   },
+  "panelOverviewRttOn": "Working",
+  "panelOverviewRttConnections": "{count, plural, =1{1 connection} other{{count} connections}} matched so far",
+  "@panelOverviewRttConnections": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "panelOverviewSshPassword": "SSH accepts password logins",
   "panelOverviewSshPasswordDetail": "Bots guess passwords around the clock; with a key there is nothing to guess.",
   "panelOverviewLinesOn": "On · {chained} via an exit",
@@ -2114,6 +2123,12 @@
   "panelHy2SecretTaken": "Another visitor already uses this Hysteria2 password (Hysteria2 tells visitors apart by password alone)",
   "panelSubTokenTaken": "The subscription token clashed with another visitor. Please try again.",
   "panelNoCaddy": "This server does not have the Caddy that Naive lines need. Run the deployer again to install it.",
+  "panelRttNoXray": "The Xray on this server cannot do this yet, so the switch has no effect. Run “Upgrade server components” to get one that can.",
+  "panelRttNoCaddy": "The Caddy on this server cannot do this yet, so it leaves out visitors who come in by Naive lines. Run “Upgrade server components” to get one that can.",
+  "panelRttUnsupported": "The system on this server is too old: this takes Linux 6.1 or later (Debian 12 has it). Websites still see this server's latency.",
+  "panelRttInterface": "Some websites are reached through something other than an Ethernet interface, such as a tunnel for IPv6. Those still see this server's latency.",
+  "panelRttConflict": "Another program that manages this server's network interface, such as a traffic shaper, is in the way, or websites' answers come in by another interface. Websites still see this server's latency.",
+  "panelRttRefused": "The kernel would not take it, as is common on container VPSes. Websites still see this server's latency.",
   "panelCertNoAddress": "The domain has no DNS record yet. Point it at the server's IP with your domain provider and try again in a few minutes.",
   "panelCertElsewhere": "The domain does not point at this server. Check its DNS record; if a CDN proxy such as Cloudflare's is on, turn it off for this name.",
   "panelCertPort80Busy": "Another program on the server holds port 80, which getting a certificate needs. Stop it first, such as an Nginx or Caddy you installed.",
@@ -2282,6 +2297,8 @@
   "panelLineForwardHostHelp": "The target address is the target machine's IP or domain, one on the server's own network included, but never this server itself (127.0.0.1, localhost): that would open services listening only there, Xray's API among them, to the internet.",
   "panelLineForwardNetworkHelp": "A line forwards one network; to forward both TCP and UDP, make a second line, which may use the same port number.",
   "panelLineForwardSourcesHelp": "Only these IP addresses or ranges, such as 203.0.113.0/24, may use the port, up to 64 of them, one per line or separated by commas; anyone else is cut off. Leave it empty to let anyone use the port.",
+  "panelLineMatchRtt": "Show websites visitors' real latency",
+  "panelLineMatchRttHelp": "For visitors who come through a relay. Off, the TCP latency a website measures is this server's, a few milliseconds, while the TLS latency is the visitor's; comparing the two gives a proxy away. On, they agree. The relay's exit to this line needs “Tell it how far away visitors are” on as well. The price is one more round trip for each new connection and uploads that start out slower, as if the visitor connected to the website directly.",
   "panelLineCoverCdn": "The cover site is behind a CDN. Its CDN headers are taken off, so the line does not give away that it proxies the site.",
   "panelLineCoverCdnNamed": "The cover site is behind {cdn}. The {cdn} headers are taken off, so the line does not give away that it proxies the site.",
   "@panelLineCoverCdnNamed": {
@@ -2327,6 +2344,14 @@
   "@panelLineFirewallUnknown": {
     "placeholders": {
       "rule": {
+        "type": "String"
+      }
+    }
+  },
+  "panelLineRttTrouble": "“Show websites visitors' real latency” has no effect, or not for every website. {why}",
+  "@panelLineRttTrouble": {
+    "placeholders": {
+      "why": {
         "type": "String"
       }
     }
@@ -2776,6 +2801,8 @@
   "panelExitSaved": "Exit saved",
   "panelExitTcpFastOpenHelp": "TCP Fast Open saves one round trip when connecting. The exit server needs it on too.",
   "panelExitTcpKeepAliveHelp": "Keepalive: how long a connection sits idle before keepalives start, and how often they go after that. Empty uses the system's setting.",
+  "panelExitSendRtt": "Tell it how far away visitors are",
+  "panelExitSendRttHelp": "Only works when it is a server of your own, this server connects to it directly, and visitors go on to websites from there. Its line needs “Show websites visitors' real latency” on as well. It covers visitors who come in by REALITY and Naive lines; those of other lines go as before.",
   "panelExitRoutingLive": "Carries line traffic",
   "panelExitRoutingIdle": "No line passes through",
   "panelExitRoutingBroken": "Exit unreachable: {names}",
@@ -5084,6 +5111,20 @@
   },
   "fingerprintRootLocalTip": "From {country}, as a local would have.",
   "fingerprintRootUnplacedTip": "It doesn’t tell which country it comes from.",
+  "realLatency": "Real latency",
+  "realLatencyHelp": "When you go through two servers, the TCP latency a website measures is the last server’s, a few milliseconds, while the TLS latency is yours; comparing the two gives a proxy away. On, they agree.",
+  "realLatencyPrice": "The price is one more round trip for each new connection and uploads that start out slower, as if you connected to the website directly.",
+  "realLatencyOn": "TCP and TLS latency agree",
+  "realLatencyOff": "Off: TCP and TLS latency differ",
+  "realLatencyHalf": "On at only one of the two",
+  "realLatencyPartly": "On for only some servers",
+  "realLatencyTrouble": "On, but not fully working",
+  "realLatencyOutdated": "The server needs an upgrade first",
+  "realLatencyUnpaired": "Add {servers} first",
+  "realLatencyChanging": "Changing {server}…",
+  "realLatencyMessage": "This changes one server after the other: {servers}. Each drops its connections for a few seconds.",
+  "realLatencyUnread": "Not reached: {servers}",
+  "realLatencyFailed": "Not everything was changed",
   "aiTalks": "At work",
   "aiTalkCount": "{count, plural, =1{1 chat} other{{count} chats}}",
   "@aiTalkCount": {

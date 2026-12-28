@@ -952,7 +952,7 @@ $PanelExitFreedomCopyWith<$Res>? get freedom {
 /// @nodoc
 mixin _$PanelSockopt {
 
- bool get tcpFastOpen; int get keepAliveIdle; int get keepAliveInterval; String get congestion;
+ bool get tcpFastOpen; int get keepAliveIdle; int get keepAliveInterval; String get congestion;@JsonKey(includeIfNull: false) bool? get sendRtt;
 /// Create a copy of PanelSockopt
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -966,20 +966,20 @@ $PanelSockoptCopyWith<PanelSockopt> get copyWith => _$PanelSockoptCopyWithImpl<P
 @override
 bool operator ==(Object other) {
   final _this = this as PanelSockopt;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is PanelSockopt&&(identical(other.tcpFastOpen, _this.tcpFastOpen) || other.tcpFastOpen == _this.tcpFastOpen)&&(identical(other.keepAliveIdle, _this.keepAliveIdle) || other.keepAliveIdle == _this.keepAliveIdle)&&(identical(other.keepAliveInterval, _this.keepAliveInterval) || other.keepAliveInterval == _this.keepAliveInterval)&&(identical(other.congestion, _this.congestion) || other.congestion == _this.congestion));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is PanelSockopt&&(identical(other.tcpFastOpen, _this.tcpFastOpen) || other.tcpFastOpen == _this.tcpFastOpen)&&(identical(other.keepAliveIdle, _this.keepAliveIdle) || other.keepAliveIdle == _this.keepAliveIdle)&&(identical(other.keepAliveInterval, _this.keepAliveInterval) || other.keepAliveInterval == _this.keepAliveInterval)&&(identical(other.congestion, _this.congestion) || other.congestion == _this.congestion)&&(identical(other.sendRtt, _this.sendRtt) || other.sendRtt == _this.sendRtt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as PanelSockopt;
-  return Object.hash(runtimeType,_this.tcpFastOpen,_this.keepAliveIdle,_this.keepAliveInterval,_this.congestion);
+  return Object.hash(runtimeType,_this.tcpFastOpen,_this.keepAliveIdle,_this.keepAliveInterval,_this.congestion,_this.sendRtt);
 }
 
 @override
 String toString() {
   final _this = this as PanelSockopt;
-  return 'PanelSockopt(tcpFastOpen: ${_this.tcpFastOpen}, keepAliveIdle: ${_this.keepAliveIdle}, keepAliveInterval: ${_this.keepAliveInterval}, congestion: ${_this.congestion})';
+  return 'PanelSockopt(tcpFastOpen: ${_this.tcpFastOpen}, keepAliveIdle: ${_this.keepAliveIdle}, keepAliveInterval: ${_this.keepAliveInterval}, congestion: ${_this.congestion}, sendRtt: ${_this.sendRtt})';
 }
 
 
@@ -990,7 +990,7 @@ abstract mixin class $PanelSockoptCopyWith<$Res>  {
   factory $PanelSockoptCopyWith(PanelSockopt value, $Res Function(PanelSockopt) _then) = _$PanelSockoptCopyWithImpl;
 @useResult
 $Res call({
- bool tcpFastOpen, int keepAliveIdle, int keepAliveInterval, String congestion
+ bool tcpFastOpen, int keepAliveIdle, int keepAliveInterval, String congestion,@JsonKey(includeIfNull: false) bool? sendRtt
 });
 
 
@@ -1007,13 +1007,14 @@ class _$PanelSockoptCopyWithImpl<$Res>
 
 /// Create a copy of PanelSockopt
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? tcpFastOpen = null,Object? keepAliveIdle = null,Object? keepAliveInterval = null,Object? congestion = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? tcpFastOpen = null,Object? keepAliveIdle = null,Object? keepAliveInterval = null,Object? congestion = null,Object? sendRtt = freezed,}) {
   return _then(PanelSockopt(
 tcpFastOpen: null == tcpFastOpen ? _self.tcpFastOpen : tcpFastOpen // ignore: cast_nullable_to_non_nullable
 as bool,keepAliveIdle: null == keepAliveIdle ? _self.keepAliveIdle : keepAliveIdle // ignore: cast_nullable_to_non_nullable
 as int,keepAliveInterval: null == keepAliveInterval ? _self.keepAliveInterval : keepAliveInterval // ignore: cast_nullable_to_non_nullable
 as int,congestion: null == congestion ? _self.congestion : congestion // ignore: cast_nullable_to_non_nullable
-as String,
+as String,sendRtt: freezed == sendRtt ? _self.sendRtt : sendRtt // ignore: cast_nullable_to_non_nullable
+as bool?,
   ));
 }
 
@@ -1098,10 +1099,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( bool tcpFastOpen,  int keepAliveIdle,  int keepAliveInterval,  String congestion)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( bool tcpFastOpen,  int keepAliveIdle,  int keepAliveInterval,  String congestion, @JsonKey(includeIfNull: false)  bool? sendRtt)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _PanelSockopt() when $default != null:
-return $default(_that.tcpFastOpen,_that.keepAliveIdle,_that.keepAliveInterval,_that.congestion);case _:
+return $default(_that.tcpFastOpen,_that.keepAliveIdle,_that.keepAliveInterval,_that.congestion,_that.sendRtt);case _:
   return orElse();
 
 }
@@ -1119,10 +1120,10 @@ return $default(_that.tcpFastOpen,_that.keepAliveIdle,_that.keepAliveInterval,_t
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( bool tcpFastOpen,  int keepAliveIdle,  int keepAliveInterval,  String congestion)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( bool tcpFastOpen,  int keepAliveIdle,  int keepAliveInterval,  String congestion, @JsonKey(includeIfNull: false)  bool? sendRtt)  $default,) {final _that = this;
 switch (_that) {
 case _PanelSockopt():
-return $default(_that.tcpFastOpen,_that.keepAliveIdle,_that.keepAliveInterval,_that.congestion);case _:
+return $default(_that.tcpFastOpen,_that.keepAliveIdle,_that.keepAliveInterval,_that.congestion,_that.sendRtt);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -1139,10 +1140,10 @@ return $default(_that.tcpFastOpen,_that.keepAliveIdle,_that.keepAliveInterval,_t
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( bool tcpFastOpen,  int keepAliveIdle,  int keepAliveInterval,  String congestion)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( bool tcpFastOpen,  int keepAliveIdle,  int keepAliveInterval,  String congestion, @JsonKey(includeIfNull: false)  bool? sendRtt)?  $default,) {final _that = this;
 switch (_that) {
 case _PanelSockopt() when $default != null:
-return $default(_that.tcpFastOpen,_that.keepAliveIdle,_that.keepAliveInterval,_that.congestion);case _:
+return $default(_that.tcpFastOpen,_that.keepAliveIdle,_that.keepAliveInterval,_that.congestion,_that.sendRtt);case _:
   return null;
 
 }
@@ -1154,13 +1155,14 @@ return $default(_that.tcpFastOpen,_that.keepAliveIdle,_that.keepAliveInterval,_t
 @JsonSerializable()
 
 class _PanelSockopt implements PanelSockopt {
-  const _PanelSockopt({this.tcpFastOpen = false, this.keepAliveIdle = 0, this.keepAliveInterval = 0, this.congestion = ''});
+  const _PanelSockopt({this.tcpFastOpen = false, this.keepAliveIdle = 0, this.keepAliveInterval = 0, this.congestion = '', @JsonKey(includeIfNull: false) this.sendRtt});
   factory _PanelSockopt.fromJson(Map<String, dynamic> json) => _$PanelSockoptFromJson(json);
 
 @override@JsonKey() final  bool tcpFastOpen;
 @override@JsonKey() final  int keepAliveIdle;
 @override@JsonKey() final  int keepAliveInterval;
 @override@JsonKey() final  String congestion;
+@override@JsonKey(includeIfNull: false) final  bool? sendRtt;
 
 /// Create a copy of PanelSockopt
 /// with the given fields replaced by the non-null parameter values.
@@ -1175,18 +1177,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _PanelSockopt&&(identical(other.tcpFastOpen, tcpFastOpen) || other.tcpFastOpen == tcpFastOpen)&&(identical(other.keepAliveIdle, keepAliveIdle) || other.keepAliveIdle == keepAliveIdle)&&(identical(other.keepAliveInterval, keepAliveInterval) || other.keepAliveInterval == keepAliveInterval)&&(identical(other.congestion, congestion) || other.congestion == congestion));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _PanelSockopt&&(identical(other.tcpFastOpen, tcpFastOpen) || other.tcpFastOpen == tcpFastOpen)&&(identical(other.keepAliveIdle, keepAliveIdle) || other.keepAliveIdle == keepAliveIdle)&&(identical(other.keepAliveInterval, keepAliveInterval) || other.keepAliveInterval == keepAliveInterval)&&(identical(other.congestion, congestion) || other.congestion == congestion)&&(identical(other.sendRtt, sendRtt) || other.sendRtt == sendRtt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,tcpFastOpen,keepAliveIdle,keepAliveInterval,congestion);
+    return Object.hash(runtimeType,tcpFastOpen,keepAliveIdle,keepAliveInterval,congestion,sendRtt);
 }
 
 @override
 String toString() {
-    return 'PanelSockopt(tcpFastOpen: $tcpFastOpen, keepAliveIdle: $keepAliveIdle, keepAliveInterval: $keepAliveInterval, congestion: $congestion)';
+    return 'PanelSockopt(tcpFastOpen: $tcpFastOpen, keepAliveIdle: $keepAliveIdle, keepAliveInterval: $keepAliveInterval, congestion: $congestion, sendRtt: $sendRtt)';
 }
 
 
@@ -1197,7 +1199,7 @@ abstract mixin class _$PanelSockoptCopyWith<$Res> implements $PanelSockoptCopyWi
   factory _$PanelSockoptCopyWith(_PanelSockopt value, $Res Function(_PanelSockopt) _then) = __$PanelSockoptCopyWithImpl;
 @override @useResult
 $Res call({
- bool tcpFastOpen, int keepAliveIdle, int keepAliveInterval, String congestion
+ bool tcpFastOpen, int keepAliveIdle, int keepAliveInterval, String congestion,@JsonKey(includeIfNull: false) bool? sendRtt
 });
 
 
@@ -1214,13 +1216,14 @@ class __$PanelSockoptCopyWithImpl<$Res>
 
 /// Create a copy of PanelSockopt
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? tcpFastOpen = null,Object? keepAliveIdle = null,Object? keepAliveInterval = null,Object? congestion = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? tcpFastOpen = null,Object? keepAliveIdle = null,Object? keepAliveInterval = null,Object? congestion = null,Object? sendRtt = freezed,}) {
   return _then(_PanelSockopt(
 tcpFastOpen: null == tcpFastOpen ? _self.tcpFastOpen : tcpFastOpen // ignore: cast_nullable_to_non_nullable
 as bool,keepAliveIdle: null == keepAliveIdle ? _self.keepAliveIdle : keepAliveIdle // ignore: cast_nullable_to_non_nullable
 as int,keepAliveInterval: null == keepAliveInterval ? _self.keepAliveInterval : keepAliveInterval // ignore: cast_nullable_to_non_nullable
 as int,congestion: null == congestion ? _self.congestion : congestion // ignore: cast_nullable_to_non_nullable
-as String,
+as String,sendRtt: freezed == sendRtt ? _self.sendRtt : sendRtt // ignore: cast_nullable_to_non_nullable
+as bool?,
   ));
 }
 

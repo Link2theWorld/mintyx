@@ -29,6 +29,7 @@ func main() {
 	mmdbPath := flag.String("mmdb", "", "path to GEOIP.metadb")
 	domainLists := flag.String("domain-lists", "", "comma-separated paths to domain .list or .mrs files")
 	ipList := flag.String("ip-list", "", "path to IP CIDR .list or .mrs file")
+	exclude := flag.String("exclude", "", "comma-separated domains the geosite lists as cn by mistake")
 	outDir := flag.String("out-dir", "geodata", "output directory for .mrs files")
 	flag.Parse()
 
@@ -36,6 +37,8 @@ func main() {
 	if err != nil {
 		fatalf("load domains: %v", err)
 	}
+	excluded := strings.FieldsFunc(*exclude, func(r rune) bool { return r == ',' })
+	domains = withoutDomains(domains, excluded)
 	prefixes, err := loadIPPrefixes(*mmdbPath, *ipList)
 	if err != nil {
 		fatalf("load ip prefixes: %v", err)
@@ -45,7 +48,7 @@ func main() {
 	if err != nil {
 		fatalf("build cn_domain.mrs: %v", err)
 	}
-	if err := verifyDomainSet(domainSet, len(domains)); err != nil {
+	if err := verifyDomainSet(domainSet, len(domains), excluded); err != nil {
 		fatalf("verify cn_domain.mrs: %v", err)
 	}
 
@@ -101,6 +104,15 @@ func loadDomains(geositeDat, domainLists string) ([]string, error) {
 	}
 	slices.Sort(all)
 	return slices.Compact(all), nil
+}
+
+func withoutDomains(entries, excluded []string) []string {
+	return slices.DeleteFunc(entries, func(entry string) bool {
+		host := strings.TrimPrefix(entry, "+.")
+		return slices.ContainsFunc(excluded, func(domain string) bool {
+			return host == domain || strings.HasSuffix(host, "."+domain)
+		})
+	})
 }
 
 func loadDomainsFromDat(path string, lists ...string) ([]string, error) {
@@ -354,7 +366,7 @@ func encodeMRS(behavior cp.RuleBehavior, count int, writeBody func(io.Writer) er
 	return out.Bytes(), nil
 }
 
-func verifyDomainSet(set *trie.DomainSet, count int) error {
+func verifyDomainSet(set *trie.DomainSet, count int, excluded []string) error {
 	if count < 50000 {
 		return fmt.Errorf("domain count %d unexpectedly small", count)
 	}
@@ -363,7 +375,8 @@ func verifyDomainSet(set *trie.DomainSet, count int) error {
 			return fmt.Errorf("domain set missing expected CN/Tencent host %q", mustMatch)
 		}
 	}
-	for _, mustMiss := range []string{"google.com", "github.com", "openai.com", "cloudflare.com", "youtube.com"} {
+	foreign := []string{"google.com", "github.com", "openai.com", "cloudflare.com", "youtube.com"}
+	for _, mustMiss := range slices.Concat(foreign, excluded) {
 		if set.Has(mustMiss) {
 			return fmt.Errorf("domain set unexpectedly contains non-CN host %q", mustMiss)
 		}

@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:fl_clash/common/mintyx_deploy_scripts.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,6 +22,148 @@ Uint8List _elfHeader({required int machine, int elfClass = 2, int endian = 1}) {
   view.setUint16(16, 2, endian == 1 ? Endian.little : Endian.big);
   view.setUint16(18, machine, endian == 1 ? Endian.little : Endian.big);
   return bytes;
+}
+
+const _ownXray =
+    '#!/bin/sh\necho "Xray $mintyxXrayVersion (Xray, Penetrates Everything.) '
+    '676eaf6-mintyx1 (go1.27.4 linux/amd64)"\n';
+const _officialXray =
+    '#!/bin/sh\necho "Xray $mintyxXrayVersion (Xray, Penetrates Everything.) '
+    '676eaf6 (go1.27.3 linux/amd64)"\n';
+
+const _curlStub = r'''
+#!/bin/sh
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) dest=$2; shift ;;
+    http*) url=$1 ;;
+  esac
+  shift
+done
+echo "$url" >> "$STUB/requests"
+cp "$STUB/release/${url##*/}" "$dest"
+''';
+
+final _noUnzip =
+    Platform.isWindows ||
+    Process.runSync('/bin/sh', ['-c', 'command -v unzip']).exitCode != 0;
+
+String _sha256Of(List<int> bytes) => sha256.convert(bytes).toString();
+
+/// A directory to install Xray into, and the downloads a stand-in `curl` serves
+/// by the last path element of the URL.
+class _XrayInstall {
+  _XrayInstall._(this._root);
+
+  final Directory _root;
+  late String xrayPinned;
+  late String geoPinned;
+
+  String get _dir => p.join(_root.path, 'lib', 'mintyx');
+
+  bool get created => Directory(_dir).existsSync();
+
+  File get xray => File(p.join(_dir, 'xray'));
+
+  File _asset(String name) => File(p.join(_root.path, 'release', name));
+
+  static Future<_XrayInstall> create() async {
+    final root = await Directory.systemTemp.createTemp('mintyx_xray_');
+    addTearDown(() => root.delete(recursive: true));
+    final install = _XrayInstall._(root);
+    await File(p.join(root.path, 'curl')).writeAsString(_curlStub.trimLeft());
+    await Process.run('chmod', ['755', p.join(root.path, 'curl')]);
+    await Directory(p.join(root.path, 'release')).create();
+    final zip = Archive();
+    for (final MapEntry(:key, :value) in {
+      'xray': _officialXray,
+      'geoip.dat': 'geoip',
+      'geosite.dat': 'geosite',
+      'README.md': 'readme',
+    }.entries) {
+      zip.addFile(ArchiveFile.string(key, value));
+    }
+    install
+      ..serveXray(_ownXray)
+      ..serveGeo(ZipEncoder().encodeBytes(zip));
+    install
+        ._asset('${mintyxGeoAsset.name}.dgst')
+        .writeAsStringSync(
+          'MD5= 17349769d85d6d0c5043b25c30da9673\n'
+          'SHA2-256= ${install.geoPinned}\n'
+          'SHA2-512= 9eb4e81887342a1a01de651bf31e8496817640c7e70c9f1b\n',
+        );
+    return install;
+  }
+
+  void serveXray(String content) {
+    _asset(mintyxXrayAssets['amd64']!.name).writeAsStringSync(content);
+    xrayPinned = _sha256Of(utf8.encode(content));
+  }
+
+  void serveGeo(List<int> zip) {
+    _asset(mintyxGeoAsset.name).writeAsBytesSync(zip);
+    geoPinned = _sha256Of(zip);
+  }
+
+  List<int> get servedGeo => _asset(mintyxGeoAsset.name).readAsBytesSync();
+
+  void put(Map<String, String> files) {
+    Directory(_dir).createSync(recursive: true);
+    files.forEach((name, content) {
+      File(p.join(_dir, name)).writeAsStringSync(content);
+    });
+  }
+
+  void remove(String name) => File(p.join(_dir, name)).deleteSync();
+
+  Map<String, String> get files => {
+    for (final file in Directory(_dir).listSync().cast<File>())
+      p.basename(file.path): file.readAsStringSync(),
+  };
+
+  List<String> get downloads {
+    final requests = File(p.join(_root.path, 'requests'));
+    return requests.existsSync() ? requests.readAsLinesSync() : const [];
+  }
+
+  Future<({int exitCode, Map<String, String> values})> run({
+    bool updateGeo = false,
+  }) async {
+    final process = await Process.start(
+      '/bin/sh',
+      ['-s'],
+      environment: {
+        'PATH': '${_root.path}:${Platform.environment['PATH']}',
+        'STUB': _root.path,
+      },
+    );
+    process.stdin.write(
+      MintyxScript(
+        name: 'xray-install',
+        body: mintyxXrayInstallBody,
+        vars: [
+          ('DIR', _dir),
+          ('BASE', mintyxXrayReleaseBase),
+          ('TAG', mintyxXrayTag),
+          ('ASSET', mintyxXrayAssets['amd64']!.name),
+          ('PINNED', xrayPinned),
+          ('GEO_BASE', mintyxGeoReleaseBase),
+          ('VERSION', mintyxXrayVersion),
+          ('GEO_ASSET', mintyxGeoAsset.name),
+          ('GEO_PINNED', geoPinned),
+          ('UPDATE_GEO', updateGeo ? '1' : '0'),
+        ],
+      ).render(),
+    );
+    await process.stdin.close();
+    unawaited(process.stderr.drain<void>());
+    final stdout = await utf8.decoder.bind(process.stdout).join();
+    return (
+      exitCode: await process.exitCode,
+      values: MintyxCommandOutput(stdout: stdout, stderr: '').values,
+    );
+  }
 }
 
 void main() {
@@ -165,6 +309,14 @@ void main() {
       expect(parseSha256SumsForAsset(content, 'mintyx-linux-amd64'), amd64Sum);
       expect(parseSha256SumsForAsset(content, 'mintyx-linux-arm64'), arm64Sum);
       expect(parseSha256SumsForAsset(content, 'mintyx-linux-386'), isNull);
+    });
+
+    test('the tags of the own builds name the versions they are of', () {
+      expect(mintyxXrayTag, startsWith('xray-v$mintyxXrayVersion-'));
+      expect(
+        mintyxCaddyNaiveTag,
+        startsWith('caddy-naive-v$mintyxCaddyNaiveVersion-'),
+      );
     });
 
     test('builds release asset URLs for pinned tags and rejects unpinned', () {
@@ -407,5 +559,174 @@ void main() {
         expect(resetValues['totp_disabled'], '0');
       },
     );
+  });
+
+  group('xray-install', skip: _noUnzip ? 'needs /bin/sh and unzip' : false, () {
+    const ownXray = '$mintyxXrayReleaseBase/$mintyxXrayTag/xray-linux-amd64';
+    const geoZip =
+        '$mintyxGeoReleaseBase/v$mintyxXrayVersion/Xray-linux-64.zip';
+    const ownGeo = {'geoip.dat': 'own geoip', 'geosite.dat': 'own geosite'};
+
+    test('installs verified downloads, then leaves them alone', () async {
+      final server = await _XrayInstall.create();
+      final first = await server.run();
+      expect(first.exitCode, 0);
+      expect(first.values, {'xray': 'installed', 'geo': 'installed'});
+      expect(server.files, {
+        'xray': _ownXray,
+        'geoip.dat': 'geoip',
+        'geosite.dat': 'geosite',
+      });
+      expect(server.xray.statSync().modeString(), 'rwxr-xr-x');
+      final downloads = [ownXray, geoZip, '$geoZip.dgst'];
+      expect(server.downloads, downloads);
+
+      final again = await server.run();
+      expect(again.exitCode, 0);
+      expect(again.values, {'xray': 'present', 'geo': 'kept'});
+      expect(server.downloads, downloads);
+    });
+
+    test(
+      'replaces another build of the same version and keeps the geo files already there',
+      () async {
+        final server = await _XrayInstall.create();
+        server.put({'xray': _officialXray, ...ownGeo});
+        final result = await server.run();
+        expect(result.exitCode, 0);
+        expect(result.values, {'xray': 'updated', 'geo': 'kept'});
+        expect(server.files, {'xray': _ownXray, ...ownGeo});
+        expect(server.downloads, [ownXray]);
+      },
+    );
+
+    test(
+      'UPDATE_GEO replaces the geo files and leaves a current Xray alone',
+      () async {
+        final server = await _XrayInstall.create();
+        server.put({'xray': _ownXray, ...ownGeo});
+        final result = await server.run(updateGeo: true);
+        expect(result.exitCode, 0);
+        expect(result.values, {'xray': 'present', 'geo': 'updated'});
+        expect(server.files, {
+          'xray': _ownXray,
+          'geoip.dat': 'geoip',
+          'geosite.dat': 'geosite',
+        });
+        expect(server.downloads, [geoZip, '$geoZip.dgst']);
+
+        final again = await server.run(updateGeo: true);
+        expect(again.values, {'xray': 'present', 'geo': 'kept'});
+      },
+    );
+
+    test('puts back a missing geo file without touching the other', () async {
+      final server = await _XrayInstall.create();
+      server
+        ..put({'xray': _ownXray, ...ownGeo})
+        ..remove('geosite.dat');
+      final result = await server.run();
+      expect(result.exitCode, 0);
+      expect(result.values['xray'], 'present');
+      expect(server.files, {
+        'xray': _ownXray,
+        'geoip.dat': 'own geoip',
+        'geosite.dat': 'geosite',
+      });
+    });
+
+    test('keeps the old Xray when the new one does not run', () async {
+      final server = await _XrayInstall.create();
+      server
+        ..put({'xray': _officialXray, ...ownGeo})
+        ..serveXray('#!/bin/sh\nexit 1\n');
+      final result = await server.run();
+      expect(result.exitCode, 14);
+      expect(result.values['problem'], 'not-runnable');
+      expect(server.files, {'xray': _officialXray, ...ownGeo});
+    });
+
+    for (final (name, spoil) in <(String, void Function(_XrayInstall))>[
+      (
+        'an Xray that differs from the pinned digest',
+        (server) => server.xrayPinned = '0' * 64,
+      ),
+      (
+        'a zip that differs from the pinned digest',
+        (server) => server.geoPinned = '0' * 64,
+      ),
+      (
+        'a zip that differs from the published digest',
+        (server) => server.serveGeo([...server.servedGeo, 0]),
+      ),
+    ]) {
+      test('refuses $name', () async {
+        final server = await _XrayInstall.create();
+        spoil(server);
+        final result = await server.run();
+        expect(result.exitCode, 12);
+        expect(result.values['problem'], 'digest');
+        expect(server.created, isFalse);
+      });
+    }
+  });
+
+  group('restart', skip: Platform.isWindows ? 'needs /bin/sh' : false, () {
+    const panel = mintyxPanelBinaryPath;
+    const xray = '$mintyxXrayDir/xray';
+    for (final (script, body) in const [
+      ('service', mintyxServiceBody),
+      ('upgrade-restart', mintyxUpgradeRestartBody),
+    ]) {
+      for (final (replaced, panelExe, xrayExe) in const [
+        ('nothing', panel, xray),
+        ('the panel', '$panel (deleted)', xray),
+        ('Xray', panel, '$xray (deleted)'),
+      ]) {
+        test('$script after an earlier run replaced $replaced', () async {
+          final root = await Directory.systemTemp.createTemp('mintyx_restart_');
+          addTearDown(() => root.delete(recursive: true));
+          final proc = p.join(root.path, 'proc');
+          for (final (pid, exe) in [('4242', panelExe), ('4250', xrayExe)]) {
+            await Link(p.join(proc, pid, 'exe')).create(exe, recursive: true);
+          }
+          final unit = File(p.join(root.path, 'mintyx.service'));
+          await unit.writeAsString('unit\n');
+          final systemctl = File(p.join(root.path, 'systemctl'));
+          await systemctl.writeAsString('#!/bin/sh\necho MainPID=4242\n');
+          await Process.run('chmod', ['755', systemctl.path]);
+
+          final result = await Process.run(
+            '/bin/sh',
+            [
+              '-c',
+              MintyxScript(
+                name: script,
+                body: body,
+                vars: [
+                  ('DATA', p.join(root.path, 'data')),
+                  ('UNIT_PATH', unit.path),
+                  ('UNIT', 'unit'),
+                  ('RESTART', '0'),
+                  ('BIN', panel),
+                  ('LIB', mintyxXrayDir),
+                  ('PROC', proc),
+                ],
+              ).render(),
+            ],
+            environment: {
+              'PATH': '${root.path}:${Platform.environment['PATH']}',
+            },
+          );
+          expect(result.exitCode, 0, reason: '${result.stderr}');
+          expect(
+            result.stdout,
+            contains(
+              replaced == 'nothing' ? 'service=started' : 'service=restarted',
+            ),
+          );
+        });
+      }
+    }
   });
 }

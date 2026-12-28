@@ -69,6 +69,25 @@ const _local = PanelExit(
   ),
 );
 
+const _lastHop = PanelExit(
+  id: 4,
+  name: 'Last hop',
+  region: 'jp',
+  summary: PanelExitSummary(
+    protocol: 'shadowsocks',
+    host: '203.0.113.9',
+    port: 8388,
+    method: '2022-blake3-aes-128-gcm',
+  ),
+  sockopt: PanelSockopt(keepAliveIdle: 30, congestion: 'bbr', sendRtt: false),
+);
+
+const _matching = PanelEngine(
+  running: true,
+  naive: PanelProcess(binaryFound: true),
+  rtt: PanelRtt(xray: true, caddy: true),
+);
+
 const _reality = PanelLine(
   id: 10,
   name: 'Reality',
@@ -359,6 +378,241 @@ void main() {
     });
     expect(find.byType(PanelExitForm), findsNothing);
     expect(find.text(l.panelExitCreated), findsOneWidget);
+  });
+
+  testWidgets('a Shadowsocks 2022 exit is told how far away visitors are, and '
+      'a change of its TCP options leaves that alone', (tester) async {
+    panels
+      ..exits = const [_lastHop]
+      ..engine = _matching;
+    await pumpExits(tester);
+    await tester.pumpAndSettle();
+    final l = currentAppLocalizations;
+    final tell = find.widgetWithText(FormRow, l.panelExitSendRtt);
+    bool on() => tester
+        .widget<Switch>(
+          find.descendant(of: tell, matching: find.byType(Switch)),
+        )
+        .value;
+
+    await openEditor(tester, exit: 'Last hop');
+    await _reveal(tester, tell);
+    expect(on(), isFalse);
+    expect(find.text(l.panelExitSendRttHelp), findsOneWidget);
+    await _press(tester, tell);
+    expect(on(), isTrue);
+    expect(find.text(l.panelRttNoXray), findsNothing);
+    expect(find.text(l.panelRttNoCaddy), findsNothing);
+
+    panels.nextChangeFailure = const PanelException(
+      status: 400,
+      code: 'invalid',
+      message: 'only a Shadowsocks 2022 exit',
+      field: 'sockopt.sendRtt',
+    );
+    await save(tester);
+    await _reveal(tester, tell, up: true);
+    expect(tester.widget<FormRow>(tell).invalid, isTrue);
+
+    await save(tester);
+    const sockopt = {
+      'tcpFastOpen': false,
+      'keepAliveIdle': 30,
+      'keepAliveInterval': 0,
+      'congestion': 'bbr',
+    };
+    expect(panels.bodies['updateExit 4'], {
+      'name': 'Last hop',
+      'region': 'jp',
+      'sockopt': {...sockopt, 'sendRtt': true},
+    });
+
+    await openEditor(tester, exit: 'Last hop');
+    await _reveal(tester, tell);
+    expect(on(), isTrue);
+    await _press(tester, find.text(l.panelExitTcpFastOpen));
+    await save(tester);
+    expect(panels.bodies['updateExit 4'], {
+      'name': 'Last hop',
+      'region': 'jp',
+      'sockopt': {...sockopt, 'tcpFastOpen': true},
+    });
+  });
+
+  testWidgets('only a Shadowsocks 2022 exit of a panel that has it can be told '
+      'how far away visitors are', (tester) async {
+    panels
+      ..exits = [
+        _lastHop.copyWith(
+          id: 5,
+          name: 'Older cipher',
+          summary: _lastHop.summary.copyWith(method: 'aes-128-gcm'),
+        ),
+        _relay.copyWith(sockopt: _lastHop.sockopt),
+        _lastHop.copyWith(
+          id: 6,
+          name: 'Older panel',
+          sockopt: const PanelSockopt(),
+        ),
+      ]
+      ..engine = _matching;
+    await pumpExits(tester);
+    await tester.pumpAndSettle();
+    final l = currentAppLocalizations;
+
+    for (final name in ['Older cipher', 'Osaka relay', 'Older panel']) {
+      await openEditor(tester, exit: name);
+      await _reveal(tester, find.text(l.panelExitTcpTitle));
+      expect(find.text(l.panelExitShareLink), findsWidgets);
+      expect(find.text(l.panelExitSendRtt), findsNothing, reason: name);
+      await tester.tap(find.text(l.cancel));
+      await tester.pumpAndSettle();
+      expect(find.byType(PanelExitForm), findsNothing);
+    }
+  });
+
+  testWidgets('a link of another kind takes the switch away, and a save says '
+      'nothing of it', (tester) async {
+    panels
+      ..exits = const [_lastHop]
+      ..engine = _matching;
+    await pumpExits(tester);
+    await tester.pumpAndSettle();
+    final l = currentAppLocalizations;
+    await openEditor(tester, exit: 'Last hop');
+    await _press(tester, find.text(l.panelExitSendRtt));
+
+    const link = 'vless://id@203.0.113.9:443#Seoul';
+    final box = find
+        .descendant(
+          of: find.byType(PanelExitForm),
+          matching: find.byType(EditableText),
+        )
+        .first;
+    await _reveal(tester, box, up: true);
+    await tester.enterText(box, link);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.text(l.panelExitPreview), findsOneWidget);
+    await _reveal(tester, find.text(l.panelExitTcpTitle));
+    expect(find.text(l.panelExitSendRtt), findsNothing);
+
+    await save(tester);
+    expect(panels.bodies['updateExit 4'], {
+      'name': 'Last hop',
+      'region': 'jp',
+      'link': link,
+      'sockopt': {
+        'tcpFastOpen': false,
+        'keepAliveIdle': 30,
+        'keepAliveInterval': 0,
+        'congestion': 'bbr',
+      },
+    });
+  });
+
+  testWidgets('a save that comes before the link was read keeps the switch', (
+    tester,
+  ) async {
+    const link = 'ss://MjAyMg@203.0.113.9:8388#Last';
+    const corrected = 'ss://MjAyMg@203.0.113.9:8389#Last';
+    panels
+      ..linkSummaries[link] = _lastHop.summary
+      ..linkSummaries[corrected] = _lastHop.summary
+      ..engine = _matching;
+    await pumpExits(tester);
+    await tester.pumpAndSettle();
+    await openEditor(tester);
+    final box = find
+        .descendant(
+          of: find.byType(PanelExitForm),
+          matching: find.byType(EditableText),
+        )
+        .first;
+    await tester.enterText(box, link);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    await _press(tester, find.text(currentAppLocalizations.panelExitSendRtt));
+
+    await _reveal(tester, box, up: true);
+    await tester.enterText(box, corrected);
+    await save(tester);
+
+    expect(panels.bodies['createExit'], containsPair('link', corrected));
+    expect(
+      panels.bodies['createExit'],
+      containsPair('sockopt', containsPair('sendRtt', true)),
+    );
+  });
+
+  testWidgets('a new exit offers the switch once its link reads as a '
+      'Shadowsocks 2022 one, and says what this server lacks for it', (
+    tester,
+  ) async {
+    const link = 'ss://MjAyMg@203.0.113.9:8388#Last';
+    panels
+      ..linkSummaries[link] = _lastHop.summary
+      ..engine = _matching.copyWith(rtt: null);
+    await pumpExits(tester);
+    await tester.pumpAndSettle();
+    final l = currentAppLocalizations;
+    final tell = find.text(l.panelExitSendRtt);
+
+    Future<void> paste() async {
+      await openEditor(tester);
+      expect(tell, findsNothing);
+      await tester.enterText(
+        find
+            .descendant(
+              of: find.byType(PanelExitForm),
+              matching: find.byType(EditableText),
+            )
+            .first,
+        link,
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      await _reveal(tester, find.text(l.panelExitTcpTitle));
+    }
+
+    await paste();
+    expect(find.text(l.panelExitPreview), findsOneWidget);
+    expect(tell, findsNothing);
+    await tester.tap(find.text(l.cancel));
+    await tester.pumpAndSettle();
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(PanelExitsView)),
+    );
+    Future<void> answer(PanelRtt rtt) async {
+      panels.engine = _matching.copyWith(rtt: rtt);
+      container.invalidate(panelOverviewProvider(_tokyo.id));
+      await tester.pumpAndSettle();
+    }
+
+    await answer(const PanelRtt(xray: true));
+    await paste();
+    expect(find.text(l.panelRttNoCaddy), findsNothing);
+    await _press(tester, tell);
+    expect(find.text(l.panelRttNoCaddy), findsOneWidget);
+    await answer(const PanelRtt());
+    expect(find.text(l.panelRttNoXray), findsOneWidget);
+    await answer(const PanelRtt(xray: true, caddy: true));
+    expect(find.text(l.panelRttNoXray), findsNothing);
+
+    await save(tester);
+    expect(panels.bodies['createExit'], {
+      'name': '',
+      'region': '',
+      'link': link,
+      'sockopt': {
+        'tcpFastOpen': false,
+        'keepAliveIdle': 0,
+        'keepAliveInterval': 0,
+        'congestion': '',
+        'sendRtt': true,
+      },
+    });
   });
 
   testWidgets('a freedom exit is added with its TCP options', (tester) async {

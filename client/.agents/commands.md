@@ -241,7 +241,8 @@ https URL, or `git:<commit>:<path>` in this repository) and sha256. The script b
 `cd core && go generate .` runs the same rebuild. It needs `git`, Go and, for an https input, `curl`, refuses an input
 whose sha256 differs from the pin, records the outputs' sha256 in `SOURCE`, and then runs the core's China-direct tests
 against the inputs. Given a `geosite.dat` and a `geoip.metadb` URL, it pins those instead; name a commit or a dated
-release in them, never a branch or the moving `latest` release:
+release in them, never a branch or the moving `latest` release. An `exclude <domain>` line in `SOURCE` drops a domain the
+geosite lists as `cn` by mistake, and stays across pins:
 
 ```bash
 bash tool/update_china_geodata.sh

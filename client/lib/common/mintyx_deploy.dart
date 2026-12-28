@@ -1687,6 +1687,9 @@ class MintyxDeployer {
           arch: progress.arch,
           updateGeo: deployRequest.updateGeo,
         );
+        if (xray.xray == 'updated') {
+          restartService = true;
+        }
         final cleanGeo = deployRequest.geoDir.isEmpty
             ? ''
             : p.posix.normalize(deployRequest.geoDir);
@@ -1722,6 +1725,7 @@ class MintyxDeployer {
                 ('UNIT', mintyxUnitFor(deployRequest.geoDir)),
                 ('RESTART', restartService ? '1' : '0'),
                 ('BIN', mintyxPanelBinaryPath),
+                ('LIB', mintyxXrayDir),
                 ('PROC', '/proc'),
               ],
             ),
@@ -2017,6 +2021,7 @@ class MintyxDeployer {
           updateGeo: upgradeRequest.updateGeo,
         );
         if (xray.xray == 'installed' ||
+            xray.xray == 'updated' ||
             xray.geo == 'updated' ||
             xray.geo == 'installed') {
           restartService = true;
@@ -2047,6 +2052,7 @@ class MintyxDeployer {
             vars: [
               ('RESTART', restartService ? '1' : '0'),
               ('BIN', target.info.binary),
+              ('LIB', mintyxXrayDir),
               ('PROC', '/proc'),
             ],
           ),
@@ -3070,10 +3076,14 @@ class MintyxDeployer {
           body: mintyxXrayInstallBody,
           vars: [
             ('DIR', mintyxXrayDir),
-            ('VERSION', mintyxXrayVersion),
             ('BASE', mintyxXrayReleaseBase),
+            ('TAG', mintyxXrayTag),
             ('ASSET', asset.name),
             ('PINNED', asset.sha256),
+            ('GEO_BASE', mintyxGeoReleaseBase),
+            ('VERSION', mintyxXrayVersion),
+            ('GEO_ASSET', mintyxGeoAsset.name),
+            ('GEO_PINNED', mintyxGeoAsset.sha256),
             ('UPDATE_GEO', updateGeo ? '1' : '0'),
           ],
         ),
@@ -3091,10 +3101,10 @@ class MintyxDeployer {
               '$error',
         'download' => 'The server could not download Xray from GitHub: $error',
         'digest' =>
-          'The Xray download does not match its published checksum: $error',
+          'The Xray download does not match its pinned checksum, '
+              'nothing was installed: $error',
         'unpack' => 'The server could not unpack the Xray archive: $error',
-        'not-runnable' =>
-          'Xray was installed but does not run on this server: $error',
+        'not-runnable' => 'Xray does not run on this server: $error',
         _ => '$error',
       };
       throw MintyxDeployException(

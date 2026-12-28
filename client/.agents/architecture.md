@@ -1014,7 +1014,17 @@ country of the outbound IP. `lib/providers/fingerprint.dart` gathers four source
   everywhere (`RootMaker`), so both leave it unknown rather than wrong. `AppStateManager` looks for that root each time
   the tunnel starts and warns once a run; it never holds up the start, and a failed read is only logged.
 
-The page never alters what a browser reports: it detects, and changes only settings of the system.
+- `RealLatencyCard` is about the person's servers and no part of the report. `realLatencyProvider` pairs each Shadowsocks
+  2022 exit of a paired server with the enabled line on the same port of the server it leads to, found by the host that
+  one is paired under, as Home finds the second hop. An exit in a chain of exits is left out, since the panel sends
+  nothing through it. Nothing is stored here: the servers are read as the page opens, as the person comes back to it, and
+  after a change.
+- `RealLatencySwitch` changes the last servers before the relays, whose figure nobody takes until then. The connection
+  to a panel can run through the very Xray a change restarts, so a lost answer proves nothing: each step reads the
+  setting, changes it only if it is not there yet, and repeats while the server is out of reach.
+
+The page never alters what a browser reports: it detects, and changes only settings of the system and, with that card,
+of the person's own servers.
 
 ## Conversations At Work
 

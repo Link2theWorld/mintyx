@@ -477,6 +477,7 @@ Map<String, dynamic> routeConcordProfile(
         ...buildChinaDirectRuleLines(
           hasCnDomain: china.containsKey(concordCnDomainProvider),
           hasCnIp: china.containsKey(concordCnIpProvider),
+          refusal: guarded ? concordRefusalGroup : 'REJECT',
         ),
       ...pins.pinnedRules,
       'NETWORK,UDP,$concordUdpCarrierGroup',

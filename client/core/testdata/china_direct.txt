@@ -1,7 +1,7 @@
 # China-direct verdicts for hosts and addresses, as the rules before the embedded
 # sets gave them: GEOSITE,cn / GEOIP,CN,no-resolve / GEOSITE,tencent / the AS132203
 # prefixes, over the GEOSITE.dat and GEOIP.metadb core/geodata/SOURCE names.
-# TestChinaGoldenCorpusFollowsTheGeoDatabases rederives every verdict from them.
+# TestChinaGoldenCorpusFollowsTheGeoDatabases rederives every verdict from them, less the domains SOURCE excludes.
 
 # geosite cn
 direct baidu.com
@@ -86,6 +86,12 @@ proxy baidu.com.evil.test
 proxy qq.com.evil.test
 proxy myqcloud.com.evil.test
 proxy ap-beijing.myqcloud.com.evil.test
+
+# excluded in SOURCE
+proxy browserleaks.com
+proxy tls.browserleaks.com
+proxy whatismyip.com
+proxy www.whatismyip.com
 
 # GEOIP CN
 direct 114.114.114.114

@@ -34,6 +34,15 @@ bool isPanelUnreachable(Object error) => switch (error) {
   _ => false,
 };
 
+/// How long to wait before each try to reach a lost panel, after a first one
+/// made at once; then it stays lost until the user asks.
+const panelReconnectDelays = [
+  Duration(seconds: 2),
+  Duration(seconds: 4),
+  Duration(seconds: 8),
+  Duration(seconds: 16),
+];
+
 /// Pairing matches the stored host and port; -no-client spares the visitors.
 bool canRepairPanelServerOverSsh(PanelServer server) =>
     server.isSsh && normalizeSshHost(server.sshHost) != null;

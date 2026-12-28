@@ -68,6 +68,49 @@ proxies:
 	}
 }
 
+func TestBrowserUDPNeverGoesDirectToChina(t *testing.T) {
+	withEmptyHomeDir(t)
+	rules := parsedLockdownRules(t, routingChina)
+	targets := map[string]C.Metadata{
+		"a cn domain":   {Host: "stun.miwifi.com"},
+		"a cn address":  {DstIP: netip.MustParseAddr("223.5.5.5")},
+		"Tencent's own": {DstIP: netip.MustParseAddr("43.129.10.20")},
+	}
+	browsers := []string{
+		"Google Chrome Helper", "chrome.exe", "chrome", "com.android.chrome", "msedge.exe", "msedgewebview2.exe",
+		"Microsoft Edge Helper", "firefox", "firefox.exe", "org.mozilla.firefox", "com.apple.WebKit.Networking", "Arc Helper",
+		"Brave Browser Helper", "QQBrowser.exe", "360se.exe", "com.sec.android.app.sbrowser", "com.UCMobile",
+	}
+	others := []string{"", "WeChat", "Weixin.exe", "com.tencent.mm", "TencentMeeting", "QQ", "Feishu Helper", "QuarkCloudDrive", "Archive Utility"}
+	for name, target := range targets {
+		route := func(network C.NetWork, port uint16, process string) string {
+			metadata := target
+			metadata.NetWork, metadata.DstPort, metadata.Process = network, port, process
+			return routeOf(rules, &metadata)
+		}
+		for _, process := range browsers {
+			if got := route(C.UDP, 3478, process); got != udpCarrierName {
+				t.Errorf("%s sends UDP to %s through %q, want %s", process, name, got, udpCarrierName)
+			}
+			if got := route(C.UDP, 443, process); got != "REJECT" {
+				t.Errorf("%s sends QUIC to %s through %q, want it refused so the browser falls back to TCP", process, name, got)
+			}
+			if got := route(C.TCP, 443, process); got != "DIRECT" {
+				t.Errorf("%s sends TCP to %s through %q, want DIRECT", process, name, got)
+			}
+		}
+		for _, process := range others {
+			if got := route(C.UDP, 3478, process); got != "DIRECT" {
+				t.Errorf("%q sends UDP to %s through %q, want DIRECT", process, name, got)
+			}
+		}
+	}
+	abroad := &C.Metadata{NetWork: C.UDP, Host: "stun.l.google.com", DstPort: 19302, Process: "chrome"}
+	if got := routeOf(rules, abroad); got != udpCarrierName {
+		t.Errorf("a browser's UDP abroad goes through %q, want %s", got, udpCarrierName)
+	}
+}
+
 func TestEmbeddedChinaRulesNeverResolveDNS(t *testing.T) {
 	rules, err := chinaDirectRules()
 	if err != nil {
@@ -149,11 +192,12 @@ func TestEmbeddedChinaDomainsMatchTheGeositeDatabase(t *testing.T) {
 		t.Fatalf("loadChinaGeodata: %v", err)
 	}
 
+	excluded := excludedDomains(t)
 	check := func(host string) {
-		want := cnMatcher.ApplyDomain(host) || tencentMatcher.ApplyDomain(host)
+		want := (cnMatcher.ApplyDomain(host) || tencentMatcher.ApplyDomain(host)) && !isExcluded(host, excluded)
 		got := data.domains.Has(host)
 		if got != want {
-			t.Errorf("domain %q: embedded=%v, geosite(cn||tencent)=%v", host, got, want)
+			t.Errorf("domain %q: embedded=%v, geosite(cn||tencent) less the excluded=%v", host, got, want)
 		}
 	}
 
@@ -233,6 +277,27 @@ func TestEmbeddedChinaIPsMatchTheMMDB(t *testing.T) {
 	if checked == 0 {
 		t.Fatal("checked 0 networks from GEOIP.metadb")
 	}
+}
+
+func excludedDomains(t *testing.T) []string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("geodata", "SOURCE"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var domains []string
+	for _, line := range strings.Split(string(raw), "\n") {
+		if fields := strings.Fields(line); len(fields) == 2 && fields[0] == "exclude" {
+			domains = append(domains, fields[1])
+		}
+	}
+	return domains
+}
+
+func isExcluded(host string, excluded []string) bool {
+	return slices.ContainsFunc(excluded, func(domain string) bool {
+		return host == domain || strings.HasSuffix(host, "."+domain)
+	})
 }
 
 type chinaCase struct {
@@ -318,8 +383,9 @@ func TestChinaGoldenCorpusFollowsTheGeoDatabases(t *testing.T) {
 		}
 		rules = append(rules, rule)
 	}
+	excluded := excludedDomains(t)
 	for _, c := range chinaGoldenCorpus(t) {
-		if got := sendsDirect(rules, c.metadata()); got != c.direct {
+		if got := sendsDirect(rules, c.metadata()) && !isExcluded(c.target, excluded); got != c.direct {
 			t.Errorf("%s: the databases send it direct = %v, golden %v", c.target, got, c.direct)
 		}
 	}

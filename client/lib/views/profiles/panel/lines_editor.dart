@@ -17,6 +17,7 @@ const _blockFields = {
   'hysteria2': {'domain', 'autoCert', 'certFile', 'keyFile', 'obfsPassword'},
   'naive': {'domain', 'autoCert', 'certFile', 'keyFile', 'cover'},
   'forward': {'host', 'port', 'network', 'sources'},
+  'shadowsocks': {'matchRtt'},
 };
 
 String _blockOf(String protocol) => switch (protocol) {
@@ -109,6 +110,7 @@ class _LineEditorState extends ConsumerState<_LineEditor> {
   late final TextEditingController _sources;
   late String _security;
   late bool? _autoCert;
+  late bool? _matchRtt;
   late String _network;
   late bool _enabled;
   late bool _allowNoShortId;
@@ -194,6 +196,7 @@ class _LineEditorState extends ConsumerState<_LineEditor> {
       PanelProtocols.naive => initial.naive?.autoCert,
       _ => null,
     };
+    _matchRtt = initial.shadowsocks?.matchRtt;
     _network = forward.network;
     _enabled = initial.enabled;
     _allowNoShortId = shortIds.isNotEmpty && _initialShortIds.contains('');
@@ -419,6 +422,7 @@ class _LineEditorState extends ConsumerState<_LineEditor> {
         network: _network,
         sources: _cleanList(_sources.text),
       ),
+      shadowsocks: initial.shadowsocks?.copyWith(matchRtt: _matchRtt),
     ).onlyOwnBlock;
   }
 
@@ -1070,6 +1074,38 @@ class _LineEditorState extends ConsumerState<_LineEditor> {
     ];
   }
 
+  List<Widget> _shadowsocksSections(
+    AppLocalizations appLocalizations,
+    bool Function(String field) invalid,
+  ) {
+    final matchRtt = _matchRtt;
+    if (matchRtt == null) {
+      return const [];
+    }
+    final overview = ref.watch(panelOverviewProvider(widget.server.id)).value;
+    final trouble = matchRtt
+        ? panelLineRttTrouble(appLocalizations, overview?.engine)
+        : null;
+    return [
+      generateSection(
+        footer: appLocalizations.panelLineMatchRttHelp,
+        items: [
+          _switch(
+            field: 'shadowsocks.matchRtt',
+            invalid: invalid,
+            title: appLocalizations.panelLineMatchRtt,
+            value: matchRtt,
+            onChanged: (value) => setState(() {
+              _saveError = null;
+              _matchRtt = value;
+            }),
+          ),
+          if (trouble != null) panelSectionWarning(context, trouble),
+        ],
+      ),
+    ];
+  }
+
   List<Widget> _blockSections(
     AppLocalizations appLocalizations,
     bool Function(String field) invalid,
@@ -1119,6 +1155,10 @@ class _LineEditorState extends ConsumerState<_LineEditor> {
         ),
       ],
       PanelProtocols.forward => _forwardSections(appLocalizations, invalid),
+      PanelProtocols.shadowsocks => _shadowsocksSections(
+        appLocalizations,
+        invalid,
+      ),
       _ => const [],
     };
   }
@@ -1129,7 +1169,6 @@ class _LineEditorState extends ConsumerState<_LineEditor> {
   ) {
     final port = int.tryParse(_port.text);
     final risky = _isReality && port != null && port != 443;
-    final warning = context.colorScheme.warning;
     return generateSection(
       footer: _advancedOpen
           ? [
@@ -1157,12 +1196,9 @@ class _LineEditorState extends ConsumerState<_LineEditor> {
               hintText: appLocalizations.required,
             ),
           if (risky)
-            DecorationListItem(
-              leading: GlyphIcon(AppGlyphs.warning, color: warning),
-              title: Text(
-                appLocalizations.panelLineRealityPortRisk,
-                style: TextStyle(color: warning),
-              ),
+            panelSectionWarning(
+              context,
+              appLocalizations.panelLineRealityPortRisk,
             ),
           _field(
             title: appLocalizations.panelLineListen,

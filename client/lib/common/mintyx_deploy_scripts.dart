@@ -19,23 +19,31 @@ const mintyxUploadTmpPrefix = '/tmp/mintyx-upload.';
 const mintyxUploadMismatchExit = 3;
 
 const mintyxXrayVersion = '26.11.9';
+const mintyxXrayTag = 'xray-v26.11.9-3';
 const mintyxXrayReleaseBase =
+    'https://github.com/Link2theWorld/mintyx/releases/download';
+const mintyxGeoReleaseBase =
     'https://github.com/XTLS/Xray-core/releases/download';
 
 typedef MintyxPinnedAsset = ({String name, String sha256});
 
 const Map<String, MintyxPinnedAsset> mintyxXrayAssets = {
   'amd64': (
-    name: 'Xray-linux-64.zip',
-    sha256: 'b651f7e1d9966ee2c1b1ee1bf8b52c72771824d3065dce96bbc8bcc19ed95f82',
+    name: 'xray-linux-amd64',
+    sha256: '9e7a60b55530a88f023dca064945f634f7ce41335ee8cdae0c7d1c67f5283512',
   ),
   'arm64': (
-    name: 'Xray-linux-arm64-v8a.zip',
-    sha256: '64ed6858982a7f5eb85d88b811089063bd4f17561f4c8f44e0f1dc8e6f6430be',
+    name: 'xray-linux-arm64',
+    sha256: 'e17dd572c38db18e048a0fa82500c9c4c21165b11beef322f9119802da0dccbc',
   ),
 };
 
-const mintyxCaddyNaiveTag = 'caddy-naive-v2.11.7-1';
+const MintyxPinnedAsset mintyxGeoAsset = (
+  name: 'Xray-linux-64.zip',
+  sha256: 'b651f7e1d9966ee2c1b1ee1bf8b52c72771824d3065dce96bbc8bcc19ed95f82',
+);
+
+const mintyxCaddyNaiveTag = 'caddy-naive-v2.11.7-3';
 const mintyxCaddyNaiveVersion = '2.11.7';
 const mintyxCaddyReleaseBase =
     'https://github.com/Link2theWorld/mintyx/releases/download';
@@ -43,11 +51,11 @@ const mintyxCaddyReleaseBase =
 const Map<String, MintyxPinnedAsset> mintyxCaddyAssets = {
   'amd64': (
     name: 'caddy-naive-linux-amd64',
-    sha256: 'ae0062d9472bde90be8fcbacaac6da7e062a93e86a34421e28a315cb07dff8c6',
+    sha256: 'c4c812e4a654ee01705c7258b0f7fb78879738b6de4c9659b32bb5f9a08e22a1',
   ),
   'arm64': (
     name: 'caddy-naive-linux-arm64',
-    sha256: '82995bfcb4f4ef660e8be5c64df073a06016eea858a8fb0914dab1aed0cbd022',
+    sha256: 'ff09e5eef5baab94502cec0dde06bbe5b7124555dc6ba81aeed885535208aa74',
   ),
 };
 
@@ -622,17 +630,16 @@ const mintyxXrayInstallBody =
     mintyxShInstallPkg +
     mintyxShFetch +
     r'''
-has_version() {
-  [ -x "$DIR/xray" ] && "$DIR/xray" version 2>/dev/null | head -n 1 | grep -q "^Xray $VERSION "
-}
 want_geo() {
   [ "$UPDATE_GEO" = 1 ] || [ ! -f "$DIR/geoip.dat" ] || [ ! -f "$DIR/geosite.dat" ]
 }
-had_xray=0
+xray=installed
+if [ -f "$DIR/xray" ]; then
+  if [ "$(sha256_of "$DIR/xray")" = "$PINNED" ]; then xray=present; else xray=updated; fi
+fi
 had_geo=0
-if has_version; then had_xray=1; fi
 if [ -f "$DIR/geoip.dat" ] || [ -f "$DIR/geosite.dat" ]; then had_geo=1; fi
-if [ "$had_xray" = 1 ] && ! want_geo; then
+if [ "$xray" = present ] && ! want_geo; then
   echo "xray=present"
   echo "geo=kept"
   exit 0
@@ -653,44 +660,55 @@ if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
 fi
 
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
-fetch "$BASE/v$VERSION/$ASSET" "$work/xray.zip" || { echo "problem=download"; exit 11; }
-fetch "$BASE/v$VERSION/$ASSET.dgst" "$work/xray.zip.dgst" || { echo "problem=download"; exit 11; }
-
-published=$(awk -F'= *' '$1 == "SHA2-256" || $1 == "SHA256" { print $2; exit }' "$work/xray.zip.dgst" | tr -d ' \r')
-actual=$(sha256_of "$work/xray.zip")
-if [ -z "$published" ] || [ "$actual" != "$published" ] || [ "$actual" != "$PINNED" ]; then
-  echo "problem=digest"
-  echo "Xray download digest: got $actual, release says ${published:-nothing}, expected $PINNED" >&2
-  exit 12
+trap 'rm -rf "$work"; rm -f "$DIR/xray.new"' EXIT
+if [ "$xray" != present ]; then
+  fetch "$BASE/$TAG/$ASSET" "$work/xray" || { echo "problem=download"; exit 11; }
+  actual=$(sha256_of "$work/xray")
+  if [ "$actual" != "$PINNED" ]; then
+    echo "problem=digest"
+    echo "Xray download digest: got $actual, expected $PINNED" >&2
+    exit 12
+  fi
 fi
 
 mkdir "$work/out"
-if ! unpack "$work/xray.zip" "$work/out"; then
-  rm -rf "$work/out"; mkdir "$work/out"
-  install_pkg unzip >&2 && unpack "$work/xray.zip" "$work/out" || { echo "problem=unpack"; exit 13; }
+if want_geo; then
+  fetch "$GEO_BASE/v$VERSION/$GEO_ASSET" "$work/geo.zip" || { echo "problem=download"; exit 11; }
+  fetch "$GEO_BASE/v$VERSION/$GEO_ASSET.dgst" "$work/geo.zip.dgst" || { echo "problem=download"; exit 11; }
+  published=$(awk -F'= *' '$1 == "SHA2-256" || $1 == "SHA256" { print $2; exit }' "$work/geo.zip.dgst" | tr -d ' \r')
+  actual=$(sha256_of "$work/geo.zip")
+  if [ -z "$published" ] || [ "$actual" != "$published" ] || [ "$actual" != "$GEO_PINNED" ]; then
+    echo "problem=digest"
+    echo "geo files download digest: got $actual, release says ${published:-nothing}, expected $GEO_PINNED" >&2
+    exit 12
+  fi
+  if ! unpack "$work/geo.zip" "$work/out"; then
+    rm -rf "$work/out"; mkdir "$work/out"
+    install_pkg unzip >&2 && unpack "$work/geo.zip" "$work/out" || { echo "problem=unpack"; exit 13; }
+  fi
+  [ -f "$work/out/geoip.dat" ] && [ -f "$work/out/geosite.dat" ] || { echo "problem=unpack"; exit 13; }
 fi
-[ -f "$work/out/xray" ] || { echo "problem=unpack"; exit 13; }
 
 mkdir -p "$DIR"
+if [ "$xray" != present ]; then
+  cp "$work/xray" "$DIR/xray.new"
+  chmod 755 "$DIR/xray.new"
+  "$DIR/xray.new" version >/dev/null 2>&1 || { echo "problem=not-runnable"; exit 14; }
+fi
 geo_changed=0
-for f in geoip.dat geosite.dat xray; do
+for f in geoip.dat geosite.dat; do
   [ -f "$work/out/$f" ] || continue
-  if [ "$f" = xray ]; then
-    [ "$had_xray" = 1 ] && continue
-  else
-    if [ -f "$DIR/$f" ]; then
-      [ "$UPDATE_GEO" = 1 ] || continue
-      if cmp -s "$work/out/$f" "$DIR/$f"; then continue; fi
-    fi
-    geo_changed=1
+  if [ -f "$DIR/$f" ]; then
+    [ "$UPDATE_GEO" = 1 ] || continue
+    if cmp -s "$work/out/$f" "$DIR/$f"; then continue; fi
   fi
+  geo_changed=1
   cp "$work/out/$f" "$DIR/$f.new"
-  if [ "$f" = xray ]; then chmod 755 "$DIR/$f.new"; else chmod 644 "$DIR/$f.new"; fi
+  chmod 644 "$DIR/$f.new"
   mv -f "$DIR/$f.new" "$DIR/$f"
 done
-has_version || { echo "problem=not-runnable"; exit 14; }
-if [ "$had_xray" = 1 ]; then echo "xray=present"; else echo "xray=installed"; fi
+if [ "$xray" != present ]; then mv -f "$DIR/xray.new" "$DIR/xray"; fi
+echo "xray=$xray"
 if [ "$geo_changed" = 0 ]; then echo "geo=kept"
 elif [ "$had_geo" = 1 ]; then echo "geo=updated"
 else echo "geo=installed"
@@ -757,6 +775,8 @@ stale=0
 pid=$(systemctl show -p MainPID mintyx.service 2>/dev/null | cut -d= -f2)
 if [ "${pid:-0}" != 0 ] && [ "$(readlink "$PROC/$pid/exe" 2>/dev/null)" != "$BIN" ]; then
   stale=1
+elif ls -l "$PROC"/[0-9]*/exe 2>/dev/null | grep -q -- "-> $LIB/.* (deleted)\$"; then
+  stale=1
 fi
 if [ "$restart_unit" = 1 ] || [ "$RESTART" = 1 ] || [ "$stale" = 1 ]; then
   systemctl restart mintyx.service
@@ -780,6 +800,8 @@ const mintyxUpgradeRestartBody = r'''
 stale=0
 pid=$(systemctl show -p MainPID mintyx.service 2>/dev/null | cut -d= -f2)
 if [ "${pid:-0}" != 0 ] && [ "$(readlink "$PROC/$pid/exe" 2>/dev/null)" != "$BIN" ]; then
+  stale=1
+elif ls -l "$PROC"/[0-9]*/exe 2>/dev/null | grep -q -- "-> $LIB/.* (deleted)\$"; then
   stale=1
 fi
 if [ "$RESTART" = 1 ] || [ "$stale" = 1 ]; then

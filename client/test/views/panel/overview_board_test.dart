@@ -415,6 +415,60 @@ void main() {
     );
   });
 
+  testWidgets('matched round trips read beside the kernels only while a line '
+      'asks for them, and warn when this server cannot', (tester) async {
+    Future<void> answer(PanelRtt rtt) async {
+      panels.engines['Tokyo'] = PanelEngine(running: true, rtt: rtt);
+      await tester.pump(const Duration(seconds: 30));
+      await tester.pumpAndSettle();
+    }
+
+    await pumpBoard(tester);
+    final l = currentAppLocalizations;
+    final warning = find.descendant(
+      of: find.widgetWithText(DecorationListItem, l.panelLineMatchRtt),
+      matching: find.byGlyph(AppGlyphs.warning),
+    );
+    final matched = 'eth0 · ${l.panelOverviewRttConnections(12)}';
+    for (final problem in ['', 'refused']) {
+      await answer(PanelRtt(xray: true, problem: problem));
+      expect(find.text(l.panelLineMatchRtt), findsNothing);
+      expect(find.text(l.panelOverviewAllGood), findsOneWidget);
+    }
+
+    const working = PanelRtt(
+      xray: true,
+      wanted: true,
+      interfaces: ['eth0'],
+      connections: 12,
+    );
+    await answer(working);
+    expect(find.text(l.panelLineMatchRtt), findsOneWidget);
+    expect(find.text('${l.panelOverviewRttOn} · $matched'), findsOneWidget);
+    expect(find.text(l.panelOverviewAllGood), findsOneWidget);
+
+    await answer(working.copyWith(problem: 'interface'));
+    expect(find.text(matched), findsOneWidget);
+    expect(find.text(l.panelRttInterface), findsOneWidget);
+    expect(find.text(l.panelOverviewNeedsAttention(1)), findsOneWidget);
+    expect(warning, findsOneWidget);
+
+    await answer(
+      const PanelRtt(
+        xray: true,
+        wanted: true,
+        problem: 'refused',
+        detail: 'tc: operation not permitted',
+      ),
+    );
+    expect(find.text(l.panelLineMatchRtt), findsOneWidget);
+    expect(
+      find.text('${l.panelRttRefused}\ntc: operation not permitted'),
+      findsOneWidget,
+    );
+    expect(warning, findsOneWidget);
+  });
+
   testWidgets('a stopped engine leads the board and is restarted only once '
       'confirmed; a missing one offers no restart', (tester) async {
     panels.engines['Tokyo'] = const PanelEngine(

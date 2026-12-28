@@ -1,5 +1,5 @@
 {
-  "tag": "v1.0.0",
-  "linux_amd64_sha256": "60522caa1e0efdc8ba6a26fac1a7ebe1c3f3a1a06dccdf54e2f7f6a351b13368",
-  "linux_arm64_sha256": "74b0d1885ceae416b1f6b0a105a78caea304cd87aa598944a04f0dd4e4a1fe5a"
+  "tag": "v1.1.1",
+  "linux_amd64_sha256": "decabf32e24129663e3caec5209319e6ede8f890bfcb53a10bc0248f0dcfedf1",
+  "linux_arm64_sha256": "cf8d1d9435542261b90c8fe5fe5de3dfb7160a2ac2ccbbd65a3d8b16de5744b9"
 }

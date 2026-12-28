@@ -1,8 +1,54 @@
 import 'dart:io';
 
+import 'udp_pair.dart';
+
 const concordCnDomainProvider = 'myntra-cn-domain';
 const concordCnIpProvider = 'myntra-cn-ip';
 const concordAs132203Provider = 'myntra-as132203';
+
+const concordBrowserProcesses = <String>[
+  '*browser*',
+  '*chrome*',
+  '*chromium*',
+  '*firefox*',
+  '*msedge*',
+  '*safari*',
+  '*vivaldi*',
+  '360se*',
+  '2345explorer*',
+  'arc',
+  'arc helper*',
+  'arc.exe',
+  'brave*',
+  'chatgpt atlas*',
+  'com.apple.webkit*',
+  'com.duckduckgo*',
+  'com.microsoft.emmx*',
+  'com.opera*',
+  'com.tencent.mtt*',
+  'com.ucmobile*',
+  'comet*',
+  'dia',
+  'dia helper*',
+  'dia.exe',
+  'duckduckgo*',
+  'iexplore*',
+  'librewolf*',
+  'liebao*',
+  'mark.via*',
+  'maxthon*',
+  'microsoft edge*',
+  'opera*',
+  'orion*',
+  'plugin-container*',
+  'quark',
+  'quark helper*',
+  'quark.exe',
+  'sogouexplorer*',
+  'thorium*',
+  'waterfox*',
+  'zen*',
+];
 
 const as132203Prefixes = <String>[
   '1.12.0.0/20',
@@ -228,11 +274,42 @@ Map<String, Map<String, dynamic>> buildChinaDirectRuleProviders({
 List<String> buildChinaDirectRuleLines({
   required bool hasCnDomain,
   required bool hasCnIp,
+  String refusal = 'REJECT',
 }) {
   return [
+    ..._buildBrowserUdpRuleLines(
+      hasCnDomain: hasCnDomain,
+      hasCnIp: hasCnIp,
+      refusal: refusal,
+    ),
     if (hasCnDomain) 'RULE-SET,$concordCnDomainProvider,DIRECT',
     if (hasCnIp) 'RULE-SET,$concordCnIpProvider,DIRECT,no-resolve',
     'RULE-SET,$concordAs132203Provider,DIRECT,no-resolve',
+  ];
+}
+
+/// WebRTC shows a page the address its UDP leaves from, so a browser's never
+/// goes direct. QUIC is refused rather than carried: the browser then loads the
+/// site over TCP, which does go direct.
+List<String> _buildBrowserUdpRuleLines({
+  required bool hasCnDomain,
+  required bool hasCnIp,
+  required String refusal,
+}) {
+  final china = [
+    if (hasCnDomain) '(RULE-SET,$concordCnDomainProvider)',
+    if (hasCnIp) '(RULE-SET,$concordCnIpProvider,no-resolve)',
+    '(RULE-SET,$concordAs132203Provider,no-resolve)',
+  ].join(',');
+  final browsers = [
+    for (final pattern in concordBrowserProcesses)
+      '(PROCESS-NAME-WILDCARD,$pattern)',
+  ].join(',');
+  final udp = '(NETWORK,UDP),(OR,($china)),(OR,($browsers))';
+  return [
+    'AND,((DST-PORT,443),$udp),$refusal',
+    'AND,($udp),$concordUdpCarrierGroup',
+    'AND,($udp),$refusal',
   ];
 }
 

@@ -1205,7 +1205,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get disclaimerProhibitedContent =>
-      'The Software is made for individuals protecting their privacy on their own devices. The following uses are prohibited:\n• Any use in mainland China.\n• Fraud, gambling, money laundering, spreading illegal content, and anything else that breaks the law where you are.\n• Mass account registration, account farming or stockpiling, or running account pools.\n• Buying, selling, renting, or sharing accounts, or reselling or relaying API access.\n• Evading a service\'s bans or anti-abuse measures, including returning with a new account or IP address after a ban.\n• Fake traffic, fake orders, promotion abuse, credential stuffing, abusive scraping, and other automated abuse.\n\nThe developers give these uses no help of any kind. Anyone who uses the Software this way bears the full legal responsibility, and the developers have no part in it.';
+      'The Software is made for individuals protecting their privacy on their own devices. The following uses are prohibited:\n• Any use in mainland China.\n• Fraud, gambling, money laundering, spreading illegal content, and anything else that breaks the law where you are.\n• Mass account registration, account farming or stockpiling, or running account pools.\n• Distilling AI models, including collecting a model\'s answers in bulk to train another model.\n• Buying, selling, renting, or sharing accounts, or reselling or relaying API access.\n• Evading a service\'s bans or anti-abuse measures, including returning with a new account or IP address after a ban.\n• Fake traffic, fake orders, promotion abuse, credential stuffing, abusive scraping, and other automated abuse.\n\nThe developers give these uses no help of any kind. Anyone who uses the Software this way bears the full legal responsibility, and the developers have no part in it.';
 
   @override
   String get disclaimerResponsibilityTitle => 'Your responsibility';
@@ -5262,6 +5262,20 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get panelOverviewRttOn => 'Working';
+
+  @override
+  String panelOverviewRttConnections(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count connections',
+      one: '1 connection',
+    );
+    return '$_temp0 matched so far';
+  }
+
+  @override
   String get panelOverviewSshPassword => 'SSH accepts password logins';
 
   @override
@@ -5461,6 +5475,30 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get panelNoCaddy =>
       'This server does not have the Caddy that Naive lines need. Run the deployer again to install it.';
+
+  @override
+  String get panelRttNoXray =>
+      'The Xray on this server cannot do this yet, so the switch has no effect. Run “Upgrade server components” to get one that can.';
+
+  @override
+  String get panelRttNoCaddy =>
+      'The Caddy on this server cannot do this yet, so it leaves out visitors who come in by Naive lines. Run “Upgrade server components” to get one that can.';
+
+  @override
+  String get panelRttUnsupported =>
+      'The system on this server is too old: this takes Linux 6.1 or later (Debian 12 has it). Websites still see this server\'s latency.';
+
+  @override
+  String get panelRttInterface =>
+      'Some websites are reached through something other than an Ethernet interface, such as a tunnel for IPv6. Those still see this server\'s latency.';
+
+  @override
+  String get panelRttConflict =>
+      'Another program that manages this server\'s network interface, such as a traffic shaper, is in the way, or websites\' answers come in by another interface. Websites still see this server\'s latency.';
+
+  @override
+  String get panelRttRefused =>
+      'The kernel would not take it, as is common on container VPSes. Websites still see this server\'s latency.';
 
   @override
   String get panelCertNoAddress =>
@@ -5843,6 +5881,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Only these IP addresses or ranges, such as 203.0.113.0/24, may use the port, up to 64 of them, one per line or separated by commas; anyone else is cut off. Leave it empty to let anyone use the port.';
 
   @override
+  String get panelLineMatchRtt => 'Show websites visitors\' real latency';
+
+  @override
+  String get panelLineMatchRttHelp =>
+      'For visitors who come through a relay. Off, the TCP latency a website measures is this server\'s, a few milliseconds, while the TLS latency is the visitor\'s; comparing the two gives a proxy away. On, they agree. The relay\'s exit to this line needs “Tell it how far away visitors are” on as well. The price is one more round trip for each new connection and uploads that start out slower, as if the visitor connected to the website directly.';
+
+  @override
   String get panelLineCoverCdn =>
       'The cover site is behind a CDN. Its CDN headers are taken off, so the line does not give away that it proxies the site.';
 
@@ -5874,6 +5919,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String panelLineFirewallUnknown(String rule) {
     return 'The panel found no firewall it knows, so it did not open $rule. If the server has a firewall, open it yourself.';
+  }
+
+  @override
+  String panelLineRttTrouble(String why) {
+    return '“Show websites visitors\' real latency” has no effect, or not for every website. $why';
   }
 
   @override
@@ -6673,6 +6723,13 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get panelExitTcpKeepAliveHelp =>
       'Keepalive: how long a connection sits idle before keepalives start, and how often they go after that. Empty uses the system\'s setting.';
+
+  @override
+  String get panelExitSendRtt => 'Tell it how far away visitors are';
+
+  @override
+  String get panelExitSendRttHelp =>
+      'Only works when it is a server of your own, this server connects to it directly, and visitors go on to websites from there. Its line needs “Show websites visitors\' real latency” on as well. It covers visitors who come in by REALITY and Naive lines; those of other lines go as before.';
 
   @override
   String get panelExitRoutingLive => 'Carries line traffic';
@@ -11155,6 +11212,58 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get fingerprintRootUnplacedTip =>
       'It doesn’t tell which country it comes from.';
+
+  @override
+  String get realLatency => 'Real latency';
+
+  @override
+  String get realLatencyHelp =>
+      'When you go through two servers, the TCP latency a website measures is the last server’s, a few milliseconds, while the TLS latency is yours; comparing the two gives a proxy away. On, they agree.';
+
+  @override
+  String get realLatencyPrice =>
+      'The price is one more round trip for each new connection and uploads that start out slower, as if you connected to the website directly.';
+
+  @override
+  String get realLatencyOn => 'TCP and TLS latency agree';
+
+  @override
+  String get realLatencyOff => 'Off: TCP and TLS latency differ';
+
+  @override
+  String get realLatencyHalf => 'On at only one of the two';
+
+  @override
+  String get realLatencyPartly => 'On for only some servers';
+
+  @override
+  String get realLatencyTrouble => 'On, but not fully working';
+
+  @override
+  String get realLatencyOutdated => 'The server needs an upgrade first';
+
+  @override
+  String realLatencyUnpaired(Object servers) {
+    return 'Add $servers first';
+  }
+
+  @override
+  String realLatencyChanging(Object server) {
+    return 'Changing $server…';
+  }
+
+  @override
+  String realLatencyMessage(Object servers) {
+    return 'This changes one server after the other: $servers. Each drops its connections for a few seconds.';
+  }
+
+  @override
+  String realLatencyUnread(Object servers) {
+    return 'Not reached: $servers';
+  }
+
+  @override
+  String get realLatencyFailed => 'Not everything was changed';
 
   @override
   String get aiTalks => 'At work';

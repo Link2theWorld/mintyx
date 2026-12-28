@@ -2361,7 +2361,7 @@ abstract class AppLocalizations {
   /// No description provided for @disclaimerProhibitedContent.
   ///
   /// In en, this message translates to:
-  /// **'The Software is made for individuals protecting their privacy on their own devices. The following uses are prohibited:\n• Any use in mainland China.\n• Fraud, gambling, money laundering, spreading illegal content, and anything else that breaks the law where you are.\n• Mass account registration, account farming or stockpiling, or running account pools.\n• Buying, selling, renting, or sharing accounts, or reselling or relaying API access.\n• Evading a service\'s bans or anti-abuse measures, including returning with a new account or IP address after a ban.\n• Fake traffic, fake orders, promotion abuse, credential stuffing, abusive scraping, and other automated abuse.\n\nThe developers give these uses no help of any kind. Anyone who uses the Software this way bears the full legal responsibility, and the developers have no part in it.'**
+  /// **'The Software is made for individuals protecting their privacy on their own devices. The following uses are prohibited:\n• Any use in mainland China.\n• Fraud, gambling, money laundering, spreading illegal content, and anything else that breaks the law where you are.\n• Mass account registration, account farming or stockpiling, or running account pools.\n• Distilling AI models, including collecting a model\'s answers in bulk to train another model.\n• Buying, selling, renting, or sharing accounts, or reselling or relaying API access.\n• Evading a service\'s bans or anti-abuse measures, including returning with a new account or IP address after a ban.\n• Fake traffic, fake orders, promotion abuse, credential stuffing, abusive scraping, and other automated abuse.\n\nThe developers give these uses no help of any kind. Anyone who uses the Software this way bears the full legal responsibility, and the developers have no part in it.'**
   String get disclaimerProhibitedContent;
 
   /// No description provided for @disclaimerResponsibilityTitle.
@@ -8940,6 +8940,18 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{1 line may need its port opened by hand} other{{count} lines may need their ports opened by hand}}'**
   String panelOverviewFirewallUnknown(int count);
 
+  /// No description provided for @panelOverviewRttOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Working'**
+  String get panelOverviewRttOn;
+
+  /// No description provided for @panelOverviewRttConnections.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 connection} other{{count} connections}} matched so far'**
+  String panelOverviewRttConnections(int count);
+
   /// No description provided for @panelOverviewSshPassword.
   ///
   /// In en, this message translates to:
@@ -9239,6 +9251,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This server does not have the Caddy that Naive lines need. Run the deployer again to install it.'**
   String get panelNoCaddy;
+
+  /// No description provided for @panelRttNoXray.
+  ///
+  /// In en, this message translates to:
+  /// **'The Xray on this server cannot do this yet, so the switch has no effect. Run “Upgrade server components” to get one that can.'**
+  String get panelRttNoXray;
+
+  /// No description provided for @panelRttNoCaddy.
+  ///
+  /// In en, this message translates to:
+  /// **'The Caddy on this server cannot do this yet, so it leaves out visitors who come in by Naive lines. Run “Upgrade server components” to get one that can.'**
+  String get panelRttNoCaddy;
+
+  /// No description provided for @panelRttUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'The system on this server is too old: this takes Linux 6.1 or later (Debian 12 has it). Websites still see this server\'s latency.'**
+  String get panelRttUnsupported;
+
+  /// No description provided for @panelRttInterface.
+  ///
+  /// In en, this message translates to:
+  /// **'Some websites are reached through something other than an Ethernet interface, such as a tunnel for IPv6. Those still see this server\'s latency.'**
+  String get panelRttInterface;
+
+  /// No description provided for @panelRttConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'Another program that manages this server\'s network interface, such as a traffic shaper, is in the way, or websites\' answers come in by another interface. Websites still see this server\'s latency.'**
+  String get panelRttConflict;
+
+  /// No description provided for @panelRttRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'The kernel would not take it, as is common on container VPSes. Websites still see this server\'s latency.'**
+  String get panelRttRefused;
 
   /// No description provided for @panelCertNoAddress.
   ///
@@ -9900,6 +9948,18 @@ abstract class AppLocalizations {
   /// **'Only these IP addresses or ranges, such as 203.0.113.0/24, may use the port, up to 64 of them, one per line or separated by commas; anyone else is cut off. Leave it empty to let anyone use the port.'**
   String get panelLineForwardSourcesHelp;
 
+  /// No description provided for @panelLineMatchRtt.
+  ///
+  /// In en, this message translates to:
+  /// **'Show websites visitors\' real latency'**
+  String get panelLineMatchRtt;
+
+  /// No description provided for @panelLineMatchRttHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'For visitors who come through a relay. Off, the TCP latency a website measures is this server\'s, a few milliseconds, while the TLS latency is the visitor\'s; comparing the two gives a proxy away. On, they agree. The relay\'s exit to this line needs “Tell it how far away visitors are” on as well. The price is one more round trip for each new connection and uploads that start out slower, as if the visitor connected to the website directly.'**
+  String get panelLineMatchRttHelp;
+
   /// No description provided for @panelLineCoverCdn.
   ///
   /// In en, this message translates to:
@@ -9941,6 +10001,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The panel found no firewall it knows, so it did not open {rule}. If the server has a firewall, open it yourself.'**
   String panelLineFirewallUnknown(String rule);
+
+  /// No description provided for @panelLineRttTrouble.
+  ///
+  /// In en, this message translates to:
+  /// **'“Show websites visitors\' real latency” has no effect, or not for every website. {why}'**
+  String panelLineRttTrouble(String why);
 
   /// No description provided for @panelLineSources.
   ///
@@ -11255,6 +11321,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Keepalive: how long a connection sits idle before keepalives start, and how often they go after that. Empty uses the system\'s setting.'**
   String get panelExitTcpKeepAliveHelp;
+
+  /// No description provided for @panelExitSendRtt.
+  ///
+  /// In en, this message translates to:
+  /// **'Tell it how far away visitors are'**
+  String get panelExitSendRtt;
+
+  /// No description provided for @panelExitSendRttHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Only works when it is a server of your own, this server connects to it directly, and visitors go on to websites from there. Its line needs “Show websites visitors\' real latency” on as well. It covers visitors who come in by REALITY and Naive lines; those of other lines go as before.'**
+  String get panelExitSendRttHelp;
 
   /// No description provided for @panelExitRoutingLive.
   ///
@@ -18626,6 +18704,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'It doesn’t tell which country it comes from.'**
   String get fingerprintRootUnplacedTip;
+
+  /// No description provided for @realLatency.
+  ///
+  /// In en, this message translates to:
+  /// **'Real latency'**
+  String get realLatency;
+
+  /// No description provided for @realLatencyHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'When you go through two servers, the TCP latency a website measures is the last server’s, a few milliseconds, while the TLS latency is yours; comparing the two gives a proxy away. On, they agree.'**
+  String get realLatencyHelp;
+
+  /// No description provided for @realLatencyPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'The price is one more round trip for each new connection and uploads that start out slower, as if you connected to the website directly.'**
+  String get realLatencyPrice;
+
+  /// No description provided for @realLatencyOn.
+  ///
+  /// In en, this message translates to:
+  /// **'TCP and TLS latency agree'**
+  String get realLatencyOn;
+
+  /// No description provided for @realLatencyOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off: TCP and TLS latency differ'**
+  String get realLatencyOff;
+
+  /// No description provided for @realLatencyHalf.
+  ///
+  /// In en, this message translates to:
+  /// **'On at only one of the two'**
+  String get realLatencyHalf;
+
+  /// No description provided for @realLatencyPartly.
+  ///
+  /// In en, this message translates to:
+  /// **'On for only some servers'**
+  String get realLatencyPartly;
+
+  /// No description provided for @realLatencyTrouble.
+  ///
+  /// In en, this message translates to:
+  /// **'On, but not fully working'**
+  String get realLatencyTrouble;
+
+  /// No description provided for @realLatencyOutdated.
+  ///
+  /// In en, this message translates to:
+  /// **'The server needs an upgrade first'**
+  String get realLatencyOutdated;
+
+  /// No description provided for @realLatencyUnpaired.
+  ///
+  /// In en, this message translates to:
+  /// **'Add {servers} first'**
+  String realLatencyUnpaired(Object servers);
+
+  /// No description provided for @realLatencyChanging.
+  ///
+  /// In en, this message translates to:
+  /// **'Changing {server}…'**
+  String realLatencyChanging(Object server);
+
+  /// No description provided for @realLatencyMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'This changes one server after the other: {servers}. Each drops its connections for a few seconds.'**
+  String realLatencyMessage(Object servers);
+
+  /// No description provided for @realLatencyUnread.
+  ///
+  /// In en, this message translates to:
+  /// **'Not reached: {servers}'**
+  String realLatencyUnread(Object servers);
+
+  /// No description provided for @realLatencyFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Not everything was changed'**
+  String get realLatencyFailed;
 
   /// No description provided for @aiTalks.
   ///

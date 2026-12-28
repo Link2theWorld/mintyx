@@ -10,11 +10,14 @@ import (
 	"fmt"
 	"io"
 	"net/netip"
+	"slices"
+	"strings"
 	"sync"
 
 	"github.com/klauspost/compress/zstd"
 	"github.com/metacubex/mihomo/component/cidr"
 	"github.com/metacubex/mihomo/component/trie"
+	"github.com/metacubex/mihomo/component/wildcard"
 	C "github.com/metacubex/mihomo/constant"
 	cp "github.com/metacubex/mihomo/constant/provider"
 	rp "github.com/metacubex/mihomo/rules/provider"
@@ -142,6 +145,73 @@ func buildAS132203Set() (*cidr.IpCidrSet, error) {
 	return set, nil
 }
 
+var browserProcesses = []string{
+	"*browser*",
+	"*chrome*",
+	"*chromium*",
+	"*firefox*",
+	"*msedge*",
+	"*safari*",
+	"*vivaldi*",
+	"360se*",
+	"2345explorer*",
+	"arc",
+	"arc helper*",
+	"arc.exe",
+	"brave*",
+	"chatgpt atlas*",
+	"com.apple.webkit*",
+	"com.duckduckgo*",
+	"com.microsoft.emmx*",
+	"com.opera*",
+	"com.tencent.mtt*",
+	"com.ucmobile*",
+	"comet*",
+	"dia",
+	"dia helper*",
+	"dia.exe",
+	"duckduckgo*",
+	"iexplore*",
+	"librewolf*",
+	"liebao*",
+	"mark.via*",
+	"maxthon*",
+	"microsoft edge*",
+	"opera*",
+	"orion*",
+	"plugin-container*",
+	"quark",
+	"quark helper*",
+	"quark.exe",
+	"sogouexplorer*",
+	"thorium*",
+	"waterfox*",
+	"zen*",
+}
+
+func isBrowser(metadata *C.Metadata, helper C.RuleMatchHelper) bool {
+	if helper.FindProcess != nil {
+		helper.FindProcess()
+	}
+	process := strings.ToLower(metadata.Process)
+	return slices.ContainsFunc(browserProcesses, func(pattern string) bool {
+		return wildcard.Match(pattern, process)
+	})
+}
+
+// WebRTC shows a page the address its UDP leaves from, so a browser's never goes direct. QUIC is refused rather than
+// carried: the browser then loads the site over TCP, which does go direct.
+func chinaAdapter(metadata *C.Metadata, helper C.RuleMatchHelper) string {
+	switch {
+	case metadata.NetWork != C.UDP || !isBrowser(metadata, helper):
+		return "DIRECT"
+	case metadata.DstPort == 443:
+		return "REJECT"
+	default:
+		return udpCarrierName
+	}
+}
+
 type embeddedDomainRule struct {
 	ruleType C.RuleType
 	payload  string
@@ -158,9 +228,9 @@ func (r *embeddedDomainRule) MatchDomain(domain string) bool {
 	return len(domain) > 0 && r.set != nil && r.set.Has(domain)
 }
 
-func (r *embeddedDomainRule) Match(metadata *C.Metadata, _ C.RuleMatchHelper) (bool, string) {
+func (r *embeddedDomainRule) Match(metadata *C.Metadata, helper C.RuleMatchHelper) (bool, string) {
 	if r.MatchDomain(metadata.RuleHost()) {
-		return true, r.adapter
+		return true, chinaAdapter(metadata, helper)
 	}
 	return false, ""
 }
@@ -181,9 +251,9 @@ func (r *embeddedIPRule) MatchIp(ip netip.Addr) bool {
 	return ip.IsValid() && r.set != nil && r.set.IsContain(ip.Unmap())
 }
 
-func (r *embeddedIPRule) Match(metadata *C.Metadata, _ C.RuleMatchHelper) (bool, string) {
+func (r *embeddedIPRule) Match(metadata *C.Metadata, helper C.RuleMatchHelper) (bool, string) {
 	if r.MatchIp(metadata.DstIP) {
-		return true, r.adapter
+		return true, chinaAdapter(metadata, helper)
 	}
 	return false, ""
 }

@@ -102,6 +102,7 @@ String panelProtocolLabel(String protocol, AppLocalizations appLocalizations) =>
       PanelProtocols.hysteria2 => 'Hysteria2',
       PanelProtocols.naive => 'NaiveProxy',
       PanelProtocols.forward => appLocalizations.panelLineForward,
+      PanelProtocols.shadowsocks => 'Shadowsocks',
       _ => protocol,
     };
 
@@ -115,6 +116,35 @@ String panelExitProtocolLabel(String protocol, AppLocalizations l) =>
       'hysteria' || 'hysteria2' => 'Hysteria2',
       _ => protocol.toUpperCase(),
     };
+
+/// Why a line's `matchRtt` does nothing here, or not for every website.
+String? panelLineRttTrouble(AppLocalizations l, PanelEngine? engine) {
+  final rtt = engine?.rtt;
+  if (rtt == null) {
+    return null;
+  }
+  if (!rtt.xray) {
+    return l.panelRttNoXray;
+  }
+  return switch (rtt.problem) {
+    '' => null,
+    'unsupported' => l.panelRttUnsupported,
+    'interface' => l.panelRttInterface,
+    'conflict' => l.panelRttConflict,
+    _ => l.panelRttRefused,
+  };
+}
+
+String? panelExitRttTrouble(AppLocalizations l, PanelEngine? engine) {
+  final rtt = engine?.rtt;
+  if (engine == null || rtt == null) {
+    return null;
+  }
+  if (!rtt.xray) {
+    return l.panelRttNoXray;
+  }
+  return engine.canServeNaive && !rtt.caddy ? l.panelRttNoCaddy : null;
+}
 
 /// The request field a refused save names, such as `port`; "" for none.
 String panelErrorField(Object? error) =>
@@ -172,15 +202,6 @@ Future<bool> panelRun(Future<void> Function() change) async {
   });
   return saved ?? false;
 }
-
-/// How long to wait before each try to reach a lost panel, after a first one
-/// made at once; then it stays lost until the user asks.
-const panelReconnectDelays = [
-  Duration(seconds: 2),
-  Duration(seconds: 4),
-  Duration(seconds: 8),
-  Duration(seconds: 16),
-];
 
 /// Under how to pair a server again: the deployer and [retry], then the
 /// [command] an SSH server can also be paired again with from a terminal.
@@ -255,6 +276,14 @@ Widget panelSectionNote(BuildContext context, {Object? error}) {
             panelErrorMessage(error),
             style: AppTextStyle.body.of(context).toLight,
           ),
+  );
+}
+
+Widget panelSectionWarning(BuildContext context, String text) {
+  final warning = context.colorScheme.warning;
+  return DecorationListItem(
+    leading: GlyphIcon(AppGlyphs.warning, color: warning),
+    title: Text(text, style: TextStyle(color: warning)),
   );
 }
 

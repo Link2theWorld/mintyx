@@ -55,7 +55,13 @@ abstract class PanelExitSummary with _$PanelExitSummary {
       _$PanelExitSummaryFromJson(json);
 }
 
-/// 0, false and "" leave the option to Xray and the system.
+extension PanelExitSummaryExt on PanelExitSummary {
+  /// Whether what is sent to it has a place for how far away a visitor is.
+  bool get takesRtt => protocol == 'shadowsocks' && method.startsWith('2022-');
+}
+
+/// 0, false and "" leave the option to Xray and the system. [sendRtt] is null
+/// from a panel that cannot, and a save without it keeps what the exit had.
 @freezed
 abstract class PanelSockopt with _$PanelSockopt {
   const factory PanelSockopt({
@@ -63,6 +69,7 @@ abstract class PanelSockopt with _$PanelSockopt {
     @Default(0) int keepAliveIdle,
     @Default(0) int keepAliveInterval,
     @Default('') String congestion,
+    @JsonKey(includeIfNull: false) bool? sendRtt,
   }) = _PanelSockopt;
 
   factory PanelSockopt.fromJson(Map<String, Object?> json) =>
