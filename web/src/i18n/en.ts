@@ -473,7 +473,7 @@ export const en: Record<MessageKey, string> = {
   "lineForm.ss.key": "Server key",
   "lineForm.ss.keyHelp": "Left empty, one is made. To reuse a key from elsewhere, give it in base64 at the cipher's size: 16 bytes for AES-128, 32 for AES-256.",
   "lineForm.ss.matchRtt": "Show websites visitors' real latency",
-  "lineForm.ss.matchRttHelp": "For visitors who come through a relay. Off, the TCP latency a website measures is this server's, a few milliseconds, while the TLS latency is the visitor's; comparing the two gives a proxy away. On, they agree. The relay's exit to this line needs “Tell it how far away visitors are” on as well. The price is one more round trip for each new connection, as if the visitor connected to the website directly.",
+  "lineForm.ss.matchRttHelp": "For visitors who come through a relay. Off, the TCP latency a website measures is this server's, a few milliseconds, while the TLS latency is the visitor's; comparing the two gives a proxy away. On, they agree. The relay's exit to this line needs “Tell it how far away visitors are” on as well. The price is one more round trip for each new connection and uploads that start out slower, as if the visitor connected to the website directly.",
   "lineForm.ss.keyHelpEdit": "Left empty, the line keeps its key; a new cipher gets a new key, and every link given out must be copied again. A key given replaces it (base64).",
   "lineForm.enabled": "Line is on",
   "lineForm.host": "Connect address",
