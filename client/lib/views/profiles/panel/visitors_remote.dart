@@ -310,7 +310,9 @@ class _RemoteLineFormState extends ConsumerState<_RemoteLineForm> {
                 maxLines: null,
                 keyboardType: TextInputType.multiline,
                 autocorrect: false,
-                inputFormatters: TextInputLimits.limit(TextInputLimits.url),
+                inputFormatters: TextInputLimits.limit(
+                  TextInputLimits.shareLink,
+                ),
                 onChanged: _changed,
                 decoration: InputDecoration.collapsed(
                   border: const NoInputBorder(),

@@ -86,6 +86,82 @@ void main() {
       return keptPath;
     }
 
+    test(
+      'only an explicit override of an empty snapshot clears local rows',
+      () async {
+        final archivePath = await backupToKept(actionOf(buildContainer()));
+        await testDatabase.profilesDao.putAll([
+          _profile(9, 'Local').toCompanion(0),
+        ]);
+        final target = buildContainer();
+        final action = actionOf(target);
+        Future<void> restoreEmpty() async {
+          await action.restore(
+            RestoreOption.onlyProfiles,
+            (_) async => archivePath,
+          );
+        }
+
+        await restoreEmpty();
+        expect(await testDatabase.profilesDao.ids().get(), [9]);
+        target
+            .read(appSettingProvider.notifier)
+            .update(
+              (state) =>
+                  state.copyWith(restoreStrategy: RestoreStrategy.override),
+            );
+        await action.applyRestore(
+          const MigrationData(configMap: {'version': 1}),
+          RestoreOption.onlyProfiles,
+        );
+        expect(await testDatabase.profilesDao.ids().get(), [9]);
+
+        await restoreEmpty();
+        expect(await testDatabase.profilesDao.ids().get(), isEmpty);
+      },
+    );
+
+    test('an unreadable row stops an override restore and no other', () async {
+      await testDatabase.profilesDao.putAll([
+        _profile(1, 'Backed up').toCompanion(0),
+        _profile(2, 'Broken').toCompanion(1),
+      ]);
+      await testDatabase.customStatement(
+        "UPDATE profiles SET type = 'future' WHERE id = 2",
+      );
+      final archivePath = await backupToKept(actionOf(buildContainer()));
+      await testDatabase.profilesDao.setAll([_profile(2, 'Local')]);
+      final target = buildContainer();
+      final settings = target.read(appSettingProvider.notifier);
+      Future<void> restore() => actionOf(
+        target,
+      ).restore(RestoreOption.onlyProfiles, (_) async => archivePath);
+
+      settings.update(
+        (state) => state.copyWith(restoreStrategy: RestoreStrategy.override),
+      );
+      await expectLater(
+        restore(),
+        throwsA(
+          isA<MessageException>().having(
+            (e) => e.message,
+            'message',
+            currentAppLocalizations.restoreUnreadableRows,
+          ),
+        ),
+      );
+      expect(await testDatabase.profilesDao.ids().get(), [2]);
+
+      settings.update(
+        (state) => state.copyWith(restoreStrategy: RestoreStrategy.compatible),
+      );
+      await restore();
+      expect(
+        await testDatabase.profilesDao.ids().get(),
+        unorderedEquals([1, 2]),
+      );
+    });
+
     test('restores the rows, files and settings a backup carries', () async {
       await testDatabase.profilesDao.putAll([
         _profile(1, 'Backed up').toCompanion(0),

@@ -49,6 +49,8 @@ class _HomeViewState extends ConsumerState<HomeView>
   /// What the traffic tile adds to the plain speeds of a phone.
   static const _trafficTileHeight = 32.0;
 
+  static const _routerRowHeight = 60.0;
+
   final _tips = HomeTipController();
   final _status = ValueNotifier<GuardStatus?>(null);
   late final OutboundIpProbe _probe;
@@ -121,6 +123,9 @@ class _HomeViewState extends ConsumerState<HomeView>
   }
 
   Widget _body() {
+    final showRouterMode = ref.watch(
+      routerModeProvider.select((mode) => mode != RouterModeState.hidden),
+    );
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
@@ -130,7 +135,7 @@ class _HomeViewState extends ConsumerState<HomeView>
         final extra = system.isAndroid
             ? _aiNoticeHeight
             : system.isDesktop
-            ? _trafficTileHeight
+            ? _trafficTileHeight + (showRouterMode ? _routerRowHeight : 0)
             : 0.0;
         // Leaves the card whole and the first flags in sight.
         final map = Size(
@@ -175,16 +180,17 @@ class _HomeViewState extends ConsumerState<HomeView>
                         child: HomeDock(
                           status: _status,
                           compact: compact,
-                          controls: const Wrap(
+                          controls: Wrap(
                             spacing: 12,
                             runSpacing: 12,
                             alignment: WrapAlignment.center,
                             children: [
-                              HomeTipTarget(
+                              const HomeTipTarget(
                                 tip: HomeTip.routing,
                                 child: RoutingSwitch(),
                               ),
-                              StrictModeSwitch(),
+                              const StrictModeSwitch(),
+                              if (showRouterMode) const _RouterModeSwitch(),
                             ],
                           ),
                         ),
@@ -323,6 +329,52 @@ class RoutingSwitch extends ConsumerWidget {
           onChanged: (mode) =>
               ref.read(setupActionProvider.notifier).changeMode(mode),
         ),
+      ),
+    );
+  }
+}
+
+class _RouterModeSwitch extends ConsumerWidget {
+  const _RouterModeSwitch();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.appLocalizations;
+    final mode = ref.watch(routerModeProvider);
+    final enabled = mode == RouterModeState.off || mode == RouterModeState.on;
+    return SizedBox(
+      width: 236,
+      child: Row(
+        spacing: 12,
+        children: [
+          Expanded(
+            child: ExcludeSemantics(
+              child: Text(
+                l.routerMode,
+                style: AppTextStyle.subheadline
+                    .of(context, emphasized: true)
+                    .copyWith(color: SkyColors.of(context).ink),
+              ),
+            ),
+          ),
+          SkySwitch(
+            value: mode == RouterModeState.on,
+            busy: mode == RouterModeState.switching,
+            glyph: AppGlyphs.routeGraph,
+            label: l.routerMode,
+            hint: switch (mode) {
+              RouterModeState.unavailable => l.routerModeUnavailable,
+              RouterModeState.switching => l.turningOn,
+              RouterModeState.on => l.routerModeActive,
+              _ => l.routerModeDesc,
+            },
+            onChanged: enabled
+                ? (on) => unawaited(
+                    ref.read(routerModeProvider.notifier).setEnabled(on),
+                  )
+                : null,
+          ),
+        ],
       ),
     );
   }

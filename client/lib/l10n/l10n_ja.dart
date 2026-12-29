@@ -2081,6 +2081,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get restoreNoServers => 'このバックアップにはサーバーがありません';
 
   @override
+  String get restoreUnreadableRows =>
+      'このバックアップにはこのバージョンで読み取れない内容があり、上書きすると端末側の該当データが削除されます。復元方式を「互換」に変更してから、もう一度お試しください';
+
+  @override
   String get backupPanelPairings => 'サーバーのペアリングを含める';
 
   @override
@@ -4189,6 +4193,29 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get routingChinaDirect => '中国直結';
+
+  @override
+  String get routerMode => 'ルーターモード';
+
+  @override
+  String get routerModeDesc =>
+      '今回は Myntra のローカルプロキシを一時停止します。外部ルーターがデフォルトゲートウェイになっていることを確認してください。';
+
+  @override
+  String get routerModeConfirm =>
+      'まず、現在のネットワークのデフォルトゲートウェイが外部ルーターであることを確認してください。Myntra はローカルプロキシを切断し、通信はシステムのネットワーク設定に従います。Myntra は実際の経路を確認できません。特にネットワークを切り替えると、実際の IP が公開されるおそれがあります。\n\n接続するか Myntra を終了すると、このモードは終了します。スイッチをオフにしても切断されたままです。';
+
+  @override
+  String get routerModeActive =>
+      'ローカルプロキシを一時停止中です。デフォルトゲートウェイを確認してください。「接続」で Myntra を再開します。';
+
+  @override
+  String get routerModeUnavailable =>
+      'ルーターモードは利用できません。接続と保護の状態を確認してください。厳格モードと保護の一時停止がどちらもオフのときに使えます。';
+
+  @override
+  String get routerModeFailed =>
+      'Myntra が切断され、通信がブロックされていないことを確認できません。接続と保護の状態を確認してください。';
 
   @override
   String get noServers => 'サーバーはまだありません。';

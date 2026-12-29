@@ -12,6 +12,7 @@ import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/profiles/panel/destinations.dart';
 import 'package:fl_clash/views/profiles/panel/visitors_detail.dart';
+import 'package:fl_clash/views/profiles/panel/visitors_form.dart';
 import 'package:fl_clash/views/profiles/panel_server.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/services.dart';
@@ -424,6 +425,17 @@ void main() {
     expect(find.text(l.panelVisitorEnableHint), findsOneWidget);
   });
 
+  test('the 30-day shortcut counts calendar days across clock changes', () {
+    expect(
+      visitorExpiryIn30Days(DateTime(2026, 3, 1, 23, 30)),
+      DateTime(2026, 3, 31),
+    );
+    expect(
+      visitorExpiryIn30Days(DateTime(2026, 10, 15, 0, 30)),
+      DateTime(2026, 11, 14),
+    );
+  });
+
   testWidgets('creating a visitor sends every field the form sets', (
     tester,
   ) async {
@@ -488,6 +500,19 @@ void main() {
 
     expect(find.text(l.panelVisitorExpiryInvalid), findsOneWidget);
     expect(panels.calls, isNot(contains('createVisitor')));
+  });
+
+  testWidgets('a tiny existing quota does not block a rename', (tester) async {
+    panels.visitors = [_alice.copyWith(quotaBytes: 100)];
+    await openAlice(tester);
+    final l = currentAppLocalizations;
+    await tester.tap(find.byTooltip(l.edit));
+    await tester.pumpAndSettle();
+    await _enter(tester, l.name, 'Alicia');
+    await _save(tester, l.save);
+
+    expect(find.text(l.panelVisitorEdit), findsNothing);
+    expect(panels.bodies['updateVisitor 3'], containsPair('quotaBytes', 100));
   });
 
   testWidgets('editing keeps the quota and end date it only rounds, and a '
@@ -575,6 +600,19 @@ void main() {
     expect(find.byType(PanelVisitorView), findsNothing);
     expect(find.byType(PanelServerView), findsOneWidget);
     expect(find.text('Alice'), findsNothing);
+  });
+
+  testWidgets('keeps long share links intact on remote lines', (tester) async {
+    await openAlice(tester);
+    final l = currentAppLocalizations;
+    final link = 'vless://alice@osaka.example.com:443?path=${'a' * 2100}#Osaka';
+    await tester.tap(find.byTooltip(l.panelVisitorRemoteAdd));
+    await tester.pumpAndSettle();
+    await tester.enterText(_inForm(find.byType(TextField)).first, link);
+    await _enter(tester, l.name, 'Osaka');
+    await _save(tester, l.add);
+
+    expect(panels.bodies['createRemoteLine 3'], containsPair('link', link));
   });
 
   testWidgets('lines on other servers are added from a link, renamed and '

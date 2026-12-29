@@ -21,6 +21,7 @@ import 'package:fl_clash/providers/outbound_ip.dart';
 import 'package:fl_clash/providers/panel.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/providers/routed_probe.dart';
+import 'package:fl_clash/providers/server_places.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/add_server.dart';
 import 'package:fl_clash/views/home.dart';
@@ -160,7 +161,8 @@ class _RecordingProxiesAction extends ProxiesAction {
 
 Widget _app({
   required CoreHandlerInterface core,
-  bool running = true,
+  bool? running = true,
+  Locale locale = const Locale('en'),
   List<Profile> profiles = const [_profile],
   List<Group> groups = const [_servers],
   AppSettingProps settings = _seenTips,
@@ -168,9 +170,9 @@ Widget _app({
   List<Override> extra = const [],
 }) {
   return TestApp(
-    locale: const Locale('en'),
+    locale: locale,
     overrides: [
-      isStartProvider.overrideWithValue(running),
+      if (running != null) isStartProvider.overrideWithValue(running),
       profilesProvider.overrideWithValue(profiles),
       currentProfileIdProvider.overrideWithBuild((_, _) => _profile.id),
       coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
@@ -1713,7 +1715,268 @@ void main() {
     expect(setup.runs, [false]);
   });
 
+  group('router mode', () {
+    Finder toggle() => find.byWidgetPredicate(
+      (widget) =>
+          widget is SkySwitch &&
+          widget.label == currentAppLocalizations.routerMode,
+    );
+
+    Future<ProviderContainer> pumpHome(
+      WidgetTester tester, {
+      bool running = false,
+      bool? strict = false,
+      bool paused = false,
+      Locale locale = const Locale('en'),
+      List<Override> extra = const [],
+    }) async {
+      _useTallView(tester);
+      guard(
+        GuardStatus(state: running ? GuardState.protected : GuardState.off),
+      );
+      when(core.resetTraffic).thenAnswer((_) async {});
+      await tester.pumpWidget(
+        _app(
+          core: core,
+          running: null,
+          locale: locale,
+          settings: _seenTips.copyWith(autoRun: true, protectionPaused: paused),
+          extra: [
+            initProvider.overrideWithBuild((_, _) => true),
+            coreStatusProvider.overrideWithBuild(
+              (_, _) => CoreStatus.connected,
+            ),
+            strictModeSupportedProvider.overrideWithValue(true),
+            strictModeProvider.overrideWithBuild((_, _) => strict),
+            runTimeProvider.overrideWithBuild((_, _) => running ? 0 : null),
+            vpnRouteAddressProvider.overrideWith((_) async => const []),
+            ...extra,
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      return ProviderScope.containerOf(tester.element(find.byType(HomeView)));
+    }
+
+    Future<void> press(WidgetTester tester, {bool confirm = true}) async {
+      final l = currentAppLocalizations;
+      await tester.tap(toggle());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(
+        find.text(l.routerModeConfirm, findRichText: true),
+        findsOneWidget,
+      );
+      await tester.tap(find.text(confirm ? l.turnOn : l.cancel));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump();
+    }
+
+    testWidgets('asks before a normal stop and leaves the profile, startup '
+        'preference and guard intact', (tester) async {
+      final container = await pumpHome(
+        tester,
+        running: true,
+        locale: const Locale('zh'),
+      );
+      final l = currentAppLocalizations;
+      final config = container.read(configProvider);
+      final node = container.read(selectedPlaceProvider)?.node;
+      expect(node, isNotNull);
+      expect(find.text(l.routerMode), findsOneWidget);
+      await press(tester, confirm: false);
+      verifyNever(core.stopListener);
+      expect(container.read(isStartProvider), isTrue);
+      expect(container.read(routerModeProvider), RouterModeState.off);
+
+      when(
+        core.stopListener,
+      ).thenAnswer((_) async => guard(const GuardStatus()));
+      await press(tester);
+      await tester.pumpAndSettle();
+      verify(core.stopListener).called(1);
+      expect(container.read(isStartProvider), isFalse);
+      expect(container.read(routerModeProvider), RouterModeState.on);
+      expect(tester.widget<SkySwitch>(toggle()).value, isTrue);
+      expect(find.text(l.routerModeActive), findsOneWidget);
+      expect(_state(l.routerMode), findsOneWidget);
+      expect(find.text('203.0.113.8'), findsNothing);
+      expect(container.read(configProvider), config);
+      expect(container.read(selectedPlaceProvider)?.node, node);
+
+      await tester.tap(toggle());
+      await tester.pumpAndSettle();
+      expect(container.read(routerModeProvider), RouterModeState.off);
+      expect(container.read(isStartProvider), isFalse);
+      expect(_button(l.connect), findsOneWidget);
+      expect(container.read(configProvider), config);
+      verifyNever(core.startListener);
+      verifyNever(() => core.pauseGuard(any()));
+      verifyNever(core.allowDirect);
+      verifyNever(() => core.setGuardStrict(any()));
+    });
+
+    testWidgets('a disconnected session needs no stop, and a new connection '
+        'or a new app session ends the mode', (tester) async {
+      final container = await pumpHome(tester);
+      await press(tester);
+      expect(container.read(routerModeProvider), RouterModeState.on);
+      verifyNever(core.stopListener);
+      container.read(runTimeProvider.notifier).value = 1;
+      await tester.pump();
+      expect(container.read(routerModeProvider), RouterModeState.off);
+      container.read(runTimeProvider.notifier).value = null;
+      await tester.pumpAndSettle();
+      await press(tester);
+      expect(container.read(routerModeProvider), RouterModeState.on);
+      await tester.pumpWidget(const SizedBox());
+      final next = await pumpHome(tester);
+      expect(next.read(routerModeProvider), RouterModeState.off);
+      expect(next.read(appSettingProvider).autoRun, isTrue);
+    });
+
+    testWidgets('a slow stop cannot override a later start', (tester) async {
+      final container = await pumpHome(tester, running: true);
+      final stop = Completer<void>();
+      when(core.stopListener).thenAnswer((_) => stop.future);
+      await press(tester);
+      expect(container.read(routerModeProvider), RouterModeState.switching);
+      expect(tester.widget<SkySwitch>(toggle()).onChanged, isNull);
+      await container.read(routerModeProvider.notifier).setEnabled(true);
+      container.read(runTimeProvider.notifier).value = 1;
+      stop.complete();
+      await tester.pumpAndSettle();
+      verify(core.stopListener).called(1);
+      expect(container.read(routerModeProvider), RouterModeState.off);
+      expect(container.read(isStartProvider), isTrue);
+    });
+
+    testWidgets('strict mode changing during confirmation cancels the stop', (
+      tester,
+    ) async {
+      final container = await pumpHome(tester, running: true);
+      await tester.tap(toggle());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      container.read(strictModeProvider.notifier).value = true;
+      await tester.pump();
+      await tester.tap(find.text(currentAppLocalizations.turnOn));
+      await tester.pumpAndSettle();
+      expect(container.read(routerModeProvider), RouterModeState.unavailable);
+      expect(container.read(isStartProvider), isTrue);
+      verifyNever(core.stopListener);
+      verifyNever(core.allowDirect);
+    });
+
+    testWidgets('a rejected stop keeps the original connection', (
+      tester,
+    ) async {
+      final container = await pumpHome(
+        tester,
+        running: true,
+        extra: [appVisibleProvider.overrideWithBuild((_, _) => false)],
+      );
+      when(core.stopListener).thenThrow(StateError('stop refused'));
+      await press(tester);
+      expect(container.read(routerModeProvider), RouterModeState.off);
+      expect(container.read(isStartProvider), isTrue);
+      expect(tester.widget<SkySwitch>(toggle()).busy, isFalse);
+      verifyNever(() => core.pauseGuard(any()));
+      verifyNever(core.allowDirect);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a restart warning takes priority over the router note', (
+      tester,
+    ) async {
+      final container = await pumpHome(tester);
+      await press(tester);
+      container.read(noBootGuardProvider.notifier).value = true;
+      await tester.pumpAndSettle();
+      final l = currentAppLocalizations;
+      expect(_state(l.routerMode), findsOneWidget);
+      expect(find.text(l.restartUnguarded), findsOneWidget);
+      expect(find.text(l.routerModeActive), findsNothing);
+    });
+
+    testWidgets('a held block or a failed guard read never reports success', (
+      tester,
+    ) async {
+      final container = await pumpHome(tester);
+      guard(const GuardStatus(state: GuardState.blocked));
+      await press(tester);
+      expect(container.read(routerModeProvider), RouterModeState.off);
+      when(core.getGuardStatus).thenThrow(StateError('unavailable'));
+      await press(tester);
+      expect(container.read(routerModeProvider), RouterModeState.off);
+      expect(tester.widget<SkySwitch>(toggle()).busy, isFalse);
+      verifyNever(core.stopListener);
+      verifyNever(core.allowDirect);
+    });
+
+    testWidgets('a block left after a stop does not count as router mode', (
+      tester,
+    ) async {
+      final container = await pumpHome(tester, running: true);
+      when(core.stopListener).thenAnswer(
+        (_) async => guard(const GuardStatus(state: GuardState.blocked)),
+      );
+      await press(tester);
+      verify(core.stopListener).called(1);
+      expect(container.read(routerModeProvider), RouterModeState.off);
+      expect(find.text(currentAppLocalizations.routerModeActive), findsNothing);
+      verifyNever(() => core.pauseGuard(any()));
+    });
+
+    testWidgets('does not compete with strict mode, pause or recovery', (
+      tester,
+    ) async {
+      final container = await pumpHome(tester, strict: null);
+      void disabled() {
+        expect(container.read(routerModeProvider), RouterModeState.unavailable);
+        expect(tester.widget<SkySwitch>(toggle()).onChanged, isNull);
+      }
+
+      disabled();
+      final strict = container.read(strictModeProvider.notifier);
+      strict.value = true;
+      await tester.pump();
+      disabled();
+      strict.value = false;
+      container.read(strictModeTargetProvider.notifier).value = true;
+      await tester.pump();
+      disabled();
+      container.read(strictModeTargetProvider.notifier).value = null;
+      container.read(runRecoveryProvider.notifier).value = (
+        phase: RecoveryPhase.reconnecting,
+        reason: '',
+      );
+      await tester.pump();
+      disabled();
+      await tester.pumpWidget(const SizedBox());
+      await pumpHome(tester, paused: true);
+      expect(tester.widget<SkySwitch>(toggle()).onChanged, isNull);
+      verifyNever(core.stopListener);
+    });
+
+    testWidgets('does not offer a desktop stop for a phone or safe build', (
+      tester,
+    ) async {
+      await pumpHome(tester, extra: [safeModeProvider.overrideWithValue(true)]);
+      expect(toggle(), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(_app(core: _MockPhoneCore(), running: false));
+      expect(toggle(), findsNothing);
+    });
+  });
+
   group('the strict mode switch', () {
+    Finder strictToggle() => find.descendant(
+      of: find.byType(StrictModeSwitch),
+      matching: find.byType(SkySwitch),
+    );
+
     Future<_RecordingCommonAction> pumpSwitch(
       WidgetTester tester, {
       required bool? strict,
@@ -1740,15 +2003,15 @@ void main() {
       for (final strict in [false, true]) {
         await tester.pumpWidget(const SizedBox.shrink());
         final common = await pumpSwitch(tester, strict: strict);
-        expect(tester.widget<SkySwitch>(find.byType(SkySwitch)).value, strict);
-        await tester.tap(find.byType(SkySwitch));
+        expect(tester.widget<SkySwitch>(strictToggle()).value, strict);
+        await tester.tap(strictToggle());
         expect(common.stricts, [!strict]);
       }
     });
 
     testWidgets('waits for the Core to say which it is', (tester) async {
       final common = await pumpSwitch(tester, strict: null);
-      await tester.tap(find.byType(SkySwitch), warnIfMissed: false);
+      await tester.tap(strictToggle(), warnIfMissed: false);
       expect(common.stricts, isEmpty);
     });
 
@@ -1779,7 +2042,7 @@ void main() {
       final reported = ProviderScope.containerOf(
         tester.element(find.byType(HomeView)),
       ).read(strictModeProvider.notifier);
-      final toggle = find.byType(SkySwitch);
+      final toggle = strictToggle();
       final spinner = find.descendant(
         of: toggle,
         matching: find.byType(ActivityIndicator),
@@ -1827,7 +2090,7 @@ void main() {
       tester,
     ) async {
       await pumpSwitch(tester, strict: null, supported: false);
-      expect(find.byType(SkySwitch), findsNothing);
+      expect(strictToggle(), findsNothing);
     });
   });
 

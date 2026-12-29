@@ -328,6 +328,78 @@ void main() {
       expect(await preferences.getNodeUsage(), const {'Osaka': Traffic(up: 3)});
     });
 
+    test('the first traffic sample counts before quotas are loaded', () async {
+      await mockPreferences({
+        'server_quotas': '{"a.example":{"resetDay":1,"limitGb":10}}',
+      });
+      final container = buildContainer();
+      container.read(groupsProvider.notifier).value = const [
+        Group(
+          name: 'Myntra',
+          type: GroupType.Selector,
+          all: [Proxy(name: 'A', type: 'Naive', server: 'a.example')],
+        ),
+      ];
+      when(() => core.getNodeTraffic()).thenAnswer(
+        (_) async => const {'A': NodeTraffic(upload: 10, download: 20)},
+      );
+
+      await container.read(commonActionProvider.notifier).updateTraffic();
+      await pumpEventQueue();
+      final quota = container.read(serverQuotasProvider)['a.example'];
+      expect(quota?.usedAt(DateTime.now()), 30);
+    });
+
+    test('reloading usage discards pending edits from the old state', () async {
+      await mockPreferences({'node_usage': '{"A":{"up":1,"down":2}}'});
+      final container = buildContainer();
+      container.read(nodeUsageProvider.notifier).reset('A');
+      container.invalidate(nodeUsageProvider);
+      container.read(nodeUsageProvider);
+      await pumpEventQueue();
+      expect(container.read(nodeUsageProvider), const {
+        'A': Traffic(up: 1, down: 2),
+      });
+    });
+
+    test('a reset before restore keeps only later bytes', () async {
+      await mockPreferences({
+        'node_usage': '{"A":{"up":1,"down":2},"B":{"up":3,"down":4}}',
+      });
+      final container = buildContainer();
+      final usage = container.read(nodeUsageProvider.notifier);
+      usage.reset('A');
+      usage.add(const {'A': Traffic(up: 5)});
+      await pumpEventQueue();
+
+      expect(container.read(nodeUsageProvider), const {
+        'A': Traffic(up: 5),
+        'B': Traffic(up: 3, down: 4),
+      });
+    });
+
+    test(
+      'quota edits made during restore keep saved usage and persist',
+      () async {
+        await mockPreferences({
+          'server_quotas':
+              '{"a":{"resetDay":1,"limitGb":10,"days":{"2026-01-01":5}},'
+              '"b":{"resetDay":2,"limitGb":10}}',
+        });
+        final container = buildContainer();
+        container.read(serverQuotasProvider.notifier)
+          ..set('a', resetDay: 3, limitGb: 15)
+          ..remove('b');
+        await pumpEventQueue();
+
+        final quotas = container.read(serverQuotasProvider);
+        expect(quotas.keys, ['a']);
+        expect(quotas['a']!.days, {'2026-01-01': 5});
+        expect(quotas['a']!.limitGb, 15);
+        expect(await preferences.getServerQuotas(), quotas);
+      },
+    );
+
     test('adds the bytes of every node of a server with a quota to that '
         'server on the day they moved, hidden carriers included', () async {
       String day(DateTime at) =>

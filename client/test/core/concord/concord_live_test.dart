@@ -336,6 +336,9 @@ void main() {
 
   group('Concord live Unit C+D verification', () {
     test('routes TCP through selected outbound and switches live', () async {
+      final bindingOverrides = HttpOverrides.current;
+      HttpOverrides.global = null;
+      addTearDown(() => HttpOverrides.global = bindingOverrides);
       final origin = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       origin.listen((req) {
         req.response.write('origin-ok');

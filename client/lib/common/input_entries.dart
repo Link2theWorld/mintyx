@@ -48,7 +48,7 @@ class ParsedInput<T> {
 final _lineSeparator = RegExp(r'\r?\n');
 final _listSeparator = RegExp(r'[,，]');
 final _whitespace = RegExp(r'\s');
-final _whitespaces = RegExp(r'\s+');
+final _urlToken = RegExp(r'''"[^"]*"|'[^']*'|\S+''');
 final _ruleTypes = {for (final action in RuleAction.values) action.value};
 
 /// fake-ip-filter in rule mode takes whole rules such as
@@ -165,7 +165,7 @@ ParsedInput<String> parseListInput(
   );
 }
 
-/// A url never carries whitespace, so any run of it separates two.
+/// A share link can have a name with spaces, even inside a quoted YAML item.
 ParsedInput<String> parseUrlInput(
   String text, {
   required bool Function(String url) isValid,
@@ -178,7 +178,10 @@ ParsedInput<String> parseUrlInput(
   final lines = text.split(_lineSeparator);
   for (var index = 0; index < lines.length; index++) {
     final line = _stripLineMarkup(lines[index]);
-    for (final raw in line.isShareLink ? [line] : line.split(_whitespaces)) {
+    final urls = line.isShareLink
+        ? [line]
+        : _urlToken.allMatches(line).map((match) => match[0]!);
+    for (final raw in urls) {
       final url = _unquote(raw);
       if (url.isEmpty) {
         continue;

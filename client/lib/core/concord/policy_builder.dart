@@ -911,7 +911,16 @@ List<String> _identityCheckRules(
   Map<String, Map<String, dynamic>> groupsByName,
 ) {
   final reach = _reachOf(proxies, groupsByName);
-  _Reach? endOf(String name) => reach[_defaultPath(name, groupsByName).last];
+  final ends = <String, String>{};
+  _Reach? endOf(String name) {
+    final path = _defaultPath(name, groupsByName, ends);
+    final end = ends[path.last] ?? path.last;
+    for (final step in path) {
+      ends[step] = end;
+    }
+    return reach[end];
+  }
+
   bool refuses(String name) =>
       reach[name] == _Reach.reject || endOf(name) == _Reach.reject;
 
@@ -1067,7 +1076,7 @@ Map<String, _Reach> _reachOf(
 Set<String> _defaultPath(
   String start,
   Map<String, Map<String, dynamic>> groups, [
-  Map<String, bool> until = const {},
+  Map<String, Object?> until = const {},
 ]) {
   final path = <String>{start};
   var current = start;

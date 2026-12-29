@@ -40,7 +40,7 @@ final class CommonActionProvider extends $NotifierProvider<CommonAction, void> {
   }
 }
 
-String _$commonActionHash() => r'a3932fd463f8e6dd4e8518befbedf49d5efdfa2a';
+String _$commonActionHash() => r'dfc4b5b0c09e9aaa264f8bfa92387df7c72b7809';
 
 abstract class _$CommonAction extends $Notifier<void> {
   void build();
@@ -129,7 +129,7 @@ final class SetupActionProvider extends $NotifierProvider<SetupAction, void> {
   }
 }
 
-String _$setupActionHash() => r'e272571130caf7d69068d23836597a6ae0dc8055';
+String _$setupActionHash() => r'66a4cb6cf531d79a87eed09e3a62faf5aa1ab4b3';
 
 abstract class _$SetupAction extends $Notifier<void> {
   void build();
@@ -142,6 +142,58 @@ abstract class _$SetupAction extends $Notifier<void> {
             as $ClassProviderElement<
               AnyNotifier<void, void>,
               void,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
+}
+
+@ProviderFor(RouterMode)
+final routerModeProvider = RouterModeProvider._();
+
+final class RouterModeProvider
+    extends $NotifierProvider<RouterMode, RouterModeState> {
+  RouterModeProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'routerModeProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$routerModeHash();
+
+  @$internal
+  @override
+  RouterMode create() => RouterMode();
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(RouterModeState value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<RouterModeState>(value),
+    );
+  }
+}
+
+String _$routerModeHash() => r'2fb936809adb0e85dbf9d8ab371f54f26e97ebc1';
+
+abstract class _$RouterMode extends $Notifier<RouterModeState> {
+  RouterModeState build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref = this.ref as $Ref<RouterModeState, RouterModeState>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<RouterModeState, RouterModeState>,
+              RouterModeState,
               Object?,
               Object?
             >;
@@ -180,7 +232,7 @@ final class BackupActionProvider extends $NotifierProvider<BackupAction, void> {
   }
 }
 
-String _$backupActionHash() => r'b449b8f536d671f1c92ea21d540e6fcf0b701f6c';
+String _$backupActionHash() => r'2f043b50b589f6d71decfb33e2833d28ada75d95';
 
 abstract class _$BackupAction extends $Notifier<void> {
   void build();
@@ -344,7 +396,7 @@ final class SystemActionProvider extends $NotifierProvider<SystemAction, void> {
   }
 }
 
-String _$systemActionHash() => r'304b1061b4ce9df9151b6e0b9bd7a61d1d954164';
+String _$systemActionHash() => r'49fa975f566425e038ab92d9a7a34ac15ed4bd89';
 
 abstract class _$SystemAction extends $Notifier<void> {
   void build();
@@ -550,7 +602,7 @@ final class ProfilesActionProvider
   }
 }
 
-String _$profilesActionHash() => r'ffd86714310b6fd103690eaaba6fd4b9bbd6723a';
+String _$profilesActionHash() => r'9d9cfe4976a817d127509c95d2a6b96b2b6e7eab';
 
 abstract class _$ProfilesAction extends $Notifier<void> {
   void build();

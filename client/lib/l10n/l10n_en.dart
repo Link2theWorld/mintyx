@@ -2190,6 +2190,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get restoreNoServers => 'This backup has no servers';
 
   @override
+  String get restoreUnreadableRows =>
+      'This version cannot read part of this backup, so overriding would delete the local copies. Set the restore strategy to Compatible and try again';
+
+  @override
   String get backupPanelPairings => 'Include server pairings';
 
   @override
@@ -4402,6 +4406,29 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get routingChinaDirect => 'China direct';
+
+  @override
+  String get routerMode => 'Router mode';
+
+  @override
+  String get routerModeDesc =>
+      'Pause Myntra’s local proxy for this session. Check that your external router is the default gateway.';
+
+  @override
+  String get routerModeConfirm =>
+      'First make sure this network uses your external router as its default gateway. Myntra will disconnect its local proxy and leave traffic to the system network. Myntra can’t verify the route. Your real IP may be exposed, especially if you change networks.\n\nConnecting or quitting Myntra ends this mode. Turning the switch off leaves you disconnected.';
+
+  @override
+  String get routerModeActive =>
+      'Local proxy paused. Check your default gateway. Connect to resume Myntra.';
+
+  @override
+  String get routerModeUnavailable =>
+      'Router mode is unavailable. Check the connection and protection settings. Strict mode and Pause protection must both be off.';
+
+  @override
+  String get routerModeFailed =>
+      'Couldn’t confirm that Myntra disconnected and the network is unblocked. Check the connection and protection status.';
 
   @override
   String get noServers => 'No servers yet.';

@@ -44,6 +44,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'actions/common.dart';
 part 'actions/setup.dart';
+part 'actions/router_mode.dart';
 part 'actions/backup.dart';
 part 'actions/core.dart';
 part 'actions/recovery.dart';

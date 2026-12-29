@@ -65,7 +65,12 @@ class DAVConnectionController extends ValueNotifier<bool?> {
   DAVClient? client;
 
   Future<void> update(DAVProps? props) async {
-    final nextClient = props == null ? null : _createClient(props);
+    DAVClient? nextClient;
+    try {
+      nextClient = props == null ? null : _createClient(props);
+    } on FormatException {
+      nextClient = null;
+    }
     client = nextClient;
 
     final rawProps = props?.copyWith(fileName: '');

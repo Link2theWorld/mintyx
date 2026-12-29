@@ -139,6 +139,10 @@ From then on, just open Myntra and click that button.
   Only a pause goes unflagged: disconnected, or with a core that has no administrator rights, the home page and the
   tray icon show a red warning. Strict mode, on the home page and in Settings › General, keeps the block whenever Myntra is not connected; then only an administrator can
   let traffic out directly or turn strict mode off.
+- **Router mode on desktop.** First check that your external router is this network's default gateway. Turn on
+  **Router mode** on Home and confirm to disconnect Myntra's local proxy. Traffic follows the system network settings.
+  Myntra cannot verify the exit, and your real IP may be exposed. Strict mode prevents this switch.
+  Turning it off leaves Myntra disconnected. Connect to resume, or quit to end the mode without changing startup settings.
 - **TUN always on, strict route forced.** There is no system-proxy-only mode to fall back to.
 - **IPv6 blocked.** No IPv6 path exists for traffic to escape by.
 - **DNS resolved on the server side.** Lookups go into the tunnel; TCP connections hand the domain to the server, and

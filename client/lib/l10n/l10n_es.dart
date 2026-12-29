@@ -2214,6 +2214,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get restoreNoServers => 'Esta copia de seguridad no tiene servidores';
 
   @override
+  String get restoreUnreadableRows =>
+      'Esta versión no puede leer parte de la copia de seguridad, así que sobrescribir borraría los datos locales correspondientes. Cambia la estrategia de restauración a Compatible e inténtalo de nuevo';
+
+  @override
   String get backupPanelPairings => 'Incluir el emparejamiento de servidores';
 
   @override
@@ -4454,6 +4458,29 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get routingChinaDirect => 'China directo';
+
+  @override
+  String get routerMode => 'Modo router';
+
+  @override
+  String get routerModeDesc =>
+      'Pausa el proxy local de Myntra durante esta sesión. Comprueba que el router externo sea la puerta de enlace predeterminada.';
+
+  @override
+  String get routerModeConfirm =>
+      'Comprueba que el router externo sea la puerta de enlace predeterminada de esta red. Myntra desconectará el proxy local y el tráfico seguirá la configuración de red del sistema. Myntra no puede verificar la ruta. Tu IP real podría quedar expuesta, sobre todo al cambiar de red.\n\nEste modo termina al conectar o salir de Myntra. Desactivar el interruptor te deja sin conectar a Myntra.';
+
+  @override
+  String get routerModeActive =>
+      'Proxy local en pausa. Comprueba la puerta de enlace predeterminada. Pulsa Conectar para volver a usar Myntra.';
+
+  @override
+  String get routerModeUnavailable =>
+      'Modo router no disponible. Revisa la conexión y la protección. El modo estricto y la pausa de la protección deben estar desactivados.';
+
+  @override
+  String get routerModeFailed =>
+      'No se pudo confirmar que Myntra se haya desconectado y la red esté desbloqueada. Revisa la conexión y la protección.';
 
   @override
   String get noServers => 'Aún no hay servidores.';

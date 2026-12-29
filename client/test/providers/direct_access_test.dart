@@ -94,6 +94,9 @@ void main() {
     served = [];
     server.listen((request) {
       served.add(request.headers.host);
+      if (request.headers.host == 'broken.example.com') {
+        request.response.statusCode = HttpStatus.notFound;
+      }
       request.response
         ..write('proxies: []')
         ..close();
@@ -136,6 +139,18 @@ void main() {
       expect(network.connections, isEmpty);
       expect(saved(0).url, 'https://new.example.com/token');
       expect(saved(0).lastUpdateDate, isNull);
+    });
+
+    test('finishes the batch when the first subscription fails', () async {
+      container
+          .read(profilesProvider.notifier)
+          .put(profiles.first.copyWith(url: 'http://broken.example.com/token'));
+      await action().updateProfiles();
+
+      expect(common.asked, hasLength(1));
+      expect(saved(0).lastUpdateDate, isNull);
+      expect(saved(1).lastUpdateDate, isNotNull);
+      expect(reached().last, 'b.example.com');
     });
 
     test('asks once for a whole batch', () async {

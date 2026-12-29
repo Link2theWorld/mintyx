@@ -610,8 +610,11 @@ class Database extends _$Database {
     List<ProxyDialer> proxyDialers = const [],
     List<MitmModule> mitmModules = const [],
     bool isOverride = false,
+    bool hasDatabaseSnapshot = false,
   }) async {
-    if (profiles.isEmpty &&
+    // A settings-only archive carries no evidence that rows should be deleted.
+    if (!(isOverride && hasDatabaseSnapshot) &&
+        profiles.isEmpty &&
         scripts.isEmpty &&
         rules.isEmpty &&
         disabledRules.isEmpty &&
@@ -714,7 +717,7 @@ extension TableInfoExt<Tbl extends Table, Row> on TableInfo<Tbl, Row> {
     Iterable<Insertable<Row>> items, {
     required Expression<bool> Function(Tbl tbl) deleteFilter,
     bool preDelete = false,
-  }) async {
+  }) {
     if (preDelete) {
       batch.deleteWhere(this, deleteFilter);
     }
@@ -778,6 +781,18 @@ extension TableInfoExt<Tbl extends Table, Row> on TableInfo<Tbl, Row> {
 
   Future<int> put(Insertable<Row> item) async {
     return insertOnConflictUpdate(item);
+  }
+}
+
+extension RestoreSelection<T extends Object> on Selectable<T> {
+  /// [get], calling [onSkipped] when a row was left out as unreadable.
+  Future<List<T>> getForRestore(void Function() onSkipped) async {
+    final query = this;
+    if (query is! _NonNullSelectable<T>) return get();
+    final rows = await query._source.get();
+    final readable = rows.nonNulls.toList();
+    if (readable.length < rows.length) onSkipped();
+    return readable;
   }
 }
 

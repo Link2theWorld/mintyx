@@ -248,40 +248,7 @@ final class ConcordRpcClient implements ConcordStreamRpc {
     String method, [
     Map<String, Object?> params = const {},
     Duration timeout = _defaultRpcTimeout,
-  ]) async {
-    if (_closed) {
-      throw const ConcordRpcException(
-        code: -32000,
-        message: 'Concord RPC client is closed',
-        kind: 'unavailable',
-      );
-    }
-    if (!_started) {
-      start();
-    }
-    final id = ++_nextId;
-    final completer = Completer<Map<String, Object?>>();
-    _pending[id] = completer;
-    try {
-      await _enqueueWrite(
-        utf8.encode(
-          jsonEncode({
-            'jsonrpc': '2.0',
-            'id': id,
-            'method': method,
-            'params': params,
-          }),
-        ),
-      );
-      return await completer.future.timeout(timeout);
-    } catch (_) {
-      _pending.remove(id);
-      if (!_closed) {
-        unawaited(cancelRequest(id).catchError((Object _) {}));
-      }
-      rethrow;
-    }
-  }
+  ]) => _request(method, params, timeout, (_, result) => result);
 
   @override
   Future<ConcordSubscription> subscribe(
@@ -292,43 +259,19 @@ final class ConcordRpcClient implements ConcordStreamRpc {
     int? maxBatchBytes,
     bool autoCredit = true,
     Duration timeout = _defaultRpcTimeout,
-  }) async {
-    if (_closed) {
-      throw const ConcordRpcException(
-        code: -32000,
-        message: 'Concord RPC client is closed',
-        kind: 'unavailable',
-      );
-    }
-    if (!_started) {
-      start();
-    }
-    final id = ++_nextId;
-    final completer = Completer<Map<String, Object?>>();
-    _pending[id] = completer;
+  }) {
     final wireParams = <String, Object?>{
       ...params,
       'credit': credit,
       'maxBatchMs': ?maxBatchMs,
       'maxBatchBytes': ?maxBatchBytes,
     };
-    try {
-      await _enqueueWrite(
-        utf8.encode(
-          jsonEncode({
-            'jsonrpc': '2.0',
-            'id': id,
-            'method': method,
-            'params': wireParams,
-          }),
-        ),
-      );
-      final result = await completer.future.timeout(timeout);
+    return _request(method, wireParams, timeout, (id, result) {
       final sub = (result['sub'] as num?)?.toInt();
       if (sub == null) {
         throw const FormatException('Concord stream reply missing sub');
       }
-      final subscription = ConcordSubscription(
+      return _subscriptions[sub] = ConcordSubscription(
         requestId: id,
         sub: sub,
         snapshot: result['snapshot'],
@@ -336,8 +279,45 @@ final class ConcordRpcClient implements ConcordStreamRpc {
         sendCredit: _sendCredit,
         sendCancel: _cancelSubscription,
       );
-      _subscriptions[sub] = subscription;
-      return subscription;
+    });
+  }
+
+  Future<T> _request<T>(
+    String method,
+    Map<String, Object?> params,
+    Duration timeout,
+    T Function(int id, Map<String, Object?> result) decode,
+  ) async {
+    if (_closed) {
+      throw const ConcordRpcException(
+        code: -32000,
+        message: 'Concord RPC client is closed',
+        kind: 'unavailable',
+      );
+    }
+    start();
+    final id = ++_nextId;
+    final body = utf8.encode(
+      jsonEncode({
+        'jsonrpc': '2.0',
+        'id': id,
+        'method': method,
+        'params': params,
+      }),
+    );
+    final reply = Completer<Map<String, Object?>>();
+    _pending[id] = reply;
+    // A response or disconnect may arrive before the socket flush completes.
+    unawaited(
+      _enqueueWrite(body, requestId: id).catchError((
+        Object error,
+        StackTrace stack,
+      ) {
+        _pending.remove(id)?.completeError(error, stack);
+      }),
+    );
+    try {
+      return decode(id, await reply.future.timeout(timeout));
     } catch (_) {
       _pending.remove(id);
       if (!_closed) {
@@ -372,8 +352,9 @@ final class ConcordRpcClient implements ConcordStreamRpc {
     );
   }
 
-  Future<void> _enqueueWrite(List<int> body) {
-    final next = _writeTail.then((_) {
+  Future<void> _enqueueWrite(List<int> body, {int? requestId}) {
+    final next = _writeTail.then((_) async {
+      if (requestId != null && !_pending.containsKey(requestId)) return;
       if (_closed) {
         throw const ConcordRpcException(
           code: -32000,
@@ -381,7 +362,7 @@ final class ConcordRpcClient implements ConcordStreamRpc {
           kind: 'unavailable',
         );
       }
-      return _transport.writeFrame(body);
+      await _transport.writeFrame(body);
     });
     _writeTail = next.catchError((Object _) {});
     return next;

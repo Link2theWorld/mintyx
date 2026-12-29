@@ -211,6 +211,45 @@ void main() {
       );
     }
 
+    test('a late takeLinks reply after cancellation is ignored', () async {
+      final pending = Completer<List<String>>();
+      messenger.setMockMethodCallHandler(channel, (_) => pending.future);
+      final uris = <Uri>[];
+      final subscription = androidLinks(channel).listen(uris.add);
+      await pumpEventQueue();
+      await subscription.cancel();
+      pending.complete(['myntra://pair']);
+      await pumpEventQueue();
+
+      expect(uris, isEmpty);
+    });
+
+    test('a push during takeLinks comes after the held links', () async {
+      final pending = Completer<List<String>>();
+      messenger.setMockMethodCallHandler(channel, (_) => pending.future);
+      final uris = <Uri>[];
+      final subscription = androidLinks(channel).listen(uris.add);
+      addTearDown(subscription.cancel);
+      await push('myntra://pair?order=2');
+      pending.complete(['myntra://pair?order=1']);
+      await pumpEventQueue();
+
+      expect(uris.map((uri) => uri.queryParameters['order']), ['1', '2']);
+    });
+
+    test('live links still arrive after a failed takeLinks', () async {
+      messenger.setMockMethodCallHandler(channel, (_) async {
+        throw PlatformException(code: 'unavailable');
+      });
+      final uris = <Uri>[];
+      final subscription = androidLinks(channel).listen(uris.add);
+      addTearDown(subscription.cancel);
+      await pumpEventQueue();
+      await push('myntra://pair');
+      await pumpEventQueue();
+      expect(uris.single.host, 'pair');
+    });
+
     test('delivers the held links, then pushed ones', () async {
       final calls = <String>[];
       messenger.setMockMethodCallHandler(channel, (call) async {

@@ -146,18 +146,24 @@ class ProfilesAction extends _$ProfilesAction {
   }
 
   Future<void> updateProfiles() async {
-    final ids = [
+    final profiles = [
       for (final profile in ref.read(profilesProvider))
-        if (profile.type == ProfileType.url) profile.id,
+        if (profile.type == ProfileType.url) profile,
     ];
-    if (ids.isEmpty) return;
+    if (profiles.isEmpty) return;
     final direct = await confirmDirectRefresh();
     if (direct == null) return;
-    for (final id in ids) {
-      final profile = ref.read(profilesProvider).getProfile(id);
-      if (profile == null || profile.type != ProfileType.url) continue;
-      await updateProfile(profile, showLoading: true, direct: direct);
-    }
+    await globalState.batchRun(
+      profiles,
+      (asked) async {
+        final profile = ref.read(profilesProvider).getProfile(asked.id);
+        if (profile == null || profile.type != ProfileType.url) return;
+        await updateProfile(profile, showLoading: true, direct: direct);
+      },
+      label: (profile) => profile.realLabel,
+      concurrency: 1,
+      tag: null,
+    );
   }
 
   Future<bool?> confirmDirectRefresh() => ref

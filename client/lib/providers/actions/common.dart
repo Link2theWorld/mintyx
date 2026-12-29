@@ -133,7 +133,8 @@ class CommonAction extends _$CommonAction {
         if (value.upload > 0 || value.download > 0)
           key: Traffic(up: value.upload, down: value.download),
     });
-    if (ref.read(serverQuotasProvider).isEmpty) return;
+    final quotas = ref.read(serverQuotasProvider.notifier);
+    if (!quotas.needsTraffic) return;
     final servers = ref.read(nodeServersProvider);
     final now = DateTime.now();
     final bytesByHost = <String, Map<DateTime, int>>{};
@@ -153,7 +154,7 @@ class CommonAction extends _$CommonAction {
         }
       }
     }
-    ref.read(serverQuotasProvider.notifier).add(bytesByHost);
+    quotas.add(bytesByHost);
   }
 
   Future<Traffic?> _readTraffic(Future<Traffic> Function() request) async {

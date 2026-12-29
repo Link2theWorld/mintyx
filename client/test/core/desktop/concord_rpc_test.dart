@@ -12,7 +12,9 @@ final class _FakeTransport implements ConcordFrameTransport {
   final void Function(Map<String, Object?> msg)? onSent;
   bool closed = false;
 
-  _FakeTransport({this.onSent});
+  final Future<void>? writeBarrier;
+
+  _FakeTransport({this.onSent, this.writeBarrier});
 
   late final StreamIterator<Uint8List> _reader = StreamIterator<Uint8List>(
     _incoming.stream,
@@ -41,6 +43,7 @@ final class _FakeTransport implements ConcordFrameTransport {
     );
     sent.add(decoded);
     onSent?.call(decoded);
+    if (writeBarrier != null) await writeBarrier;
   }
 
   @override
@@ -54,6 +57,78 @@ final class _FakeTransport implements ConcordFrameTransport {
 }
 
 void main() {
+  test('closing while a frame is flushing only fails the caller', () async {
+    final flush = Completer<void>();
+    final client = ConcordRpcClient(_FakeTransport(writeBarrier: flush.future));
+    final result = expectLater(
+      client.call('core.stats'),
+      throwsA(isA<ConcordRpcException>()),
+    );
+    await pumpEventQueue();
+    await client.close();
+    await pumpEventQueue();
+    flush.complete();
+    await result;
+  });
+
+  test(
+    'a watch can deliver its first event before the write flushes',
+    () async {
+      final flush = Completer<void>();
+      final transport = _FakeTransport(writeBarrier: flush.future);
+      final client = ConcordRpcClient(transport);
+      addTearDown(client.close);
+      final watch = client.subscribe('log.watch');
+      await pumpEventQueue();
+      transport.push({
+        'jsonrpc': '2.0',
+        'id': transport.sent.single['id'],
+        'result': {'sub': 3},
+      });
+      transport.push({
+        'jsonrpc': '2.0',
+        'method': r'$/event',
+        'params': {
+          'sub': 3,
+          'seq': 1,
+          'data': ['first'],
+        },
+      });
+      await pumpEventQueue();
+      flush.complete();
+      final sub = await watch;
+      final batches = sub.batches.toList();
+      await sub.cancel();
+      expect((await batches).map((batch) => batch.seq), [1]);
+    },
+  );
+
+  test('a request that times out in the write queue is never sent', () async {
+    final flush = Completer<void>();
+    final transport = _FakeTransport(writeBarrier: flush.future);
+    final client = ConcordRpcClient(transport);
+    addTearDown(client.close);
+    final first = client.call('core.stats');
+    final second = expectLater(
+      client.call('profile.apply', const {}, Duration.zero),
+      throwsA(isA<TimeoutException>()),
+    );
+    await pumpEventQueue();
+    transport.push({
+      'jsonrpc': '2.0',
+      'id': transport.sent.first['id'],
+      'result': <String, Object?>{},
+    });
+    flush.complete();
+    await first;
+    await second;
+    await pumpEventQueue();
+    expect(
+      transport.sent.map((msg) => msg['method']),
+      isNot(contains('profile.apply')),
+    );
+  });
+
   test('correlates concurrent out-of-order unary RPC replies', () async {
     late final _FakeTransport transport;
     final pending = <int, String>{};
@@ -248,16 +323,12 @@ void main() {
       final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(server.close);
       final serverConn = server.first;
-      final clientSocket = await Socket.connect(
-        InternetAddress.loopbackIPv4,
-        server.port,
+      final client = ConcordRpcClient.socket(
+        await Socket.connect(InternetAddress.loopbackIPv4, server.port),
       );
-      final peerSocket = await serverConn;
-      final peer = SocketConcordTransport(peerSocket);
-      addTearDown(peer.close);
-
-      final client = ConcordRpcClient.socket(clientSocket);
       addTearDown(client.close);
+      final peer = SocketConcordTransport(await serverConn);
+      addTearDown(peer.close);
 
       final replyFuture = client.call('core.stats');
       final requestFrame = await peer.readFrame(1 << 20);

@@ -160,6 +160,7 @@ List<RouteStop> _stopsOf(
 }
 
 List<RouteStop> watchRoute(WidgetRef ref) {
+  if (ref.watch(routerModeProvider) == RouterModeState.on) return const [];
   final node = ref.watch(
     selectedPlaceProvider.select((selected) => selected?.node),
   );

@@ -781,6 +781,25 @@ void main() {
       );
     });
 
+    test(
+      'a profile this version cannot read is left out and reported',
+      () async {
+        final database = db.Database(NativeDatabase(File(databasePath)));
+        await database.customStatement(
+          'INSERT INTO profiles (id, type, label, url, extend_type, '
+          'auto_update_duration_millis, auto_update, selected_map, unfold_set) '
+          "VALUES (2, 'future', 'Future', '', 'standard', 0, 1, '{}', '[]')",
+        );
+        await database.close();
+
+        final data = await restore(await backup());
+
+        expect(data.hasDatabaseSnapshot, isTrue);
+        expect(data.hasUnreadableRows, isTrue);
+        expect(data.profiles, isEmpty);
+      },
+    );
+
     test('an archive without a database yields just the config', () async {
       final archivePath = await zipOf({
         configJsonName: utf8.encode(json.encode({'version': 1})),
@@ -789,6 +808,7 @@ void main() {
       final data = await restore(archivePath);
 
       expect(data.configMap?['version'], 1);
+      expect(data.hasDatabaseSnapshot, isFalse);
       expect(data.profiles, isEmpty);
       expect(data.scripts, isEmpty);
     });

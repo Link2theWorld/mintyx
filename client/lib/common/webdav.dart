@@ -37,7 +37,9 @@ class DAVTransport {
     required this.user,
     required this.password,
     Dio? dio,
-  }) : _base = Uri.parse(uri.trim()),
+  }) : _base =
+           uri.trim().webUri ??
+           (throw const FormatException('Invalid WebDAV URL')),
        _dio = dio ?? Dio() {
     _dio.options
       ..connectTimeout = const Duration(seconds: 8)
@@ -126,10 +128,9 @@ class DAVTransport {
     if (match == null) {
       return false;
     }
-    final start = int.parse(match[1]!);
-    final end = int.parse(match[2]!);
-    final total = int.parse(match[3]!);
-    return start == 0 && end == total - 1 && total == length;
+    return int.tryParse(match[1]!) == 0 &&
+        int.tryParse(match[2]!) == length - 1 &&
+        int.tryParse(match[3]!) == length;
   }
 
   Future<Response<dynamic>> _send(
@@ -144,7 +145,8 @@ class DAVTransport {
     final origin = resolve(path, collection: collection);
     var uri = origin;
     var retriedAuth = false;
-    for (var redirects = 0; ; redirects++) {
+    var redirects = 0;
+    while (true) {
       final response = await _request(
         method,
         uri,
@@ -163,6 +165,7 @@ class DAVTransport {
       }
       final location = _redirectTarget(response);
       if (location != null && redirects < _maxRedirects) {
+        redirects++;
         uri = uri.resolveUri(location);
         continue;
       }

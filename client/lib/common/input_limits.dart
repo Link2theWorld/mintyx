@@ -5,6 +5,7 @@ abstract final class TextInputLimits {
   static const groupName = 64;
   static const proxyName = 255;
   static const url = 2048;
+  static const shareLink = 8192;
   static const uri = url;
   static const iconUrl = url;
   static const dnsServer = url;

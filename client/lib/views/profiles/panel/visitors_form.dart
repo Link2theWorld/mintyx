@@ -79,6 +79,9 @@ String _bytesToGb(int bytes) {
       : '$rounded';
 }
 
+DateTime visitorExpiryIn30Days(DateTime now) =>
+    DateTime(now.year, now.month, now.day + 30);
+
 DateTime? _parseDate(String text) {
   final match = _date.firstMatch(text);
   if (match == null) {
@@ -176,7 +179,8 @@ class _PanelVisitorFormState extends ConsumerState<PanelVisitorForm> {
         message: appLocalizations.emptyTip(appLocalizations.name),
       );
     }
-    if (_parseGb(_quota.text.trim(), _decimalMark) == null) {
+    final quota = _quota.text.trim();
+    if (quota != _initialQuota && _parseGb(quota, _decimalMark) == null) {
       return (
         field: _Field.quota,
         message: appLocalizations.panelVisitorQuotaInvalid,
@@ -317,7 +321,6 @@ class _PanelVisitorFormState extends ConsumerState<PanelVisitorForm> {
   }
 
   Widget _expiryField(AppLocalizations appLocalizations) {
-    final now = DateTime.now();
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -354,12 +357,15 @@ class _PanelVisitorFormState extends ConsumerState<PanelVisitorForm> {
             items: [
               PopupMenuItem(
                 label: appLocalizations.panelVisitorIn30Days,
-                onPressed: () => _setExpiry(now.add(const Duration(days: 30))),
+                onPressed: () =>
+                    _setExpiry(visitorExpiryIn30Days(DateTime.now())),
               ),
               PopupMenuItem(
                 label: appLocalizations.panelVisitorIn1Year,
-                onPressed: () =>
-                    _setExpiry(DateTime(now.year + 1, now.month, now.day)),
+                onPressed: () {
+                  final now = DateTime.now();
+                  _setExpiry(DateTime(now.year + 1, now.month, now.day));
+                },
               ),
             ],
           ),

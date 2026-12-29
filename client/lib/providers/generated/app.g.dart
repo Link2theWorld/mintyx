@@ -1720,7 +1720,7 @@ final class NodeUsageProvider
   }
 }
 
-String _$nodeUsageHash() => r'9438e8598e626dadd6cc0faedc6f00e442bb57fa';
+String _$nodeUsageHash() => r'60f1c3d9d9c4604c32be3de390ba321a92f23298';
 
 abstract class _$NodeUsage extends $Notifier<Map<String, Traffic>> {
   Map<String, Traffic> build();
@@ -1776,7 +1776,7 @@ final class ServerQuotasProvider
   }
 }
 
-String _$serverQuotasHash() => r'1d2be960d2332a78cb92b699be54408029008b88';
+String _$serverQuotasHash() => r'8570aca87eb9fa4da969a27f43d6268bf4e51cb3';
 
 /// Server host to its quota, keyed as the Core's `serverHost` writes it.
 

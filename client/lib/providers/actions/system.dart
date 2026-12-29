@@ -327,6 +327,9 @@ class SystemAction extends _$SystemAction {
       }
     }
     await preferences.saveConfig(ref.read(configProvider));
+    if (ref.exists(nodeUsageProvider)) {
+      await ref.read(nodeUsageProvider.notifier).flush();
+    }
     if (ref.exists(serverQuotasProvider)) {
       await ref.read(serverQuotasProvider.notifier).flush();
     }

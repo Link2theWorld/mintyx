@@ -69,6 +69,32 @@ void main() {
     },
   );
 
+  test('a failed replacement cannot commit its pre-delete', () async {
+    const profile = Profile(
+      id: 1,
+      label: 'Keep',
+      autoUpdateDuration: Duration.zero,
+    );
+    await database.profilesDao.putAll([profile.toCompanion()]);
+    final rows = Iterable<ProfilesCompanion>.generate(
+      1,
+      (_) => throw const FormatException('bad row'),
+    );
+
+    await expectLater(
+      () => database.batch((batch) {
+        database.profiles.setAll(
+          batch,
+          rows,
+          deleteFilter: (_) => const Constant(true),
+          preDelete: true,
+        );
+      }),
+      throwsFormatException,
+    );
+    expect(await database.profilesDao.ids().get(), [1]);
+  });
+
   test('profiles query skips a row it cannot read and keeps it', () async {
     const readable = Profile(
       id: 1,

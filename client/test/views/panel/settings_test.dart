@@ -297,6 +297,23 @@ void main() {
     expect(find.byType(FormPage), findsOneWidget);
   });
 
+  testWidgets('turning off IPv4 only ignores a hidden DNS draft', (
+    tester,
+  ) async {
+    await pumpSettings(tester);
+    final l = currentAppLocalizations;
+    await openForm(tester, l.panelSettingsBlockBitTorrent);
+    await tester.enterText(inForm(find.byType(TextField)), 'not a server');
+    await tester.tap(inForm(find.text(l.panelSettingsIpv4Only)));
+    await tester.pumpAndSettle();
+    expect(inForm(find.byType(TextField)), findsNothing);
+
+    await save(tester);
+    final body = panels.bodies['updateTrafficPolicy'];
+    expect(body, containsPair('ipv4Only', false));
+    expect(body, containsPair('dnsServers', ['1.1.1.1']));
+  });
+
   testWidgets('traffic rules keep the DNS servers apart from the defaults', (
     tester,
   ) async {

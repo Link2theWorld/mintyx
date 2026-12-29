@@ -208,8 +208,8 @@ func TestPauseGuardIsRefusedWhileTheBlockHolds(t *testing.T) {
 }
 
 func TestLANAllowListRefusesAnythingOffTheLAN(t *testing.T) {
-	previous := allowedLAN.Load()
-	t.Cleanup(func() { allowedLAN.Store(previous) })
+	fakeKillSwitch(t, nil)
+	isRunning.Store(false)
 	allowedLAN.Store(nil)
 
 	if err := handleLANAllowList([]string{"192.168.1.10", "1.1.1.1"}); err == nil {

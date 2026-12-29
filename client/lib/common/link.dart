@@ -61,14 +61,30 @@ Stream<Uri> androidLinks([MethodChannel channel = _linkChannel]) {
 
   controller = StreamController<Uri>(
     onListen: () async {
+      final pushed = <Object?>[];
+      var ready = false;
       channel.setMethodCallHandler((call) async {
         if (call.method != 'link') {
           throw MissingPluginException();
         }
-        add(call.arguments);
+        if (ready) {
+          add(call.arguments);
+        } else {
+          pushed.add(call.arguments);
+        }
       });
-      final pending = await channel.invokeListMethod<String>('takeLinks');
-      pending?.forEach(add);
+      try {
+        final pending = await channel.invokeListMethod<String>('takeLinks');
+        if (!controller.isClosed) pending?.forEach(add);
+      } on PlatformException catch (error) {
+        commonPrint.log('takeLinks failed: ${error.code}');
+      } on MissingPluginException {
+        commonPrint.log('takeLinks unavailable');
+      } finally {
+        ready = true;
+        if (!controller.isClosed) pushed.forEach(add);
+        pushed.clear();
+      }
     },
     onCancel: () {
       channel.setMethodCallHandler(null);

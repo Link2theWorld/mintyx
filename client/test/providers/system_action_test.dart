@@ -887,6 +887,25 @@ void main() {
     },
   );
 
+  test('saving preferences flushes recent node traffic', () async {
+    await mockPreferences({'node_usage': '{"Tokyo":{"up":1,"down":2}}'});
+    final action = _PersistenceSystemAction();
+    final container = ProviderContainer(
+      overrides: [systemActionProvider.overrideWith(() => action)],
+    );
+    globalState.container = container;
+    addTearDown(container.dispose);
+    container.read(nodeUsageProvider.notifier).add(const {
+      'Tokyo': Traffic(up: 3),
+    });
+    container.read(systemActionProvider.notifier);
+    await action.persist();
+
+    expect(await preferences.getNodeUsage(), const {
+      'Tokyo': Traffic(up: 4, down: 2),
+    });
+  });
+
   test(
     'saving preferences writes quota usage still waiting for its save',
     () async {

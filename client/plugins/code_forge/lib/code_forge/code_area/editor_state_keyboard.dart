@@ -226,12 +226,16 @@ extension _EditorStateKeyboard on _CodeForgeState {
       return KeyEventResult.handled;
     }
     final key = event.logicalKey;
+    final control = keyboard.isControlPressed || keyboard.isMetaPressed;
+    final alt = keyboard.isAltPressed;
+    if (key == LogicalKeyboardKey.tab && (control || alt)) {
+      return KeyEventResult.ignored;
+    }
     if (_handleSuggestionKey(key)) return KeyEventResult.handled;
     final handled = _handleEditingKey(
       key,
       shift: keyboard.isShiftPressed,
-      alt: keyboard.isAltPressed,
-      control: keyboard.isControlPressed || keyboard.isMetaPressed,
+      alt: alt,
     );
     if (handled) _resetCursorBlink();
     return handled ? KeyEventResult.handled : KeyEventResult.ignored;
@@ -258,11 +262,10 @@ extension _EditorStateKeyboard on _CodeForgeState {
     LogicalKeyboardKey key, {
     required bool shift,
     required bool alt,
-    required bool control,
   }) {
     final controller = _controller;
     switch (key) {
-      case LogicalKeyboardKey.tab when shift && !control:
+      case LogicalKeyboardKey.tab when shift:
         if (!_readOnly && !controller.previousSnippetStop()) {
           controller.unindent();
         }
@@ -278,9 +281,9 @@ extension _EditorStateKeyboard on _CodeForgeState {
         controller.pressDownArrowKey(isShiftPressed: shift);
       case LogicalKeyboardKey.arrowUp when !alt:
         controller.pressUpArrowKey(isShiftPressed: shift);
-      case LogicalKeyboardKey.arrowRight:
+      case LogicalKeyboardKey.arrowRight when !alt:
         controller.pressRightArrowKey(isShiftPressed: shift);
-      case LogicalKeyboardKey.arrowLeft:
+      case LogicalKeyboardKey.arrowLeft when !alt:
         controller.pressLeftArrowKey(isShiftPressed: shift);
       case LogicalKeyboardKey.home:
         controller.pressHomeKey(isShiftPressed: shift);

@@ -127,6 +127,71 @@ void main() {
     },
   );
 
+  test('a Digest retry does not use up one of the five redirects', () async {
+    var call = 0;
+    final adapter = _ScriptedAdapter((options) {
+      call++;
+      if (call == 1) {
+        return ResponseBody.fromString(
+          '',
+          401,
+          headers: {
+            'www-authenticate': ['Digest realm="dav", nonce="abc"'],
+          },
+        );
+      }
+      if (call <= 6) {
+        return ResponseBody.fromString(
+          '',
+          302,
+          headers: {
+            'location': ['/next/$call'],
+          },
+        );
+      }
+      return ResponseBody.fromString('', 204);
+    });
+    final transport = DAVTransport(
+      uri: 'https://dav.example',
+      user: 'user',
+      password: 'pass',
+      dio: _dioWith(adapter),
+    );
+
+    await transport.options('probe');
+    expect(adapter.requests.last.uri.path, '/next/6');
+  });
+
+  test('the transport accepts the same bare @ as the settings form', () {
+    final transport = DAVTransport(
+      uri: 'https://me@mail.com:p@ss@dav.example.com/base',
+      user: 'user',
+      password: 'pass',
+    );
+    expect(transport.resolve('probe').host, 'dav.example.com');
+  });
+
+  test('a redirect loop still stops after five redirects', () async {
+    final adapter = _ScriptedAdapter(
+      (_) => ResponseBody.fromString(
+        '',
+        302,
+        headers: {
+          'location': ['/loop'],
+        },
+      ),
+    );
+    final transport = DAVTransport(
+      uri: 'https://dav.example',
+      user: 'user',
+      password: 'pass',
+      dio: _dioWith(adapter),
+    );
+
+    await expectLater(transport.options('probe'), throwsA(isA<DAVException>()));
+    expect(adapter.requests, hasLength(6));
+  });
+
   DAVTransport partialTransport(String contentRange) {
     final adapter = _ScriptedAdapter(
       (options) => ResponseBody.fromBytes(
@@ -155,6 +220,13 @@ void main() {
     final bytes = await partialTransport('Bytes 0-3/4').get('backup.zip');
 
     expect(bytes, [1, 2, 3, 4]);
+  });
+
+  test('an oversized Content-Range is reported as a failed download', () async {
+    await expectLater(
+      partialTransport('bytes 0-3/99999999999999999999').get('backup.zip'),
+      throwsA(isA<DAVException>()),
+    );
   });
 
   test('a 206 that covers only part of the object fails', () async {

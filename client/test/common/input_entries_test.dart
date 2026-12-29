@@ -115,6 +115,25 @@ void main() {
       expect(parsed.isValid, isTrue);
     });
 
+    test('keeps spaces in a quoted YAML share link', () {
+      const link = 'trojan://pass@example.com:443#Hong Kong 01';
+      final parsed = parseUrlInput(
+        "- '$link'\n- \"$link\",",
+        isValid: (url) => url.startsWith('trojan://'),
+      );
+
+      expect(parsed.entries, [link]);
+      expect(parsed.issues, isEmpty);
+    });
+
+    test('separately quoted links on one line stay separate', () {
+      final parsed = parseUrlInput(
+        '"socks5://one:1080" "socks5://two:1080"',
+        isValid: (_) => true,
+      );
+      expect(parsed.entries, ['socks5://one:1080', 'socks5://two:1080']);
+    });
+
     test('keeps a share link line whole', () {
       final parsed = parseUrlInput(
         'trojan://pass@example.com:443#Hong Kong 01\nhttps://a.com https://b.com',

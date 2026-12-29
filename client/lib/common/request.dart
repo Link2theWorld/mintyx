@@ -236,11 +236,15 @@ class Request {
   Future<Map<String, dynamic>> newestRelease(
     UpdateChannel channel, {
     Dio? client,
-  }) {
+  }) async {
     final stable = channel == UpdateChannel.stable;
-    return stable && appReleaseLine == ReleaseLine.dev
-        ? latestRelease(client: client)
-        : newestOfAllReleases(stable: stable, client: client);
+    if (stable && appReleaseLine == ReleaseLine.dev) {
+      final latest = await latestRelease(client: client);
+      if (latest['tag_name'] case final String tag) {
+        if (_candidates([tag], true).isNotEmpty) return latest;
+      }
+    }
+    return newestOfAllReleases(stable: stable, client: client);
   }
 
   /// `releases/latest` never names a prerelease, so this reads the list. The

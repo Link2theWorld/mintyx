@@ -286,6 +286,20 @@ void main() {
       expect(result, [1, 2, 3]);
     });
   });
+  test('a non-UTF-8 URL filename can fall back to a default label', () {
+    expect('https://example.org/%FF.yaml'.urlFileName, isEmpty);
+  });
+
+  test('a label cut at an emoji boundary remains valid Unicode', () {
+    final prefix = 'x' * 63;
+    final label = uniqueLabelFor(
+      '$prefix🚀',
+      fallback: 'profile',
+      taken: (_) => false,
+    );
+    expect(label, prefix);
+  });
+
   group('StringExtension.fileStem', () {
     test('drops only the last extension', () {
       expect('my.script.js'.fileStem, 'my.script');

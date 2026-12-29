@@ -2216,6 +2216,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get restoreNoServers => 'Cette sauvegarde ne contient aucun serveur';
 
   @override
+  String get restoreUnreadableRows =>
+      'Cette version ne peut pas lire une partie de la sauvegarde ; écraser supprimerait donc les données locales correspondantes. Choisissez la stratégie de restauration Compatible, puis réessayez';
+
+  @override
   String get backupPanelPairings => 'Inclure le jumelage des serveurs';
 
   @override
@@ -4459,6 +4463,29 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get routingChinaDirect => 'Chine en direct';
+
+  @override
+  String get routerMode => 'Mode routeur';
+
+  @override
+  String get routerModeDesc =>
+      'Mettez le proxy local de Myntra en pause pour cette session. Vérifiez que le routeur externe est la passerelle par défaut.';
+
+  @override
+  String get routerModeConfirm =>
+      'Vérifiez que le routeur externe est la passerelle par défaut de ce réseau. Myntra déconnectera le proxy local et le trafic suivra les réglages réseau du système. Myntra ne peut pas vérifier le trajet. Votre véritable IP risque d’être exposée, surtout en cas de changement de réseau.\n\nCe mode prend fin à la connexion ou à la fermeture de Myntra. Désactiver l’interrupteur vous laisse déconnecté de Myntra.';
+
+  @override
+  String get routerModeActive =>
+      'Proxy local en pause. Vérifiez la passerelle par défaut. Connectez-vous pour réutiliser Myntra.';
+
+  @override
+  String get routerModeUnavailable =>
+      'Mode routeur indisponible. Vérifiez la connexion et la protection. Le mode strict et la pause de la protection doivent être désactivés.';
+
+  @override
+  String get routerModeFailed =>
+      'Impossible de confirmer que Myntra est déconnecté et que le réseau est débloqué. Vérifiez la connexion et la protection.';
 
   @override
   String get noServers => 'Aucun serveur pour l’instant.';

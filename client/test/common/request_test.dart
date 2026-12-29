@@ -262,6 +262,25 @@ void main() {
       });
     });
 
+    test(
+      'stable finds its own release when latest points to another line',
+      () async {
+        final request = requestAnswering({
+          '$api/latest': () => json(listed('concord-v4.5.0')),
+          api: () => json([
+            listed('concord-v4.5.0'),
+            listed('android-v3.0.0'),
+            listed('v2.5.0-pre.1'),
+            listed('v2.4.0', uploaded: false),
+            listed('v2.3.0'),
+          ]),
+        });
+
+        final release = await request.newestRelease(UpdateChannel.stable);
+        expect(release['tag_name'], 'v2.3.0');
+      },
+    );
+
     test('pre takes the newest dev release from the list', () async {
       final request = requestAnswering({
         api: () => json([

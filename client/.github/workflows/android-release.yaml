@@ -37,7 +37,14 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           [[ "$TAG" =~ ^android-v([0-9]+\.[0-9]+\.[0-9]+)(-pre\.[0-9]+(\+[0-9]+)?)?$ ]]
-          version="${BASH_REMATCH[1]}+$(date -u +%Y%m%d%H)"
+          name="${BASH_REMATCH[1]}"
+          committed="$(sed -n 's/^version: .*+\([0-9]*\)$/\1/p' pubspec.yaml)"
+          build="$(date -u +%Y%m%d%H)"
+          if ((build < ${committed:-0})); then
+            build=$committed
+          fi
+          # Distinguish tags built in the same hour, including prerelease rebuilds.
+          version="$name+$((build + GITHUB_RUN_NUMBER))"
           git merge-base --is-ancestor HEAD origin/main
           sed -i "s/^version: .*/version: $version/" pubspec.yaml
           channel=stable

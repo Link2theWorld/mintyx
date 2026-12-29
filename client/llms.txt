@@ -12,17 +12,17 @@ Myntra (this project) is not affiliated with Myntra, the fashion store in India.
 
 ## What it does
 
-- **Leak protection.** A TUN captures the whole computer's traffic, including programs that ignore proxy settings. A kill switch in the system firewall (Windows Filtering Platform on Windows, pf on macOS) blocks what does not go through the tunnel, and stays in place if the core crashes. IPv6 and plain DNS outside the tunnel are blocked. UDP, including WebRTC, uses a node on the same server or is refused. WSL 2 is covered.
+- **Leak protection.** A TUN captures the whole computer's traffic, including programs that ignore proxy settings. A kill switch in the system firewall (Windows Filtering Platform on Windows, pf on macOS) blocks what does not go through the tunnel, and stays in place if the core crashes. IPv6 and plain DNS outside the tunnel are blocked. UDP, including WebRTC, uses a node on the same server or is refused. WSL 2 is covered. If a router on your network already runs a proxy, Router mode on the desktop home page disconnects Myntra's own for that session; the kill switch is then off and Myntra can't verify the route. Since 5.1.0.
 - **My Fingerprint.** Shows what sites and programs can read from this computer and whether it fits the exit. One button sets the system time zone, language and region to match. It changes system settings, not the browser itself; the time zone a browser reports follows the system. Since 4.0.0. When one of your servers sends traffic on through another, a Real latency switch makes the TCP and TLS latency websites measure agree. Since 5.0.0, with Mintyx 1.1.0 or later on both servers.
 - **Conversations at work.** The home page shows how many conversations Claude, Codex and Antigravity are running at once on this computer, and which other programs connect to those vendors. It only counts and warns. No vendor publishes a number that is safe. Since 4.3.0.
 - **Traffic and network log.** On desktop, one page charts how much each app, server and site used by day, week, month or year. It is off until you turn it on, and the record stays on this computer. Its other half lists the latest 2000 requests with the app, site and server of each, in memory only. Since 4.4.3.
 - **Server desktop.** A server paired through Mintyx opens like a desktop, with files, Docker, websites, processes, traffic and terminals in windows of their own.
 - **AI agents on your own server.** Install Claude Code, Codex and Hermes Agent there. Claude Code and Codex have buttons to sign in, change the model, update and start in a chosen folder. The conversation stays in the terminal, and you bring your own accounts. Since 4.2.0, with Mintyx 1.0.0 or later.
 
-## Facts (2026-12-28)
+## Facts (2026-12-29)
 
 - License: GPL-3.0. Free. Myntra includes no servers, nodes or subscriptions: you rent your own server.
-- Latest: desktop 5.0.2 (`concord-v5.0.2`) for Windows x64, Macs with Apple silicon and Linux (`x86_64`; Fedora, Debian 13, Ubuntu 26.04); Android 1.0.3 (`android-v1.0.3`).
+- Latest: desktop 5.1.0 (`concord-v5.1.0`) for Windows x64, Macs with Apple silicon and Linux (`x86_64`; Fedora, Debian 13, Ubuntu 26.04); Android 1.0.3 (`android-v1.0.3`).
 - Staying on 3.5.0: Windows ARM64 and Intel Macs. My Fingerprint, conversations at work, traffic usage and the new server windows are not in 3.5.0. The Linux app has no My Fingerprint page either.
 - iOS: build it yourself. Its kill switch relies on iOS and is on by default.
 - Android: using AI apps such as Claude or ChatGPT on an Android phone is not recommended and may get your account banned. Android apps can read the phone's language, time zone and SIM, and can tell that a VPN is on. Myntra can't change or hide that.

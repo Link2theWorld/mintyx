@@ -126,6 +126,32 @@ void main() {
     expect(undo.canRedo, isFalse);
   });
 
+  testWidgets('modified Tab shortcuts leave the document alone', (
+    tester,
+  ) async {
+    final (controller, _, _) = await pump(tester);
+    controller.selection = const TextSelection.collapsed(offset: 2);
+    await _chord(tester, LogicalKeyboardKey.tab, control: true);
+    await _chord(tester, LogicalKeyboardKey.tab, control: true, shift: true);
+    await _chord(tester, LogicalKeyboardKey.tab, alt: true);
+    await _chord(tester, LogicalKeyboardKey.tab, meta: true);
+    expect(controller.text, _document);
+  });
+
+  testWidgets('Alt+arrows leave the caret for navigation shortcuts', (
+    tester,
+  ) async {
+    final (controller, _, _) = await pump(tester);
+    controller.selection = const TextSelection.collapsed(offset: 3);
+    for (final key in [
+      LogicalKeyboardKey.arrowLeft,
+      LogicalKeyboardKey.arrowRight,
+    ]) {
+      await _chord(tester, key, alt: true);
+      expect(controller.selection.extentOffset, 3);
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
   testWidgets('Tab indents and Shift+Tab outdents the selected lines', (
     tester,
   ) async {

@@ -389,6 +389,7 @@ class _PanelTrafficPolicyFormState extends ConsumerState<PanelTrafficPolicyForm>
 
   @override
   _Issue? issue() {
+    if (!_policy.ipv4Only) return null;
     final l = context.appLocalizations;
     final servers = _servers;
     final seen = <String>{};
@@ -409,7 +410,7 @@ class _PanelTrafficPolicyFormState extends ConsumerState<PanelTrafficPolicyForm>
     if (servers.length > _maxDnsServers) {
       return (field: 'dnsServers', message: l.panelSettingsDnsTooMany);
     }
-    if (_policy.ipv4Only && servers.isEmpty) {
+    if (servers.isEmpty) {
       return (field: 'dnsServers', message: l.panelSettingsDnsRequired);
     }
     return null;
@@ -418,7 +419,7 @@ class _PanelTrafficPolicyFormState extends ConsumerState<PanelTrafficPolicyForm>
   @override
   Future<void> change(PanelAdmin admin) => admin.updateTrafficPolicy(
     serverId,
-    _policy.copyWith(dnsServers: _servers),
+    _policy.ipv4Only ? _policy.copyWith(dnsServers: _servers) : _policy,
   );
 
   void _set(PanelTrafficPolicy policy) {

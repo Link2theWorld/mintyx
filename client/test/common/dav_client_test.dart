@@ -136,6 +136,25 @@ void main() {
     password: 'second-password',
   );
 
+  test('an invalid saved address supersedes a pending ping', () async {
+    final result = Completer<bool>();
+    final controller = DAVConnectionController(
+      createClient: (props) => _FakeDAVClient(props, result.future),
+    );
+    addTearDown(controller.dispose);
+    final pending = controller.update(firstProps);
+    await controller.update(
+      firstProps.copyWith(uri: 'https://dav.example:bad'),
+    );
+    result.complete(true);
+    await pending;
+
+    expect(controller.client, isNull);
+    expect(controller.value, isFalse);
+    await controller.update(firstProps);
+    expect(controller.value, isTrue);
+  });
+
   test('latest DAV connectivity check wins', () async {
     final firstResult = Completer<bool>();
     final secondResult = Completer<bool>();

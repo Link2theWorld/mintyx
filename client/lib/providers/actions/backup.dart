@@ -18,6 +18,9 @@ class BackupAction extends _$BackupAction {
   @override
   void build() {}
 
+  bool get _overrides =>
+      ref.read(appSettingProvider).restoreStrategy == RestoreStrategy.override;
+
   Future<bool> backup(
     BackupDelivery deliver, {
     BackupPassword? pairingsPassword,
@@ -52,6 +55,12 @@ class BackupAction extends _$BackupAction {
           BackupFailure.newerVersion =>
             currentAppLocalizations.backupFromNewerVersion,
         });
+      }
+      // Overriding would delete the local rows whose copies were left out.
+      if (option != RestoreOption.onlyServers &&
+          _overrides &&
+          data.hasUnreadableRows) {
+        throw MessageException(currentAppLocalizations.restoreUnreadableRows);
       }
       final panels = ref.read(panelBackupProvider.notifier);
       final contents = option == RestoreOption.onlyProfiles
@@ -148,9 +157,7 @@ class BackupAction extends _$BackupAction {
     final config = option == RestoreOption.onlyProfiles || configMap == null
         ? null
         : Config.fromJson(configMap);
-    final isOverride =
-        ref.read(appSettingProvider).restoreStrategy ==
-        RestoreStrategy.override;
+    final isOverride = _overrides;
     final previousProviders = await database.clashProvidersDao.query().get();
     final previousProfileIds = isOverride
         ? (await database.profilesDao.ids().get()).toSet()
@@ -173,6 +180,7 @@ class BackupAction extends _$BackupAction {
         proxyDialers: data.proxyDialers,
         mitmModules: data.mitmModules,
         isOverride: isOverride,
+        hasDatabaseSnapshot: data.hasDatabaseSnapshot,
       );
     } catch (_) {
       await secretBatch?.rollback();

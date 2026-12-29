@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:math';
 
 import 'package:fl_clash/common/task.dart';
@@ -5,6 +6,18 @@ import 'package:fl_clash/core/concord/concord.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+class _CountingMembers extends UnmodifiableListView<String> {
+  _CountingMembers(super.source);
+
+  int visits = 0;
+
+  @override
+  Iterator<String> get iterator {
+    visits++;
+    return super.iterator;
+  }
+}
 
 const _profile = <String, dynamic>{
   'proxies': [
@@ -682,6 +695,33 @@ void main() {
           );
         }
       }
+    });
+
+    test('rules sharing a default path do not keep walking its tail', () {
+      int visits(int count) {
+        final members = _CountingMembers(['Edge']);
+        final routed = route({
+          'proxy-groups': [
+            {'name': 'Tail', 'type': 'select', 'proxies': members},
+            for (var i = 0; i < count; i++)
+              {
+                'name': 'G$i',
+                'type': 'select',
+                'proxies': ['Tail'],
+              },
+          ],
+          'rules': [
+            for (var i = 0; i < count; i++) 'DOMAIN,g$i.test,G$i',
+            'MATCH,DIRECT',
+          ],
+        });
+        expect(routed['rules'], contains('DOMAIN,g0.test,G0'));
+        return members.visits;
+      }
+
+      final one = visits(1);
+      expect(one, isPositive);
+      expect(visits(200), one);
     });
 
     test('takes groups nested deep, or wide at every level', () {

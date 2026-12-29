@@ -2131,6 +2131,10 @@ class AppLocalizationsKo extends AppLocalizations {
   String get restoreNoServers => '이 백업에는 서버가 없습니다';
 
   @override
+  String get restoreUnreadableRows =>
+      '이 백업에는 현재 버전에서 읽을 수 없는 내용이 있어 덮어쓰면 기기에 있는 해당 데이터가 삭제됩니다. 복원 방식을 ‘호환’으로 바꾼 뒤 다시 시도하세요';
+
+  @override
   String get backupPanelPairings => '서버 연결 정보 포함';
 
   @override
@@ -4267,6 +4271,29 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get routingChinaDirect => '중국 직결';
+
+  @override
+  String get routerMode => '라우터 모드';
+
+  @override
+  String get routerModeDesc =>
+      '이번 세션에서 Myntra의 로컬 프록시를 일시 중지합니다. 외부 라우터가 기본 게이트웨이인지 확인하세요.';
+
+  @override
+  String get routerModeConfirm =>
+      '먼저 이 네트워크의 기본 게이트웨이가 외부 라우터인지 확인하세요. Myntra가 로컬 프록시 연결을 끊으면 트래픽은 시스템 네트워크 설정을 따릅니다. Myntra는 실제 경로를 확인할 수 없습니다. 특히 네트워크를 바꾸면 실제 IP가 노출될 수 있습니다.\n\n연결하거나 Myntra를 종료하면 이 모드가 끝납니다. 스위치를 꺼도 연결은 끊긴 상태로 유지됩니다.';
+
+  @override
+  String get routerModeActive =>
+      '로컬 프록시가 일시 중지되었습니다. 기본 게이트웨이를 확인하세요. ‘연결’을 누르면 Myntra가 다시 시작됩니다.';
+
+  @override
+  String get routerModeUnavailable =>
+      '라우터 모드를 사용할 수 없습니다. 연결 및 보호 상태를 확인하세요. 엄격 모드와 보호 일시 중지가 모두 꺼져 있어야 합니다.';
+
+  @override
+  String get routerModeFailed =>
+      'Myntra 연결이 끊겼고 네트워크가 차단되지 않았는지 확인할 수 없습니다. 연결 및 보호 상태를 확인하세요.';
 
   @override
   String get noServers => '아직 서버가 없습니다.';

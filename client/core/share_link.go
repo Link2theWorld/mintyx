@@ -98,6 +98,19 @@ func (f proxyFields) first(key string) string {
 	return ""
 }
 
+func (opts proxyFields) hostHeader() string {
+	headers := opts.sub("headers")
+	if _, ok := headers["Host"]; ok {
+		return headers.first("Host")
+	}
+	for key := range headers {
+		if strings.EqualFold(key, "Host") {
+			return headers.first(key)
+		}
+	}
+	return ""
+}
+
 func setIf(query url.Values, key, value string) {
 	if value != "" {
 		query.Set(key, value)
@@ -259,12 +272,12 @@ func encodeVmess(f proxyFields) string {
 	case "ws", "httpupgrade":
 		opts := f.sub("ws-opts")
 		values["net"] = network
-		values["host"] = opts.sub("headers").str("Host")
+		values["host"] = opts.hostHeader()
 		values["path"] = wsEarlyDataPath(network, opts)
 	case "http":
 		opts := f.sub("http-opts")
 		values["type"] = "http"
-		values["host"] = opts.sub("headers").first("Host")
+		values["host"] = opts.hostHeader()
 		values["path"] = opts.first("path")
 	case "h2":
 		opts := f.sub("h2-opts")
@@ -323,7 +336,7 @@ func vShareQuery(f proxyFields) url.Values {
 		query.Set("type", "tcp")
 		query.Set("headerType", "http")
 		setIf(query, "path", opts.first("path"))
-		setIf(query, "host", opts.sub("headers").first("Host"))
+		setIf(query, "host", opts.hostHeader())
 		setIf(query, "method", opts.str("method"))
 	case "h2":
 		opts := f.sub("h2-opts")
@@ -334,7 +347,7 @@ func vShareQuery(f proxyFields) url.Values {
 		opts := f.sub("ws-opts")
 		query.Set("type", network)
 		setIf(query, "path", opts.str("path"))
-		setIf(query, "host", opts.sub("headers").str("Host"))
+		setIf(query, "host", opts.hostHeader())
 		if network == "ws" {
 			if earlyData := opts.str("max-early-data"); earlyData != "" && earlyData != "0" {
 				query.Set("ed", earlyData)
@@ -370,7 +383,7 @@ func encodeTrojan(f proxyFields) string {
 	switch network := shareNetwork(f); network {
 	case "ws", "httpupgrade":
 		opts := f.sub("ws-opts")
-		if opts.sub("headers").str("Host") != "" ||
+		if opts.hostHeader() != "" ||
 			network == "httpupgrade" && opts.flag("v2ray-http-upgrade-fast-open") {
 			return ""
 		}

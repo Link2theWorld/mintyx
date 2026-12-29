@@ -67,6 +67,7 @@ class HomeProtection {
         running &&
         status?.state == GuardState.off &&
         read(systemLockdownReadableProvider);
+    final routerMode = read(routerModeProvider) == RouterModeState.on;
     final connecting = starting || running && !localProxy && status == null;
     final (
       tone,
@@ -88,6 +89,7 @@ class HomeProtection {
             running: running,
             connecting: connecting,
             localProxy: localProxy,
+            routerMode: routerMode,
             hostOwnsTun: core.hostOwnsTun,
             canLockDown: canLockDown,
             opened: read(strictOpenedProvider),
@@ -110,7 +112,7 @@ class HomeProtection {
       title: title,
       detail: detail,
       note: recovery == RecoveryPhase.none
-          ? refusal ?? note ?? restartNote
+          ? refusal ?? note ?? restartNote ?? (routerMode ? detail : null)
           : note,
       canReauthorize: askAgain,
       canAllowDirect: strictStopped && state == GuardState.blocked,
@@ -151,6 +153,7 @@ class HomeProtection {
     required bool running,
     required bool connecting,
     required bool localProxy,
+    required bool routerMode,
     required bool hostOwnsTun,
     required bool canLockDown,
     required bool opened,
@@ -170,6 +173,9 @@ class HomeProtection {
     if (serverGone && state != GuardState.exposed) {
       final gone = l.serverGone;
       return (danger, warning, true, l.guardBlocked, gone, gone);
+    }
+    if (!running && routerMode) {
+      return (idle, open, true, l.routerMode, l.routerModeActive, null);
     }
     if (localProxy) {
       return running

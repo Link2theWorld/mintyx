@@ -144,7 +144,10 @@ extension StringExtension on String {
   }
 
   String take(int maxLength) {
-    return length <= maxLength ? this : substring(0, maxLength);
+    if (length <= maxLength) return this;
+    if (maxLength <= 0) return '';
+    final splitsPair = (codeUnitAt(maxLength - 1) & 0xfc00) == 0xd800;
+    return substring(0, splitsPair ? maxLength - 1 : maxLength);
   }
 
   String get fileStem {
@@ -153,11 +156,15 @@ extension StringExtension on String {
   }
 
   String get urlFileName {
-    final segments = Uri.tryParse(this)?.pathSegments ?? const [];
-    return segments.lastWhere(
-      (segment) => segment.isNotEmpty,
-      orElse: () => '',
-    );
+    try {
+      final segments = Uri.tryParse(this)?.pathSegments ?? const [];
+      return segments.lastWhere(
+        (segment) => segment.isNotEmpty,
+        orElse: () => '',
+      );
+    } on FormatException {
+      return '';
+    }
   }
 }
 

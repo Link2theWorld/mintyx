@@ -398,44 +398,76 @@ class NodeSpeeds extends _$NodeSpeeds with AutoDisposeNotifierMixin {
   ) => !mapEquals(previous, next);
 }
 
-@Riverpod(keepAlive: true)
-class NodeUsage extends _$NodeUsage with AutoDisposeNotifierMixin {
-  static const _saveDelay = Duration(seconds: 10);
-
+mixin _UsagePersistence<T> on AutoDisposeNotifierMixin<Map<String, T>> {
   Timer? _saveTimer;
-  var _restored = false;
+  Future<void>? _loading;
+  Future<void> _save();
 
-  @override
-  Map<String, Traffic> build() {
-    ref.onDispose(() => _saveTimer?.cancel());
-    unawaited(_restore());
+  Map<String, T> _restore(Future<Map<String, T>> saved) {
+    final owner = ref;
+    owner.onDispose(() {
+      _saveTimer?.cancel();
+      _saveTimer = null;
+    });
+    _loading = saved.then((totals) {
+      if (!owner.mounted) return;
+      _loading = null;
+      value = totals;
+    });
     return const {};
   }
 
-  Future<void> _restore() async {
-    final saved = await preferences.getNodeUsage();
-    if (!ref.mounted) return;
-    _restored = true;
-    value = _sum(saved, state);
+  // Replay edits in arrival order, including resets between two samples.
+  void _afterRestore(void Function() edit) {
+    final owner = ref;
+    final loading = _loading;
+    if (loading == null) {
+      if (owner.mounted) edit();
+      return;
+    }
+    unawaited(
+      loading.then((_) {
+        if (owner.mounted) edit();
+      }),
+    );
   }
 
+  void _scheduleSave() {
+    _saveTimer ??= Timer(const Duration(seconds: 10), flush);
+  }
+
+  Future<void> flush() async {
+    final owner = ref;
+    if (_loading != null) await _loading;
+    if (!owner.mounted) return;
+    _saveTimer?.cancel();
+    _saveTimer = null;
+    await _save();
+  }
+}
+
+@Riverpod(keepAlive: true)
+class NodeUsage extends _$NodeUsage
+    with AutoDisposeNotifierMixin, _UsagePersistence<Traffic> {
+  @override
+  Map<String, Traffic> build() => _restore(preferences.getNodeUsage());
+
+  @override
+  Future<void> _save() => preferences.saveNodeUsage(state);
+
   void add(Map<String, Traffic> bytes) {
-    if (!ref.mounted || bytes.isEmpty) return;
-    value = _sum(state, bytes);
-    _saveTimer ??= Timer(_saveDelay, _save);
+    if (bytes.isEmpty) return;
+    _afterRestore(() {
+      value = _sum(state, bytes);
+      _scheduleSave();
+    });
   }
 
   void reset([String? name]) {
-    value = name == null ? const {} : ({...state}..remove(name));
-    _save();
-  }
-
-  void _save() {
-    _saveTimer?.cancel();
-    _saveTimer = null;
-    // Saving before the last launch's totals are read would overwrite them.
-    if (!_restored) return;
-    unawaited(preferences.saveNodeUsage(state));
+    _afterRestore(() {
+      value = name == null ? const {} : ({...state}..remove(name));
+      unawaited(flush());
+    });
   }
 
   static Map<String, Traffic> _sum(
@@ -456,60 +488,47 @@ class NodeUsage extends _$NodeUsage with AutoDisposeNotifierMixin {
 
 /// Server host to its quota, keyed as the Core's `serverHost` writes it.
 @Riverpod(keepAlive: true)
-class ServerQuotas extends _$ServerQuotas with AutoDisposeNotifierMixin {
-  static const _saveDelay = Duration(seconds: 10);
-
-  Timer? _saveTimer;
-  var _restored = false;
+class ServerQuotas extends _$ServerQuotas
+    with AutoDisposeNotifierMixin, _UsagePersistence<ServerQuota> {
+  @override
+  Map<String, ServerQuota> build() => _restore(preferences.getServerQuotas());
 
   @override
-  Map<String, ServerQuota> build() {
-    ref.onDispose(() => _saveTimer?.cancel());
-    unawaited(_restore());
-    return const {};
-  }
+  Future<void> _save() => preferences.saveServerQuotas(state);
 
-  Future<void> _restore() async {
-    final saved = await preferences.getServerQuotas();
-    if (!ref.mounted) return;
-    _restored = true;
-    value = {...saved, ...state};
-  }
+  bool get needsTraffic => _loading != null || state.isNotEmpty;
 
   void set(String host, {required int resetDay, required double limitGb}) {
-    value = {
-      ...state,
-      host:
-          state[host]?.copyWith(resetDay: resetDay, limitGb: limitGb) ??
-          ServerQuota(resetDay: resetDay, limitGb: limitGb),
-    };
-    _save();
+    _afterRestore(() {
+      value = {
+        ...state,
+        host:
+            state[host]?.copyWith(resetDay: resetDay, limitGb: limitGb) ??
+            ServerQuota(resetDay: resetDay, limitGb: limitGb),
+      };
+      unawaited(flush());
+    });
   }
 
   void remove(String host) {
-    value = {...state}..remove(host);
-    _save();
+    _afterRestore(() {
+      value = {...state}..remove(host);
+      unawaited(flush());
+    });
   }
 
   void add(Map<String, Map<DateTime, int>> bytesByHost) {
-    if (!ref.mounted) return;
-    final counted = {
-      for (final MapEntry(:key, :value) in bytesByHost.entries)
-        if (value.isNotEmpty && state[key] != null) key: state[key]!.add(value),
-    };
-    if (counted.isEmpty) return;
-    value = {...state, ...counted};
-    _saveTimer ??= Timer(_saveDelay, _save);
+    _afterRestore(() {
+      final counted = {
+        for (final MapEntry(:key, :value) in bytesByHost.entries)
+          if (value.isNotEmpty && state[key] != null)
+            key: state[key]!.add(value),
+      };
+      if (counted.isEmpty) return;
+      value = {...state, ...counted};
+      _scheduleSave();
+    });
   }
-
-  Future<void> flush() {
-    _saveTimer?.cancel();
-    _saveTimer = null;
-    if (!_restored) return Future.value();
-    return preferences.saveServerQuotas(state);
-  }
-
-  void _save() => unawaited(flush());
 }
 
 /// Every node the Core knows, hidden UDP carriers included, to its server host.

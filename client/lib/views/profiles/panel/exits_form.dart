@@ -918,7 +918,7 @@ class _PanelExitFormState extends ConsumerState<PanelExitForm> {
               maxLines: null,
               keyboardType: TextInputType.multiline,
               autocorrect: false,
-              inputFormatters: TextInputLimits.limit(_maxLinkLength),
+              inputFormatters: TextInputLimits.limit(TextInputLimits.shareLink),
               onChanged: _linkChanged,
               decoration: const InputDecoration.collapsed(
                 border: NoInputBorder(),
@@ -1282,8 +1282,6 @@ class _PanelExitFormState extends ConsumerState<PanelExitForm> {
     );
   }
 }
-
-const _maxLinkLength = 8192;
 
 extension on String {
   String? get nullIfEmpty => isEmpty ? null : this;

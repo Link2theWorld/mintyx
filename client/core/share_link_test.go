@@ -349,6 +349,35 @@ func TestShareLinksReadBackThroughTheConverter(t *testing.T) {
 	}
 }
 
+func TestShareLinksKeepHostHeaderRegardlessOfCase(t *testing.T) {
+	for _, tc := range []struct {
+		kind, network, header string
+		alterID               int
+	}{
+		{"vless", "ws", "host", 0},
+		{"vmess", "ws", "HOST", 0},
+		{"vmess", "ws", "host", 1},
+		{"vless", "http", "hOsT", 0},
+	} {
+		t.Run(tc.kind+"/"+tc.network+"/"+tc.header, func(t *testing.T) {
+			opts := tc.network + "-opts"
+			var host any = "cdn.example"
+			if tc.network == "http" {
+				host = []any{host}
+			}
+			link := encodeShareLink(proxyFields{
+				"name": "example", "server": "a.example", "port": 443, "uuid": "id",
+				"type": tc.kind, "network": tc.network, "alterId": tc.alterID,
+				opts: map[string]any{"headers": map[string]any{tc.header: host}},
+			})
+			got := handleDecodeShareLinks(LinesParams{Lines: []string{link}})[0]
+			if len(got) != 1 || proxyFields(got[0]).sub(opts).sub("headers").first("Host") != "cdn.example" {
+				t.Fatalf("lost Host on round trip: %s -> %v", link, got)
+			}
+		})
+	}
+}
+
 func TestShareLinksLeaveOutWhatNoLinkCarries(t *testing.T) {
 	links := handleEncodeShareLinks(ProxiesParams{Proxies: []map[string]any{
 		{"name": "wg", "type": "wireguard", "server": "a.example", "port": 51820},
@@ -367,6 +396,11 @@ func TestShareLinksLeaveOutWhatNoLinkCarries(t *testing.T) {
 			"name": "trojan ws host", "type": "trojan", "server": "a.example", "port": 443,
 			"password": "p", "network": "ws",
 			"ws-opts": map[string]any{"path": "/ws", "headers": map[string]any{"Host": "cdn.example"}},
+		},
+		{
+			"name": "trojan lowercase host", "type": "trojan", "server": "a.example", "port": 443,
+			"password": "p", "network": "ws",
+			"ws-opts": map[string]any{"headers": map[string]any{"host": "cdn.example"}},
 		},
 		{
 			"name": "trojan httpupgrade fast open", "type": "trojan", "server": "a.example",
