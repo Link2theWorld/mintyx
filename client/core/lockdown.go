@@ -19,6 +19,7 @@ import (
 	RC "github.com/metacubex/mihomo/rules/common"
 	RW "github.com/metacubex/mihomo/rules/wrapper"
 	"github.com/metacubex/mihomo/tunnel"
+	"go4.org/netipx"
 )
 
 // A profile contributes its nodes and the rules that pin sites to them
@@ -53,6 +54,10 @@ func routingOf(mode tunnel.TunnelMode) routing {
 	return routingGlobal
 }
 
+// An ordinary private range: 198.18.0.0/15, mihomo's own, gives a proxy away.
+// The TUN takes its first /30. fakeIpRange in lib/common/cidr.dart is the same.
+var fakeIPRange = netip.MustParsePrefix("10.117.0.1/16")
+
 var tunInet6 = netip.MustParsePrefix("fdfe:dcba:9876::1/126")
 
 var localPrefixes = []netip.Prefix{
@@ -83,9 +88,23 @@ func isLocalPrefix(prefix netip.Prefix) bool {
 }
 
 func keepLocalPrefixes(prefixes []netip.Prefix) []netip.Prefix {
-	return slices.DeleteFunc(slices.Clone(prefixes), func(prefix netip.Prefix) bool {
-		return !isLocalPrefix(prefix)
-	})
+	var kept []netip.Prefix
+	for _, prefix := range prefixes {
+		if !isLocalPrefix(prefix) {
+			continue
+		}
+		if !prefix.Overlaps(fakeIPRange) {
+			kept = append(kept, prefix)
+			continue
+		}
+		var rest netipx.IPSetBuilder
+		rest.AddPrefix(prefix)
+		rest.RemovePrefix(fakeIPRange)
+		if set, err := rest.IPSet(); err == nil {
+			kept = append(kept, set.Prefixes()...)
+		}
+	}
+	return kept
 }
 
 // Android and iOS hand the Core a TUN of their own, and have neither the
@@ -185,7 +204,7 @@ func lockdownDNS() config.RawDNS {
 	dns.IPv6 = false
 	dns.Listen = ""
 	dns.EnhancedMode = C.DNSFakeIP
-	dns.FakeIPRange = "198.18.0.1/16"
+	dns.FakeIPRange = fakeIPRange.String()
 	dns.FakeIPRange6 = ""
 	dns.FakeIPFilter = []string{
 		"+.lan", "+.local", "+.localdomain", "+.home.arpa",

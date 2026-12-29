@@ -147,6 +147,40 @@ func TestLockdownForcesTheTunAndCapturesIPv6(t *testing.T) {
 	}
 }
 
+func TestLockdownKeepsTheFakeIPRangeInTheTun(t *testing.T) {
+	withLockdown(t)
+
+	cfg := loadLockedProfile(t, leakyProfile)
+	if cfg.DNS.FakeIPRange != fakeIPRange {
+		t.Errorf("fake-ip range = %v, want %v", cfg.DNS.FakeIPRange, fakeIPRange)
+	}
+	if want := []netip.Prefix{netip.PrefixFrom(fakeIPRange.Addr(), 30)}; !slices.Equal(cfg.General.Tun.Inet4Address, want) {
+		t.Errorf("inet4 = %v, want %v", cfg.General.Tun.Inet4Address, want)
+	}
+
+	kept := keepLocalPrefixes([]netip.Prefix{
+		netip.MustParsePrefix("10.0.0.0/8"),
+		netip.MustParsePrefix("10.117.5.0/24"),
+		netip.MustParsePrefix("192.168.0.0/16"),
+		netip.MustParsePrefix("8.8.8.0/24"),
+	})
+	excluded := func(address string) bool {
+		return slices.ContainsFunc(kept, func(prefix netip.Prefix) bool {
+			return prefix.Contains(netip.MustParseAddr(address))
+		})
+	}
+	for _, address := range []string{"10.0.0.1", "10.116.255.255", "10.118.0.0", "10.255.0.1", "192.168.1.1"} {
+		if !excluded(address) {
+			t.Errorf("%s goes into the TUN, want it left out as asked", address)
+		}
+	}
+	for _, address := range []string{"10.117.0.0", "10.117.0.2", "10.117.5.9", "10.117.255.255", "8.8.8.8"} {
+		if excluded(address) {
+			t.Errorf("%s is left out of the TUN", address)
+		}
+	}
+}
+
 func TestLockdownKeepsICMPForwardingOffWhenTheTunIsPatched(t *testing.T) {
 	withLockdown(t)
 

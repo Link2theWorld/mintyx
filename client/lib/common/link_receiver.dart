@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import 'cidr.dart';
 import 'link.dart';
 
 typedef LinkReceiverTexts = ({
@@ -86,7 +87,10 @@ class LinkReceiver {
   static String? lanAddress(Iterable<InternetAddress> addresses) {
     for (final address in addresses) {
       final bytes = address.rawAddress;
-      if (bytes.length != 4 || address.isLoopback || address.isLinkLocal) {
+      if (bytes.length != 4 ||
+          address.isLoopback ||
+          address.isLinkLocal ||
+          cidrHolds(fakeIpRange, address)) {
         continue;
       }
       final isPrivate =

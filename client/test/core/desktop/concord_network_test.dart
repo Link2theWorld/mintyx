@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:fl_clash/common/cidr.dart';
 import 'package:fl_clash/common/constant.dart'
     show concordHelperService, linuxConcordTunDevice;
 import 'package:fl_clash/core/desktop/concord.dart';
@@ -57,6 +58,7 @@ void main() {
       'dns-hijack': ['any:53'],
     });
     expect((locked['dns'] as Map)['enhanced-mode'], 'fake-ip');
+    expect((locked['dns'] as Map)['fake-ip-range'], fakeIpRange);
     expect(
       (locked['dns'] as Map)['fake-ip-filter'],
       containsAll([

@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:fl_clash/common/cidr.dart';
 
 const diagnosticsSummaryName = 'summary.txt';
 const diagnosticsLogsName = 'logs.txt';
@@ -74,7 +75,9 @@ bool _keepsAddress(InternetAddress address) {
   if (address.isLoopback) return true;
   final bytes = address.rawAddress;
   if (address.type == InternetAddressType.IPv4) {
-    final isFakeIp = bytes[0] == 198 && (bytes[1] == 18 || bytes[1] == 19);
+    final isFakeIp =
+        cidrHolds(fakeIpRange, address) ||
+        (bytes[0] == 198 && (bytes[1] == 18 || bytes[1] == 19));
     return isFakeIp || bytes.every((byte) => byte == 0);
   }
   return bytes.every((byte) => byte == 0);

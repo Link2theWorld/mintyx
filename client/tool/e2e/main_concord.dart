@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:fl_clash/common/cidr.dart';
 import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/common/path.dart';
 import 'package:fl_clash/core/desktop/concord_service.dart';
@@ -995,8 +996,10 @@ Future<bool> _asksTime() async =>
 Future<bool> _resolvesDirectly() async {
   final answer = await _ask(_nameserver, 53, _dnsQuestion);
   if (answer == null || answer.length < 16 || answer[7] == 0) return false;
-  final address = answer.sublist(answer.length - 4);
-  return !(address[0] == 198 && (address[1] & 0xfe) == 18);
+  final address = InternetAddress.fromRawAddress(
+    answer.sublist(answer.length - 4),
+  );
+  return !cidrHolds(fakeIpRange, address);
 }
 
 /// The physical interface as it carries UDP or IPv6 for the probes. pf and

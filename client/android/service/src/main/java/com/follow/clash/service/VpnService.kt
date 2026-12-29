@@ -184,6 +184,9 @@ class VpnService : SystemVpnService(), ManagedService {
             fallbackAddress = NET_ANY,
             routeAll = options.routeAddress.isEmpty(),
         )
+        // The routes leave private ranges out by default, and this is one.
+        val fakeIpRange = FAKE_IP_RANGE.toCIDR()
+        addRoute(fakeIpRange.address, fakeIpRange.prefixLength)
 
         if (options.ipv6) {
             try {
@@ -293,11 +296,11 @@ class VpnService : SystemVpnService(), ManagedService {
     }
 
     companion object {
-        // mihomo's own TUN default: 198.18.0.0/15 is benchmarking space no LAN
-        // uses, and its fake-ip pool starts at .4, past this /30.
-        private const val IPV4_ADDRESS = "198.18.0.1/30"
+        // The first /30 of FAKE_IP_RANGE, whose pool starts at .4, past it.
+        private const val IPV4_ADDRESS = "10.117.0.1/30"
+        private const val FAKE_IP_RANGE = "10.117.0.0/16"
         private const val IPV6_ADDRESS = "fdfe:dcba:9876::1/126"
-        private const val DNS = "198.18.0.2"
+        private const val DNS = "10.117.0.2"
         private const val DNS6 = "fdfe:dcba:9876::2"
         private const val NET_ANY = "0.0.0.0"
         private const val NET_ANY6 = "::"

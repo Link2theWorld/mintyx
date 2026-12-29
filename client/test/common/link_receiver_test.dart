@@ -45,7 +45,7 @@ void main() {
         LinkReceiver.lanAddress([
           for (final value in [
             '127.0.0.1',
-            '198.18.0.1',
+            '10.117.0.1',
             '169.254.3.4',
             '192.168.1.20',
           ])

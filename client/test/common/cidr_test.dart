@@ -86,6 +86,47 @@ void main() {
     );
   });
 
+  test('every platform names the same fake-ip range', () {
+    final [network, second, _, _] = fakeIpRange.split('/').first.split('.');
+    final base = '$network.$second.0';
+    expect(fakeIpRange, '$base.1/16');
+    for (final (path, values) in [
+      (
+        'core/lockdown.go',
+        ['fakeIPRange = netip.MustParsePrefix("$base.1/16")'],
+      ),
+      (
+        'android/service/src/main/java/com/follow/clash/service/VpnService.kt',
+        [
+          'IPV4_ADDRESS = "$base.1/30"',
+          'FAKE_IP_RANGE = "$base.0/16"',
+          'DNS = "$base.2"',
+        ],
+      ),
+      (
+        'ios/PacketTunnel/TunnelSettings.swift',
+        [
+          'fakeIpNetwork = "$base.0"',
+          'fakeIpPrefix = 16',
+          'ipv4Address = "$base.1"',
+          'dns = "$base.2"',
+        ],
+      ),
+      (
+        'services/helper/src/killswitch/linux.rs',
+        [
+          'DEFAULT_TUN_DNS: Ipv4Addr = Ipv4Addr::new($network, $second, 0, 2)',
+          'ALT_TUN_DNS: Ipv4Addr = Ipv4Addr::new($network, $second, 0, 1)',
+        ],
+      ),
+    ]) {
+      final source = File(path).readAsStringSync();
+      for (final value in values) {
+        expect(source, contains(value), reason: path);
+      }
+    }
+  });
+
   test('merges overlapping blocks and ignores what does not parse', () {
     expect(subtractCidrs(['10.0.0.0/8', 'bad', '10.1.0.0/16'], const []), [
       '10.0.0.0/8',

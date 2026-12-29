@@ -78,6 +78,10 @@ bool isCidr(String value) {
   return int.parse(prefix) <= bits;
 }
 
+/// The addresses the TUN answers names with. Mirrors `fakeIPRange` in
+/// `core/lockdown.go`; the phones' tunnels and the Linux Helper name it too.
+const fakeIpRange = '10.117.0.1/16';
+
 /// Mirrors `killswitch.LocalPrefixes` in `core/killswitch/killswitch.go`.
 const lanPrefixes = [
   '10.0.0.0/8',

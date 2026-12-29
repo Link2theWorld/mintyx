@@ -5,11 +5,13 @@ import NetworkExtension
 /// The interface Android's VpnService builds, as NetworkExtension settings,
 /// and the address, DNS and options its Core takes with the descriptor.
 struct TunnelSettings {
-    private static let ipv4Address = "198.18.0.1"
+    private static let fakeIpNetwork = "10.117.0.0"
+    private static let fakeIpPrefix = 16
+    private static let ipv4Address = "10.117.0.1"
     private static let ipv4Prefix = 30
     private static let ipv6Address = "fdfe:dcba:9876::1"
     private static let ipv6Prefix = 126
-    private static let dns = "198.18.0.2"
+    private static let dns = "10.117.0.2"
     private static let dns6 = "fdfe:dcba:9876::2"
     private static let defaultMtu = 9000
     private static let mtuRange = 1280 ... 65535
@@ -49,7 +51,9 @@ struct TunnelSettings {
         settings.mtu = NSNumber(value: mtu)
 
         let ipv4 = NEIPv4Settings(addresses: [Self.ipv4Address], subnetMasks: [Self.mask(Self.ipv4Prefix)])
-        ipv4.includedRoutes = routes(ipv4: true) as? [NEIPv4Route]
+        // The routes leave private ranges out by default, and this is one.
+        let fakeIp = NEIPv4Route(destinationAddress: Self.fakeIpNetwork, subnetMask: Self.mask(Self.fakeIpPrefix))
+        ipv4.includedRoutes = (routes(ipv4: true) as? [NEIPv4Route] ?? [NEIPv4Route.default()]) + [fakeIp]
         settings.ipv4Settings = ipv4
 
         // Android blocks a family a VPN leaves out; iOS sends it around the tunnel.

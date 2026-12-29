@@ -35,8 +35,8 @@ const LAN_COMMENT: &str = "myntra-lan";
 const SSH_LAN_COMMENT: &str = "myntra-ssh-lan";
 const SSH_BLOCK_COMMENT: &str = "myntra-ssh-block";
 const TUN_COMMENT_PREFIX: &str = "myntra-tun:";
-const DEFAULT_TUN_DNS: Ipv4Addr = Ipv4Addr::new(198, 18, 0, 2);
-const ALT_TUN_DNS: Ipv4Addr = Ipv4Addr::new(198, 18, 0, 1);
+const DEFAULT_TUN_DNS: Ipv4Addr = Ipv4Addr::new(10, 117, 0, 2);
+const ALT_TUN_DNS: Ipv4Addr = Ipv4Addr::new(10, 117, 0, 1);
 
 /// Above systemd/podman subgid ranges (`0x70000000`) and below `i32::MAX`.
 
@@ -1708,21 +1708,21 @@ table inet myntra_killswitch {
     #[test]
     fn tun_dns_address_picks_non_local_peer_inside_subnet() {
         assert_eq!(
-            tun_dns_address(Some((Ipv4Addr::new(198, 18, 0, 1), 30))),
-            Ipv4Addr::new(198, 18, 0, 2)
+            tun_dns_address(Some((Ipv4Addr::new(10, 117, 0, 1), 30))),
+            Ipv4Addr::new(10, 117, 0, 2)
         );
         assert_eq!(
             tun_dns_address(Some((Ipv4Addr::new(172, 19, 0, 1), 30))),
             Ipv4Addr::new(172, 19, 0, 2)
         );
         assert_eq!(
-            tun_dns_address(Some((Ipv4Addr::new(198, 18, 0, 2), 30))),
-            Ipv4Addr::new(198, 18, 0, 1)
+            tun_dns_address(Some((Ipv4Addr::new(10, 117, 0, 2), 30))),
+            Ipv4Addr::new(10, 117, 0, 1)
         );
-        assert_eq!(tun_dns_address(None), Ipv4Addr::new(198, 18, 0, 2));
+        assert_eq!(tun_dns_address(None), Ipv4Addr::new(10, 117, 0, 2));
         assert_eq!(
-            tun_dns_address(Some((Ipv4Addr::new(198, 18, 0, 2), 32))),
-            Ipv4Addr::new(198, 18, 0, 1)
+            tun_dns_address(Some((Ipv4Addr::new(10, 117, 0, 2), 32))),
+            Ipv4Addr::new(10, 117, 0, 1)
         );
     }
 
