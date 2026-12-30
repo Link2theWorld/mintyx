@@ -89,7 +89,7 @@ func TestCheckCover(t *testing.T) {
 			want: CoverVerdict{Problem: "223.5.5.5"}},
 		{name: "a mainland IPv6 answer is enough to turn it down", dns: dnsBody("93.184.215.14"),
 			aaaa: dnsBodyType("AAAA", "240e::1"), http: httpBody(httpTLS13), want: CoverVerdict{Problem: "240e::1"},
-			wantAAAA: true},
+			wantAAAA: true, wantHTTP: true},
 		{name: "blocked from the mainland", dns: dnsBody("93.184.215.14"),
 			aaaa: dnsBodyType("AAAA", "2001:4860:4860::8888"), http: httpBody(httpFailed, httpFailed, httpTLS13),
 			want: CoverVerdict{Problem: "cannot be loaded"}, wantAAAA: true, wantHTTP: true},
@@ -156,6 +156,7 @@ func TestCheckCoverAAAALookupGetsFreshDeadline(t *testing.T) {
 	api := &coverAPI{bodies: map[string]string{
 		"d1": `{"status":"in-progress","results":[{"probe":{"country":"CN"},"result":{"status":"in-progress"}}]}`,
 		"d2": dnsBodyType("AAAA", "240e::1"),
+		"h1": httpBody(httpTLS13),
 	}}
 	c := newTestClient(t, api.handler(t))
 	c.Deadline = 50 * time.Millisecond
@@ -167,7 +168,7 @@ func TestCheckCoverAAAALookupGetsFreshDeadline(t *testing.T) {
 	if got.OK || !strings.Contains(got.Problem, "240e::1") {
 		t.Fatalf("CheckCover = %+v, want the mainland AAAA answer to turn the site down", got)
 	}
-	if len(api.created) != 2 || api.created[1]["type"] != "dns" {
+	if len(api.created) != 3 || api.created[1]["type"] != "dns" {
 		t.Fatalf("measurements = %v, want the AAAA lookup to run after the A deadline", api.created)
 	}
 }

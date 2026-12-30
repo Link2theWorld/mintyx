@@ -226,7 +226,7 @@ myntra://panel?url=<面板地址>&token=<mtx_...>&name=<服务器名>[&fp=<证�
   "reality":   {"publicKey","shortIds","serverNames","shortId","serverName","target","targetLineId"}, // 不返回私钥
   "xhttp":     {"path","domain","security","certFile","keyFile"},  // security: "tls" | "none"
   "hysteria2": {"domain","certFile","keyFile","autoCert","obfsPassword","certExpiresAt","certProblem"},
-  "naive":     {"domain","certFile","keyFile","autoCert","cover","frontLineId","certExpiresAt","certProblem"}, // cover: ""、"https://域名" 或本机网站 "https://127.0.0.1:端口"
+  "naive":     {"domain","certFile","keyFile","autoCert","cover","frontLineId","certExpiresAt","certProblem"}, // cover: "builtin"、""、"https://域名" 或本机网站 "https://127.0.0.1:端口"
   "forward":   {"host","port","network","sources"},                // 转发目标；network: "tcp" | "udp"
   "shadowsocks": {"method","matchRtt"},                          // 不返回服务器密钥 key
   "socks":     {},
@@ -286,6 +286,8 @@ Naive 线路：
 - `host` 必须为空（客户端按 `domain` 连接），否则 400 `invalid`，`field` 为 `host`。`domain` 必填；
   不是 `autoCert` 时 `certFile`、`keyFile` 也必填，缺了 400 `invalid`，`field` 为 `naive.<字段>`。
 - `cover` 是没带正确账号的连接看到的网站，留空时这类连接得到空页面。可以是：
+  - `builtin`：面板自带的小网站，由 Caddy 直接提供，每条线路各不相同（草稿的默认值）。网页在服务器的
+    `<数据目录>/caddy/sites/line-<id>/`，可以换成自己的，面板不会覆盖。
   - 外部网站：`https://` 加域名（也可只写域名），不能带路径、端口、IP 或账号，不能是线路自己的 `domain`。
     保存后统一写成 `https://域名`。
   - 本机网站：`https://` 或 `http://` 加回环地址（`127.0.0.0/8` 或 `[::1]`）和端口，如 `https://127.0.0.1:9443`、
@@ -300,7 +302,7 @@ Naive 线路：
 - 反代外部伪装网站时，Caddy 去掉 CDN 加的响应头（所有 `Cf-*`、`Alt-Svc`、`Nel`、`Report-To`、`Via`、
   `Cache-Status`、`X-Cache*`、`X-Served-By`、`X-Amz-Cf-*` 等），`Server` 统一为 `Caddy`。新建或改了 `cover` 时，面板请求
   一次它的首页（只连公网地址）：发现在 CDN 后面，响应里多一个只读字段 `coverCdn`，为 CDN 的名称（如 `"Cloudflare"`），
-  认不出是哪家时为 `""`；不在 CDN 后面、连不上或没改 `cover` 时没有这个字段。
+  认不出是哪家时为 `""`；不在 CDN 后面、连不上或没改 `cover`、或 `cover` 为 `builtin` 时没有这个字段。
 - 面板给每条 Naive 线路在 127.0.0.1 上挑一个 20000–29999 的中转端口，供 Caddy 把流量交给 Xray。
   这个端口不在接口里出现，但任何 TCP 线路（包括这条线路自己）都不能用它作端口（409 `conflict`，`field` 为 `port`）。
 - 服务器上没有 Caddy（`GET /api/engine` 的 `naive` 为 null 或 `binaryFound` 为 false）时，新建 Naive 线路、
@@ -365,7 +367,7 @@ Shadowsocks 2022（`shadowsocks`）与 SOCKS5（`socks`）线路：
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/lines` | `{"lines": [Line], "firewall": "ufw" \| "firewalld" \| ""}`。列表里的每条 Line 多一个 `firewall`：`open`（防火墙放行了这个端口）、`closed`（ufw/firewalld 开着但没放行）、`unknown`（面板认不出防火墙）。顶层 `firewall` 为空表示没有开着的 ufw 或 firewalld |
-| POST | `/api/lines/draft` | 请求 `{"protocol","region"}`，返回一个未保存、已填好默认值的 Line（含建议端口，无 `id`）。端口：REALITY 取 443，已有线路占用 443/tcp 时取随机高位空闲端口（443 只被别的程序占用时仍给 443，保存时腾出来）；XHTTP 取 8443、2053、2083、2087、2096 里第一个空闲的；Hysteria2 取 443/udp（空闲时），与 REALITY 的 443/tcp 互不影响；Naive 取 8443、9443 里第一个空闲的，不用 443；都被占用时取随机高位端口；转发、Shadowsocks 2022、SOCKS5 线路直接取随机高位空闲端口（Shadowsocks 2022 要求 TCP 和 UDP 都空闲），`forward.network` 默认 `tcp`，`shadowsocks.method` 默认 `2022-blake3-aes-128-gcm`，名称为 `SS2022 <端口>` / `SOCKS5 <端口>`。端口是否空闲按「端口号 + 传输层」判断，既不能被别的线路占用，也不能正被服务器上别的程序占用。REALITY 的 `publicKey` 留空，密钥对在保存时生成。`region` 可省略，是服务器所在地区：`jp` `kr` `hk` `tw` `sg` `us` `eu` `other`，REALITY 的 `serverName`/`target` 从该地区的合格站点（TLS 1.3、HTTP/2、X25519、证书有效且覆盖该域名、首页不跳转）里挑：握手延迟不超过最快者 1.5 倍的几个中随机取一个，当地都不可用时退回全球站点及其他地区的站点（`other` 直接在这些站点里挑）；热门伪装站（微软、苹果、Cloudflare 系、lovelive-anime.jp、speedtest.net、Discord）不会被选中；开启连通性检测时候选还要通过 Globalping 的大陆 DNS / HTTPS 校验（规则见 SPEC §2，结论缓存 3 天，可能让这个请求多等几十秒）；省略时用设置里的 `serverRegion`，那也没有时按美西高校站点挑选；一个可用站点都没有时两项留空。未知地区 400 `invalid`，`field` 为 `region` |
+| POST | `/api/lines/draft` | 请求 `{"protocol","region"}`，返回一个未保存、已填好默认值的 Line（含建议端口，无 `id`）。端口：REALITY 取 443，已有线路占用 443/tcp 时取随机高位空闲端口（443 只被别的程序占用时仍给 443，保存时腾出来）；XHTTP 取 8443、2053、2083、2087、2096 里第一个空闲的；Hysteria2 取 443/udp（空闲时），与 REALITY 的 443/tcp 互不影响；Naive 取 8443、9443 里第一个空闲的，不用 443；都被占用时取随机高位端口；转发、Shadowsocks 2022、SOCKS5 线路直接取随机高位空闲端口（Shadowsocks 2022 要求 TCP 和 UDP 都空闲），`forward.network` 默认 `tcp`，`shadowsocks.method` 默认 `2022-blake3-aes-128-gcm`，名称为 `SS2022 <端口>` / `SOCKS5 <端口>`。端口是否空闲按「端口号 + 传输层」判断，既不能被别的线路占用，也不能正被服务器上别的程序占用。REALITY 的 `publicKey` 留空，密钥对在保存时生成。`region` 可省略，是服务器所在地区：`jp` `kr` `hk` `tw` `sg` `us` `eu` `other`，REALITY 的 `serverName`/`target` 从该地区的合格站点（TLS 1.3、HTTP/2、X25519、证书有效且覆盖该域名、首页不跳转）里挑：握手延迟不超过最快者 1.5 倍的几个中随机取一个，当地都不可用时退回全球站点及其他地区的站点（`other` 直接在这些站点里挑）；热门伪装站（微软、苹果、Cloudflare 系、lovelive-anime.jp、speedtest.net、Discord）和放在公共 CDN 上的站点不会被选中；候选还要通过 Globalping 的大陆 DNS / HTTPS 校验（规则见 SPEC §2，结论缓存 3 天，这个请求最多为此多等 30 秒，整个请求不到一分钟）；省略时用设置里的 `serverRegion`，那也没有时按各地区站点的握手延迟判断最近的地区；Naive 的 `cover` 默认 `builtin`；一个可用站点都没有时两项留空。未知地区 400 `invalid`，`field` 为 `region` |
 | POST | `/api/lines` | 请求为 Line（无 `id`）。REALITY 省略 `publicKey` 时后端生成一对密钥 |
 | PUT | `/api/lines/{id}` | 整体更新。不能改 `protocol` |
 | DELETE | `/api/lines/{id}` | 204 |
@@ -698,7 +700,8 @@ store 回到原样，返回 400 `invalid`（规则为 `field: rule`，顺序为 
 
 从中国大陆境内的 Globalping 探测点检查服务器 IP 与各线路端口是否可达，状态变化时
 用管理员自己的 SMTP 服务器发邮件。默认关闭。开启后面板只主动连接
-`api.globalping.io` 和所填的 SMTP 服务器。
+`api.globalping.io` 和所填的 SMTP 服务器。挑选 REALITY 伪装站时的大陆校验也连接
+`api.globalping.io`，不受这个开关影响。
 
 ```jsonc
 // ReachConfig

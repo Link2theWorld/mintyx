@@ -52,7 +52,10 @@ export const hysteria2Schema = z.object({
   obfsPassword: z.string(),
 });
 
-/** Naive lines are served by Caddy, which hands each visitor's traffic to Xray. cover is "" or "https://host". */
+/** A Naive line's cover that stands for the website the panel makes itself. */
+export const BUILTIN_COVER = "builtin";
+
+/** Naive lines are served by Caddy, which hands each visitor's traffic to Xray. cover is "", BUILTIN_COVER or an address. */
 export const naiveSchema = z.object({
   domain: z.string(),
   certFile: z.string(),

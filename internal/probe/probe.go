@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 )
@@ -45,12 +44,34 @@ const browserUA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 
 // clients present: TLS 1.3 with an X25519 key exchange, HTTP/2, and a valid certificate for the
 // name. Its homepage must answer in place rather than redirect, since a redirect to another
 // name gives away that this name is not where the content lives. A site that is one of the
-// covers so many REALITY servers already imitate is refused too (see PopularDest).
+// covers so many REALITY servers already imitate is refused too (see PopularDest), and so is one
+// whose server answers for other people's sites as well (see sharedEdge and sharedFront).
 func (p *Prober) Check(ctx context.Context, host string) Result {
+	res, front := p.checkSite(ctx, host)
+	if !res.OK {
+		return res
+	}
+	if problem := p.frontProblem(ctx, front); problem != "" {
+		res.OK, res.Problem = false, problem
+	}
+	return res
+}
+
+func (p *Prober) frontProblem(ctx context.Context, front string) string {
+	other := p.sharedFront(ctx, front)
+	if other == "" {
+		return ""
+	}
+	return "its server also answers for other sites (" + other + "), which strangers could reach through this one"
+}
+
+// checkSite is Check without the sharedFront test. It returns the address the site was reached
+// at, for that test to ask the same server.
+func (p *Prober) checkSite(ctx context.Context, host string) (Result, string) {
 	res := Result{Host: host}
 	if brand := PopularDest(host); brand != "" {
 		res.Problem = "is a popular REALITY cover site (" + brand + ")"
-		return res
+		return res, ""
 	}
 	timeout := p.Timeout
 	if timeout == 0 {
@@ -76,7 +97,7 @@ func (p *Prober) Check(ctx context.Context, host string) Result {
 	conn, err := dialer.DialContext(ctx, "tcp", addr)
 	if err != nil {
 		res.Problem = err.Error()
-		return res
+		return res, ""
 	}
 	defer conn.Close()
 	res.Latency = time.Since(start)
@@ -90,27 +111,88 @@ func (p *Prober) Check(ctx context.Context, host string) Result {
 	switch {
 	case brand != "":
 		res.Problem = "is served like a popular REALITY cover site (" + brand + ")"
-		return res
+		return res, ""
 	case state.Version != tls.VersionTLS13:
 		res.Problem = "does not support TLS 1.3"
-		return res
+		return res, ""
 	case state.CurveID != tls.X25519:
 		res.Problem = "does not negotiate X25519 (got " + state.CurveID.String() + ")"
-		return res
+		return res, ""
 	case state.NegotiatedProtocol != "h2":
 		res.Problem = "does not support HTTP/2"
-		return res
+		return res, ""
 	}
 	if problem := verifyCert(state.PeerCertificates, host, p.RootCAs); problem != "" {
 		res.Problem = problem
-		return res
+		return res, ""
 	}
 	if problem := checkHomepage(ctx, tc, host); problem != "" {
 		res.Problem = problem
-		return res
+		return res, ""
 	}
 	res.OK = true
-	return res
+	return res, conn.RemoteAddr().String()
+}
+
+// foreignNames are other people's sites, one or two on each big shared front: CloudFront and Vercel,
+// Cloudflare, Akamai, Fastly, Pantheon, Netlify, Imperva, Azure and Google. Which of these fronts
+// answered for which name was measured in December 2026.
+var foreignNames = []string{
+	"vercel.com", "aws.amazon.com", "discord.com", "www.akamai.com", "www.adobe.com", "www.fastly.com", "pypi.org",
+	"www.pantheonsite.io", "www.netlify.com", "www.imperva.com", "azure.microsoft.com", "www.google.com",
+}
+
+// frontTimeout bounds one handshake for a foreign name. The server has just answered for its own,
+// so one that stays silent this long does not serve the other.
+const frontTimeout = 3 * time.Second
+
+// sharedFront says whose site besides its own the server at addr presents a valid certificate for,
+// or "" when it answers for none of foreignNames. REALITY hands a connection it does not recognise
+// to the cover site whatever name it asks for, so a cover behind a public CDN lets anyone open that
+// CDN's other sites through this server, from this server's address.
+func (p *Prober) sharedFront(ctx context.Context, addr string) string {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	found := make(chan string, len(foreignNames))
+	for _, name := range foreignNames {
+		go func() {
+			if !p.answersFor(ctx, addr, name) {
+				name = ""
+			}
+			found <- name
+		}()
+	}
+	for range foreignNames {
+		if name := <-found; name != "" {
+			return name
+		}
+	}
+	return ""
+}
+
+// answersFor says whether the server at addr completes a handshake for name with a certificate
+// that is valid for it. A server without that name shows a certificate of its own or refuses with
+// an alert; a connection that merely broke or timed out says neither, and is tried once more.
+func (p *Prober) answersFor(ctx context.Context, addr, name string) bool {
+	dialer := &tls.Dialer{Config: &tls.Config{
+		ServerName: name, NextProtos: []string{"h2", "http/1.1"},
+		InsecureSkipVerify: true, // verified below
+	}}
+	for range 2 {
+		tryCtx, cancel := context.WithTimeout(ctx, frontTimeout)
+		conn, err := dialer.DialContext(tryCtx, "tcp", addr)
+		cancel()
+		if err == nil {
+			certs := conn.(*tls.Conn).ConnectionState().PeerCertificates
+			conn.Close()
+			return verifyCert(certs, name, p.RootCAs) == ""
+		}
+		var opErr *net.OpError
+		if errors.As(err, &opErr) && opErr.Op == "remote error" || ctx.Err() != nil {
+			return false
+		}
+	}
+	return false
 }
 
 // verifyCert says what is wrong with the chain a site presented for host, or "" when nothing is.
@@ -172,9 +254,12 @@ func checkHomepage(ctx context.Context, conn *tls.Conn, host string) string {
 		return "homepage request failed: " + err.Error()
 	}
 	resp.Body.Close()
+	cdn := sharedEdge(resp.Header)
 	switch {
-	case strings.EqualFold(resp.Header.Get("Server"), "cloudflare") || resp.Header.Get("CF-RAY") != "":
+	case cdn == "Cloudflare":
 		return "is served like a popular REALITY cover site (Cloudflare)"
+	case cdn != "":
+		return "is served by a public CDN (" + cdn + "), whose other sites strangers could reach through this one"
 	case resp.StatusCode >= 300 && resp.StatusCode < 400:
 		problem := "homepage redirects (" + strconv.Itoa(resp.StatusCode)
 		if loc := resp.Header.Get("Location"); loc != "" {
@@ -247,72 +332,33 @@ func Fastest(ctx context.Context, hosts []string, check func(context.Context, st
 	return list[0], true
 }
 
-// USWestCampuses are large US west-coast university sites that spoke TLS 1.3 and HTTP/2 when checked in November 2026.
-var USWestCampuses = []string{
-	"www.stanford.edu", "www.berkeley.edu", "www.ucla.edu", "www.caltech.edu", "www.usc.edu",
-	"www.ucdavis.edu", "www.ucsb.edu", "www.ucsc.edu", "www.washington.edu", "www.oregonstate.edu",
-	"www.uoregon.edu", "www.sfsu.edu", "www.calpoly.edu", "www.pdx.edu", "www.asu.edu",
-	"www.arizona.edu", "www.unlv.edu",
-}
-
-// GlobalSites are worldwide sites, probed first wherever nothing regional answers.
-// Every host below spoke TLS 1.3 and HTTP/2 with a valid certificate when checked in November 2026.
-var GlobalSites = []string{"www.oracle.com", "www.python.org"}
-
-// regionSites lists, per server region, large and long-lived local sites: universities, public bodies,
-// carriers and shops. Checked in November 2026 like GlobalSites.
+// regionSites lists, per server region, long-lived local sites: universities, public bodies and
+// the like. Each one passed Check in December 2026 and, by its DNS records and response headers,
+// sits on servers of its own: most big sites are behind a public CDN by now and do not qualify.
 var regionSites = map[string][]string{
-	"jp": {
-		"www.kyoto-u.ac.jp", "www.kyushu-u.ac.jp", "www.nii.ac.jp", "www.ritsumei.ac.jp", "www.chiba-u.ac.jp", "www.hosei.ac.jp",
-		"www.chuo-u.ac.jp", "www.jma.go.jp",
-	},
-	"kr": {
-		"www.snu.ac.kr", "www.uos.ac.kr", "www.kbs.co.kr", "www.lguplus.com", "www.kyobobook.co.kr",
-	},
-	"hk": {
-		"www.gov.hk", "www.hkpl.gov.hk", "hkust.edu.hk", "www.hku.hk", "www.cityu.edu.hk", "www.hkapa.edu",
-		"www.clp.com.hk", "www.mtr.com.hk", "www.discoverhongkong.com",
-	},
-	"tw": {
-		"www.ncku.edu.tw", "www.ncu.edu.tw", "www.ntust.edu.tw", "www.ntou.edu.tw", "www.yzu.edu.tw", "www.twnic.tw",
-		"www.books.com.tw",
-	},
-	"sg": {
-		"www.ntu.edu.sg", "www.smu.edu.sg", "www.suss.edu.sg", "www.sp.edu.sg", "www.nyp.edu.sg", "www.rp.edu.sg",
-		"www.ite.edu.sg", "www.a-star.edu.sg", "www.gov.sg", "www.nlb.gov.sg", "www.changiairport.com", "www.sgix.sg",
-	},
-	"us": USWestCampuses,
-	"eu": {
-		"www.cam.ac.uk", "www.ed.ac.uk", "ethz.ch", "www.kit.edu", "www.tu-berlin.de", "www.tudelft.nl",
-		"www.uva.nl", "www.helsinki.fi", "www.uio.no", "www.sorbonne-universite.fr", "www.polimi.it", "www.univie.ac.at",
-	},
-	// other has no list of its own: it draws on every list, see fallbackSites.
+	"jp": {"www.chiba-u.ac.jp", "www.chuo-u.ac.jp", "www.hosei.ac.jp", "www.nii.ac.jp", "www.ritsumei.ac.jp"},
+	"kr": {"www.uos.ac.kr", "www.ruliweb.com", "www.iwinv.kr"},
+	"hk": {"hkust.edu.hk", "www.hkapa.edu", "www.hko.gov.hk"},
+	"tw": {"www.ncu.edu.tw", "www.ntou.edu.tw", "www.ntust.edu.tw", "www.twnic.tw"},
+	"sg": {"www.sccci.org.sg", "www.sma.org.sg", "www.simplygo.com.sg"},
+	"us": {"www.washington.edu", "www.wwu.edu", "www.reed.edu", "www.scu.edu", "www.lmu.edu", "www.hmc.edu", "www.cpp.edu", "www.csueastbay.edu"},
+	"eu": {"www.kit.edu", "www.polimi.it", "www.ugent.be", "www.uio.no", "www.univie.ac.at", "www.uu.nl", "www.uva.nl"},
+	// other has no list of its own: it draws on every list.
 	"other": nil,
 }
 
-// regionOrder fixes the order fallbackSites walks regionSites in.
+// GlobalSites are worldwide sites, for where nothing regional answers. They say nothing about
+// where this server is, so nearestRegion leaves them out.
+var GlobalSites = []string{"www.debian.org", "www.eclipse.org"}
+
+// regionOrder fixes the order knownSites walks regionSites in, and which region wins a tie.
 var regionOrder = []string{"jp", "kr", "hk", "tw", "sg", "us", "eu"}
 
-// fallbackSites is what is probed when the region's own sites all fail, and all that is probed
-// for "other": GlobalSites first, then every other region's sites. GlobalSites alone is too short
-// to rely on, and for a server in a region without a list, the quickest of all known sites is
-// the best guess at one nearby.
-func fallbackSites(region string) []string {
-	out := append([]string(nil), GlobalSites...)
-	seen := map[string]bool{}
-	for _, h := range out {
-		seen[h] = true
-	}
+// knownSites is GlobalSites and every region's sites.
+func knownSites() []string {
+	out := slices.Clone(GlobalSites)
 	for _, r := range regionOrder {
-		if r == region {
-			continue
-		}
-		for _, h := range regionSites[r] {
-			if !seen[h] {
-				seen[h] = true
-				out = append(out, h)
-			}
-		}
+		out = append(out, regionSites[r]...)
 	}
 	return out
 }
@@ -324,28 +370,70 @@ func KnownRegion(region string) bool {
 	return ok
 }
 
-// CoverSite picks a usable site for the region this server is in, or "" if none answers: one of
-// the region's sites within nearFastest of its quickest, at random, else one of the fallback's
-// the same way. An empty region keeps to USWestCampuses; any other falls back to fallbackSites.
-func (p *Prober) CoverSite(ctx context.Context, region string) (string, error) {
-	list, err := candidates(ctx, region, p.Check, p.Rand)
-	if err != nil || len(list) == 0 {
-		return "", err
+// nearestRegion guesses the region this server is in from ranked, every known site it can use:
+// the one whose sites' median handshake was quickest, or "" when no regional site answered. The
+// median keeps one site that answers from a nearby cache from placing the server in its region,
+// and for the same reason a region needs two sites to count while any other has them.
+func nearestRegion(ranked []Result) string {
+	latency := map[string][]time.Duration{}
+	for _, r := range ranked { // quickest first, so each region's are in order too
+		for region, sites := range regionSites {
+			if slices.Contains(sites, r.Host) {
+				latency[region] = append(latency[region], r.Latency)
+			}
+		}
 	}
-	return list[0], nil
+	for _, need := range []int{2, 1} {
+		best := ""
+		var quickest time.Duration
+		for _, region := range regionOrder {
+			got := latency[region]
+			if len(got) < need {
+				continue
+			}
+			if median := got[len(got)/2]; best == "" || median < quickest {
+				best, quickest = region, median
+			}
+		}
+		if best != "" {
+			return best
+		}
+	}
+	return ""
+}
+
+// CoverSite picks a usable site for the region this server is in, or "" if none answers: one of
+// the region's sites within nearFastest of its quickest, at random, else one of all the other
+// known sites the same way. An empty region stands for the nearest one, see nearestRegion.
+func (p *Prober) CoverSite(ctx context.Context, region string) (string, error) {
+	if region != "" && !KnownRegion(region) {
+		return "", fmt.Errorf("%w %q", ErrUnknownRegion, region)
+	}
+	return p.Pick(ctx, region, nil), nil
 }
 
 // Pick is CoverSite with a further say: it returns the first site, in CoverSite's order of
 // preference, that accept keeps, or "" when accept turns every usable site down or region is
 // unknown. accept of nil keeps every site.
 func (p *Prober) Pick(ctx context.Context, region string, accept func(context.Context, string) bool) string {
-	list, _ := candidates(ctx, region, p.Check, p.Rand)
-	return pick(ctx, list, accept)
+	var mu sync.Mutex
+	fronts := map[string]string{}
+	list, _ := candidates(ctx, region, func(ctx context.Context, host string) Result {
+		res, front := p.checkSite(ctx, host)
+		mu.Lock()
+		defer mu.Unlock()
+		fronts[host] = front
+		return res
+	}, p.Rand)
+	return pick(ctx, list, func(ctx context.Context, host string) bool {
+		// Asked only of a site about to be picked: it takes a connection for each foreign name.
+		return p.frontProblem(ctx, fronts[host]) == "" && (accept == nil || accept(ctx, host))
+	})
 }
 
 func pick(ctx context.Context, list []string, accept func(context.Context, string) bool) string {
 	for _, site := range list {
-		if accept == nil || accept(ctx, site) {
+		if accept(ctx, site) {
 			return site
 		}
 		if ctx.Err() != nil {
@@ -356,23 +444,26 @@ func pick(ctx context.Context, list []string, accept func(context.Context, strin
 }
 
 // candidates lists every usable site for region in the order CoverSite prefers them: the
-// region's own Shortlist, then the fallback's.
+// region's own Shortlist, then everyone else's. All known sites are probed at once, so that a
+// region whose sites are all down costs one timeout, not two.
 func candidates(ctx context.Context, region string, check func(context.Context, string) Result, intn func(int) int) ([]string, error) {
 	if intn == nil {
 		intn = rand.IntN
 	}
-	if region == "" {
-		return Shortlist(Rank(ctx, USWestCampuses, check), intn), nil
-	}
-	sites, ok := regionSites[region]
-	if !ok {
+	if region != "" && !KnownRegion(region) {
 		return nil, fmt.Errorf("%w %q", ErrUnknownRegion, region)
 	}
-	// The fallback is probed alongside so that a dead region costs one timeout, not two.
-	var fallback []Result
-	var wg sync.WaitGroup
-	wg.Go(func() { fallback = Rank(ctx, fallbackSites(region), check) })
-	local := Rank(ctx, sites, check)
-	wg.Wait()
-	return append(Shortlist(local, intn), Shortlist(fallback, intn)...), nil
+	ranked := Rank(ctx, knownSites(), check)
+	if region == "" {
+		region = nearestRegion(ranked)
+	}
+	var local, others []Result
+	for _, r := range ranked {
+		if slices.Contains(regionSites[region], r.Host) {
+			local = append(local, r)
+		} else {
+			others = append(others, r)
+		}
+	}
+	return append(Shortlist(local, intn), Shortlist(others, intn)...), nil
 }

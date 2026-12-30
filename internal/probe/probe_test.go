@@ -137,38 +137,34 @@ func TestShortlistPutsTheNearSitesFirstThenTheRestByLatency(t *testing.T) {
 	}
 }
 
-func TestCoverSite(t *testing.T) {
-	regional, campus, global, neighbour := regionSites["jp"][1], USWestCampuses[0], GlobalSites[1], regionSites["kr"][0]
-	usable := func(hosts map[string]time.Duration) func(context.Context, string) Result {
-		return func(_ context.Context, host string) Result {
-			latency, ok := hosts[host]
-			return Result{Host: host, OK: ok, Latency: latency}
-		}
+// answering stands in for Check: the hosts in it are usable, at the latency given in milliseconds.
+func answering(hosts map[string]int) func(context.Context, string) Result {
+	return func(_ context.Context, host string) Result {
+		ms, ok := hosts[host]
+		return Result{Host: host, OK: ok, Latency: time.Duration(ms) * time.Millisecond}
 	}
+}
+
+func TestCandidatesStartWithTheRegionsOwnSites(t *testing.T) {
+	regional, global, neighbour := regionSites["jp"][1], GlobalSites[1], regionSites["kr"][0]
 	tests := []struct {
 		name   string
 		region string
-		hosts  map[string]time.Duration
+		hosts  map[string]int
 		want   string
 	}{
-		{"a regional site wins over a quicker global one", "jp",
-			map[string]time.Duration{regional: 80 * time.Millisecond, global: 5 * time.Millisecond}, regional},
-		{"no usable regional site falls back to the global list", "jp",
-			map[string]time.Duration{global: 5 * time.Millisecond}, global},
-		{"the fallback also draws on other regions' sites", "jp",
-			map[string]time.Duration{global: 50 * time.Millisecond, neighbour: 5 * time.Millisecond}, neighbour},
-		{"other probes every known site", "other",
-			map[string]time.Duration{global: 50 * time.Millisecond, regionSites["eu"][3]: 5 * time.Millisecond}, regionSites["eu"][3]},
+		{"a regional site wins over a quicker global one", "jp", map[string]int{regional: 80, global: 5}, regional},
+		{"no usable regional site falls back to the global list", "jp", map[string]int{global: 5}, global},
+		{"the fallback also draws on other regions' sites", "jp", map[string]int{global: 50, neighbour: 5}, neighbour},
+		{"other probes every known site", "other", map[string]int{global: 50, regionSites["eu"][3]: 5}, regionSites["eu"][3]},
 		{"other with nothing usable suggests nothing", "other", nil, ""},
 		{"nothing usable suggests nothing", "jp", nil, ""},
-		{"no region keeps to the campus list", "",
-			map[string]time.Duration{campus: 40 * time.Millisecond, global: 5 * time.Millisecond}, campus},
-		{"no region does not fall back to the global list", "",
-			map[string]time.Duration{global: 5 * time.Millisecond}, ""},
+		{"no region and nothing usable suggests nothing", "", nil, ""},
+		{"no region falls back to the global list", "", map[string]int{global: 5}, global},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			list, err := candidates(context.Background(), tt.region, usable(tt.hosts), func(int) int { return 0 })
+			list, err := candidates(context.Background(), tt.region, answering(tt.hosts), func(int) int { return 0 })
 			got := ""
 			if len(list) > 0 {
 				got = list[0]
@@ -180,14 +176,33 @@ func TestCoverSite(t *testing.T) {
 	}
 }
 
+func TestCandidatesWithoutARegionTakeTheNearestOne(t *testing.T) {
+	jp, us, eu := regionSites["jp"], regionSites["us"], regionSites["eu"]
+	tests := []struct {
+		name  string
+		hosts map[string]int
+		want  string
+	}{
+		{"the region with the quickest sites", map[string]int{jp[0]: 8, jp[1]: 12, us[0]: 110, us[1]: 120, eu[0]: 230, eu[1]: 240}, jp[0]},
+		{"one site answering from nearby does not place the server",
+			map[string]int{eu[0]: 9, eu[1]: 230, eu[2]: 240, us[0]: 20, us[1]: 25, us[2]: 60}, us[0]},
+		{"nor does the only site of its region that answers", map[string]int{eu[0]: 2, us[0]: 20, us[1]: 25}, us[0]},
+		{"unless no region has more", map[string]int{eu[0]: 30, us[0]: 20}, us[0]},
+		{"a global site being quick says nothing", map[string]int{GlobalSites[0]: 1, GlobalSites[1]: 1, jp[0]: 50, jp[1]: 60}, jp[0]},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			list, err := candidates(context.Background(), "", answering(tt.hosts), func(int) int { return 0 })
+			if err != nil || len(list) != len(tt.hosts) || list[0] != tt.want {
+				t.Fatalf("candidates = %v, %v; want all %d usable sites, %s first", list, err, len(tt.hosts), tt.want)
+			}
+		})
+	}
+}
+
 func TestCandidatesListTheRegionBeforeTheFallback(t *testing.T) {
 	a, b, global := regionSites["jp"][0], regionSites["jp"][1], GlobalSites[0]
-	hosts := map[string]time.Duration{a: 50 * time.Millisecond, b: 300 * time.Millisecond, global: 5 * time.Millisecond}
-	check := func(_ context.Context, host string) Result {
-		latency, ok := hosts[host]
-		return Result{Host: host, OK: ok, Latency: latency}
-	}
-	got, err := candidates(context.Background(), "jp", check, func(int) int { return 0 })
+	got, err := candidates(context.Background(), "jp", answering(map[string]int{a: 50, b: 300, global: 5}), func(int) int { return 0 })
 	if want := []string{a, b, global}; err != nil || !slices.Equal(got, want) {
 		t.Fatalf("candidates(jp) = %v, %v; want %v", got, err, want)
 	}
@@ -199,9 +214,6 @@ func TestPickTakesTheFirstCandidateAcceptKeeps(t *testing.T) {
 	accept := func(_ context.Context, h string) bool { asked = append(asked, h); return h == "b.test" }
 	if got := pick(context.Background(), list, accept); got != "b.test" || !slices.Equal(asked, []string{"a.test", "b.test"}) {
 		t.Fatalf("pick = %q after asking about %v; want b.test after a and b only", got, asked)
-	}
-	if got := pick(context.Background(), list, nil); got != "a.test" {
-		t.Fatalf("pick without a filter = %q, want the first candidate", got)
 	}
 	if got := pick(context.Background(), list, func(context.Context, string) bool { return false }); got != "" {
 		t.Fatalf("pick with every candidate turned down = %q, want none", got)
@@ -217,34 +229,54 @@ func TestCoverSiteRejectsAnUnknownRegionWithoutProbing(t *testing.T) {
 	if got != nil || !errors.Is(err, ErrUnknownRegion) {
 		t.Fatalf("coverSite(mars) = %q, %v; want ErrUnknownRegion so the API can name the bad field", got, err)
 	}
+	if got := (&Prober{}).Pick(context.Background(), "mars", nil); got != "" {
+		t.Fatalf("Pick(mars) = %q, want none", got)
+	}
 }
 
-func TestFallbackSitesListEachKnownSiteOnce(t *testing.T) {
-	got := fallbackSites("jp")
-	if len(got) < 2 || got[0] != GlobalSites[0] || got[1] != GlobalSites[1] {
-		t.Fatalf("fallbackSites(jp) = %v, want GlobalSites first", got)
+func TestPickSkipsASiteWhoseServerAnswersForOthers(t *testing.T) {
+	// Every known site is one test server, which also answers for a foreign name when shared.
+	for _, shared := range []bool{false, true} {
+		names := knownSites()
+		if shared {
+			names = append(names, foreignNames[0])
+		}
+		cert, leaf := newCert(t, certOpts{names: names})
+		p := startCertSite(t, cert, leaf, nil, nil)
+		var asked []string
+		got := p.Pick(context.Background(), "jp", func(_ context.Context, h string) bool { asked = append(asked, h); return true })
+		if shared && (got != "" || len(asked) != 0) {
+			t.Fatalf("Pick = %q after asking accept about %v; want every site refused before accept has a say", got, asked)
+		}
+		if !shared && (!slices.Contains(regionSites["jp"], got) || !slices.Equal(asked, []string{got})) {
+			t.Fatalf("Pick = %q after asking accept about %v; want one Japanese site", got, asked)
+		}
 	}
+}
+
+func TestKnownSitesListEachSiteOnce(t *testing.T) {
+	got := knownSites()
 	seen := map[string]bool{}
 	for _, h := range got {
 		if seen[h] {
-			t.Fatalf("fallbackSites(jp) lists %s twice", h)
+			t.Errorf("%s is listed twice", h)
 		}
 		seen[h] = true
 	}
-	for _, h := range regionSites["jp"] {
-		if seen[h] {
-			t.Fatalf("fallbackSites(jp) repeats the region's own site %s", h)
+	for region, sites := range regionSites {
+		for _, h := range sites {
+			if !seen[h] {
+				t.Errorf("knownSites misses %s of %s", h, region)
+			}
 		}
-	}
-	for _, h := range regionSites["eu"] {
-		if !seen[h] {
-			t.Fatalf("fallbackSites(jp) misses %s", h)
+		if region != "other" && !slices.Contains(regionOrder, region) {
+			t.Errorf("regionOrder misses %s", region)
 		}
 	}
 }
 
-// droppedSites were taken off the lists in November 2026 (Link2theWorld/mintyx#1). They must not
-// come back without being checked again.
+// droppedSites were taken off the lists in November 2026 (Link2theWorld/mintyx#1) and later. They
+// must not come back without being checked again.
 var droppedSites = []string{
 	"www.adobe.com", "www.dell.com", "www.samsung.com", "www.intel.com", "aws.amazon.com",
 	"www.nvidia.com", "www.tesla.com", "www.amd.com", "www.cisco.com", "www.amazon.com",
@@ -252,6 +284,15 @@ var droppedSites = []string{
 	"www.nexon.com", "www.gmarket.co.kr", "www.auction.co.kr", "www.hyundai.com", "www.kia.com",
 	"www.tsmc.com", "www.asus.com", "www.advantech.com", "www.synology.com", "www.pchome.com.tw",
 	"www.hsbc.com.hk", "www.hangseng.com",
+	// Behind a public CDN when checked in December 2026, by their response headers or DNS records.
+	"www.oracle.com", "www.python.org", "www.stanford.edu", "www.berkeley.edu", "www.ucla.edu", "www.caltech.edu",
+	"www.usc.edu", "www.ucdavis.edu", "www.ucsb.edu", "www.ucsc.edu", "www.uoregon.edu", "www.sfsu.edu",
+	"www.calpoly.edu", "www.pdx.edu", "www.asu.edu", "www.arizona.edu", "www.unlv.edu", "www.jma.go.jp",
+	"www.snu.ac.kr", "www.kbs.co.kr", "www.lguplus.com", "www.kyobobook.co.kr", "www.gov.hk", "www.hku.hk",
+	"www.cityu.edu.hk", "www.clp.com.hk", "www.discoverhongkong.com", "www.yzu.edu.tw", "www.books.com.tw",
+	"www.ntu.edu.sg", "www.smu.edu.sg", "www.suss.edu.sg", "www.sp.edu.sg", "www.rp.edu.sg", "www.ite.edu.sg",
+	"www.a-star.edu.sg", "www.gov.sg", "www.nlb.gov.sg", "www.changiairport.com", "www.sgix.sg", "www.onemap.gov.sg",
+	"www.cam.ac.uk", "www.ed.ac.uk", "www.tudelft.nl", "www.sorbonne-universite.fr",
 }
 
 func TestSiteListsLeaveOutDroppedAndPopularSites(t *testing.T) {
@@ -259,7 +300,7 @@ func TestSiteListsLeaveOutDroppedAndPopularSites(t *testing.T) {
 	for _, h := range droppedSites {
 		dropped[h] = true
 	}
-	for _, h := range fallbackSites("other") {
+	for _, h := range knownSites() {
 		if dropped[h] {
 			t.Errorf("%s is listed again", h)
 		}

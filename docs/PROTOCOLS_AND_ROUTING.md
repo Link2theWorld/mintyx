@@ -28,7 +28,7 @@ When deploying with **Domain (optional)**—or adding NaiveProxy / Hysteria2 lin
 ## 2. Auto-Healing REALITY Cover Sites
 
 Instead of forcing users to guess or recycle popular SNI domains:
-1. Mintyx automatically selects valid **TLS 1.3 + HTTP/2 X25519** cover sites matching your server's region, excluding overused public targets.
+1. Mintyx automatically selects valid **TLS 1.3 + HTTP/2 X25519** cover sites matching your server's region, excluding overused public targets and sites behind public CDNs, and tries the candidate from mainland China before using it.
 2. Every **6 hours**, the panel rechecks cover-site health.
 3. If a cover site degrades or fails checks, Mintyx rotates it automatically **without changing your keys or short IDs**, so clients stay connected without re-importing links.
 

@@ -41,6 +41,7 @@ function CreateLine({ protocol, naiveLines, rttTrouble, onProtocolChange, onSetC
   onSubmit: (l: LineDraft) => Promise<void>;
   onCancel: () => void;
 }) {
+  const { t } = useI18n();
   const [region, setRegion] = useState(savedRegion);
   // Only REALITY has a cover site to pick, so the other drafts are not asked per region.
   const asked = protocol === "vless-reality" && region !== "" ? region : undefined;
@@ -60,7 +61,14 @@ function CreateLine({ protocol, naiveLines, rttTrouble, onProtocolChange, onSetC
     setRegion(r);
     writePref(REGION_KEY, r);
   };
-  if (!draft.data) return <QueryState isPending={draft.isPending} error={draft.error} refetch={draft.refetch} />;
+  if (!draft.data) {
+    return (
+      <>
+        {protocol === "vless-reality" && draft.isPending && <Typography.Paragraph type="secondary">{t("lines.pickingCover")}</Typography.Paragraph>}
+        <QueryState isPending={draft.isPending} error={draft.error} refetch={draft.refetch} />
+      </>
+    );
+  }
   return (
     <LineForm
       key={protocol}
@@ -70,6 +78,7 @@ function CreateLine({ protocol, naiveLines, rttTrouble, onProtocolChange, onSetC
       onProtocolChange={onProtocolChange}
       region={region}
       onRegionChange={changeRegion}
+      regionLoading={draft.isPlaceholderData}
       naiveMissing={naiveMissing}
       rttTrouble={rttTrouble}
       onSetCover={onSetCover}

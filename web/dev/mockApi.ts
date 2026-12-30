@@ -160,8 +160,8 @@ async function readBody(req: IncomingMessage): Promise<Json> {
 }
 
 const coverSites: Record<string, string> = {
-  "": "www.stanford.edu", jp: "www.kyoto-u.ac.jp", kr: "www.snu.ac.kr", hk: "www.gov.hk", tw: "www.ncku.edu.tw",
-  sg: "www.ntu.edu.sg", us: "www.berkeley.edu", eu: "www.cam.ac.uk", other: "www.nvidia.com",
+  "": "www.washington.edu", jp: "www.chiba-u.ac.jp", kr: "www.uos.ac.kr", hk: "hkust.edu.hk", tw: "www.ntou.edu.tw",
+  sg: "www.simplygo.com.sg", us: "www.reed.edu", eu: "www.uu.nl", other: "www.debian.org",
 };
 
 // Hysteria2 listens on UDP, a forward line on the network it names, Shadowsocks 2022 on both, the
@@ -200,6 +200,7 @@ function draft(protocol: string, site: string): Json {
   const base = { name: "", protocol, port, enabled: true, host: "", listen: "" };
   if (protocol === "vless-xhttp") return { ...base, xhttp: { path: "/x" + Math.random().toString(16).slice(2, 8), domain: "", security: "tls", certFile: "", keyFile: "" } };
   if (protocol === "hysteria2") return { ...base, hysteria2: { domain: "", certFile: "", keyFile: "", obfsPassword: "" } };
+  if (protocol === "naive") return { ...base, naive: { domain: "", autoCert: true, certFile: "", keyFile: "", cover: "builtin" } };
   if (protocol === "forward") return { ...base, name: `Forward ${String(port)}`, forward: { host: "", port: 0, network: "tcp", sources: [] } };
   if (protocol === "shadowsocks") return { ...base, name: `SS2022 ${String(port)}`, shadowsocks: { method: "2022-blake3-aes-128-gcm", matchRtt: false } };
   if (protocol === "socks") return { ...base, name: `SOCKS5 ${String(port)}`, socks: {} };

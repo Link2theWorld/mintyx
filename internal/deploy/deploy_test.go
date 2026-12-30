@@ -812,6 +812,7 @@ type domainLineView struct {
 	Naive    *struct {
 		Domain   string `json:"domain"`
 		AutoCert bool   `json:"autoCert"`
+		Cover    string `json:"cover"`
 	} `json:"naive"`
 	Hysteria2 *struct {
 		Domain   string `json:"domain"`
@@ -873,6 +874,9 @@ func TestDeployWithADomain(t *testing.T) {
 	}
 	if naive.Naive.Domain != "naive.example.com" || !naive.Naive.AutoCert || naive.Port != res.NaivePort {
 		t.Fatalf("naive line = %+v, want the domain with an automatic certificate on port %d", naive, res.NaivePort)
+	}
+	if naive.Naive.Cover != "builtin" {
+		t.Fatalf("naive line shows strangers %q, want the built-in website", naive.Naive.Cover)
 	}
 	if hy2.Hysteria2.Domain != "naive.example.com" || !hy2.Hysteria2.AutoCert || hy2.Host != "naive.example.com" || hy2.Port != res.Hysteria2Port {
 		t.Fatalf("hysteria2 line = %+v, want the domain as its host and SNI with an automatic certificate", hy2)

@@ -61,18 +61,6 @@ func (s *Server) loadCoverRecheck(ctx context.Context) (coverRecheckState, error
 	return st, nil
 }
 
-// coverProblem says why site no longer qualifies as a cover, or "" when it still does or there
-// is no telling. Mainland probes have a say only while the reachability check is on.
-func (s *Server) coverProblem(ctx context.Context, site string, vet func(context.Context, string, time.Time) string, failureSince time.Time) string {
-	if r := s.covers.Check(ctx, site); !r.OK {
-		return r.Problem
-	}
-	if vet != nil {
-		return vet(ctx, site, failureSince)
-	}
-	return ""
-}
-
 // recheckCovers checks the cover site of every line the panel looks after, and replaces one
 // that has failed coverRecheckConfirm checks in a row with a new pick for this server's region.
 // Only the line's serverName and target change: its keys and short ID stay, so clients only need
@@ -93,7 +81,11 @@ func (s *Server) recheckCovers(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	vet := s.coverVetter(ctx)
+	cfg, _, err := s.loadReachConfig(ctx)
+	if err != nil {
+		return err
+	}
+	vet := s.coverVetter()
 	next := coverRecheckState{LastRunAt: s.now(), Lines: map[int64]coverLineState{}}
 	var errs []error
 	for _, l := range lines {
@@ -109,7 +101,13 @@ func (s *Server) recheckCovers(ctx context.Context) error {
 		if cur.Failures > 0 {
 			failureSince = next.LastRunAt
 		}
-		problem := s.coverProblem(ctx, site, vet, failureSince)
+		problem := ""
+		if r := s.covers.Check(ctx, site); !r.OK {
+			problem = r.Problem
+		} else if cfg.Enabled {
+			// Asking about a site already in use, over and over, is part of the reachability check.
+			problem = vet(ctx, site, failureSince)
+		}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -141,7 +139,7 @@ func (s *Server) recheckCovers(ctx context.Context) error {
 // returns the new site, or "" when the line changed meanwhile and was left as it is.
 func (s *Server) switchCover(ctx context.Context, id int64, old, region string, vet func(context.Context, string, time.Time) string, why string) (string, error) {
 	site := s.covers.Pick(ctx, region, func(ctx context.Context, h string) bool {
-		return h != old && (vet == nil || vet(ctx, h, time.Time{}) == "")
+		return h != old && vet(ctx, h, time.Time{}) == ""
 	})
 	if site == "" {
 		return "", errNoNewCover

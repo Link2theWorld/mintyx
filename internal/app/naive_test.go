@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -107,6 +108,29 @@ func TestSyncRunsCaddyOnlyForNaiveLines(t *testing.T) {
 // Caddy refusing its config is a refusal like Xray's. Caddy keeps what it runs, but Xray still
 // takes its change: a visitor switched off must not keep the Xray lines because a Naive line's
 // certificate went missing.
+func TestSyncWritesTheBuiltinWebsite(t *testing.T) {
+	e, _, _ := newTestEngine(t)
+	withNaive(t, e)
+	l := addNaiveLine(t, e, true)
+	if err := e.Sync(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	index := filepath.Join(naive.SiteDir(e.naive.stateDir, l.ID), "index.html")
+	if _, err := os.Stat(index); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("stat %s = %v; want nothing written for a line that shows an empty page", index, err)
+	}
+	l.Naive.Cover = naive.BuiltinCover
+	if err := e.Store.UpdateLine(t.Context(), &l); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Sync(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(index); err != nil || len(b) == 0 {
+		t.Fatalf("index.html = %q, %v; want the line's website", b, err)
+	}
+}
+
 func TestSyncMarksCaddyRefusals(t *testing.T) {
 	e, xray, st := newTestEngine(t)
 	caddy := withNaive(t, e)

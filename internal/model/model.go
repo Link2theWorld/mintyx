@@ -176,8 +176,9 @@ type NaiveParams struct {
 	KeyFile  string
 	// AutoCert is as for Hysteria2Params.
 	AutoCert bool
-	// Cover is the site Caddy shows to anyone who is not a visitor: "https://host" for a public
-	// site, or a website on this server such as "https://127.0.0.1:9443" (see naive.ParseCover).
+	// Cover is the site Caddy shows to anyone who is not a visitor: "builtin" for the website the
+	// panel makes itself, "https://host" for a public site, or a website on this server such as
+	// "https://127.0.0.1:9443" (see naive.ParseCover).
 	// Empty shows the empty page a bare Caddy server answers with.
 	Cover string
 	// RelayPort is the 127.0.0.1 port of the Xray inbound Caddy hands visitors' traffic to. The
