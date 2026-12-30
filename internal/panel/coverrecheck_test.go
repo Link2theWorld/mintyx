@@ -187,6 +187,20 @@ func TestCoverRecheckHearsMainlandProbesOnlyWhileReachIsOn(t *testing.T) {
 	}
 }
 
+func TestCoverRecheckAsksMainlandProbesAboutTheNewSiteWhileReachIsOff(t *testing.T) {
+	f := newRecheckFixture(t)
+	f.picker.setBad("old.example", "is served by a public CDN (Fastly)")
+	f.cc.verdicts["new.example"] = reach.CoverVerdict{Problem: "cannot be loaded from mainland China"}
+	f.cc.verdicts["spare.example"] = reach.CoverVerdict{OK: true}
+	for range 2 {
+		*f.clock = f.clock.Add(coverRecheckEvery)
+		f.tick()
+	}
+	if got := f.line(f.managed).Reality.ServerName(); got != "spare.example" || !reflect.DeepEqual(f.cc.calls, []string{"new.example", "spare.example"}) {
+		t.Fatalf("cover = %q after asking about %v; want spare.example, asking only about the two candidates", got, f.cc.calls)
+	}
+}
+
 func TestCoverRecheckDoesNotConfirmACachedMainlandFailure(t *testing.T) {
 	f := newRecheckFixture(t)
 	f.enableReach(true)

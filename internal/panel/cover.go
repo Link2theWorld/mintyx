@@ -3,7 +3,6 @@ package panel
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"sync"
 	"time"
 
@@ -14,9 +13,13 @@ import (
 // settingCoverCache holds what mainland probes said about cover sites, as a reach.CoverCache.
 const settingCoverCache = "reach.coverCache"
 
-// coverChecksPerPick caps the fresh mainland checks one cover-site choice may start, so that a
-// region whose candidates keep failing cannot keep a request waiting for minutes.
-const coverChecksPerPick = 3
+const (
+	// coverChecksPerPick caps the fresh mainland checks one cover-site choice may start.
+	coverChecksPerPick = 3
+	// coverVetBudget bounds all the mainland checks of one cover-site choice an admin waits for.
+	// The deployers give up on a draft after a minute, and picking the candidates takes its share.
+	coverVetBudget = 30 * time.Second
+)
 
 // CoverPicker finds REALITY cover sites from this server; *probe.Prober is the real one.
 type CoverPicker interface {
@@ -27,33 +30,26 @@ type CoverPicker interface {
 	Check(ctx context.Context, host string) probe.Result
 }
 
-// noCoverCheck stands in when no mainland checker is configured: no site ever gets a verdict.
-type noCoverCheck struct{}
-
-func (noCoverCheck) CheckCover(context.Context, string) (reach.CoverVerdict, error) {
-	return reach.CoverVerdict{}, errors.New("panel: no mainland cover-site checker configured")
-}
-
-// coverAccept is the filter cover-site choices go through: nil while the reachability check is
-// off, since only that setting allows the panel to talk to Globalping. While it is on, a site
-// mainland probes turned down is skipped; a site without a verdict (no budget left, the API
-// failing) is kept, so the choice falls back to what it would be with the check off.
-func (s *Server) coverAccept(ctx context.Context) func(context.Context, string) bool {
-	vet := s.coverVetter(ctx)
-	if vet == nil {
-		return nil
+// coverAccept is the filter cover-site choices for a draft go through: a site mainland probes
+// turned down is skipped. Clients in mainland China are what the site has to convince, so this
+// does not wait for the reachability check to be switched on. A site without a verdict (no
+// budget or time left, the API failing) is kept, so the choice is never worse than without it.
+func (s *Server) coverAccept() func(context.Context, string) bool {
+	vet := s.coverVetter()
+	var once sync.Once
+	var deadline time.Time
+	return func(ctx context.Context, host string) bool {
+		once.Do(func() { deadline = time.Now().Add(coverVetBudget) })
+		ctx, cancel := context.WithDeadline(ctx, deadline)
+		defer cancel()
+		return vet(ctx, host, time.Time{}) == ""
 	}
-	return func(ctx context.Context, host string) bool { return vet(ctx, host, time.Time{}) == "" }
 }
 
 // coverVetter is coverAccept saying why: it returns what mainland probes hold against a site,
-// "" when nothing or when there is no verdict, and is nil while the reachability check is off.
-// One vetter starts at most coverChecksPerPick fresh checks.
-func (s *Server) coverVetter(ctx context.Context) func(context.Context, string, time.Time) string {
-	cfg, _, err := s.loadReachConfig(ctx)
-	if err != nil || !cfg.Enabled {
-		return nil
-	}
+// "" when nothing or when there is no verdict. One vetter starts at most coverChecksPerPick
+// fresh checks.
+func (s *Server) coverVetter() func(context.Context, string, time.Time) string {
 	var mu sync.Mutex
 	checks := 0
 	return func(ctx context.Context, host string, failureSince time.Time) string {
@@ -87,14 +83,29 @@ func (s *Server) loadCoverCache(ctx context.Context) (reach.CoverCache, error) {
 // vetCover asks reach.VetCover about host and stores the cache it updates. A rate-limit pause the
 // line checks are in holds cover-site checks back too.
 func (s *Server) vetCover(ctx context.Context, host string, mayCheck bool, failureSince time.Time) (v reach.CoverVerdict, known, checked bool) {
-	s.coverMu.Lock()
-	defer s.coverMu.Unlock()
-	cache, err := s.loadCoverCache(ctx)
+	if s.coverCheck == nil {
+		return reach.CoverVerdict{}, false, false
+	}
+	select {
+	case s.coverTurn <- struct{}{}:
+	default:
+		// Another check may be under way for longer than this caller can wait.
+		select {
+		case s.coverTurn <- struct{}{}:
+		case <-ctx.Done():
+			return reach.CoverVerdict{}, false, false
+		}
+	}
+	defer func() { <-s.coverTurn }()
+	// Out of time, a verdict already known still counts; only a new check is out of the question.
+	mayCheck = mayCheck && ctx.Err() == nil
+	stored := context.WithoutCancel(ctx)
+	cache, err := s.loadCoverCache(stored)
 	if err != nil {
 		s.log.Warn("panel: load cover-site cache", "err", err)
 		return reach.CoverVerdict{}, false, false
 	}
-	if rec, err := s.loadReachRecord(ctx); err == nil && rec.RetryAt.After(cache.RetryAt) {
+	if rec, err := s.loadReachRecord(stored); err == nil && rec.RetryAt.After(cache.RetryAt) {
 		cache.RetryAt = rec.RetryAt
 	}
 	v, known, checked, err = reach.VetCover(ctx, s.coverCheck, &cache, host, mayCheck, s.now(), failureSince)
@@ -104,7 +115,7 @@ func (s *Server) vetCover(ctx context.Context, host string, mayCheck bool, failu
 	if checked {
 		raw, err := json.Marshal(cache)
 		if err == nil {
-			err = s.st.SetSetting(context.WithoutCancel(ctx), settingCoverCache, string(raw))
+			err = s.st.SetSetting(stored, settingCoverCache, string(raw))
 		}
 		if err != nil {
 			s.log.Warn("panel: save cover-site cache", "err", err)

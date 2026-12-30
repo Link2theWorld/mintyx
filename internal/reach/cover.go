@@ -114,6 +114,15 @@ func (c *Client) CheckCover(ctx context.Context, host string) (CoverVerdict, err
 	if err != nil {
 		return CoverVerdict{}, err
 	}
+	// The page is asked for before the AAAA answer is in, so the two take as long as the slower:
+	// someone may be waiting for the verdict.
+	var httpOpts httpOptions
+	httpOpts.Request.Method, httpOpts.Request.Path = "HEAD", "/"
+	httpOpts.Protocol, httpOpts.Port = "HTTPS", 443
+	hid, err := c.start(aaaaCtx, createRequest{Type: "http", Target: host, Locations: id, Options: httpOpts})
+	if err != nil {
+		return CoverVerdict{}, err
+	}
 	var aaaa dnsMeasurement
 	if err := c.await(aaaaCtx, aaaaID, &aaaa); err != nil {
 		return CoverVerdict{}, err
@@ -124,13 +133,6 @@ func (c *Client) CheckCover(ctx context.Context, host string) (CoverVerdict, err
 
 	httpCtx, cancel := context.WithTimeout(ctx, c.Deadline)
 	defer cancel()
-	var httpOpts httpOptions
-	httpOpts.Request.Method, httpOpts.Request.Path = "HEAD", "/"
-	httpOpts.Protocol, httpOpts.Port = "HTTPS", 443
-	hid, err := c.start(httpCtx, createRequest{Type: "http", Target: host, Locations: id, Options: httpOpts})
-	if err != nil {
-		return CoverVerdict{}, err
-	}
 	var hm httpMeasurement
 	if err := c.await(httpCtx, hid, &hm); err != nil {
 		return CoverVerdict{}, err

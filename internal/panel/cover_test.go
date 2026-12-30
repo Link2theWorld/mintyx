@@ -16,8 +16,7 @@ import (
 type fakePicker struct {
 	sites []string
 
-	mu       sync.Mutex
-	filtered []bool
+	mu sync.Mutex
 	// bad maps a site that fails Check to its problem.
 	bad map[string]string
 }
@@ -45,9 +44,6 @@ func (p *fakePicker) setBad(host, problem string) {
 }
 
 func (p *fakePicker) Pick(ctx context.Context, _ string, accept func(context.Context, string) bool) string {
-	p.mu.Lock()
-	p.filtered = append(p.filtered, accept != nil)
-	p.mu.Unlock()
 	for _, s := range p.sites {
 		if p.Check(ctx, s).OK && (accept == nil || accept(ctx, s)) {
 			return s
@@ -57,17 +53,29 @@ func (p *fakePicker) Pick(ctx context.Context, _ string, accept func(context.Con
 }
 
 type fakeCoverCheck struct {
-	mu       sync.Mutex
+	mu sync.Mutex
+	// verdicts holds what is said about a site; one not in it passes.
 	verdicts map[string]reach.CoverVerdict
 	err      error
 	calls    []string
+	// left is how long each call was given; 0 for no limit.
+	left []time.Duration
 }
 
-func (f *fakeCoverCheck) CheckCover(_ context.Context, host string) (reach.CoverVerdict, error) {
+func (f *fakeCoverCheck) CheckCover(ctx context.Context, host string) (reach.CoverVerdict, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, host)
-	return f.verdicts[host], f.err
+	left := time.Duration(0)
+	if d, ok := ctx.Deadline(); ok {
+		left = time.Until(d)
+	}
+	f.left = append(f.left, left)
+	v, ok := f.verdicts[host]
+	if !ok {
+		v.OK = true
+	}
+	return v, f.err
 }
 
 func (f *fakeCoverCheck) count() int {
@@ -105,20 +113,9 @@ func (f *fixture) draftCover(c *http.Cookie) string {
 	return decodeBody[map[string]any](f.t, w)["reality"].(map[string]any)["serverName"].(string)
 }
 
-func TestCoverSitesAreNotCheckedFromChinaWhileReachIsOff(t *testing.T) {
-	f, picker, cc, c := newCoverFixture(t, "a.example", "b.example")
-	cc.verdicts["a.example"] = reach.CoverVerdict{Problem: "mainland address"}
-	if got := f.draftCover(c); got != "a.example" {
-		t.Fatalf("draft cover = %q, want a.example: with the check off nothing is asked of Globalping", got)
-	}
-	if cc.count() != 0 || picker.filtered[0] {
-		t.Fatalf("mainland checks = %d, filtered = %v; want none while the reachability check is off", cc.count(), picker.filtered)
-	}
-}
-
+// A new panel has the reachability check off, and that is when the first cover site is chosen.
 func TestCoverSitesTurnedDownFromChinaAreSkipped(t *testing.T) {
 	f, _, cc, c := newCoverFixture(t, "a.example", "b.example")
-	f.enableReach(true)
 	cc.verdicts["a.example"] = reach.CoverVerdict{Problem: "resolves to a mainland China address"}
 	cc.verdicts["b.example"] = reach.CoverVerdict{OK: true}
 
@@ -137,16 +134,54 @@ func TestCoverSitesTurnedDownFromChinaAreSkipped(t *testing.T) {
 
 func TestCoverSiteWithoutAVerdictIsKept(t *testing.T) {
 	f, _, cc, c := newCoverFixture(t, "a.example", "b.example")
-	f.enableReach(true)
 	cc.err = errors.New("globalping: 500")
 	if got := f.draftCover(c); got != "a.example" {
-		t.Fatalf("draft cover = %q, want a.example: no verdict means choosing as with the check off", got)
+		t.Fatalf("draft cover = %q, want a.example: no verdict means choosing as without the check", got)
+	}
+}
+
+func TestCoverChecksShareOneTimeBudget(t *testing.T) {
+	f, _, cc, c := newCoverFixture(t, "a.example", "b.example")
+	cc.verdicts["a.example"] = reach.CoverVerdict{Problem: "blocked"}
+	cc.verdicts["b.example"] = reach.CoverVerdict{OK: true}
+	f.draftCover(c)
+	if len(cc.left) != 2 || cc.left[0] <= 0 || cc.left[0] > coverVetBudget || cc.left[1] >= cc.left[0] {
+		t.Fatalf("the two checks were given %v; want both to end within one %v", cc.left, coverVetBudget)
+	}
+}
+
+func TestAKnownVerdictCountsWhenTheTimeIsUp(t *testing.T) {
+	f, _, cc, _ := newCoverFixture(t, "a.example")
+	cc.verdicts["a.example"] = reach.CoverVerdict{Problem: "blocked"}
+	if f.srv.coverAccept()(t.Context(), "a.example") {
+		t.Fatal("a.example was kept though mainland probes turned it down")
+	}
+	late, cancel := context.WithCancel(t.Context())
+	cancel()
+	accept := f.srv.coverAccept()
+	for range 20 { // often enough to catch a choice left to chance
+		if accept(late, "a.example") {
+			t.Fatal("a.example was kept once time was up, though its verdict is known")
+		}
+	}
+	if !accept(late, "b.example") || cc.count() != 1 {
+		t.Fatalf("%d checks; want b.example kept, and nothing asked about it", cc.count())
+	}
+}
+
+func TestACoverChoiceDoesNotWaitForAnotherCheckPastItsTime(t *testing.T) {
+	f, _, cc, _ := newCoverFixture(t, "a.example")
+	f.srv.coverTurn <- struct{}{} // a recheck is asking about some other site
+	defer func() { <-f.srv.coverTurn }()
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	if !f.srv.coverAccept()(ctx, "a.example") || cc.count() != 0 {
+		t.Fatalf("after %d checks a.example was turned down; want it kept, unchecked", cc.count())
 	}
 }
 
 func TestOneCoverChoiceStartsAFewChecksAtMost(t *testing.T) {
 	f, _, cc, c := newCoverFixture(t, "a.example", "b.example", "c.example", "d.example", "e.example")
-	f.enableReach(true)
 	for _, s := range []string{"a.example", "b.example", "c.example", "d.example", "e.example"} {
 		cc.verdicts[s] = reach.CoverVerdict{Problem: "blocked"}
 	}

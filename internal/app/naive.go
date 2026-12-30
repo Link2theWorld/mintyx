@@ -106,7 +106,24 @@ func (e *Engine) buildNaive(lines []model.Line, clients []model.Client) ([]byte,
 	if e.naive == nil {
 		return nil, ErrNoCaddy
 	}
+	e.naive.ensureSites(lines)
 	return naive.BuildConfig(lines, clients, naive.Options{StorageDir: e.naive.stateDir, AdminSocket: e.naive.socket})
+}
+
+// ensureSites makes the built-in website of every line that shows one and has none yet. A line
+// whose website cannot be written still works: strangers then get Caddy's 404.
+func (n *naiveRunner) ensureSites(lines []model.Line) {
+	for _, l := range lines {
+		if !l.Enabled || l.Protocol != model.Naive || l.Naive == nil {
+			continue
+		}
+		if c, err := naive.ParseCover(l.Naive.Cover); err != nil || !c.Builtin {
+			continue
+		}
+		if err := naive.EnsureSite(naive.SiteDir(n.stateDir, l.ID), time.Now()); err != nil && n.logger != nil {
+			n.logger.Error("caddy: could not write the line's built-in website", "line", l.Name, "error", err)
+		}
+	}
 }
 
 // changed says whether Caddy has to be started, stopped, given config, or restarted to load

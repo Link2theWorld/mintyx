@@ -21,7 +21,7 @@ import (
 // Options carries what the config needs besides lines and clients.
 type Options struct {
 	// StorageDir is where Caddy keeps its state; it is set so Caddy writes nothing outside the
-	// panel's data directory.
+	// panel's data directory. The built-in websites live there too, see SiteDir.
 	StorageDir string
 	// AdminSocket, when set, is the unix socket Caddy's admin API listens on, for Reload. Empty
 	// turns the admin API off, and a changed config then needs a restart.
@@ -74,7 +74,8 @@ type proxyHandler struct {
 // to probe_resistance, so a visitor reaches their own handler and anyone else falls through
 // to the cover site, or to Caddy's empty answer, and never learns there is a proxy. A public
 // cover's answers lose what a CDN in front of it adds (see CDNHeaders) and say they come from
-// Caddy; a website on this server is passed on as it is (see localCoverHandler).
+// Caddy; a website on this server is passed on as it is (see localCoverHandler). The built-in
+// website is served by Caddy itself, from SiteDir.
 //
 // Only CONNECT reaches the proxies. For any other request forwardproxy writes its upstream's
 // credentials into Proxy-Authorization and sends the request on to the destination, which over
@@ -149,9 +150,12 @@ func BuildConfig(lines []model.Line, clients []model.Client, opt Options) ([]byt
 			if err != nil {
 				return nil, bad("Cover", err.Error())
 			}
-			if cover.Local {
+			switch {
+			case cover.Builtin:
+				routes = append(routes, obj{"handle": []any{obj{"handler": "file_server", "root": SiteDir(opt.StorageDir, l.ID)}}})
+			case cover.Local:
 				routes = append(routes, obj{"handle": []any{localCoverHeaders(), localCoverHandler(cover, p.Domain)}})
-			} else {
+			default:
 				routes = append(routes, obj{"handle": []any{coverHeaders(), coverHandler(cover.Host)}})
 			}
 		}
@@ -229,10 +233,16 @@ func localCoverHeaders() obj {
 	return obj{"handler": "headers", "response": obj{"deferred": true, "delete": []string{"Via"}}}
 }
 
-// Cover is a checked cover site: a public site reached over https on port 443, or a website on
-// this server reached on loopback.
+// BuiltinCover is the cover site that stands for the website the panel makes itself, see EnsureSite.
+// It is one label, which no address of a site can be.
+const BuiltinCover = "builtin"
+
+// Cover is a checked cover site: the built-in website, a public site reached over https on port
+// 443, or a website on this server reached on loopback.
 type Cover struct {
-	// Host is a public site's host name, in lower case; empty for a local site.
+	// Builtin is the website Caddy serves from SiteDir; nothing else is set then.
+	Builtin bool
+	// Host is a public site's host name, in lower case; empty for the others.
 	Host string
 	// Local is a website on this server, at Addr, over https when TLS is set and plain http otherwise.
 	Local bool
@@ -241,8 +251,11 @@ type Cover struct {
 }
 
 // String is the cover site's address as the panel stores it: "https://host" for a public site,
-// "https://127.0.0.1:9443" or "http://[::1]:8080" for a local one.
+// "https://127.0.0.1:9443" or "http://[::1]:8080" for a local one, BuiltinCover for the built-in.
 func (c Cover) String() string {
+	if c.Builtin {
+		return BuiltinCover
+	}
 	if !c.Local {
 		return "https://" + c.Host
 	}
@@ -268,12 +281,15 @@ var (
 		"such as https://127.0.0.1:9443")
 )
 
-// ParseCover checks a cover site address. A public site is "https://host", with an optional
+// ParseCover checks a cover site address. BuiltinCover is the built-in website. A public site is "https://host", with an optional
 // trailing slash, or a bare host name. A website on this server is "https://" or "http://", a
 // loopback address (127.0.0.0/8 or ::1) and a port; no other address is taken, since Caddy's
 // requests to it come from this server, past the firewall.
 func ParseCover(cover string) (Cover, error) {
 	s := strings.TrimSpace(cover)
+	if strings.EqualFold(s, BuiltinCover) {
+		return Cover{Builtin: true}, nil
+	}
 	scheme, rest, ok := strings.Cut(s, "://")
 	if !ok {
 		scheme, rest = "", s

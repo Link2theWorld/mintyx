@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -85,11 +85,24 @@ describe("LineForm for Naive", () => {
 
   it("submits the cover site and never a host", async () => {
     const onSubmit = renderForm({ ...drafts.naive, host: "stale.example.com" });
-    await userEvent.type(screen.getByLabelText("Cover website (optional)"), " https://www.example.com ");
+    expect(screen.getByRole("radio", { name: "Blank page" })).toBeChecked();
+    await userEvent.click(screen.getByRole("radio", { name: "Another website" }));
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    expect(await screen.findByText(/Give the website’s address/)).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Cover website address"), { target: { value: " https://www.example.com " } });
     await userEvent.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({
       ...naiveDraft, naive: { ...naiveDraft.naive, cover: "https://www.example.com" },
     }));
+  });
+
+  it("shows the built-in website as a choice, not as an address", async () => {
+    const onSubmit = renderForm({ ...naiveDraft, naive: { ...naiveDraft.naive, cover: "builtin" } });
+    expect(screen.getByRole("radio", { name: "Built-in website" })).toBeChecked();
+    expect(screen.queryByLabelText("Cover website address")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ ...naiveDraft, naive: { ...naiveDraft.naive, cover: "builtin" } }));
   });
 
   it("warns before anything is typed when the server has no Caddy", () => {
@@ -400,11 +413,11 @@ describe("LineForm REALITY in front of a Naive line", () => {
     expect([reality?.target, reality?.targetLineId]).toEqual(["www.example.com:443", undefined]);
   });
 
-  it("offers a website on this server it handed probes to as the Naive line's cover", async () => {
+  it.each(["", "builtin"])("offers a website on this server it handed probes to in place of the Naive line's cover %j", async (had) => {
     localStorage.setItem(LANG_KEY, "en");
     const onSetCover = vi.fn(() => Promise.resolve());
     const local = { ...realityDraft, reality: { ...realityDraft.reality, target: "127.0.0.1:9443" } };
-    renderWithProviders(<LineForm mode="edit" initial={local} naiveLines={naiveLines} onSetCover={onSetCover} onSubmit={vi.fn()} onCancel={() => undefined} />);
+    renderWithProviders(<LineForm mode="edit" initial={local} naiveLines={naiveLines.map((n) => ({ ...n, cover: had }))} onSetCover={onSetCover} onSubmit={vi.fn()} onCancel={() => undefined} />);
     await userEvent.click(screen.getByRole("combobox", { name: kindName }));
     await userEvent.click(await screen.findByText("Naive line “Naive 8443” on this server (n.example.com)"));
     const offer = "The current target 127.0.0.1:9443 will be gone from port 443. Make it the cover website of the Naive line “Naive 8443”?";

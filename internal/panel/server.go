@@ -162,7 +162,7 @@ type Config struct {
 	// says it is in ("" when not said); nil or "" suggests none.
 	CoverSite func(ctx context.Context, region string) string
 	// Covers picks cover sites the way CoverSite does, and takes its place when set: candidates are
-	// then also checked from mainland China while the reachability check is on.
+	// then also checked from mainland China, see CoverCheck.
 	Covers CoverPicker
 	// CoverCheck checks a candidate cover site from mainland China; nil uses the Globalping
 	// client when Reach is nil too, and checks nothing otherwise.
@@ -312,9 +312,10 @@ type Server struct {
 	dummyHash []byte
 
 	pinger reach.Pinger
-	// coverCheck asks mainland probes about cover sites; coverMu serialises its cache.
+	// coverCheck asks mainland probes about cover sites, and is nil when nothing can. coverTurn, of
+	// size one, is held while its cache is in use.
 	coverCheck reach.CoverChecker
-	coverMu    sync.Mutex
+	coverTurn  chan struct{}
 	// covers is Config.Covers; nil leaves the lines' cover sites unchecked after they are set.
 	covers CoverPicker
 	// reachRunning admits one round at a time, whether the loop or the admin started it.
@@ -409,15 +410,15 @@ func New(cfg Config) (*Server, error) {
 	if s.pinger = cfg.Reach; s.pinger == nil {
 		s.pinger = reach.NewClient()
 	}
+	s.coverTurn = make(chan struct{}, 1)
 	if s.coverCheck = cfg.CoverCheck; s.coverCheck == nil {
-		s.coverCheck = noCoverCheck{}
 		if c, ok := s.pinger.(*reach.Client); ok {
 			s.coverCheck = c
 		}
 	}
 	if s.covers = cfg.Covers; s.covers != nil {
 		s.coverSite = func(ctx context.Context, region string) string {
-			return s.covers.Pick(ctx, region, s.coverAccept(ctx))
+			return s.covers.Pick(ctx, region, s.coverAccept())
 		}
 	}
 	if s.log == nil {

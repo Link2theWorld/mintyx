@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -48,7 +49,15 @@ func startCaddy(t *testing.T, lines []model.Line, cl []model.Client) caddyRun {
 	bin := caddyBin(t)
 	dir := t.TempDir()
 	socket := filepath.Join(dir, "admin.sock")
-	cfg, err := naive.BuildConfig(lines, cl, naive.Options{StorageDir: filepath.Join(dir, "storage"), AdminSocket: socket})
+	storage := filepath.Join(dir, "storage")
+	for _, l := range lines {
+		if l.Naive != nil && l.Naive.Cover == naive.BuiltinCover {
+			if err := naive.EnsureSite(naive.SiteDir(storage, l.ID), time.Now()); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	cfg, err := naive.BuildConfig(lines, cl, naive.Options{StorageDir: storage, AdminSocket: socket})
 	if err != nil {
 		t.Fatalf("naive.BuildConfig: %v", err)
 	}
@@ -337,6 +346,71 @@ func TestNaiveCover(t *testing.T) {
 	body, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "Example Domain") {
 		t.Fatalf("GET / = %s over %s, body %.200q; want the cover site", resp.Status, resp.Proto, body)
+	}
+}
+
+// TestNaiveBuiltin checks that a line with the built-in website shows it, whole, to anyone not
+// signed in, and answers a stranger's request for a tunnel the way a Caddy that only serves files does.
+func TestNaiveBuiltin(t *testing.T) {
+	caddyBin(t)
+	cert := selfSignedCert(t)
+	line, plain := naiveLine(t, cert, naive.BuiltinCover), naiveLine(t, cert, naive.BuiltinCover)
+	plain.ID = 8 // nobody may use it, so it has no proxy: just a file server
+	startCaddy(t, []model.Line{line, plain}, []model.Client{{ID: 1, Name: "alice", Secret: engine.NewUUID(), SubToken: "a", LineIDs: []int64{line.ID}}})
+	pool := x509.NewCertPool()
+	pool.AppendCertsFromPEM(cert.certPEM)
+	tr := &http.Transport{
+		ForceAttemptHTTP2: true,
+		TLSClientConfig:   &tls.Config{ServerName: certDomain, RootCAs: pool},
+		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, network, net.JoinHostPort(dialHost, strconv.Itoa(line.Port)))
+		},
+	}
+	defer tr.CloseIdleConnections()
+	client := &http.Client{Transport: tr, Timeout: 20 * time.Second}
+	get := func(path string) (*http.Response, string) {
+		t.Helper()
+		resp, err := client.Get("https://" + certDomain + path)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		defer resp.Body.Close()
+		body, _ := io.ReadAll(resp.Body)
+		return resp, string(body)
+	}
+
+	resp, home := get("/")
+	if resp.StatusCode != http.StatusOK || resp.ProtoMajor != 2 || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") || !strings.Contains(home, "<h1>") {
+		t.Fatalf("GET / = %s over %s, %v, body %.200q; want the website", resp.Status, resp.Proto, resp.Header, home)
+	}
+	links := regexp.MustCompile(`href="(/[^"]+)"`).FindAllStringSubmatch(home, -1)
+	if len(links) < 5 {
+		t.Fatalf("the front page has %d links, want its pages, stylesheet and icon", len(links))
+	}
+	for _, l := range links {
+		if resp, body := get(l[1]); resp.StatusCode != http.StatusOK || body == "" {
+			t.Errorf("GET %s = %s with %d bytes, want 200", l[1], resp.Status, len(body))
+		}
+	}
+	if resp, _ := get("/wp-login.php"); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("GET /wp-login.php = %s, want 404", resp.Status)
+	}
+	for _, req := range []string{
+		"CONNECT www.example.com:443 HTTP/1.1\r\nHost: www.example.com:443\r\n\r\n",
+		"CONNECT www.example.com:443 HTTP/1.1\r\nHost: www.example.com:443\r\nProxy-Authorization: Basic Zm9vOmJhcg==\r\n\r\n",
+		"GET http://www.example.com/ HTTP/1.1\r\nHost: www.example.com\r\n\r\n",
+		"POST / HTTP/1.1\r\nHost: " + certDomain + "\r\nContent-Length: 0\r\n\r\n",
+	} {
+		answer := func(port int) string {
+			resp := rawRequest(t, port, cert.certPEM, req)
+			for _, h := range []string{"Date", "Etag", "Last-Modified", "Content-Length"} {
+				resp.Header.Del(h) // the two websites differ
+			}
+			return fmt.Sprint(resp.StatusCode, resp.Header)
+		}
+		if got, want := answer(line.Port), answer(plain.Port); got != want {
+			t.Errorf("%q: the line answers %s, a plain file server %s", req, got, want)
+		}
 	}
 }
 

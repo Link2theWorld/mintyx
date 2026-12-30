@@ -159,13 +159,30 @@ func TestNaiveLocalCoverSite(t *testing.T) {
 	}
 }
 
+func TestNaiveBuiltinCoverSite(t *testing.T) {
+	var asked []string
+	f := withCaddy(newFixture(t, nil))
+	f.srv.coverHeaders = func(_ context.Context, host string) (http.Header, error) {
+		asked = append(asked, host)
+		return http.Header{}, nil
+	}
+	c := f.setup()
+	body := naiveLine("n", 8443)
+	body["naive"].(map[string]any)["cover"] = " Builtin "
+	w := f.do("POST", "/api/lines", body, withCookie(c))
+	expectStatus(t, w, http.StatusCreated)
+	if got := decodeBody[lineDTO](t, w); got.Naive.Cover != "builtin" || got.CoverCDN != nil || len(asked) != 0 {
+		t.Fatalf("created %+v after asking %q; want the cover stored as builtin and no site asked", got.Naive, asked)
+	}
+}
+
 func TestNaiveLineGetsAHiddenRelayPort(t *testing.T) {
 	f := withCaddy(newFixture(t, nil))
 	c := f.setup()
 	w := f.do("POST", "/api/lines/draft", map[string]string{"protocol": "naive"}, withCookie(c))
 	expectStatus(t, w, http.StatusOK)
 	draft := decodeBody[lineDTO](t, w)
-	if draft.Port != 8443 || draft.Naive == nil || draft.Name != "Naive 8443" {
+	if draft.Port != 8443 || draft.Naive == nil || draft.Name != "Naive 8443" || draft.Naive.Cover != "builtin" {
 		t.Fatalf("draft = %+v", draft)
 	}
 

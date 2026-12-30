@@ -104,9 +104,10 @@ func TestCheckRefusesASiteServedByCloudflare(t *testing.T) {
 
 func TestCheckAsksForTheHomepageOverTheProbedConnection(t *testing.T) {
 	cert, leaf := newCert(t, certOpts{names: []string{"cover.test"}})
-	var conns atomic.Int32
+	var conns, connsAtRequest atomic.Int32
 	var proto, host atomic.Value
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		connsAtRequest.Store(conns.Load())
 		proto.Store(r.Proto)
 		host.Store(r.Host)
 		w.WriteHeader(http.StatusOK)
@@ -128,10 +129,81 @@ func TestCheckAsksForTheHomepageOverTheProbedConnection(t *testing.T) {
 	if got := p.Check(context.Background(), "cover.test"); !got.OK {
 		t.Fatalf("Check = %+v, want a pass", got)
 	}
-	if n := conns.Load(); n != 1 {
-		t.Fatalf("server saw %d connections, want 1: the homepage must come over the probed one", n)
+	if n := connsAtRequest.Load(); n != 1 {
+		t.Fatalf("server had seen %d connections at the homepage request, want 1: it must come over the probed one", n)
 	}
 	if proto.Load() != "HTTP/2.0" || host.Load() != "cover.test" {
 		t.Fatalf("homepage request was %v for %v, want HTTP/2.0 for cover.test", proto.Load(), host.Load())
+	}
+}
+
+func TestCheckRefusesASiteWhoseServerAnswersForOthers(t *testing.T) {
+	own, ownLeaf := newCert(t, certOpts{names: []string{"cover.test"}})
+	other, otherLeaf := newCert(t, certOpts{names: []string{"aws.amazon.com"}})
+	pick := func(c *tls.Config) {
+		c.GetCertificate = func(h *tls.ClientHelloInfo) (*tls.Certificate, error) {
+			if h.ServerName == "aws.amazon.com" {
+				return &other, nil
+			}
+			return &own, nil
+		}
+	}
+	p := startCertSite(t, own, ownLeaf, nil, pick)
+	p.RootCAs.AddCert(otherLeaf)
+	got := p.Check(context.Background(), "cover.test")
+	if got.OK || !strings.Contains(got.Problem, "aws.amazon.com") {
+		t.Fatalf("Check = %+v, want a failure naming the other site the server answers for", got)
+	}
+
+	// The same server showing its own certificate whatever it is asked for is what a site that
+	// sits on a server of its own does.
+	p = startCertSite(t, own, ownLeaf, nil, nil)
+	p.RootCAs.AddCert(otherLeaf)
+	if got := p.Check(context.Background(), "cover.test"); !got.OK {
+		t.Fatalf("Check = %+v, want a pass", got)
+	}
+}
+
+func TestSharedFrontAsksAgainWhenAConnectionBreaks(t *testing.T) {
+	cert, leaf := newCert(t, certOpts{names: []string{"cover.test", "vercel.com"}})
+	var asked atomic.Int32
+	p := startCertSite(t, cert, leaf, nil, func(c *tls.Config) {
+		c.GetConfigForClient = func(h *tls.ClientHelloInfo) (*tls.Config, error) {
+			if h.ServerName == "vercel.com" && asked.Add(1) == 1 {
+				h.Conn.Close()
+			}
+			return nil, nil
+		}
+	})
+	if got := p.Check(context.Background(), "cover.test"); got.OK || !strings.Contains(got.Problem, "vercel.com") {
+		t.Fatalf("Check = %+v after %d tries, want a failure: one broken connection says nothing", got, asked.Load())
+	}
+}
+
+func TestCheckRefusesASiteOnAPublicCDN(t *testing.T) {
+	tests := []struct{ header, value, cdn string }{
+		{"X-Amz-Cf-Id", "392bzJ30", "CloudFront"},
+		{"X-Served-By", "cache-nrt-rjaa8190044-NRT, cache-bur-kbur8200000-BUR", "Fastly"},
+		{"Server", "AkamaiGHost", "Akamai"},
+		{"Server", "volt-adc", "F5"},
+		{"Via", "1.1 24c76.cloudfront.net (CloudFront)", "CloudFront"},
+		{"Eo-Log-Uuid", "4877126849971971902", "Tencent EdgeOne"},
+		// What sites on servers of their own say.
+		{"Server", "nginx", ""},
+		{"Via", "1.1 varnish (Varnish/7.1)", ""},
+		{"X-Served-By", "web-03", ""},
+		{"X-Cache", "HIT", ""},
+	}
+	cert, leaf := newCert(t, certOpts{names: []string{"cover.test"}})
+	for _, tt := range tests {
+		t.Run(tt.header+" "+tt.value, func(t *testing.T) {
+			p := startCertSite(t, cert, leaf, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set(tt.header, tt.value)
+			}), nil)
+			got := p.Check(context.Background(), "cover.test")
+			if got.OK != (tt.cdn == "") || !strings.Contains(got.Problem, tt.cdn) {
+				t.Fatalf("Check = %+v, want a refusal naming %q", got, tt.cdn)
+			}
+		})
 	}
 }

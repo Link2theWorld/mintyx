@@ -983,7 +983,9 @@ func (s *Server) draftLine(w http.ResponseWriter, r *http.Request) {
 		// The panel getting the certificate is the way that needs nothing from the admin but a domain.
 		l.Hysteria2 = &model.Hysteria2Params{AutoCert: s.certs != nil}
 	case model.Naive:
-		l.Naive = &model.NaiveParams{AutoCert: s.certs != nil}
+		// The built-in website needs nothing from the admin either, and unlike another site's pages
+		// it cannot be used to reach that site through this server.
+		l.Naive = &model.NaiveParams{AutoCert: s.certs != nil, Cover: naive.BuiltinCover}
 	case model.Forward:
 		l.Forward = &model.ForwardParams{Network: model.TCP}
 	case model.Shadowsocks:
@@ -1338,9 +1340,10 @@ func (s *Server) coverCDN(ctx context.Context, d lineDTO, prevCover string) *str
 	if d.Protocol != model.Naive || d.Naive == nil {
 		return nil
 	}
-	// A website on this server is passed on as it is, CDN headers and all, and no CDN is in front of it.
+	// A website on this server is passed on as it is, CDN headers and all, and no CDN is in front of
+	// it, nor of the built-in one.
 	cover, err := naive.ParseCover(d.Naive.Cover)
-	if err != nil || cover.Local || cover.String() == prevCover {
+	if err != nil || cover.Host == "" || cover.String() == prevCover {
 		return nil
 	}
 	h, err := s.coverHeaders(ctx, cover.Host)

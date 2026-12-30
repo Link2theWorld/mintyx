@@ -1,7 +1,7 @@
 import { Alert, App, Button, Checkbox, Collapse, Flex, Form, Input, InputNumber, Radio, Select, Switch, Typography } from "antd";
 import { useEffect, useState } from "react";
 import { ApiError } from "../api/client";
-import { forServers, lineDraftSchema, protocols, regions, ssMethods, type LineDraft, type Protocol, type Region } from "../api/schemas";
+import { BUILTIN_COVER, forServers, lineDraftSchema, protocols, regions, ssMethods, type LineDraft, type Protocol, type Region } from "../api/schemas";
 import { useI18n } from "../i18n/I18nProvider";
 import type { MessageKey } from "../i18n/zh";
 import { errorText, fieldErrorText } from "../lib/errors";
@@ -263,12 +263,44 @@ function CertFields({ block, auto, required }: { block: "naive" | "hysteria2"; a
   );
 }
 
+/** What the cover address starts with, and all it holds until a website is typed. */
+const COVER_START = "https://";
+
+/** A Naive line's cover site: the panel's own website, one at an address, or an empty page. */
+function CoverField({ id, value = "", onChange }: { id?: string; value?: string; onChange?: (cover: string) => void }) {
+  const { t } = useI18n();
+  const kind = value === BUILTIN_COVER ? "builtin" : value === "" ? "empty" : "site";
+  return (
+    <Flex vertical gap={8}>
+      <Radio.Group
+        id={id}
+        aria-label={t("lineForm.naive.cover")}
+        value={kind}
+        onChange={(e) => onChange?.({ builtin: BUILTIN_COVER, site: COVER_START, empty: "" }[e.target.value as typeof kind])}
+      >
+        <Radio value="builtin">{t("lineForm.naive.coverBuiltin")}</Radio>
+        <Radio value="site">{t("lineForm.naive.coverSite")}</Radio>
+        <Radio value="empty">{t("lineForm.naive.coverEmpty")}</Radio>
+      </Radio.Group>
+      {kind === "site" && (
+        // Emptied, it goes back to its start: "" would stand for the empty page.
+        <Input
+          aria-label={t("lineForm.naive.coverAddress")}
+          placeholder="https://www.example.com"
+          value={value}
+          onChange={(e) => onChange?.(e.target.value || COVER_START)}
+        />
+      )}
+    </Flex>
+  );
+}
+
 /** A Naive line of this server, which a REALITY line may hand what it does not recognise to. */
 export interface NaiveTarget {
   id: number;
   name: string;
   domain: string;
-  /** Its cover site; absent or "" for none. */
+  /** Its cover site; absent or "" for none, BUILTIN_COVER for the panel's own. */
   cover?: string;
 }
 
@@ -302,6 +334,8 @@ export interface LineFormProps {
   /** Create mode only: where the server is, "" for not sure. A change makes the parent fetch a draft for it. */
   region?: Region | "";
   onRegionChange?: (r: Region | "") => void;
+  /** Create mode only: a draft for the region just picked is on its way. */
+  regionLoading?: boolean;
   /** This server has no Caddy to serve Naive lines, so a new one would be refused. */
   naiveMissing?: boolean;
   /** Why showing websites visitors' real latency has no effect on this server, or not a full one. */
@@ -312,7 +346,7 @@ export interface LineFormProps {
   onCancel: () => void;
 }
 
-export function LineForm({ mode, initial, naiveLines = [], onProtocolChange, region = "", onRegionChange, naiveMissing = false, rttTrouble = null, onSetCover, onSubmit, onCancel }: LineFormProps) {
+export function LineForm({ mode, initial, naiveLines = [], onProtocolChange, region = "", onRegionChange, regionLoading = false, naiveMissing = false, rttTrouble = null, onSetCover, onSubmit, onCancel }: LineFormProps) {
   const { t } = useI18n();
   const { message } = App.useApp();
   const [form] = Form.useForm<FormValues>();
@@ -357,7 +391,7 @@ export function LineForm({ mode, initial, naiveLines = [], onProtocolChange, reg
   const startTargetLine = initial.protocol === "vless-reality" ? initial.reality.targetLineId ?? 0 : 0;
   const targetNaive = naiveLines.find((n) => n.id === targetLineId);
   // A website on this server the line hands probes to leaves the port once a Naive line takes them
-  // instead. When that line has no cover site yet, the form offers the website as its cover.
+  // instead. When that line has no cover site of the admin's yet, the form offers the website as its cover.
   const [lostSite, setLostSite] = useState<{ target: string; cover: string; naive: NaiveTarget } | null>(null);
   const [settingCover, setSettingCover] = useState(false);
   const setCover = async () => {
@@ -379,7 +413,7 @@ export function LineForm({ mode, initial, naiveLines = [], onProtocolChange, reg
     const n = naiveLines.find((x) => x.id === id);
     const target = ((form.getFieldValue(["reality", "target"]) as string | undefined) ?? "").trim();
     const cover = localSiteCover(target);
-    setLostSite(n && cover && !n.cover && onSetCover ? { target, cover, naive: n } : null);
+    setLostSite(n && cover && (!n.cover || n.cover === BUILTIN_COVER) && onSetCover ? { target, cover, naive: n } : null);
     if (!n) return;
     const names = (form.getFieldValue(["reality", "serverNames"]) as string[] | undefined) ?? [];
     const others = mode === "create" ? [] : names.filter((s) => s.toLowerCase() !== n.domain.toLowerCase());
@@ -463,6 +497,7 @@ export function LineForm({ mode, initial, naiveLines = [], onProtocolChange, reg
               <Select<Region | "">
                 id="line-region"
                 value={region}
+                loading={regionLoading}
                 onChange={(r) => onRegionChange(r)}
                 options={[
                   { value: "", label: t("lines.region.auto") },
@@ -581,8 +616,14 @@ export function LineForm({ mode, initial, naiveLines = [], onProtocolChange, reg
             <Input placeholder="example.com" />
           </Form.Item>
           <CertFields block="naive" auto={autoCert ?? false} required={required} />
-          <Form.Item name={["naive", "cover"]} label={<Optional k="lineForm.naive.cover" />} extra={<Help k="lineForm.naive.coverHelp" />}>
-            <Input placeholder="https://www.example.com" />
+          <Form.Item
+            name={["naive", "cover"]}
+            label={t("lineForm.naive.cover")}
+            extra={<Help k="lineForm.naive.coverHelp" />}
+            validateTrigger="onSubmit"
+            rules={[{ validator: (_, v) => (v === COVER_START ? Promise.reject(new Error(t("lineForm.naive.coverMissing"))) : Promise.resolve()) }]}
+          >
+            <CoverField />
           </Form.Item>
         </>
       )}

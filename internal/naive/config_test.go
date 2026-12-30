@@ -223,6 +223,37 @@ func TestBuildConfigLocalCoverSite(t *testing.T) {
 	}
 }
 
+func TestBuildConfigBuiltinCoverSite(t *testing.T) {
+	l := line(5, 8443, 20005)
+	l.Naive.Cover = BuiltinCover
+	cfg, err := BuildConfig([]model.Line{l}, []model.Client{alice}, Options{StorageDir: "/s"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c struct {
+		Apps struct {
+			HTTP struct {
+				Servers map[string]struct {
+					Routes []struct{ Handle []map[string]any }
+				}
+			}
+		}
+	}
+	if err := json.Unmarshal(cfg, &c); err != nil {
+		t.Fatal(err)
+	}
+	routes := c.Apps.HTTP.Servers["line-5"].Routes
+	if len(routes) != 2 || len(routes[1].Handle) != 1 {
+		t.Fatalf("routes = %+v, want the visitor's CONNECT route, then the website for everything", routes)
+	}
+	if h := routes[1].Handle[0]; h["handler"] != "file_server" || h["root"] != SiteDir("/s", 5) {
+		t.Fatalf("handler = %v, want a file_server of %s", h, SiteDir("/s", 5))
+	}
+	if strings.Contains(string(cfg), "reverse_proxy") {
+		t.Fatal("the built-in website sends requests on to another server")
+	}
+}
+
 func TestBuildConfigWithoutVisitorsShowsOnlyTheCover(t *testing.T) {
 	c := build(t, []model.Line{line(5, 8443, 20005)}, []model.Client{gone})
 	if r := c.Apps.HTTP.Servers["line-5"].Routes; len(r) != 0 {
@@ -290,6 +321,7 @@ func TestParseCover(t *testing.T) {
 		"https://127.8.9.10:9443":   "https://127.8.9.10:9443",
 		"https://[::1]:9443":        "https://[::1]:9443",
 		"https://[0::1]:9443":       "https://[::1]:9443",
+		" Builtin ":                 "builtin",
 	} {
 		c, err := ParseCover(in)
 		if err != nil || c.String() != want {
@@ -310,6 +342,7 @@ func TestParseCover(t *testing.T) {
 		"https://example..com":         errCoverShape,
 		"https://-example.com":         errCoverShape,
 		"https://localhost":            errCoverShape,
+		"https://builtin":              errCoverShape,
 		"https://exa_mple.com":         errCoverShape,
 		"https://[www.example.org]":    errCoverShape,
 		"https://www.example.org/x":    errCoverPath,
