@@ -5941,7 +5941,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get panelLineCoverHelp =>
-      'El sitio de camuflaje es lo que ve cualquiera sin una cuenta válida, por ejemplo quien abre esta dirección en un navegador: una dirección https:// sin ruta, como https://www.example.com. Déjalo vacío para una página en blanco.';
+      'El sitio de camuflaje es lo que ve cualquiera sin una cuenta válida, por ejemplo quien abre esta dirección en un navegador. Escribe builtin para usar el pequeño sitio que crea el propio panel (Mintyx 1.2.0 o posterior), o una dirección https:// sin ruta, como https://www.example.com. Déjalo vacío para una página en blanco.';
 
   @override
   String get panelLineForwardHost => 'Dirección de destino';

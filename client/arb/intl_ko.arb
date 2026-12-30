@@ -1638,7 +1638,7 @@
   "panelLinePath": "경로",
   "panelLineObfsPassword": "난독화 비밀번호",
   "panelLineObfsHelp": "난독화 비밀번호를 설정하면 트래픽이 더 이상 Hysteria2처럼 보이지 않아 특징으로 UDP를 차단하는 네트워크에 대응할 수 있습니다. 비워 두면 난독화하지 않으며, 공유 링크에는 자동으로 들어갑니다.",
-  "panelLineCoverHelp": "올바른 계정 없이 접속한 사람(예: 브라우저로 이 주소를 연 사람)에게는 위장 사이트가 보입니다. https://로 시작하고 도메인까지만 있는 주소(예: https://www.example.com)를 입력하세요. 비워 두면 빈 페이지가 보입니다.",
+  "panelLineCoverHelp": "올바른 계정 없이 접속한 사람(예: 브라우저로 이 주소를 연 사람)에게는 위장 사이트가 보입니다. builtin을 입력하면 패널이 직접 만든 작은 사이트를 사용합니다(Mintyx 1.2.0 이상). 다른 사이트를 쓰려면 https://로 시작하고 도메인까지만 있는 주소(예: https://www.example.com)를 입력하세요. 비워 두면 빈 페이지가 보입니다.",
   "panelLineForwardHost": "대상 주소",
   "panelLineForwardPort": "대상 포트",
   "panelLineForwardNetwork": "전송 프로토콜",

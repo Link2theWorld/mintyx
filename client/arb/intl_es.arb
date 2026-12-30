@@ -1638,7 +1638,7 @@
   "panelLinePath": "Ruta",
   "panelLineObfsPassword": "Contraseña de ofuscación",
   "panelLineObfsHelp": "Con una contraseña de ofuscación el tráfico deja de parecer Hysteria2, lo que ayuda en redes que bloquean UDP por su huella. Déjala vacía para no usarla; los enlaces la incluyen.",
-  "panelLineCoverHelp": "El sitio de camuflaje es lo que ve cualquiera sin una cuenta válida, por ejemplo quien abre esta dirección en un navegador: una dirección https:// sin ruta, como https://www.example.com. Déjalo vacío para una página en blanco.",
+  "panelLineCoverHelp": "El sitio de camuflaje es lo que ve cualquiera sin una cuenta válida, por ejemplo quien abre esta dirección en un navegador. Escribe builtin para usar el pequeño sitio que crea el propio panel (Mintyx 1.2.0 o posterior), o una dirección https:// sin ruta, como https://www.example.com. Déjalo vacío para una página en blanco.",
   "panelLineForwardHost": "Dirección de destino",
   "panelLineForwardPort": "Puerto de destino",
   "panelLineForwardNetwork": "Protocolo",

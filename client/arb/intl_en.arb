@@ -2296,7 +2296,7 @@
   "panelLinePath": "Path",
   "panelLineObfsPassword": "Obfuscation password",
   "panelLineObfsHelp": "With an obfuscation password, traffic no longer looks like Hysteria2, which helps on networks that block UDP by its fingerprint. Leave it empty for none; share links include it.",
-  "panelLineCoverHelp": "The cover website is what anyone without a valid account sees, such as someone opening this address in a browser: an https:// address with no path, such as https://www.example.com. Leave it empty for a blank page.",
+  "panelLineCoverHelp": "The cover website is what anyone without a valid account sees, such as someone opening this address in a browser. Enter builtin for the small website the panel makes itself (Mintyx 1.2.0 and later), or an https:// address with no path, such as https://www.example.com. Leave it empty for a blank page.",
   "panelLineForwardHost": "Target address",
   "panelLineForwardPort": "Target port",
   "panelLineForwardNetwork": "Network",

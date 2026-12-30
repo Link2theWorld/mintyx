@@ -5512,7 +5512,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get panelLineCoverHelp =>
-      '正しいアカウントを持たないアクセス（このアドレスをブラウザで開いた人など）には偽装サイトが表示されます。https:// で始まりドメインまでのアドレス（例：https://www.example.com）を入力してください。空にすると空白ページになります。';
+      '正しいアカウントを持たないアクセス（このアドレスをブラウザで開いた人など）には偽装サイトが表示されます。builtin と入力するとパネルが用意する小さなサイトを使います（Mintyx 1.2.0 以降）。別のサイトを使う場合は、https:// で始まりドメインまでのアドレス（例：https://www.example.com）を入力してください。空にすると空白ページになります。';
 
   @override
   String get panelLineForwardHost => '転送先アドレス';

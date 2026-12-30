@@ -5950,7 +5950,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get panelLineCoverHelp =>
-      'Le site de couverture est ce que voit quiconque sans compte valide, par exemple en ouvrant cette adresse dans un navigateur : une adresse https:// sans chemin, comme https://www.example.com. Laissez vide pour une page blanche.';
+      'Le site de couverture est ce que voit quiconque sans compte valide, par exemple en ouvrant cette adresse dans un navigateur. Saisissez builtin pour le petit site que le panneau crée lui-même (Mintyx 1.2.0 ou version ultérieure), ou une adresse https:// sans chemin, comme https://www.example.com. Laissez vide pour une page blanche.';
 
   @override
   String get panelLineForwardHost => 'Adresse cible';

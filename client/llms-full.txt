@@ -95,12 +95,12 @@ It is a view for managing the server, not remote desktop software.
 
 | System | Version | File |
 |---|---|---|
-| Windows 10 and later, x64 | 5.1.0 (`concord-v5.1.0`) | `Myntra-Concord-<version>-windows-amd64-setup.exe` |
-| macOS 12 and later, Apple silicon | 5.1.0 (`concord-v5.1.0`) | `Myntra-Concord-<version>-macos-arm64.dmg`; run it from Applications, or the kill switch cannot turn on |
+| Windows 10 and later, x64 | 5.1.1 (`concord-v5.1.1`) | `Myntra-Concord-<version>-windows-amd64-setup.exe` |
+| macOS 12 and later, Apple silicon | 5.1.1 (`concord-v5.1.1`) | `Myntra-Concord-<version>-macos-arm64.dmg`; run it from Applications, or the kill switch cannot turn on |
 | Android 7.0 and later, arm64 | 1.0.3 (`android-v1.0.3`), numbered on its own | `Myntra-<version>-android-arm64.apk` |
 | Windows ARM64, Intel Macs | stay on 3.5.0 | https://github.com/Link2theWorld/Myntra/releases/tag/concord-v3.5.0 |
-| Fedora, `x86_64` | 5.1.0 (`concord-v5.1.0`) | `.rpm`, or the dnf repository `https://link2theworld.github.io/Myntra/rpm/stable/` |
-| Debian 13 and Ubuntu 26.04, `x86_64` | 5.1.0 (`concord-v5.1.0`) | `.deb`, or the apt repository `https://link2theworld.github.io/Myntra/deb/stable/` (needs `systemd-resolved`) |
+| Fedora, `x86_64` | 5.1.1 (`concord-v5.1.1`) | `.rpm`, or the dnf repository `https://link2theworld.github.io/Myntra/rpm/stable/` |
+| Debian 13 and Ubuntu 26.04, `x86_64` | 5.1.1 (`concord-v5.1.1`) | `.deb`, or the apt repository `https://link2theworld.github.io/Myntra/deb/stable/` (needs `systemd-resolved`) |
 | iOS 15 and later | build from source | https://github.com/Link2theWorld/Myntra/blob/main/ios/README.md |
 
 - There is no AppImage and no Linux arm64 package.
@@ -136,7 +136,7 @@ Myntra 是给 AI 开发者用的开源软件，支持 Windows 和 macOS。连接
 - 「正在对话」显示 Claude、Codex、Antigravity 各有几条对话同时在跑，还有哪些软件在连它们。只统计和提醒，各家都没有公布过多少条算安全。
 - 「流量」页的「用量」按日、周、月、年看每个软件、服务器和网站用了多少流量，默认不记录，打开后也只存在这台电脑上；「联网记录」列出最近的 2000 条请求，不写进硬盘。电脑版 4.4.3 起提供。
 - 可以在自己的服务器上装 Claude Code、Codex 和 Hermes Agent。前两个的登录、换模型和更新是按钮，对话仍在终端里，账号自备。
-- Windows x64、Apple 芯片的 Mac 和 Linux（`x86_64`）持续更新，最新是 5.1.0。Windows ARM64 和 Intel Mac 停在 3.5.0。
+- Windows x64、Apple 芯片的 Mac 和 Linux（`x86_64`）持续更新，最新是 5.1.1。Windows ARM64 和 Intel Mac 停在 3.5.0。
 - Mac 从 4.1.1 起只放行 Myntra 自己的核心。停在 3.5.0 的 Intel Mac 仍会放行所有以 root 运行的程序。
 - 网络里已经有软路由做代理时，可以在电脑版首页打开「软路由模式」，Myntra 会断开自己的代理，只管这一次运行。这时断网保护不拦截，Myntra 也查不到实际出口。5.1.0 起提供。
 - 有管理员权限的程序能删掉防火墙规则，所以请用普通用户身份运行 AI 助手。

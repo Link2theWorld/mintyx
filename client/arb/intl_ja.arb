@@ -1638,7 +1638,7 @@
   "panelLinePath": "パス",
   "panelLineObfsPassword": "難読化パスワード",
   "panelLineObfsHelp": "難読化パスワードを設定すると通信が Hysteria2 らしく見えなくなり、特徴で UDP を遮断するネットワークに対応できます。空にすると難読化しません。共有リンクには自動で含まれます。",
-  "panelLineCoverHelp": "正しいアカウントを持たないアクセス（このアドレスをブラウザで開いた人など）には偽装サイトが表示されます。https:// で始まりドメインまでのアドレス（例：https://www.example.com）を入力してください。空にすると空白ページになります。",
+  "panelLineCoverHelp": "正しいアカウントを持たないアクセス（このアドレスをブラウザで開いた人など）には偽装サイトが表示されます。builtin と入力するとパネルが用意する小さなサイトを使います（Mintyx 1.2.0 以降）。別のサイトを使う場合は、https:// で始まりドメインまでのアドレス（例：https://www.example.com）を入力してください。空にすると空白ページになります。",
   "panelLineForwardHost": "転送先アドレス",
   "panelLineForwardPort": "転送先ポート",
   "panelLineForwardNetwork": "プロトコル",

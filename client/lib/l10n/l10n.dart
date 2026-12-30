@@ -9945,7 +9945,7 @@ abstract class AppLocalizations {
   /// No description provided for @panelLineCoverHelp.
   ///
   /// In en, this message translates to:
-  /// **'The cover website is what anyone without a valid account sees, such as someone opening this address in a browser: an https:// address with no path, such as https://www.example.com. Leave it empty for a blank page.'**
+  /// **'The cover website is what anyone without a valid account sees, such as someone opening this address in a browser. Enter builtin for the small website the panel makes itself (Mintyx 1.2.0 and later), or an https:// address with no path, such as https://www.example.com. Leave it empty for a blank page.'**
   String get panelLineCoverHelp;
 
   /// No description provided for @panelLineForwardHost.

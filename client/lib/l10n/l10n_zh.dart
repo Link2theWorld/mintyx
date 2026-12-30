@@ -5432,7 +5432,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get panelLineCoverHelp =>
-      '没带正确账号的访问（比如有人直接用浏览器打开这个地址）看到的是伪装网站。填 https:// 开头、只到域名的网址，例如 https://www.example.com。留空则显示一个空页面。';
+      '没带正确账号的访问（比如有人直接用浏览器打开这个地址）看到的是伪装网站。填 builtin 就用面板自带的小网站（Mintyx 1.2.0 起），也可以填 https:// 开头、只到域名的网址，例如 https://www.example.com。留空则显示一个空页面。';
 
   @override
   String get panelLineForwardHost => '目标地址';

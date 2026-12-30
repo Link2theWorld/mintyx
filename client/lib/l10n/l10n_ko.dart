@@ -5592,7 +5592,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get panelLineCoverHelp =>
-      '올바른 계정 없이 접속한 사람(예: 브라우저로 이 주소를 연 사람)에게는 위장 사이트가 보입니다. https://로 시작하고 도메인까지만 있는 주소(예: https://www.example.com)를 입력하세요. 비워 두면 빈 페이지가 보입니다.';
+      '올바른 계정 없이 접속한 사람(예: 브라우저로 이 주소를 연 사람)에게는 위장 사이트가 보입니다. builtin을 입력하면 패널이 직접 만든 작은 사이트를 사용합니다(Mintyx 1.2.0 이상). 다른 사이트를 쓰려면 https://로 시작하고 도메인까지만 있는 주소(예: https://www.example.com)를 입력하세요. 비워 두면 빈 페이지가 보입니다.';
 
   @override
   String get panelLineForwardHost => '대상 주소';

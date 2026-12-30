@@ -146,14 +146,14 @@ void main() {
   group('Mintyx release pin', () {
     test('reads and validates the checked-in tool/mintyx_pin.json', () async {
       final pin = package.readMintyxPin(Directory.current.path);
-      expect(pin.tag, 'v1.1.1');
+      expect(pin.tag, 'v1.2.0');
       expect(
         pin.linuxAmd64Sha256,
-        'decabf32e24129663e3caec5209319e6ede8f890bfcb53a10bc0248f0dcfedf1',
+        '96db7c9d8ea22072ce23bd311efdce5654ae8cf6309d63797ced65d0b0cba12d',
       );
       expect(
         pin.linuxArm64Sha256,
-        'cf8d1d9435542261b90c8fe5fe5de3dfb7160a2ac2ccbbd65a3d8b16de5744b9',
+        'ffc5f0f6d8cbb02cb671afd8a83e7815884038f254d959a242c88e9a95d2a5e9',
       );
 
       final temp = Directory.systemTemp.createTempSync('mintyx_pin_env_');

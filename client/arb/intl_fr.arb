@@ -1638,7 +1638,7 @@
   "panelLinePath": "Chemin",
   "panelLineObfsPassword": "Mot de passe d’obfuscation",
   "panelLineObfsHelp": "Avec un mot de passe d’obfuscation, le trafic ne ressemble plus à Hysteria2, ce qui aide sur les réseaux qui bloquent l’UDP par son empreinte. Laissez vide pour n’en mettre aucun ; les liens de partage l’incluent.",
-  "panelLineCoverHelp": "Le site de couverture est ce que voit quiconque sans compte valide, par exemple en ouvrant cette adresse dans un navigateur : une adresse https:// sans chemin, comme https://www.example.com. Laissez vide pour une page blanche.",
+  "panelLineCoverHelp": "Le site de couverture est ce que voit quiconque sans compte valide, par exemple en ouvrant cette adresse dans un navigateur. Saisissez builtin pour le petit site que le panneau crée lui-même (Mintyx 1.2.0 ou version ultérieure), ou une adresse https:// sans chemin, comme https://www.example.com. Laissez vide pour une page blanche.",
   "panelLineForwardHost": "Adresse cible",
   "panelLineForwardPort": "Port cible",
   "panelLineForwardNetwork": "Protocole",

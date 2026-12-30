@@ -1638,7 +1638,7 @@
   "panelLinePath": "路径",
   "panelLineObfsPassword": "混淆密码",
   "panelLineObfsHelp": "设置混淆密码后，流量看起来不再像 Hysteria2，可以应付按特征封锁 UDP 的网络。留空表示不混淆，分享链接会自动带上它。",
-  "panelLineCoverHelp": "没带正确账号的访问（比如有人直接用浏览器打开这个地址）看到的是伪装网站。填 https:// 开头、只到域名的网址，例如 https://www.example.com。留空则显示一个空页面。",
+  "panelLineCoverHelp": "没带正确账号的访问（比如有人直接用浏览器打开这个地址）看到的是伪装网站。填 builtin 就用面板自带的小网站（Mintyx 1.2.0 起），也可以填 https:// 开头、只到域名的网址，例如 https://www.example.com。留空则显示一个空页面。",
   "panelLineForwardHost": "目标地址",
   "panelLineForwardPort": "目标端口",
   "panelLineForwardNetwork": "传输协议",
