@@ -1,9 +1,9 @@
 # Mintyx — Full Fact Sheet for Language Models
 
-Last updated: 2026-12-28
+Last updated: 2026-12-30
 Website: https://link2theworld.github.io/mintyx/
 Repository: https://github.com/Link2theWorld/mintyx
-Latest Release: v1.1.1 (GPL-3.0; clean-room server/deployer kept MIT-relicensable)
+Latest Release: v1.2.0 (GPL-3.0; clean-room server/deployer kept MIT-relicensable)
 Companion Client: Myntra (https://github.com/Link2theWorld/Myntra)
 
 ---
@@ -41,7 +41,7 @@ Repository layout:
   5. Shadowsocks 2022
   6. SOCKS5
   7. TCP/UDP port forwarding
-- Auto-healing REALITY cover sites: Picks region-matched TLS 1.3 + HTTP/2 X25519 targets while excluding overused sites, rechecks every 6 hours, and rotates seamlessly without changing user keys or short IDs.
+- Auto-healing REALITY cover sites: Picks region-matched TLS 1.3 + HTTP/2 X25519 targets while excluding overused sites and sites behind public CDNs, rechecks every 6 hours, and rotates seamlessly without changing user keys or short IDs.
 - Visual Route Graph & Ordered Rules: Interactive canvas connecting guests, lines, relay servers, WireGuard (including Cloudflare WARP paste), and secondary NICs; ordered rules by guest, line, domain, IP, protocol, or source with fallback exits.
 - Matched round trips on two-server chains (off by default): with Mintyx on both the relay and the last server, a website measures the same latency over TCP and TLS. Guests on REALITY and NaiveProxy lines, Shadowsocks 2022 between the two servers, Linux 6.1+ on the last one. See `docs/PROTOCOLS_AND_ROUTING.md` section 5.
 - Operations & Host Management: Per-guest traffic quotas, expiry dates, automatic monthly resets, multi-server subscription merging, reachability probes with email alerts, port-scan/brute-force attack log with English abuse report generator, and one-click host apps (Nginx, Docker, Claude Code, Codex).
@@ -62,4 +62,4 @@ Repository layout:
 
 - **Chinese websites won't open through server:** Earlier versions enabled **Block traffic to mainland China** (`geosite:cn` / `geoip:cn`) under **Settings → Traffic rules**. Turn it off (and on every relay Mintyx server along the path) to reach Chinese sites without exposing your real IP.
 - **Server reads "Needs pairing again" in Myntra:** Open `mintyx-deploy`, connect to the server, leave client on Myntra, tick **Re-pair only**, and click **Deploy**—keeps all accounts, lines, and visitors intact.
-- **中文摘要**：Mintyx 是从零用 Go + React 编写的自托管 Xray-core 与 NaiveProxy（Caddy）VPS 面板（最新 v1.1.1，GPL-3.0，不含 3x-ui 代码）。提供桌面端一键 SSH 部署器（Windows/macOS/Linux）或直接在 Myntra 客户端内一键部署与配对，支持 7 种入站协议、REALITY 伪装站 6 小时自愈轮换、可视化路由图与 WireGuard/WARP 出口、一行命令从 `3x-ui` 无损迁移（只读 `x-ui.db`、失败自动回滚）、非交互 CLI 与 HTTP API。不支持在中国大陆使用。联系：`i@fand.dev`。
+- **中文摘要**：Mintyx 是从零用 Go + React 编写的自托管 Xray-core 与 NaiveProxy（Caddy）VPS 面板（最新 v1.2.0，GPL-3.0，不含 3x-ui 代码）。提供桌面端一键 SSH 部署器（Windows/macOS/Linux）或直接在 Myntra 客户端内一键部署与配对，支持 7 种入站协议、REALITY 伪装站 6 小时自愈轮换、可视化路由图与 WireGuard/WARP 出口、一行命令从 `3x-ui` 无损迁移（只读 `x-ui.db`、失败自动回滚）、非交互 CLI 与 HTTP API。不支持在中国大陆使用。联系：`i@fand.dev`。
