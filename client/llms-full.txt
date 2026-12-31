@@ -60,6 +60,7 @@ For Windows x64 and Macs with Apple silicon, since 4.0.0.
 - A privacy group covers location, the computer's name, input methods and ad tracking (4.1.0).
 - Lists root certificates added to the computer and says whose they are (4.2.0).
 - A network and proxy group checks the hosts file, open ports and proxy environment variables; on Windows, a system and security group checks Windows' security settings and signs of a virtual machine (4.5.0).
+- A software group lists the programs on this computer that risk controls notice, 62 in all: Android emulators, multi-account browsers, app cloners, auto-clickers, memory editors and running remote control programs in red; virtual machines, other proxies, private networks and packet capture in yellow. It only reports. Web pages can hardly read this list, and being on it does not mean an account will be banned (5.2.0).
 - Real latency: when one of your servers sends traffic on through another, websites measure a few milliseconds over TCP and your own latency over TLS, which gives a proxy away. One switch sets both servers so that the two agree. Both need Mintyx 1.1.0 or later and pairing with Myntra; the first hop is a REALITY or Naive line; each new connection takes one more round trip (5.0.0).
 - The browser check runs on a page served by this computer. It only reads and does not alter the browser.
 
@@ -95,12 +96,12 @@ It is a view for managing the server, not remote desktop software.
 
 | System | Version | File |
 |---|---|---|
-| Windows 10 and later, x64 | 5.1.1 (`concord-v5.1.1`) | `Myntra-Concord-<version>-windows-amd64-setup.exe` |
-| macOS 12 and later, Apple silicon | 5.1.1 (`concord-v5.1.1`) | `Myntra-Concord-<version>-macos-arm64.dmg`; run it from Applications, or the kill switch cannot turn on |
+| Windows 10 and later, x64 | 5.2.0 (`concord-v5.2.0`) | `Myntra-Concord-<version>-windows-amd64-setup.exe` |
+| macOS 12 and later, Apple silicon | 5.2.0 (`concord-v5.2.0`) | `Myntra-Concord-<version>-macos-arm64.dmg`; run it from Applications, or the kill switch cannot turn on |
 | Android 7.0 and later, arm64 | 1.0.3 (`android-v1.0.3`), numbered on its own | `Myntra-<version>-android-arm64.apk` |
 | Windows ARM64, Intel Macs | stay on 3.5.0 | https://github.com/Link2theWorld/Myntra/releases/tag/concord-v3.5.0 |
-| Fedora, `x86_64` | 5.1.1 (`concord-v5.1.1`) | `.rpm`, or the dnf repository `https://link2theworld.github.io/Myntra/rpm/stable/` |
-| Debian 13 and Ubuntu 26.04, `x86_64` | 5.1.1 (`concord-v5.1.1`) | `.deb`, or the apt repository `https://link2theworld.github.io/Myntra/deb/stable/` (needs `systemd-resolved`) |
+| Fedora, `x86_64` | 5.2.0 (`concord-v5.2.0`) | `.rpm`, or the dnf repository `https://link2theworld.github.io/Myntra/rpm/stable/` |
+| Debian 13 and Ubuntu 26.04, `x86_64` | 5.2.0 (`concord-v5.2.0`) | `.deb`, or the apt repository `https://link2theworld.github.io/Myntra/deb/stable/` (needs `systemd-resolved`) |
 | iOS 15 and later | build from source | https://github.com/Link2theWorld/Myntra/blob/main/ios/README.md |
 
 - There is no AppImage and no Linux arm64 package.
@@ -121,7 +122,7 @@ If Myntra is still installed, turn strict mode off in its settings. If it was re
 
 ## 9. Protocols
 
-- NaiveProxy (`naive+https://`, `naive+quic://`, on Chromium's network stack through `cronet-go`), Hysteria2 (`hy2://`, `hysteria2://`), TUIC, VLESS (REALITY, XHTTP), VMess, Trojan, Shadowsocks, AnyTLS, SOCKS.
+- NaiveProxy (`naive+https://`, `naive+quic://`, built into the Concord core; since 5.2.0 its TLS handshake, like that of REALITY, is the one of Chrome 159), Hysteria2 (`hy2://`, `hysteria2://`), TUIC, VLESS (REALITY, XHTTP), VMess, Trojan, Shadowsocks, AnyTLS, SOCKS.
 - NaiveProxy carries no UDP. Give it a Hysteria2, TUIC or Hysteria node on the same server address and Myntra pairs the two, so both leave from one IP address. Without one, UDP is refused.
 - The desktop app is built on the Concord core. iOS and Android use mihomo.
 
@@ -132,11 +133,11 @@ If Myntra is still installed, turn strict mode off in its settings. If it was re
 Myntra 是给 AI 开发者用的开源软件，支持 Windows 和 macOS。连接后，流量默认只走你自己的服务器，走不通就由系统防火墙拦下，避免 AI 助手露出你的真实 IP。这台服务器，还能像桌面一样打开来用。
 
 - 服务器要自己租，Myntra 不提供。断网保护只管装了 Myntra 的这台电脑，不管服务器。
-- 「我的指纹」让你看到网站和程序能从这台电脑读到什么，和出口对不对得上。线路经过两台服务器时，「真实延迟」开关让网站量到的 TCP 和 TLS 延迟一致（5.0.0 起，两台都要 Mintyx 1.1.0 以上）。
+- 「我的指纹」让你看到网站和程序能从这台电脑读到什么，和出口对不对得上。线路经过两台服务器时，「真实延迟」开关让网站量到的 TCP 和 TLS 延迟一致（5.0.0 起，两台都要 Mintyx 1.1.0 以上）。「软件」一组列出电脑上会引起风控注意的软件，只提示、不处理（5.2.0 起）。
 - 「正在对话」显示 Claude、Codex、Antigravity 各有几条对话同时在跑，还有哪些软件在连它们。只统计和提醒，各家都没有公布过多少条算安全。
 - 「流量」页的「用量」按日、周、月、年看每个软件、服务器和网站用了多少流量，默认不记录，打开后也只存在这台电脑上；「联网记录」列出最近的 2000 条请求，不写进硬盘。电脑版 4.4.3 起提供。
 - 可以在自己的服务器上装 Claude Code、Codex 和 Hermes Agent。前两个的登录、换模型和更新是按钮，对话仍在终端里，账号自备。
-- Windows x64、Apple 芯片的 Mac 和 Linux（`x86_64`）持续更新，最新是 5.1.1。Windows ARM64 和 Intel Mac 停在 3.5.0。
+- Windows x64、Apple 芯片的 Mac 和 Linux（`x86_64`）持续更新，最新是 5.2.0。Windows ARM64 和 Intel Mac 停在 3.5.0。
 - Mac 从 4.1.1 起只放行 Myntra 自己的核心。停在 3.5.0 的 Intel Mac 仍会放行所有以 root 运行的程序。
 - 网络里已经有软路由做代理时，可以在电脑版首页打开「软路由模式」，Myntra 会断开自己的代理，只管这一次运行。这时断网保护不拦截，Myntra 也查不到实际出口。5.1.0 起提供。
 - 有管理员权限的程序能删掉防火墙规则，所以请用普通用户身份运行 AI 助手。

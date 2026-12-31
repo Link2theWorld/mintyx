@@ -9,6 +9,9 @@ import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+const _concordRepository = 'concord-net/concord';
+const _mihomoRepository = 'MetaCubeX/mihomo';
+
 class AboutView extends ConsumerWidget {
   const AboutView({super.key});
 
@@ -73,6 +76,9 @@ class AboutView extends ConsumerWidget {
     final isLoading = ref.watch(loadingProvider(LoadingTag.checkUpdate));
     final rollback = ref.watch(rollbackReleaseProvider).value;
     final badgeRowHeight = _GlyphBadge.rowHeightOf(context);
+    final (coreName, coreRepository) = ref.watch(coreHandlerProvider).isConcord
+        ? ('Concord', _concordRepository)
+        : ('mihomo', _mihomoRepository);
     return Scaffold(
       isLoading: isLoading,
       title: appLocalizations.about,
@@ -83,6 +89,7 @@ class AboutView extends ConsumerWidget {
         ),
         children: [
           _AboutHero(
+            coreName: coreName,
             isCheckingUpdate: isLoading,
             onCheckUpdate: () {
               _checkUpdate(context, ref);
@@ -148,8 +155,8 @@ class AboutView extends ConsumerWidget {
               _buildLinkItem(
                 glyph: AppGlyphs.cpu,
                 title: appLocalizations.core,
-                url: 'https://github.com/MetaCubeX/mihomo',
-                label: 'github.com/MetaCubeX/mihomo',
+                url: 'https://github.com/$coreRepository',
+                label: 'github.com/$coreRepository',
               ),
               ListItem(
                 leading: const _GlyphBadge(glyph: AppGlyphs.export),
@@ -166,11 +173,13 @@ class AboutView extends ConsumerWidget {
 }
 
 class _AboutHero extends StatelessWidget {
+  final String coreName;
   final bool isCheckingUpdate;
   final VoidCallback onCheckUpdate;
   final VoidCallback onEnterDeveloperMode;
 
   const _AboutHero({
+    required this.coreName,
     required this.isCheckingUpdate,
     required this.onCheckUpdate,
     required this.onEnterDeveloperMode,
@@ -231,7 +240,7 @@ class _AboutHero extends StatelessWidget {
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
             child: Text(
-              appLocalizations.desc,
+              appLocalizations.desc(coreName),
               textAlign: TextAlign.center,
               style: AppTextStyle.subheadline
                   .of(context)

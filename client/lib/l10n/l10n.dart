@@ -867,8 +867,8 @@ abstract class AppLocalizations {
   /// No description provided for @desc.
   ///
   /// In en, this message translates to:
-  /// **'A multi-platform proxy client based on ClashMeta, simple and easy to use, open-source and ad-free.'**
-  String get desc;
+  /// **'A multi-platform proxy client based on {core}, simple and easy to use, open-source and ad-free.'**
+  String desc(Object core);
 
   /// No description provided for @startVpn.
   ///

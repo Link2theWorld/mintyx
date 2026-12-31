@@ -394,7 +394,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tabAnimation => '选项卡动画';
 
   @override
-  String get desc => '基于ClashMeta的多平台代理客户端，简单易用，开源无广告。';
+  String desc(Object core) {
+    return '基于 $core 的多平台代理客户端，简单易用，开源无广告。';
+  }
 
   @override
   String get startVpn => '正在启动VPN…';

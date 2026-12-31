@@ -408,8 +408,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get tabAnimation => 'Анимация вкладок';
 
   @override
-  String get desc =>
-      'Многоплатформенный прокси-клиент на основе ClashMeta: простой и удобный, с открытым исходным кодом и без рекламы.';
+  String desc(Object core) {
+    return 'Многоплатформенный прокси-клиент на основе $core: простой и удобный, с открытым исходным кодом и без рекламы.';
+  }
 
   @override
   String get startVpn => 'Запуск VPN…';

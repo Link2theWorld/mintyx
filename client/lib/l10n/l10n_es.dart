@@ -416,8 +416,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get tabAnimation => 'Animación de pestañas';
 
   @override
-  String get desc =>
-      'Un cliente proxy multiplataforma basado en ClashMeta, sencillo de usar, de código abierto y sin anuncios.';
+  String desc(Object core) {
+    return 'Un cliente proxy multiplataforma basado en $core, sencillo de usar, de código abierto y sin anuncios.';
+  }
 
   @override
   String get startVpn => 'Iniciando VPN…';

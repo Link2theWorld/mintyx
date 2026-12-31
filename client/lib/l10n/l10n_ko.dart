@@ -395,8 +395,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get tabAnimation => '탭 애니메이션';
 
   @override
-  String get desc =>
-      'ClashMeta 기반의 멀티 플랫폼 프록시 클라이언트로, 간편하게 사용할 수 있으며 오픈 소스이고 광고가 없습니다.';
+  String desc(Object core) {
+    return '$core 기반의 멀티 플랫폼 프록시 클라이언트로, 간편하게 사용할 수 있으며 오픈 소스이고 광고가 없습니다.';
+  }
 
   @override
   String get startVpn => 'VPN 시작 중…';

@@ -61,6 +61,23 @@ module of `plugins/rust_api`, both trimmed to what Myntra uses.
 `plugins/code_forge/README.md` records what was kept and what was removed;
 upstream's MIT notice stays in `plugins/code_forge/LICENSE`.
 
+The `prism_ui` submodule (`chen08209/prism_ui`) was replaced by the in-repo
+`plugins/prism_ui` package, taken unchanged from upstream's `cae9a435` and
+maintained here since. `plugins/prism_ui/README.md` records where it came from;
+its GPL-3.0 license and the notices of the code it adapts stay in `LICENSE` and
+`NOTICE`. A checkout that still has the submodule runs
+`git submodule deinit -f plugins/prism_ui` before it pulls the change.
+
+The `concord` submodule is our own copy, `Link2theWorld/concord`: its branch
+`myntra/v0.1.1` is upstream's `v0.1.1` with two commits. They make
+`client-fingerprint: chrome` and `naive` send the ClientHello of Chrome 159 and
+verify a chain that leaves out one of the intermediates that hello names.
+Upstream declined the change in concord-net/concord#60, and since 2026-12-31 the
+copy is maintained here: core changes are committed to that branch, and the
+submodule neither follows upstream releases nor goes back to
+`concord-net/concord`. An older checkout runs `git submodule sync concord` once
+after pulling the change of URL.
+
 ## Dependency Ceilings
 
 `flutter pub outdated` lists only upstream-held entries, so treat them as

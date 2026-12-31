@@ -10,6 +10,7 @@ import 'package:fl_clash/common/exception.dart';
 import 'package:fl_clash/common/l10n_labels.dart';
 import 'package:fl_clash/common/path.dart';
 import 'package:fl_clash/common/request.dart';
+import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/form/form.dart';
 import 'package:fl_clash/models/models.dart';
@@ -275,6 +276,28 @@ void main() {
     expect(find.byType(PopupMenu), findsNothing);
   });
 
+  testWidgets('about view names the core it runs on', (tester) async {
+    final concord = CoreController.concord('not-launched');
+    addTearDown(concord.close);
+    final container = _containerFor(
+      tester,
+      overrides: [coreHandlerProvider.overrideWithValue(concord)],
+    );
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TestApp(child: AboutView()),
+      ),
+    );
+    await tester.pump();
+
+    final l10n = currentAppLocalizations;
+    expect(find.text(l10n.desc('Concord')), findsOneWidget);
+    expect(find.text('github.com/concord-net/concord'), findsOneWidget);
+    expect(find.textContaining('mihomo'), findsNothing);
+  });
+
   testWidgets('about view renders version and link sections', (tester) async {
     final container = _containerFor(tester);
 
@@ -287,6 +310,7 @@ void main() {
     await tester.pump();
 
     expect(find.byType(AboutView), findsOneWidget);
+    expect(find.text(currentAppLocalizations.desc('mihomo')), findsOneWidget);
     expect(find.text('github.com/MetaCubeX/mihomo'), findsOneWidget);
     final hero = find.byWidgetPredicate(
       (widget) => widget.runtimeType.toString() == '_AboutHero',

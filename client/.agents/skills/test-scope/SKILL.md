@@ -87,7 +87,7 @@ Dart-only run in a worktree that cannot build it:
 
 1. Check out the submodules at the commits the tree records (`git submodule status`), or extract them from another
    checkout's submodule with `git -C <checkout>/<submodule> archive <commit> | tar -x -C <submodule>`.
-   `flutter pub get` needs `plugins/prism_ui`; every `flutter test` needs the asset
+   Every `flutter test` needs the asset
    `core/Clash.Meta/component/ca/ca-certificates.crt` and stops at `No file or variants found for asset` without it;
    tests under `test/models/` and `test/providers/` read Go sources under `core/Clash.Meta/`.
 2. Turn off only the `setup` hook:

@@ -396,8 +396,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get tabAnimation => 'タブアニメーション';
 
   @override
-  String get desc =>
-      'ClashMetaベースのマルチプラットフォーム対応プロキシクライアント。シンプルで使いやすく、オープンソースで広告もありません。';
+  String desc(Object core) {
+    return '$core ベースのマルチプラットフォーム対応プロキシクライアント。シンプルで使いやすく、オープンソースで広告もありません。';
+  }
 
   @override
   String get startVpn => 'VPNを起動しています…';

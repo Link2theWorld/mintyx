@@ -8,7 +8,7 @@ build, the only kind a shared host may run.
 
 ## Building
 
-Update submodules first. The ClashMeta Go core lives in `core/Clash.Meta/`, the UI library in `plugins/prism_ui/`.
+Update submodules first. The ClashMeta Go core lives in `core/Clash.Meta/`, the Concord core in `concord/`.
 
 ```bash
 git submodule update --init --recursive
@@ -85,8 +85,8 @@ holds a `rust_api` library built from the same sources.
 ## Flutter Development
 
 On `main`, `make concord-macos` builds a host-architecture Debug app at
-`build/macos/Build/Products/Debug/Myntra Concord Dev.app`. It embeds the pinned
-upstream Concord executable instead of MyntraCore and uses its own macOS app
+`build/macos/Build/Products/Debug/Myntra Concord Dev.app`. It embeds the
+Concord executable of the pinned submodule instead of MyntraCore and uses its own macOS app
 identifier, `io.github.link2theworld.myntra.concord.dev`. It does not register
 the normal app's URL schemes; use the in-app link importer.
 `make concord-macos-test` checks the bundle identity and signature and runs the app's
