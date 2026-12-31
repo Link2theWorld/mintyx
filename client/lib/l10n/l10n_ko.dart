@@ -10939,6 +10939,126 @@ class AppLocalizationsKo extends AppLocalizations {
   String get addServerPanel => '기존 Mintyx 패널 연결';
 
   @override
+  String get fingerprintGroupSoftware => '소프트웨어';
+
+  @override
+  String get fingerprintSoftware => '위험한 소프트웨어';
+
+  @override
+  String get fingerprintSoftwareRunning => '실행 중';
+
+  @override
+  String get fingerprintSoftwarePhone => 'iPhone용';
+
+  @override
+  String get fingerprintSoftwareUninstall => '제거하러 가기';
+
+  @override
+  String get fingerprintSoftwareScopeTip =>
+      '웹사이트는 설치된 프로그램을 거의 읽지 못하지만 이 컴퓨터의 앱은 읽을 수 있습니다. 이 목록은 경험에 따른 것이며, 목록에 있다고 계정이 반드시 정지되는 것은 아닙니다.';
+
+  @override
+  String get fingerprintSoftwareEmulator => 'Android 에뮬레이터';
+
+  @override
+  String get fingerprintSoftwareEmulatorTip =>
+      'Android 에뮬레이터는 대량 가입에 자주 쓰여, 이를 발견하면 더 엄격히 검사하거나 로그인을 막는 앱이 많습니다.';
+
+  @override
+  String get fingerprintSoftwareMultiAccount => '지문 브라우저';
+
+  @override
+  String get fingerprintSoftwareMultiAccountTip =>
+      '컴퓨터 한 대를 여러 대처럼 보이게 해 많은 계정을 돌리는 도구입니다. 이를 본 앱은 내 계정도 대량 운영으로 여길 수 있습니다.';
+
+  @override
+  String get fingerprintSoftwareCloneTool => '다중 실행 도구';
+
+  @override
+  String get fingerprintSoftwareCloneToolTip =>
+      '같은 프로그램을 서로 분리해 여러 개 실행하므로 대량 계정 운영의 신호로 여겨지기 쉽습니다.';
+
+  @override
+  String get fingerprintSoftwareMacro => '자동 클릭';
+
+  @override
+  String get fingerprintSoftwareMacroTip =>
+      '사람 대신 클릭하고 입력하므로 내 조작도 자동으로 한 것으로 여겨질 수 있습니다.';
+
+  @override
+  String get fingerprintSoftwareCheat => '치트 도구';
+
+  @override
+  String get fingerprintSoftwareCheatTip =>
+      '다른 프로그램의 메모리나 속도를 바꿉니다. 게임과 결제 앱은 이것이 있으면 실행을 거부할 수 있습니다.';
+
+  @override
+  String get fingerprintSoftwareRemoteControl => '원격 제어';
+
+  @override
+  String get fingerprintSoftwareRemoteControlTip =>
+      '실행 중에는 다른 사람이 이 컴퓨터를 보거나 조작할 수 있고, 은행·결제 앱이 거래를 막을 수 있습니다. 쓰지 않을 때는 종료하세요.';
+
+  @override
+  String get fingerprintSoftwareRemoteControlIdleTip =>
+      '설치되어 있지만 지금은 실행 중이 아닙니다. 실행 중에는 은행·결제 앱이 거래를 막을 수 있습니다.';
+
+  @override
+  String get fingerprintSoftwarePhoneTip => 'iPhone용입니다. 컴퓨터용은 발견되지 않았습니다.';
+
+  @override
+  String get fingerprintSoftwareVirtualMachine => '가상 머신';
+
+  @override
+  String get fingerprintSoftwareVirtualMachineTip =>
+      '한 컴퓨터에서 여러 시스템을 돌릴 수 있고, 추가된 가상 네트워크 어댑터를 앱이 볼 수 있습니다.';
+
+  @override
+  String get fingerprintSoftwareProxy => '다른 프록시 앱';
+
+  @override
+  String get fingerprintSoftwareProxyTip =>
+      'Myntra와 시스템 프록시를 두고 다툴 수 있고, 추가된 가상 어댑터를 앱이 볼 수 있습니다. 쓰지 않으면 종료하거나 제거하세요.';
+
+  @override
+  String get fingerprintSoftwarePrivateNetwork => '사설 네트워크';
+
+  @override
+  String get fingerprintSoftwarePrivateNetworkTip =>
+      '앱이 볼 수 있는 가상 네트워크 어댑터를 추가하며 트래픽 경로를 바꿀 수 있습니다.';
+
+  @override
+  String get fingerprintSoftwareGameBooster => '게임 가속기';
+
+  @override
+  String get fingerprintSoftwareGameBoosterTip =>
+      '가상 어댑터나 드라이버를 추가할 수 있고, 일부 트래픽이 Myntra를 거치지 않을 수 있습니다.';
+
+  @override
+  String get fingerprintSoftwareWorkplaceAccess => '직장·학교 접속';
+
+  @override
+  String get fingerprintSoftwareWorkplaceAccessTip =>
+      '직장이나 학교 내부망에 연결하며, 이 컴퓨터를 검사하거나 일부 트래픽을 맡을 수 있습니다.';
+
+  @override
+  String get fingerprintSoftwarePacketCapture => '패킷 캡처';
+
+  @override
+  String get fingerprintSoftwarePacketCaptureTip =>
+      '네트워크로 오가는 내용을 읽으며 루트 인증서를 함께 설치하는 경우가 많습니다. 이것이 있으면 연결을 거부하는 앱도 있습니다.';
+
+  @override
+  String get fingerprintSoftwareDevTool => '개발 도구';
+
+  @override
+  String get fingerprintSoftwareDevToolTip =>
+      '개발자용 도구입니다. 목록에만 표시하고 위험으로 세지 않습니다.';
+
+  @override
+  String get fingerprintScreenSharing => '화면 공유';
+
+  @override
   String get fingerprintGroupNetwork => '네트워크 및 프록시';
 
   @override
@@ -11096,11 +11216,11 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get fingerprintRemoteSessionTip =>
-      '높은 위험: 원격 데스크톱 또는 다른 원격 프로토콜로 실행 중인 세션입니다. 로컬 콘솔이 아님이 프로그램에 드러납니다.';
+      '높은 위험: 지금 원격 데스크톱 등 원격 연결로 이 컴퓨터를 사용하고 있습니다. 컴퓨터의 프로그램이 이를 볼 수 있습니다.';
 
   @override
   String get fingerprintRemoteAccessTip =>
-      '이 컴퓨터에서 원격 데스크톱, OpenSSH, 원격 제어 도구 또는 기업 도메인 가입이 활성화되어 있습니다.';
+      '이 컴퓨터에 원격 데스크톱, 화면 공유, OpenSSH 중 하나가 켜져 있거나 기업 도메인에 가입되어 있습니다.';
 
   @override
   String get fingerprintWindowsSecurityTip =>

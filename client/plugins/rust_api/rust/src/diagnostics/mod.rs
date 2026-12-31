@@ -8,10 +8,19 @@ pub(crate) mod hosts;
 pub(crate) mod network;
 #[cfg(any(windows, test))]
 pub(crate) mod ports;
+#[cfg(any(target_os = "macos", test))]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+mod remote;
 #[cfg(any(windows, test))]
 pub(crate) mod security;
+#[cfg(any(windows, target_os = "macos", test))]
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
+pub(crate) mod software;
 #[cfg(all(unix, not(any(target_os = "android", target_os = "ios"))))]
 mod unix;
+#[cfg(any(target_os = "macos", test))]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+mod vpn;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
@@ -30,6 +39,7 @@ pub(crate) fn empty_host_diagnostics() -> HostDiagnostics {
         remote_access: None,
         security: None,
         hardware: None,
+        software: None,
     }
 }
 

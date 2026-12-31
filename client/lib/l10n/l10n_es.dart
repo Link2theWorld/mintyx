@@ -11601,6 +11601,128 @@ class AppLocalizationsEs extends AppLocalizations {
   String get addServerPanel => 'Conectar un panel Mintyx existente';
 
   @override
+  String get fingerprintGroupSoftware => 'Programas';
+
+  @override
+  String get fingerprintSoftware => 'Programas de riesgo';
+
+  @override
+  String get fingerprintSoftwareRunning => 'En ejecución';
+
+  @override
+  String get fingerprintSoftwarePhone => 'Versión para iPhone';
+
+  @override
+  String get fingerprintSoftwareUninstall => 'Desinstalar…';
+
+  @override
+  String get fingerprintSoftwareScopeTip =>
+      'Las webs apenas pueden leer lo que hay instalado; las aplicaciones de este equipo sí. Esta lista se basa en la experiencia: aparecer en ella no significa que vayan a bloquear una cuenta.';
+
+  @override
+  String get fingerprintSoftwareEmulator => 'Emulador de Android';
+
+  @override
+  String get fingerprintSoftwareEmulatorTip =>
+      'Los emuladores de Android se usan a menudo para registrar cuentas en masa, así que muchas aplicaciones revisan más o impiden iniciar sesión.';
+
+  @override
+  String get fingerprintSoftwareMultiAccount => 'Navegador antidetección';
+
+  @override
+  String get fingerprintSoftwareMultiAccountTip =>
+      'Hace que un equipo parezca muchos para manejar muchas cuentas. Una aplicación que lo vea puede creer que la tuya es una de ellas.';
+
+  @override
+  String get fingerprintSoftwareCloneTool => 'Clonador de aplicaciones';
+
+  @override
+  String get fingerprintSoftwareCloneToolTip =>
+      'Ejecuta varias copias aisladas de un mismo programa, lo que suele verse como señal de cuentas manejadas en masa.';
+
+  @override
+  String get fingerprintSoftwareMacro => 'Clics automáticos';
+
+  @override
+  String get fingerprintSoftwareMacroTip =>
+      'Hace clic y escribe en lugar de una persona, así que lo que haces puede parecer obra de un programa.';
+
+  @override
+  String get fingerprintSoftwareCheat => 'Herramienta de trampas';
+
+  @override
+  String get fingerprintSoftwareCheatTip =>
+      'Cambia la memoria o la velocidad de otros programas. Los juegos y las aplicaciones de pago pueden negarse a funcionar.';
+
+  @override
+  String get fingerprintSoftwareRemoteControl => 'Control remoto';
+
+  @override
+  String get fingerprintSoftwareRemoteControlTip =>
+      'Mientras está abierto, otra persona puede ver y manejar este equipo, y las aplicaciones bancarias y de pago pueden negarse a seguir. Ciérralo cuando no lo uses.';
+
+  @override
+  String get fingerprintSoftwareRemoteControlIdleTip =>
+      'Está instalado, pero no abierto. Mientras lo esté, las aplicaciones bancarias y de pago pueden negarse a seguir.';
+
+  @override
+  String get fingerprintSoftwarePhoneTip =>
+      'Esta es su versión para iPhone. No se encontró la versión para ordenador.';
+
+  @override
+  String get fingerprintSoftwareVirtualMachine => 'Máquina virtual';
+
+  @override
+  String get fingerprintSoftwareVirtualMachineTip =>
+      'Puede ejecutar varios sistemas en un equipo, y las aplicaciones ven el adaptador de red virtual que añade.';
+
+  @override
+  String get fingerprintSoftwareProxy => 'Otro cliente de proxy';
+
+  @override
+  String get fingerprintSoftwareProxyTip =>
+      'Puede disputarle a Myntra el proxy del sistema, y las aplicaciones ven su adaptador virtual. Ciérralo o desinstálalo si no lo usas.';
+
+  @override
+  String get fingerprintSoftwarePrivateNetwork => 'Red privada';
+
+  @override
+  String get fingerprintSoftwarePrivateNetworkTip =>
+      'Añade un adaptador de red virtual que las aplicaciones ven y puede cambiar el camino del tráfico.';
+
+  @override
+  String get fingerprintSoftwareGameBooster => 'Acelerador de juegos';
+
+  @override
+  String get fingerprintSoftwareGameBoosterTip =>
+      'Puede añadir un adaptador virtual o un controlador y enviar parte del tráfico fuera de Myntra.';
+
+  @override
+  String get fingerprintSoftwareWorkplaceAccess =>
+      'Acceso de trabajo o escuela';
+
+  @override
+  String get fingerprintSoftwareWorkplaceAccessTip =>
+      'Conecta con la red de una empresa o escuela, y puede inspeccionar este equipo y quedarse con parte del tráfico.';
+
+  @override
+  String get fingerprintSoftwarePacketCapture => 'Captura de paquetes';
+
+  @override
+  String get fingerprintSoftwarePacketCaptureTip =>
+      'Lee lo que pasa por la red y a menudo instala un certificado raíz. Algunas aplicaciones se niegan a conectarse.';
+
+  @override
+  String get fingerprintSoftwareDevTool => 'Herramienta de desarrollo';
+
+  @override
+  String get fingerprintSoftwareDevToolTip =>
+      'Una herramienta para desarrolladores. Solo se muestra; no cuenta como riesgo.';
+
+  @override
+  String get fingerprintScreenSharing => 'Compartir pantalla';
+
+  @override
   String get fingerprintGroupNetwork => 'Red y proxy';
 
   @override
@@ -11761,11 +11883,11 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get fingerprintRemoteSessionTip =>
-      'Alto riesgo: esta sesión se ejecuta por Escritorio remoto u otro protocolo remoto. Los programas pueden ver que no estás en la consola local.';
+      'Riesgo alto: ahora mismo se usa este equipo por Escritorio remoto u otra conexión remota. Los programas pueden verlo.';
 
   @override
   String get fingerprintRemoteAccessTip =>
-      'Escritorio remoto, OpenSSH, una herramienta de control remoto o la unión a un dominio empresarial están activos en este equipo.';
+      'Este equipo tiene activado Escritorio remoto, compartir pantalla u OpenSSH, o está unido a un dominio empresarial.';
 
   @override
   String get fingerprintWindowsSecurityTip =>

@@ -92,6 +92,13 @@ void main() {
 
     expect(diagnostics.removableUserProxyVars, ['HTTP_PROXY', 'ALL_PROXY']);
     expect(diagnostics.hasWindowsNetwork, isFalse);
+    expect(
+      const HostDiagnostics(
+        remoteAccess: RemoteAccessStatus(),
+        software: [],
+      ).hasWindowsNetwork,
+      isFalse,
+    );
   });
 
   test('NtpStatus parses displayServer and stopped/NoSync states', () {
@@ -139,7 +146,7 @@ void main() {
       ),
       remoteAccess: RemoteAccessStatus(
         domainJoin: DomainJoinStatus.entraId,
-        remoteToolsRunning: ['ToDesk'],
+        screenSharing: true,
       ),
       security: WindowsSecurityPosture(
         secureBoot: true,
@@ -155,6 +162,14 @@ void main() {
         uptimeHours: 10,
         hasBattery: false,
       ),
+      software: [
+        HostSoftware(
+          id: 'todesk',
+          name: 'ToDesk',
+          kind: SoftwareKind.remoteControl,
+          isRunning: true,
+        ),
+      ],
     );
     const b = HostDiagnostics(
       hostsOverrides: [
@@ -180,7 +195,7 @@ void main() {
       ),
       remoteAccess: RemoteAccessStatus(
         domainJoin: DomainJoinStatus.entraId,
-        remoteToolsRunning: ['ToDesk'],
+        screenSharing: true,
       ),
       security: WindowsSecurityPosture(
         secureBoot: true,
@@ -196,6 +211,14 @@ void main() {
         uptimeHours: 10,
         hasBattery: false,
       ),
+      software: [
+        HostSoftware(
+          id: 'todesk',
+          name: 'ToDesk',
+          kind: SoftwareKind.remoteControl,
+          isRunning: true,
+        ),
+      ],
     );
 
     expect(a, b);

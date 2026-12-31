@@ -4,10 +4,9 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
-
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 Future<HostDiagnostics> readHostDiagnostics() =>
     RustLib.instance.api.crateApiDiagnosticsReadHostDiagnostics();
@@ -83,6 +82,7 @@ class HostDiagnostics {
   final RemoteAccessStatus? remoteAccess;
   final WindowsSecurityPosture? security;
   final WindowsHardwarePosture? hardware;
+  final List<HostSoftware>? software;
 
   const HostDiagnostics({
     required this.hostsOverrides,
@@ -94,6 +94,7 @@ class HostDiagnostics {
     this.remoteAccess,
     this.security,
     this.hardware,
+    this.software,
   });
 
   @override
@@ -106,7 +107,8 @@ class HostDiagnostics {
       ntp.hashCode ^
       remoteAccess.hashCode ^
       security.hashCode ^
-      hardware.hashCode;
+      hardware.hashCode ^
+      software.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -121,7 +123,8 @@ class HostDiagnostics {
           ntp == other.ntp &&
           remoteAccess == other.remoteAccess &&
           security == other.security &&
-          hardware == other.hardware;
+          hardware == other.hardware &&
+          software == other.software;
 }
 
 class HostOverride {
@@ -146,6 +149,51 @@ class HostOverride {
           domain == other.domain &&
           ip == other.ip &&
           line == other.line;
+}
+
+class HostSoftware {
+  final String id;
+  final String name;
+  final String? chineseName;
+  final SoftwareKind kind;
+  final String? path;
+  final bool isRunning;
+
+  /// The iPhone edition, which a Mac runs too.
+  final bool isPhoneEdition;
+
+  const HostSoftware({
+    required this.id,
+    required this.name,
+    this.chineseName,
+    required this.kind,
+    this.path,
+    required this.isRunning,
+    required this.isPhoneEdition,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      chineseName.hashCode ^
+      kind.hashCode ^
+      path.hashCode ^
+      isRunning.hashCode ^
+      isPhoneEdition.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HostSoftware &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          chineseName == other.chineseName &&
+          kind == other.kind &&
+          path == other.path &&
+          isRunning == other.isRunning &&
+          isPhoneEdition == other.isPhoneEdition;
 }
 
 class ListeningPort {
@@ -221,16 +269,16 @@ class RemoteAccessStatus {
   final int wtsProtocol;
   final bool? rdpEnabled;
   final bool? sshdRunning;
+  final bool? screenSharing;
   final DomainJoinStatus domainJoin;
-  final List<String> remoteToolsRunning;
 
   const RemoteAccessStatus({
     required this.isRemoteSession,
     required this.wtsProtocol,
     this.rdpEnabled,
     this.sshdRunning,
+    this.screenSharing,
     required this.domainJoin,
-    required this.remoteToolsRunning,
   });
 
   @override
@@ -239,8 +287,8 @@ class RemoteAccessStatus {
       wtsProtocol.hashCode ^
       rdpEnabled.hashCode ^
       sshdRunning.hashCode ^
-      domainJoin.hashCode ^
-      remoteToolsRunning.hashCode;
+      screenSharing.hashCode ^
+      domainJoin.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -251,8 +299,8 @@ class RemoteAccessStatus {
           wtsProtocol == other.wtsProtocol &&
           rdpEnabled == other.rdpEnabled &&
           sshdRunning == other.sshdRunning &&
-          domainJoin == other.domainJoin &&
-          remoteToolsRunning == other.remoteToolsRunning;
+          screenSharing == other.screenSharing &&
+          domainJoin == other.domainJoin;
 }
 
 class SecuritySuite {
@@ -306,6 +354,22 @@ class SessionActivity {
           isScreenLocked == other.isScreenLocked &&
           isRemoteSession == other.isRemoteSession &&
           onBattery == other.onBattery;
+}
+
+enum SoftwareKind {
+  emulator,
+  multiAccount,
+  cloneTool,
+  macro,
+  cheat,
+  remoteControl,
+  virtualMachine,
+  proxy,
+  privateNetwork,
+  gameBooster,
+  workplaceAccess,
+  packetCapture,
+  devTool,
 }
 
 class WindowsHardwarePosture {

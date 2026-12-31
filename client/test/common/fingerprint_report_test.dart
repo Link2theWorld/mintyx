@@ -941,7 +941,6 @@ void main() {
           remoteAccess: RemoteAccessStatus(
             rdpEnabled: true,
             domainJoin: DomainJoinStatus.entraId,
-            remoteToolsRunning: ['ToDesk'],
           ),
         ),
         isMacOS: false,
@@ -971,6 +970,77 @@ void main() {
         ownPortRisk.verdictOf(FingerprintCheck.listeningPorts),
         CheckVerdict.risk,
       );
+    });
+
+    test('every program found is an item, the worst first', () {
+      HostSoftware program(
+        SoftwareKind kind, {
+        bool isRunning = false,
+        bool isPhoneEdition = false,
+      }) => HostSoftware(
+        id: kind.name,
+        name: kind.name,
+        kind: kind,
+        isRunning: isRunning,
+        isPhoneEdition: isPhoneEdition,
+      );
+      List<FingerprintItem> itemsOf(List<HostSoftware>? software) =>
+          FingerprintReport.of(
+            diagnostics: HostDiagnostics(software: software),
+            isMacOS: true,
+            now: now,
+          ).of(FingerprintGroup.software).toList();
+
+      final items = itemsOf([
+        program(SoftwareKind.devTool, isRunning: true),
+        program(SoftwareKind.proxy, isRunning: true),
+        program(SoftwareKind.emulator),
+      ]);
+      expect(items.map((item) => (item.value, item.verdict)), [
+        ('emulator', CheckVerdict.risk),
+        ('proxy', CheckVerdict.notice),
+        ('devTool', CheckVerdict.neutral),
+      ]);
+
+      for (final (isRunning, isPhoneEdition, verdict) in [
+        (true, false, CheckVerdict.risk),
+        (false, false, CheckVerdict.notice),
+        (true, true, CheckVerdict.notice),
+      ]) {
+        expect(
+          softwareVerdict(
+            program(
+              SoftwareKind.remoteControl,
+              isRunning: isRunning,
+              isPhoneEdition: isPhoneEdition,
+            ),
+          ),
+          verdict,
+          reason: 'running $isRunning, phone $isPhoneEdition',
+        );
+      }
+
+      final none = itemsOf(const []).single;
+      expect((none.value, none.verdict), (null, CheckVerdict.good));
+      expect(itemsOf(null), isEmpty);
+    });
+
+    test('a Mac that lets others in is told by the way in', () {
+      FingerprintItem itemOf(RemoteAccessStatus status) => FingerprintReport.of(
+        diagnostics: HostDiagnostics(remoteAccess: status),
+        isMacOS: true,
+        now: now,
+      ).items.firstWhere((i) => i.check == FingerprintCheck.remoteAccess);
+
+      final open = itemOf(const RemoteAccessStatus(screenSharing: true));
+      expect(
+        (open.value, open.verdict),
+        ('screen_sharing', CheckVerdict.notice),
+      );
+      final used = itemOf(
+        const RemoteAccessStatus(screenSharing: true, isRemoteSession: true),
+      );
+      expect(used.verdict, CheckVerdict.risk);
     });
 
     test('surfaces severe clock skew even without host diagnostics', () {

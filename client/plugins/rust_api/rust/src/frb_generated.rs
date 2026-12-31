@@ -3714,6 +3714,8 @@ impl SseDecode for crate::api::diagnostics::HostDiagnostics {
             <Option<crate::api::diagnostics::WindowsSecurityPosture>>::sse_decode(deserializer);
         let mut var_hardware =
             <Option<crate::api::diagnostics::WindowsHardwarePosture>>::sse_decode(deserializer);
+        let mut var_software =
+            <Option<Vec<crate::api::diagnostics::HostSoftware>>>::sse_decode(deserializer);
         return crate::api::diagnostics::HostDiagnostics {
             hosts_overrides: var_hostsOverrides,
             listening_ports: var_listeningPorts,
@@ -3724,6 +3726,7 @@ impl SseDecode for crate::api::diagnostics::HostDiagnostics {
             remote_access: var_remoteAccess,
             security: var_security,
             hardware: var_hardware,
+            software: var_software,
         };
     }
 }
@@ -3738,6 +3741,28 @@ impl SseDecode for crate::api::diagnostics::HostOverride {
             domain: var_domain,
             ip: var_ip,
             line: var_line,
+        };
+    }
+}
+
+impl SseDecode for crate::api::diagnostics::HostSoftware {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_id = <String>::sse_decode(deserializer);
+        let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_chineseName = <Option<String>>::sse_decode(deserializer);
+        let mut var_kind = <crate::api::diagnostics::SoftwareKind>::sse_decode(deserializer);
+        let mut var_path = <Option<String>>::sse_decode(deserializer);
+        let mut var_isRunning = <bool>::sse_decode(deserializer);
+        let mut var_isPhoneEdition = <bool>::sse_decode(deserializer);
+        return crate::api::diagnostics::HostSoftware {
+            id: var_id,
+            name: var_name,
+            chinese_name: var_chineseName,
+            kind: var_kind,
+            path: var_path,
+            is_running: var_isRunning,
+            is_phone_edition: var_isPhoneEdition,
         };
     }
 }
@@ -3878,6 +3903,20 @@ impl SseDecode for Vec<crate::api::diagnostics::HostOverride> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::diagnostics::HostOverride>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::diagnostics::HostSoftware> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::diagnostics::HostSoftware>::sse_decode(
                 deserializer,
             ));
         }
@@ -4220,6 +4259,19 @@ impl SseDecode for Option<crate::api::diagnostics::WindowsSecurityPosture> {
     }
 }
 
+impl SseDecode for Option<Vec<crate::api::diagnostics::HostSoftware>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<Vec<crate::api::diagnostics::HostSoftware>>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<Vec<u8>> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -4247,16 +4299,16 @@ impl SseDecode for crate::api::diagnostics::RemoteAccessStatus {
         let mut var_wtsProtocol = <u16>::sse_decode(deserializer);
         let mut var_rdpEnabled = <Option<bool>>::sse_decode(deserializer);
         let mut var_sshdRunning = <Option<bool>>::sse_decode(deserializer);
+        let mut var_screenSharing = <Option<bool>>::sse_decode(deserializer);
         let mut var_domainJoin =
             <crate::api::diagnostics::DomainJoinStatus>::sse_decode(deserializer);
-        let mut var_remoteToolsRunning = <Vec<String>>::sse_decode(deserializer);
         return crate::api::diagnostics::RemoteAccessStatus {
             is_remote_session: var_isRemoteSession,
             wts_protocol: var_wtsProtocol,
             rdp_enabled: var_rdpEnabled,
             sshd_running: var_sshdRunning,
+            screen_sharing: var_screenSharing,
             domain_join: var_domainJoin,
-            remote_tools_running: var_remoteToolsRunning,
         };
     }
 }
@@ -4299,6 +4351,29 @@ impl SseDecode for crate::api::diagnostics::SessionActivity {
             is_screen_locked: var_isScreenLocked,
             is_remote_session: var_isRemoteSession,
             on_battery: var_onBattery,
+        };
+    }
+}
+
+impl SseDecode for crate::api::diagnostics::SoftwareKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::diagnostics::SoftwareKind::Emulator,
+            1 => crate::api::diagnostics::SoftwareKind::MultiAccount,
+            2 => crate::api::diagnostics::SoftwareKind::CloneTool,
+            3 => crate::api::diagnostics::SoftwareKind::Macro,
+            4 => crate::api::diagnostics::SoftwareKind::Cheat,
+            5 => crate::api::diagnostics::SoftwareKind::RemoteControl,
+            6 => crate::api::diagnostics::SoftwareKind::VirtualMachine,
+            7 => crate::api::diagnostics::SoftwareKind::Proxy,
+            8 => crate::api::diagnostics::SoftwareKind::PrivateNetwork,
+            9 => crate::api::diagnostics::SoftwareKind::GameBooster,
+            10 => crate::api::diagnostics::SoftwareKind::WorkplaceAccess,
+            11 => crate::api::diagnostics::SoftwareKind::PacketCapture,
+            12 => crate::api::diagnostics::SoftwareKind::DevTool,
+            _ => unreachable!("Invalid variant for SoftwareKind: {}", inner),
         };
     }
 }
@@ -5130,6 +5205,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::diagnostics::HostDiagnostics 
             self.remote_access.into_into_dart().into_dart(),
             self.security.into_into_dart().into_dart(),
             self.hardware.into_into_dart().into_dart(),
+            self.software.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -5164,6 +5240,32 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::diagnostics::HostOverride>
     for crate::api::diagnostics::HostOverride
 {
     fn into_into_dart(self) -> crate::api::diagnostics::HostOverride {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::diagnostics::HostSoftware {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.id.into_into_dart().into_dart(),
+            self.name.into_into_dart().into_dart(),
+            self.chinese_name.into_into_dart().into_dart(),
+            self.kind.into_into_dart().into_dart(),
+            self.path.into_into_dart().into_dart(),
+            self.is_running.into_into_dart().into_dart(),
+            self.is_phone_edition.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::diagnostics::HostSoftware
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::diagnostics::HostSoftware>
+    for crate::api::diagnostics::HostSoftware
+{
+    fn into_into_dart(self) -> crate::api::diagnostics::HostSoftware {
         self
     }
 }
@@ -5371,8 +5473,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::diagnostics::RemoteAccessStat
             self.wts_protocol.into_into_dart().into_dart(),
             self.rdp_enabled.into_into_dart().into_dart(),
             self.sshd_running.into_into_dart().into_dart(),
+            self.screen_sharing.into_into_dart().into_dart(),
             self.domain_join.into_into_dart().into_dart(),
-            self.remote_tools_running.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -5451,6 +5553,38 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::diagnostics::SessionActivity>
     for crate::api::diagnostics::SessionActivity
 {
     fn into_into_dart(self) -> crate::api::diagnostics::SessionActivity {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::diagnostics::SoftwareKind {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Emulator => 0.into_dart(),
+            Self::MultiAccount => 1.into_dart(),
+            Self::CloneTool => 2.into_dart(),
+            Self::Macro => 3.into_dart(),
+            Self::Cheat => 4.into_dart(),
+            Self::RemoteControl => 5.into_dart(),
+            Self::VirtualMachine => 6.into_dart(),
+            Self::Proxy => 7.into_dart(),
+            Self::PrivateNetwork => 8.into_dart(),
+            Self::GameBooster => 9.into_dart(),
+            Self::WorkplaceAccess => 10.into_dart(),
+            Self::PacketCapture => 11.into_dart(),
+            Self::DevTool => 12.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::diagnostics::SoftwareKind
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::diagnostics::SoftwareKind>
+    for crate::api::diagnostics::SoftwareKind
+{
+    fn into_into_dart(self) -> crate::api::diagnostics::SoftwareKind {
         self
     }
 }
@@ -6129,6 +6263,7 @@ impl SseEncode for crate::api::diagnostics::HostDiagnostics {
             self.hardware,
             serializer,
         );
+        <Option<Vec<crate::api::diagnostics::HostSoftware>>>::sse_encode(self.software, serializer);
     }
 }
 
@@ -6138,6 +6273,19 @@ impl SseEncode for crate::api::diagnostics::HostOverride {
         <String>::sse_encode(self.domain, serializer);
         <String>::sse_encode(self.ip, serializer);
         <u32>::sse_encode(self.line, serializer);
+    }
+}
+
+impl SseEncode for crate::api::diagnostics::HostSoftware {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.id, serializer);
+        <String>::sse_encode(self.name, serializer);
+        <Option<String>>::sse_encode(self.chinese_name, serializer);
+        <crate::api::diagnostics::SoftwareKind>::sse_encode(self.kind, serializer);
+        <Option<String>>::sse_encode(self.path, serializer);
+        <bool>::sse_encode(self.is_running, serializer);
+        <bool>::sse_encode(self.is_phone_edition, serializer);
     }
 }
 
@@ -6259,6 +6407,16 @@ impl SseEncode for Vec<crate::api::diagnostics::HostOverride> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::diagnostics::HostOverride>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::diagnostics::HostSoftware> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::diagnostics::HostSoftware>::sse_encode(item, serializer);
         }
     }
 }
@@ -6529,6 +6687,16 @@ impl SseEncode for Option<crate::api::diagnostics::WindowsSecurityPosture> {
     }
 }
 
+impl SseEncode for Option<Vec<crate::api::diagnostics::HostSoftware>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <Vec<crate::api::diagnostics::HostSoftware>>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<Vec<u8>> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -6554,8 +6722,8 @@ impl SseEncode for crate::api::diagnostics::RemoteAccessStatus {
         <u16>::sse_encode(self.wts_protocol, serializer);
         <Option<bool>>::sse_encode(self.rdp_enabled, serializer);
         <Option<bool>>::sse_encode(self.sshd_running, serializer);
+        <Option<bool>>::sse_encode(self.screen_sharing, serializer);
         <crate::api::diagnostics::DomainJoinStatus>::sse_encode(self.domain_join, serializer);
-        <Vec<String>>::sse_encode(self.remote_tools_running, serializer);
     }
 }
 
@@ -6583,6 +6751,33 @@ impl SseEncode for crate::api::diagnostics::SessionActivity {
         <bool>::sse_encode(self.is_screen_locked, serializer);
         <bool>::sse_encode(self.is_remote_session, serializer);
         <Option<bool>>::sse_encode(self.on_battery, serializer);
+    }
+}
+
+impl SseEncode for crate::api::diagnostics::SoftwareKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::diagnostics::SoftwareKind::Emulator => 0,
+                crate::api::diagnostics::SoftwareKind::MultiAccount => 1,
+                crate::api::diagnostics::SoftwareKind::CloneTool => 2,
+                crate::api::diagnostics::SoftwareKind::Macro => 3,
+                crate::api::diagnostics::SoftwareKind::Cheat => 4,
+                crate::api::diagnostics::SoftwareKind::RemoteControl => 5,
+                crate::api::diagnostics::SoftwareKind::VirtualMachine => 6,
+                crate::api::diagnostics::SoftwareKind::Proxy => 7,
+                crate::api::diagnostics::SoftwareKind::PrivateNetwork => 8,
+                crate::api::diagnostics::SoftwareKind::GameBooster => 9,
+                crate::api::diagnostics::SoftwareKind::WorkplaceAccess => 10,
+                crate::api::diagnostics::SoftwareKind::PacketCapture => 11,
+                crate::api::diagnostics::SoftwareKind::DevTool => 12,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 

@@ -23,12 +23,9 @@ import 'api/script.dart';
 import 'api/tray.dart';
 import 'api/wifi.dart';
 import 'api/window.dart';
-
 import 'dart:async';
 import 'dart:convert';
-
 import 'frb_generated.dart';
-
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_web.dart';
 
 abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
@@ -210,6 +207,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   HostOverride dco_decode_host_override(dynamic raw);
 
   @protected
+  HostSoftware dco_decode_host_software(dynamic raw);
+
+  @protected
   HotKeyFailure dco_decode_hot_key_failure(dynamic raw);
 
   @protected
@@ -241,6 +241,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<HostOverride> dco_decode_list_host_override(dynamic raw);
+
+  @protected
+  List<HostSoftware> dco_decode_list_host_software(dynamic raw);
 
   @protected
   List<HotKeyFailure> dco_decode_list_hot_key_failure(dynamic raw);
@@ -330,6 +333,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<HostSoftware>? dco_decode_opt_list_host_software(dynamic raw);
+
+  @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
 
   @protected
@@ -346,6 +352,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SessionActivity dco_decode_session_activity(dynamic raw);
+
+  @protected
+  SoftwareKind dco_decode_software_kind(dynamic raw);
 
   @protected
   TitleBarStyle dco_decode_title_bar_style(dynamic raw);
@@ -591,6 +600,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   HostOverride sse_decode_host_override(SseDeserializer deserializer);
 
   @protected
+  HostSoftware sse_decode_host_software(SseDeserializer deserializer);
+
+  @protected
   HotKeyFailure sse_decode_hot_key_failure(SseDeserializer deserializer);
 
   @protected
@@ -622,6 +634,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<HostOverride> sse_decode_list_host_override(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<HostSoftware> sse_decode_list_host_software(
     SseDeserializer deserializer,
   );
 
@@ -735,6 +752,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<HostSoftware>? sse_decode_opt_list_host_software(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
@@ -755,6 +777,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SessionActivity sse_decode_session_activity(SseDeserializer deserializer);
+
+  @protected
+  SoftwareKind sse_decode_software_kind(SseDeserializer deserializer);
 
   @protected
   TitleBarStyle sse_decode_title_bar_style(SseDeserializer deserializer);
@@ -1050,6 +1075,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_host_override(HostOverride self, SseSerializer serializer);
 
   @protected
+  void sse_encode_host_software(HostSoftware self, SseSerializer serializer);
+
+  @protected
   void sse_encode_hot_key_failure(HotKeyFailure self, SseSerializer serializer);
 
   @protected
@@ -1091,6 +1119,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_host_override(
     List<HostOverride> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_host_software(
+    List<HostSoftware> self,
     SseSerializer serializer,
   );
 
@@ -1224,6 +1258,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_list_host_software(
+    List<HostSoftware>? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_list_prim_u_8_strict(
     Uint8List? self,
     SseSerializer serializer,
@@ -1252,6 +1292,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     SessionActivity self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_software_kind(SoftwareKind self, SseSerializer serializer);
 
   @protected
   void sse_encode_title_bar_style(TitleBarStyle self, SseSerializer serializer);

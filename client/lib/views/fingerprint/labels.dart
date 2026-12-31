@@ -1,5 +1,6 @@
 import 'package:fl_clash/common/fingerprint_marks.dart';
 import 'package:fl_clash/common/fingerprint_report.dart';
+import 'package:fl_clash/common/host_diagnostics.dart';
 import 'package:fl_clash/common/icu.dart';
 import 'package:fl_clash/common/root_certificates.dart';
 import 'package:fl_clash/common/string.dart';
@@ -56,6 +57,7 @@ extension FingerprintGroupLabel on FingerprintGroup {
     FingerprintGroup.exposure => l.fingerprintGroupExposure,
     FingerprintGroup.system => l.fingerprintGroupSystem,
     FingerprintGroup.privacy => l.fingerprintGroupPrivacy,
+    FingerprintGroup.software => l.fingerprintGroupSoftware,
     FingerprintGroup.network => l.fingerprintGroupNetwork,
     FingerprintGroup.security => l.fingerprintGroupSecurity,
     FingerprintGroup.browser => l.fingerprintGroupBrowser,
@@ -86,6 +88,7 @@ extension FingerprintCheckLabel on FingerprintCheck {
     FingerprintCheck.inputMethod => l.fingerprintInputMethod,
     FingerprintCheck.adTracking => l.fingerprintAdTracking,
     FingerprintCheck.rootCertificates => l.fingerprintRoots,
+    FingerprintCheck.software => l.fingerprintSoftware,
     FingerprintCheck.hostsFile => l.fingerprintHostsFile,
     FingerprintCheck.listeningPorts => l.fingerprintListeningPorts,
     FingerprintCheck.proxyEnv => l.fingerprintProxyEnv,
@@ -133,6 +136,7 @@ extension FingerprintCheckLabel on FingerprintCheck {
     FingerprintCheck.inputMethod => AppGlyphs.keyboard,
     FingerprintCheck.adTracking => AppGlyphs.eye,
     FingerprintCheck.rootCertificates => AppGlyphs.certificate,
+    FingerprintCheck.software => AppGlyphs.appsList,
     FingerprintCheck.hostsFile => AppGlyphs.profiles,
     FingerprintCheck.listeningPorts => AppGlyphs.connections,
     FingerprintCheck.proxyEnv => AppGlyphs.terminal,
@@ -171,6 +175,77 @@ extension FingerprintCheckLabel on FingerprintCheck {
   };
 }
 
+extension SoftwareKindLabel on SoftwareKind {
+  String label(AppLocalizations l) => switch (this) {
+    SoftwareKind.emulator => l.fingerprintSoftwareEmulator,
+    SoftwareKind.multiAccount => l.fingerprintSoftwareMultiAccount,
+    SoftwareKind.cloneTool => l.fingerprintSoftwareCloneTool,
+    SoftwareKind.macro => l.fingerprintSoftwareMacro,
+    SoftwareKind.cheat => l.fingerprintSoftwareCheat,
+    SoftwareKind.remoteControl => l.fingerprintSoftwareRemoteControl,
+    SoftwareKind.virtualMachine => l.fingerprintSoftwareVirtualMachine,
+    SoftwareKind.proxy => l.fingerprintSoftwareProxy,
+    SoftwareKind.privateNetwork => l.fingerprintSoftwarePrivateNetwork,
+    SoftwareKind.gameBooster => l.fingerprintSoftwareGameBooster,
+    SoftwareKind.workplaceAccess => l.fingerprintSoftwareWorkplaceAccess,
+    SoftwareKind.packetCapture => l.fingerprintSoftwarePacketCapture,
+    SoftwareKind.devTool => l.fingerprintSoftwareDevTool,
+  };
+
+  String tip(AppLocalizations l) => switch (this) {
+    SoftwareKind.emulator => l.fingerprintSoftwareEmulatorTip,
+    SoftwareKind.multiAccount => l.fingerprintSoftwareMultiAccountTip,
+    SoftwareKind.cloneTool => l.fingerprintSoftwareCloneToolTip,
+    SoftwareKind.macro => l.fingerprintSoftwareMacroTip,
+    SoftwareKind.cheat => l.fingerprintSoftwareCheatTip,
+    SoftwareKind.remoteControl => l.fingerprintSoftwareRemoteControlTip,
+    SoftwareKind.virtualMachine => l.fingerprintSoftwareVirtualMachineTip,
+    SoftwareKind.proxy => l.fingerprintSoftwareProxyTip,
+    SoftwareKind.privateNetwork => l.fingerprintSoftwarePrivateNetworkTip,
+    SoftwareKind.gameBooster => l.fingerprintSoftwareGameBoosterTip,
+    SoftwareKind.workplaceAccess => l.fingerprintSoftwareWorkplaceAccessTip,
+    SoftwareKind.packetCapture => l.fingerprintSoftwarePacketCaptureTip,
+    SoftwareKind.devTool => l.fingerprintSoftwareDevToolTip,
+  };
+
+  Glyph get glyph => switch (this) {
+    SoftwareKind.emulator => AppGlyphs.devices,
+    SoftwareKind.multiAccount => AppGlyphs.account,
+    SoftwareKind.cloneTool => AppGlyphs.layers,
+    SoftwareKind.macro => AppGlyphs.target,
+    SoftwareKind.cheat => AppGlyphs.wrench,
+    SoftwareKind.remoteControl => AppGlyphs.openExternal,
+    SoftwareKind.virtualMachine => AppGlyphs.memory,
+    SoftwareKind.proxy => AppGlyphs.routeGraph,
+    SoftwareKind.privateNetwork => AppGlyphs.nodeGroup,
+    SoftwareKind.gameBooster => AppGlyphs.bolt,
+    SoftwareKind.workplaceAccess => AppGlyphs.key,
+    SoftwareKind.packetCapture => AppGlyphs.eye,
+    SoftwareKind.devTool => AppGlyphs.code,
+  };
+}
+
+extension HostSoftwareLabel on HostSoftware {
+  String label(AppLocalizations l) =>
+      l.localeName.startsWith('zh') ? chineseName ?? name : name;
+
+  /// What there is to say about it next to its icon and its name.
+  String detail(AppLocalizations l) => isPhoneEdition
+      ? l.fingerprintSoftwarePhone
+      : isRunning
+      ? l.fingerprintSoftwareRunning
+      : kind.label(l);
+
+  String tip(AppLocalizations l) => [
+    if (kind == SoftwareKind.remoteControl && !isRunning)
+      l.fingerprintSoftwareRemoteControlIdleTip
+    else
+      kind.tip(l),
+    if (isPhoneEdition) l.fingerprintSoftwarePhoneTip,
+    if (kind != SoftwareKind.devTool) l.fingerprintSoftwareScopeTip,
+  ].join('\n\n');
+}
+
 /// Writes out the items of a report in the app's language.
 class FingerprintWording {
   const FingerprintWording(
@@ -191,7 +266,10 @@ class FingerprintWording {
 
   /// The whole of it.
   String valueOf(FingerprintItem item) {
-    final FingerprintItem(:check, :verdict, :value) = item;
+    final FingerprintItem(:check, :verdict, :value, :software) = item;
+    if (software != null) {
+      return {software.kind.label(l), software.detail(l)}.join(' · ');
+    }
     if (value == null) return _absent(check, verdict);
     if (hideAddresses && check._namesPerson) return _hiddenAddress;
     return switch (check) {
@@ -231,8 +309,11 @@ class FingerprintWording {
     return line;
   }
 
-  String _formatRemoteLine(String line) =>
-      line == 'remote_session' ? l.fingerprintRemoteSession : line;
+  String _formatRemoteLine(String line) => switch (line) {
+    'remote_session' => l.fingerprintRemoteSession,
+    'screen_sharing' => l.fingerprintScreenSharing,
+    _ => line,
+  };
 
   String _formatSecurityLine(String line) {
     if (line.startsWith('defender_sig_stale:')) {
@@ -470,6 +551,7 @@ class FingerprintWording {
         FingerprintCheck.location || FingerprintCheck.adTracking =>
           verdict == CheckVerdict.good ? l.disabled : l.enabled,
         FingerprintCheck.inputMethod ||
+        FingerprintCheck.software ||
         FingerprintCheck.rootCertificates => l.fingerprintNotFound,
         FingerprintCheck.hostsFile ||
         FingerprintCheck.proxyEnv ||
@@ -505,6 +587,7 @@ class FingerprintWording {
   /// Why an item is marked; null for one that is fine.
   String? tipOf(FingerprintItem item) {
     final tips = [
+      ?item.software?.tip(l),
       ?_misfitTip(item),
       for (final mark in item.marks)
         ?switch (mark) {

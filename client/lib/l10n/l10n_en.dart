@@ -11531,6 +11531,127 @@ class AppLocalizationsEn extends AppLocalizations {
   String get addServerPanel => 'Connect an existing Mintyx panel';
 
   @override
+  String get fingerprintGroupSoftware => 'Software';
+
+  @override
+  String get fingerprintSoftware => 'Risky software';
+
+  @override
+  String get fingerprintSoftwareRunning => 'Running';
+
+  @override
+  String get fingerprintSoftwarePhone => 'iPhone edition';
+
+  @override
+  String get fingerprintSoftwareUninstall => 'Uninstall…';
+
+  @override
+  String get fingerprintSoftwareScopeTip =>
+      'Websites can hardly read what is installed. Apps on this computer can. This list comes from experience; being on it does not mean an account will be banned.';
+
+  @override
+  String get fingerprintSoftwareEmulator => 'Android emulator';
+
+  @override
+  String get fingerprintSoftwareEmulatorTip =>
+      'Android emulators are often used to register accounts in bulk, so many apps check harder or refuse to sign in when they see one.';
+
+  @override
+  String get fingerprintSoftwareMultiAccount => 'Fingerprint browser';
+
+  @override
+  String get fingerprintSoftwareMultiAccountTip =>
+      'It makes one computer look like many, to run many accounts. An app that sees it may take yours for one of a batch.';
+
+  @override
+  String get fingerprintSoftwareCloneTool => 'App cloner';
+
+  @override
+  String get fingerprintSoftwareCloneToolTip =>
+      'It runs several copies of one program apart from each other, which apps often take as a sign of accounts run in bulk.';
+
+  @override
+  String get fingerprintSoftwareMacro => 'Auto clicker';
+
+  @override
+  String get fingerprintSoftwareMacroTip =>
+      'It clicks and types in place of a person, so what you do may be taken for a program’s work.';
+
+  @override
+  String get fingerprintSoftwareCheat => 'Cheat tool';
+
+  @override
+  String get fingerprintSoftwareCheatTip =>
+      'It changes the memory or the speed of other programs. Games and payment apps may refuse to run beside it.';
+
+  @override
+  String get fingerprintSoftwareRemoteControl => 'Remote control';
+
+  @override
+  String get fingerprintSoftwareRemoteControlTip =>
+      'While it runs, somebody else may see and work this computer, and bank and payment apps may refuse to go on. Quit it when you don’t need it.';
+
+  @override
+  String get fingerprintSoftwareRemoteControlIdleTip =>
+      'It is installed but not running. Once it runs, bank and payment apps may refuse to go on.';
+
+  @override
+  String get fingerprintSoftwarePhoneTip =>
+      'This is its iPhone edition. The edition for computers was not found.';
+
+  @override
+  String get fingerprintSoftwareVirtualMachine => 'Virtual machine';
+
+  @override
+  String get fingerprintSoftwareVirtualMachineTip =>
+      'It can run several systems on one computer, and apps can see the virtual network adapter it adds.';
+
+  @override
+  String get fingerprintSoftwareProxy => 'Another proxy app';
+
+  @override
+  String get fingerprintSoftwareProxyTip =>
+      'It may fight Myntra over the system proxy, and apps can see the virtual adapter it adds. Quit or uninstall it if you don’t use it.';
+
+  @override
+  String get fingerprintSoftwarePrivateNetwork => 'Private network';
+
+  @override
+  String get fingerprintSoftwarePrivateNetworkTip =>
+      'It adds a virtual network adapter that apps can see, and may change the way traffic takes.';
+
+  @override
+  String get fingerprintSoftwareGameBooster => 'Game booster';
+
+  @override
+  String get fingerprintSoftwareGameBoosterTip =>
+      'It may add a virtual adapter or a driver, and send some traffic past Myntra.';
+
+  @override
+  String get fingerprintSoftwareWorkplaceAccess => 'Work or school access';
+
+  @override
+  String get fingerprintSoftwareWorkplaceAccessTip =>
+      'It connects to a workplace or a school, and may inspect this computer and take over some traffic.';
+
+  @override
+  String get fingerprintSoftwarePacketCapture => 'Packet capture';
+
+  @override
+  String get fingerprintSoftwarePacketCaptureTip =>
+      'It reads what goes over the network, and often comes with a root certificate. Some apps refuse to connect beside it.';
+
+  @override
+  String get fingerprintSoftwareDevTool => 'Developer tool';
+
+  @override
+  String get fingerprintSoftwareDevToolTip =>
+      'A tool for developers. It is only listed, not counted as a risk.';
+
+  @override
+  String get fingerprintScreenSharing => 'Screen Sharing';
+
+  @override
   String get fingerprintGroupNetwork => 'Network & proxy';
 
   @override
@@ -11688,11 +11809,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get fingerprintRemoteSessionTip =>
-      'High risk: this session is running over Remote Desktop or another remote protocol. Programs can see that you are not at the local console.';
+      'High risk: this computer is being used over Remote Desktop or another remote connection right now. Programs on it can see that.';
 
   @override
   String get fingerprintRemoteAccessTip =>
-      'Remote Desktop, OpenSSH, a remote-control tool, or enterprise domain join is active on this computer.';
+      'Remote Desktop, screen sharing, OpenSSH, or enterprise domain join is on for this computer.';
 
   @override
   String get fingerprintWindowsSecurityTip =>

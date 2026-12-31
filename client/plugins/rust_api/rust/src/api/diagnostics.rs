@@ -73,8 +73,8 @@ pub struct RemoteAccessStatus {
     pub wts_protocol: u16,
     pub rdp_enabled: Option<bool>,
     pub sshd_running: Option<bool>,
+    pub screen_sharing: Option<bool>,
     pub domain_join: DomainJoinStatus,
-    pub remote_tools_running: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -119,6 +119,35 @@ pub struct WindowsHardwarePosture {
     pub has_battery: Option<bool>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SoftwareKind {
+    Emulator,
+    MultiAccount,
+    CloneTool,
+    Macro,
+    Cheat,
+    RemoteControl,
+    VirtualMachine,
+    Proxy,
+    PrivateNetwork,
+    GameBooster,
+    WorkplaceAccess,
+    PacketCapture,
+    DevTool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HostSoftware {
+    pub id: String,
+    pub name: String,
+    pub chinese_name: Option<String>,
+    pub kind: SoftwareKind,
+    pub path: Option<String>,
+    pub is_running: bool,
+    /// The iPhone edition, which a Mac runs too.
+    pub is_phone_edition: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostDiagnostics {
     pub hosts_overrides: Vec<HostOverride>,
@@ -130,6 +159,7 @@ pub struct HostDiagnostics {
     pub remote_access: Option<RemoteAccessStatus>,
     pub security: Option<WindowsSecurityPosture>,
     pub hardware: Option<WindowsHardwarePosture>,
+    pub software: Option<Vec<HostSoftware>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

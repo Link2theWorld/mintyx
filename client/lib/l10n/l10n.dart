@@ -19233,6 +19233,216 @@ abstract class AppLocalizations {
   /// **'Connect an existing Mintyx panel'**
   String get addServerPanel;
 
+  /// No description provided for @fingerprintGroupSoftware.
+  ///
+  /// In en, this message translates to:
+  /// **'Software'**
+  String get fingerprintGroupSoftware;
+
+  /// No description provided for @fingerprintSoftware.
+  ///
+  /// In en, this message translates to:
+  /// **'Risky software'**
+  String get fingerprintSoftware;
+
+  /// No description provided for @fingerprintSoftwareRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get fingerprintSoftwareRunning;
+
+  /// No description provided for @fingerprintSoftwarePhone.
+  ///
+  /// In en, this message translates to:
+  /// **'iPhone edition'**
+  String get fingerprintSoftwarePhone;
+
+  /// No description provided for @fingerprintSoftwareUninstall.
+  ///
+  /// In en, this message translates to:
+  /// **'Uninstall…'**
+  String get fingerprintSoftwareUninstall;
+
+  /// No description provided for @fingerprintSoftwareScopeTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Websites can hardly read what is installed. Apps on this computer can. This list comes from experience; being on it does not mean an account will be banned.'**
+  String get fingerprintSoftwareScopeTip;
+
+  /// No description provided for @fingerprintSoftwareEmulator.
+  ///
+  /// In en, this message translates to:
+  /// **'Android emulator'**
+  String get fingerprintSoftwareEmulator;
+
+  /// No description provided for @fingerprintSoftwareEmulatorTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Android emulators are often used to register accounts in bulk, so many apps check harder or refuse to sign in when they see one.'**
+  String get fingerprintSoftwareEmulatorTip;
+
+  /// No description provided for @fingerprintSoftwareMultiAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Fingerprint browser'**
+  String get fingerprintSoftwareMultiAccount;
+
+  /// No description provided for @fingerprintSoftwareMultiAccountTip.
+  ///
+  /// In en, this message translates to:
+  /// **'It makes one computer look like many, to run many accounts. An app that sees it may take yours for one of a batch.'**
+  String get fingerprintSoftwareMultiAccountTip;
+
+  /// No description provided for @fingerprintSoftwareCloneTool.
+  ///
+  /// In en, this message translates to:
+  /// **'App cloner'**
+  String get fingerprintSoftwareCloneTool;
+
+  /// No description provided for @fingerprintSoftwareCloneToolTip.
+  ///
+  /// In en, this message translates to:
+  /// **'It runs several copies of one program apart from each other, which apps often take as a sign of accounts run in bulk.'**
+  String get fingerprintSoftwareCloneToolTip;
+
+  /// No description provided for @fingerprintSoftwareMacro.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto clicker'**
+  String get fingerprintSoftwareMacro;
+
+  /// No description provided for @fingerprintSoftwareMacroTip.
+  ///
+  /// In en, this message translates to:
+  /// **'It clicks and types in place of a person, so what you do may be taken for a program’s work.'**
+  String get fingerprintSoftwareMacroTip;
+
+  /// No description provided for @fingerprintSoftwareCheat.
+  ///
+  /// In en, this message translates to:
+  /// **'Cheat tool'**
+  String get fingerprintSoftwareCheat;
+
+  /// No description provided for @fingerprintSoftwareCheatTip.
+  ///
+  /// In en, this message translates to:
+  /// **'It changes the memory or the speed of other programs. Games and payment apps may refuse to run beside it.'**
+  String get fingerprintSoftwareCheatTip;
+
+  /// No description provided for @fingerprintSoftwareRemoteControl.
+  ///
+  /// In en, this message translates to:
+  /// **'Remote control'**
+  String get fingerprintSoftwareRemoteControl;
+
+  /// No description provided for @fingerprintSoftwareRemoteControlTip.
+  ///
+  /// In en, this message translates to:
+  /// **'While it runs, somebody else may see and work this computer, and bank and payment apps may refuse to go on. Quit it when you don’t need it.'**
+  String get fingerprintSoftwareRemoteControlTip;
+
+  /// No description provided for @fingerprintSoftwareRemoteControlIdleTip.
+  ///
+  /// In en, this message translates to:
+  /// **'It is installed but not running. Once it runs, bank and payment apps may refuse to go on.'**
+  String get fingerprintSoftwareRemoteControlIdleTip;
+
+  /// No description provided for @fingerprintSoftwarePhoneTip.
+  ///
+  /// In en, this message translates to:
+  /// **'This is its iPhone edition. The edition for computers was not found.'**
+  String get fingerprintSoftwarePhoneTip;
+
+  /// No description provided for @fingerprintSoftwareVirtualMachine.
+  ///
+  /// In en, this message translates to:
+  /// **'Virtual machine'**
+  String get fingerprintSoftwareVirtualMachine;
+
+  /// No description provided for @fingerprintSoftwareVirtualMachineTip.
+  ///
+  /// In en, this message translates to:
+  /// **'It can run several systems on one computer, and apps can see the virtual network adapter it adds.'**
+  String get fingerprintSoftwareVirtualMachineTip;
+
+  /// No description provided for @fingerprintSoftwareProxy.
+  ///
+  /// In en, this message translates to:
+  /// **'Another proxy app'**
+  String get fingerprintSoftwareProxy;
+
+  /// No description provided for @fingerprintSoftwareProxyTip.
+  ///
+  /// In en, this message translates to:
+  /// **'It may fight Myntra over the system proxy, and apps can see the virtual adapter it adds. Quit or uninstall it if you don’t use it.'**
+  String get fingerprintSoftwareProxyTip;
+
+  /// No description provided for @fingerprintSoftwarePrivateNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Private network'**
+  String get fingerprintSoftwarePrivateNetwork;
+
+  /// No description provided for @fingerprintSoftwarePrivateNetworkTip.
+  ///
+  /// In en, this message translates to:
+  /// **'It adds a virtual network adapter that apps can see, and may change the way traffic takes.'**
+  String get fingerprintSoftwarePrivateNetworkTip;
+
+  /// No description provided for @fingerprintSoftwareGameBooster.
+  ///
+  /// In en, this message translates to:
+  /// **'Game booster'**
+  String get fingerprintSoftwareGameBooster;
+
+  /// No description provided for @fingerprintSoftwareGameBoosterTip.
+  ///
+  /// In en, this message translates to:
+  /// **'It may add a virtual adapter or a driver, and send some traffic past Myntra.'**
+  String get fingerprintSoftwareGameBoosterTip;
+
+  /// No description provided for @fingerprintSoftwareWorkplaceAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Work or school access'**
+  String get fingerprintSoftwareWorkplaceAccess;
+
+  /// No description provided for @fingerprintSoftwareWorkplaceAccessTip.
+  ///
+  /// In en, this message translates to:
+  /// **'It connects to a workplace or a school, and may inspect this computer and take over some traffic.'**
+  String get fingerprintSoftwareWorkplaceAccessTip;
+
+  /// No description provided for @fingerprintSoftwarePacketCapture.
+  ///
+  /// In en, this message translates to:
+  /// **'Packet capture'**
+  String get fingerprintSoftwarePacketCapture;
+
+  /// No description provided for @fingerprintSoftwarePacketCaptureTip.
+  ///
+  /// In en, this message translates to:
+  /// **'It reads what goes over the network, and often comes with a root certificate. Some apps refuse to connect beside it.'**
+  String get fingerprintSoftwarePacketCaptureTip;
+
+  /// No description provided for @fingerprintSoftwareDevTool.
+  ///
+  /// In en, this message translates to:
+  /// **'Developer tool'**
+  String get fingerprintSoftwareDevTool;
+
+  /// No description provided for @fingerprintSoftwareDevToolTip.
+  ///
+  /// In en, this message translates to:
+  /// **'A tool for developers. It is only listed, not counted as a risk.'**
+  String get fingerprintSoftwareDevToolTip;
+
+  /// No description provided for @fingerprintScreenSharing.
+  ///
+  /// In en, this message translates to:
+  /// **'Screen Sharing'**
+  String get fingerprintScreenSharing;
+
   /// No description provided for @fingerprintGroupNetwork.
   ///
   /// In en, this message translates to:
@@ -19524,13 +19734,13 @@ abstract class AppLocalizations {
   /// No description provided for @fingerprintRemoteSessionTip.
   ///
   /// In en, this message translates to:
-  /// **'High risk: this session is running over Remote Desktop or another remote protocol. Programs can see that you are not at the local console.'**
+  /// **'High risk: this computer is being used over Remote Desktop or another remote connection right now. Programs on it can see that.'**
   String get fingerprintRemoteSessionTip;
 
   /// No description provided for @fingerprintRemoteAccessTip.
   ///
   /// In en, this message translates to:
-  /// **'Remote Desktop, OpenSSH, a remote-control tool, or enterprise domain join is active on this computer.'**
+  /// **'Remote Desktop, screen sharing, OpenSSH, or enterprise domain join is on for this computer.'**
   String get fingerprintRemoteAccessTip;
 
   /// No description provided for @fingerprintWindowsSecurityTip.

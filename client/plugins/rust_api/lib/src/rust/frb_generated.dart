@@ -20,14 +20,11 @@ import 'api/script.dart';
 import 'api/tray.dart';
 import 'api/wifi.dart';
 import 'api/window.dart';
-
 import 'dart:async';
 import 'dart:convert';
-
 import 'frb_generated.dart';
 import 'frb_generated.io.dart'
     if (dart.library.js_interop) 'frb_generated.web.dart';
-
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 /// Main entrypoint of the Rust API
@@ -3438,8 +3435,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   HostDiagnostics dco_decode_host_diagnostics(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 9)
-      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
     return HostDiagnostics(
       hostsOverrides: dco_decode_list_host_override(arr[0]),
       listeningPorts: dco_decode_list_listening_port(arr[1]),
@@ -3450,6 +3447,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       remoteAccess: dco_decode_opt_box_autoadd_remote_access_status(arr[6]),
       security: dco_decode_opt_box_autoadd_windows_security_posture(arr[7]),
       hardware: dco_decode_opt_box_autoadd_windows_hardware_posture(arr[8]),
+      software: dco_decode_opt_list_host_software(arr[9]),
     );
   }
 
@@ -3463,6 +3461,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       domain: dco_decode_String(arr[0]),
       ip: dco_decode_String(arr[1]),
       line: dco_decode_u_32(arr[2]),
+    );
+  }
+
+  @protected
+  HostSoftware dco_decode_host_software(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return HostSoftware(
+      id: dco_decode_String(arr[0]),
+      name: dco_decode_String(arr[1]),
+      chineseName: dco_decode_opt_String(arr[2]),
+      kind: dco_decode_software_kind(arr[3]),
+      path: dco_decode_opt_String(arr[4]),
+      isRunning: dco_decode_bool(arr[5]),
+      isPhoneEdition: dco_decode_bool(arr[6]),
     );
   }
 
@@ -3551,6 +3566,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<HostOverride> dco_decode_list_host_override(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_host_override).toList();
+  }
+
+  @protected
+  List<HostSoftware> dco_decode_list_host_software(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_host_software).toList();
   }
 
   @protected
@@ -3751,6 +3772,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<HostSoftware>? dco_decode_opt_list_host_software(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_list_host_software(raw);
+  }
+
+  @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_list_prim_u_8_strict(raw);
@@ -3777,8 +3804,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       wtsProtocol: dco_decode_u_16(arr[1]),
       rdpEnabled: dco_decode_opt_box_autoadd_bool(arr[2]),
       sshdRunning: dco_decode_opt_box_autoadd_bool(arr[3]),
-      domainJoin: dco_decode_domain_join_status(arr[4]),
-      remoteToolsRunning: dco_decode_list_String(arr[5]),
+      screenSharing: dco_decode_opt_box_autoadd_bool(arr[4]),
+      domainJoin: dco_decode_domain_join_status(arr[5]),
     );
   }
 
@@ -3819,6 +3846,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       isRemoteSession: dco_decode_bool(arr[3]),
       onBattery: dco_decode_opt_box_autoadd_bool(arr[4]),
     );
+  }
+
+  @protected
+  SoftwareKind dco_decode_software_kind(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return SoftwareKind.values[raw as int];
   }
 
   @protected
@@ -4416,6 +4449,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_hardware = sse_decode_opt_box_autoadd_windows_hardware_posture(
       deserializer,
     );
+    var var_software = sse_decode_opt_list_host_software(deserializer);
     return HostDiagnostics(
       hostsOverrides: var_hostsOverrides,
       listeningPorts: var_listeningPorts,
@@ -4426,6 +4460,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       remoteAccess: var_remoteAccess,
       security: var_security,
       hardware: var_hardware,
+      software: var_software,
     );
   }
 
@@ -4436,6 +4471,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_ip = sse_decode_String(deserializer);
     var var_line = sse_decode_u_32(deserializer);
     return HostOverride(domain: var_domain, ip: var_ip, line: var_line);
+  }
+
+  @protected
+  HostSoftware sse_decode_host_software(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_chineseName = sse_decode_opt_String(deserializer);
+    var var_kind = sse_decode_software_kind(deserializer);
+    var var_path = sse_decode_opt_String(deserializer);
+    var var_isRunning = sse_decode_bool(deserializer);
+    var var_isPhoneEdition = sse_decode_bool(deserializer);
+    return HostSoftware(
+      id: var_id,
+      name: var_name,
+      chineseName: var_chineseName,
+      kind: var_kind,
+      path: var_path,
+      isRunning: var_isRunning,
+      isPhoneEdition: var_isPhoneEdition,
+    );
   }
 
   @protected
@@ -4548,6 +4604,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <HostOverride>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_host_override(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<HostSoftware> sse_decode_list_host_software(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <HostSoftware>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_host_software(deserializer));
     }
     return ans_;
   }
@@ -4883,6 +4953,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<HostSoftware>? sse_decode_opt_list_host_software(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_list_host_software(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -4912,15 +4995,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_wtsProtocol = sse_decode_u_16(deserializer);
     var var_rdpEnabled = sse_decode_opt_box_autoadd_bool(deserializer);
     var var_sshdRunning = sse_decode_opt_box_autoadd_bool(deserializer);
+    var var_screenSharing = sse_decode_opt_box_autoadd_bool(deserializer);
     var var_domainJoin = sse_decode_domain_join_status(deserializer);
-    var var_remoteToolsRunning = sse_decode_list_String(deserializer);
     return RemoteAccessStatus(
       isRemoteSession: var_isRemoteSession,
       wtsProtocol: var_wtsProtocol,
       rdpEnabled: var_rdpEnabled,
       sshdRunning: var_sshdRunning,
+      screenSharing: var_screenSharing,
       domainJoin: var_domainJoin,
-      remoteToolsRunning: var_remoteToolsRunning,
     );
   }
 
@@ -4955,6 +5038,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       isRemoteSession: var_isRemoteSession,
       onBattery: var_onBattery,
     );
+  }
+
+  @protected
+  SoftwareKind sse_decode_software_kind(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return SoftwareKind.values[inner];
   }
 
   @protected
@@ -5664,6 +5754,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       self.hardware,
       serializer,
     );
+    sse_encode_opt_list_host_software(self.software, serializer);
   }
 
   @protected
@@ -5672,6 +5763,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.domain, serializer);
     sse_encode_String(self.ip, serializer);
     sse_encode_u_32(self.line, serializer);
+  }
+
+  @protected
+  void sse_encode_host_software(HostSoftware self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_opt_String(self.chineseName, serializer);
+    sse_encode_software_kind(self.kind, serializer);
+    sse_encode_opt_String(self.path, serializer);
+    sse_encode_bool(self.isRunning, serializer);
+    sse_encode_bool(self.isPhoneEdition, serializer);
   }
 
   @protected
@@ -5773,6 +5876,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_host_override(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_host_software(
+    List<HostSoftware> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_host_software(item, serializer);
     }
   }
 
@@ -6082,6 +6197,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_list_host_software(
+    List<HostSoftware>? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_list_host_software(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_list_prim_u_8_strict(
     Uint8List? self,
     SseSerializer serializer,
@@ -6114,8 +6242,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_16(self.wtsProtocol, serializer);
     sse_encode_opt_box_autoadd_bool(self.rdpEnabled, serializer);
     sse_encode_opt_box_autoadd_bool(self.sshdRunning, serializer);
+    sse_encode_opt_box_autoadd_bool(self.screenSharing, serializer);
     sse_encode_domain_join_status(self.domainJoin, serializer);
-    sse_encode_list_String(self.remoteToolsRunning, serializer);
   }
 
   @protected
@@ -6146,6 +6274,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.isScreenLocked, serializer);
     sse_encode_bool(self.isRemoteSession, serializer);
     sse_encode_opt_box_autoadd_bool(self.onBattery, serializer);
+  }
+
+  @protected
+  void sse_encode_software_kind(SoftwareKind self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected

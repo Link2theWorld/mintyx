@@ -122,6 +122,7 @@ fn collect_host_diagnostics() -> HostDiagnostics {
     let remote_access = Some(collect_remote_access_status());
     let security = Some(collect_security_posture());
     let hardware = Some(collect_hardware_posture());
+    let software = Some(super::software::windows::collect());
 
     HostDiagnostics {
         hosts_overrides,
@@ -133,6 +134,7 @@ fn collect_host_diagnostics() -> HostDiagnostics {
         remote_access,
         security,
         hardware,
+        software,
     }
 }
 
@@ -389,6 +391,14 @@ fn read_tcp_listeners(family: u32) -> Vec<(u16, String, u32)> {
 }
 
 fn read_process_basename(pid: u32) -> Option<String> {
+    process_path(pid)?
+        .rsplit(['\\', '/'])
+        .next()
+        .filter(|name| !name.is_empty())
+        .map(ToOwned::to_owned)
+}
+
+pub(super) fn process_path(pid: u32) -> Option<String> {
     if pid == 0 {
         return None;
     }
@@ -405,11 +415,7 @@ fn read_process_basename(pid: u32) -> Option<String> {
     if ok == 0 || length == 0 {
         return None;
     }
-    let full = String::from_utf16_lossy(&buffer[..length as usize]);
-    full.rsplit(['\\', '/'])
-        .next()
-        .filter(|name| !name.is_empty())
-        .map(ToOwned::to_owned)
+    Some(String::from_utf16_lossy(&buffer[..length as usize]))
 }
 
 fn collect_adapter_diagnostics() -> (Vec<AdapterDns>, Vec<String>) {
@@ -523,15 +529,14 @@ fn collect_remote_access_status() -> RemoteAccessStatus {
     )
     .is_some_and(|key| key.has_subkeys());
     let domain_join = network::classify_domain_join(ad_joined, entra_joined);
-    let remote_tools_running = collect_running_remote_tools();
 
     RemoteAccessStatus {
         is_remote_session,
         wts_protocol,
         rdp_enabled,
         sshd_running,
+        screen_sharing: None,
         domain_join,
-        remote_tools_running,
     }
 }
 
@@ -556,7 +561,8 @@ fn read_ad_join_status() -> Option<bool> {
     }
 }
 
-fn collect_running_remote_tools() -> Vec<String> {
+/// The id and file name of every process.
+pub(super) fn running_processes() -> Vec<(u32, String)> {
     let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
     if snapshot.is_null() || snapshot == INVALID_HANDLE_VALUE {
         return Vec::new();
@@ -566,23 +572,16 @@ fn collect_running_remote_tools() -> Vec<String> {
         dwSize: size_of::<PROCESSENTRY32W>() as u32,
         ..Default::default()
     };
-    let mut tools = Vec::new();
+    let mut processes = Vec::new();
     if unsafe { Process32FirstW(snapshot, &mut entry) } != 0 {
         loop {
-            let exe = wide_slice_to_string(&entry.szExeFile);
-            if let Some(tool) = network::classify_remote_tool_process(&exe) {
-                let label = tool.to_string();
-                if !tools.contains(&label) {
-                    tools.push(label);
-                }
-            }
+            processes.push((entry.th32ProcessID, wide_slice_to_string(&entry.szExeFile)));
             if unsafe { Process32NextW(snapshot, &mut entry) } == 0 {
                 break;
             }
         }
     }
-    tools.sort();
-    tools
+    processes
 }
 
 fn collect_security_posture() -> WindowsSecurityPosture {
@@ -1176,10 +1175,10 @@ impl Drop for WtsMem {
     }
 }
 
-struct RegKey(HKEY);
+pub(super) struct RegKey(HKEY);
 
 impl RegKey {
-    fn open(root: HKEY, path: &str) -> Option<Self> {
+    pub(super) fn open(root: HKEY, path: &str) -> Option<Self> {
         Self::open_with(root, path, KEY_READ)
     }
 
@@ -1231,7 +1230,7 @@ impl RegKey {
         self.read(name, RRF_RT_REG_BINARY)
     }
 
-    fn string(&self, name: &str) -> Option<String> {
+    pub(super) fn string(&self, name: &str) -> Option<String> {
         let bytes = self.read(name, RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND)?;
         decode_utf16_string(&bytes)
     }
@@ -1250,7 +1249,7 @@ impl RegKey {
         (!parts.is_empty()).then(|| parts.join(";"))
     }
 
-    fn has_subkeys(&self) -> bool {
+    pub(super) fn has_subkeys(&self) -> bool {
         let mut name = [0u16; 256];
         let mut len = name.len() as u32;
         let status = unsafe {
@@ -1266,6 +1265,32 @@ impl RegKey {
             )
         };
         status == ERROR_SUCCESS || status == ERROR_MORE_DATA
+    }
+
+    pub(super) fn subkeys(&self) -> Vec<String> {
+        let mut names = Vec::new();
+        let mut name = [0u16; 256];
+        for index in 0.. {
+            let mut len = name.len() as u32;
+            let status = unsafe {
+                RegEnumKeyExW(
+                    self.0,
+                    index,
+                    name.as_mut_ptr(),
+                    &mut len,
+                    null(),
+                    null_mut(),
+                    null_mut(),
+                    null_mut(),
+                )
+            };
+            match status {
+                ERROR_SUCCESS => names.push(String::from_utf16_lossy(&name[..len as usize])),
+                ERROR_MORE_DATA => {}
+                _ => break,
+            }
+        }
+        names
     }
 
     fn enum_string_values(&self) -> Vec<(String, String)> {

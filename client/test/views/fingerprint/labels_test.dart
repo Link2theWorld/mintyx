@@ -2,11 +2,13 @@ import 'dart:io';
 
 import 'package:fl_clash/common/fingerprint_marks.dart';
 import 'package:fl_clash/common/fingerprint_report.dart';
+import 'package:fl_clash/common/host_diagnostics.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/views/fingerprint/labels.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' show basenameWithoutExtension;
 
 void main() {
   test('a node is taken at its name for the country it leaves from', () {
@@ -46,6 +48,47 @@ void main() {
   test('every persona has a portrait', () {
     for (final persona in FingerprintPersona.values) {
       expect(File(persona.portrait).existsSync(), isTrue, reason: persona.name);
+    }
+  });
+
+  test('every program Myntra knows has its icon', () {
+    final catalog = File(
+      'plugins/rust_api/rust/src/diagnostics/software/catalog.rs',
+    ).readAsStringSync();
+    final known = {
+      for (final match in RegExp(
+        r'\.\.product\(\s*(?:"(\w+)"|super::LINUX_ON_WINDOWS)',
+      ).allMatches(catalog))
+        match[1] ?? 'wsl',
+    };
+    // Kinds of program rather than one, or no longer published anywhere.
+    const drawn = {'wechatclone', 'clicker', 'speedgear', 'clashforwindows'};
+    final icons = {
+      for (final file in Directory('assets/images/software').listSync())
+        if (file.path.endsWith('.webp')) basenameWithoutExtension(file.path),
+    };
+    expect(known, hasLength(greaterThan(50)));
+    expect(icons, known.difference(drawn));
+  });
+
+  test('a program is named and explained in the language of the app', () {
+    const sunlogin = HostSoftware(
+      id: 'sunlogin',
+      name: 'AweSun',
+      chineseName: '向日葵',
+      kind: SoftwareKind.remoteControl,
+    );
+    final en = lookupAppLocalizations(const Locale('en'));
+    final zh = lookupAppLocalizations(const Locale('zh'));
+    expect((sunlogin.label(en), sunlogin.label(zh)), ('AweSun', '向日葵'));
+    expect(sunlogin.detail(zh), zh.fingerprintSoftwareRemoteControl);
+    expect(
+      sunlogin.tip(zh),
+      contains(zh.fingerprintSoftwareRemoteControlIdleTip),
+    );
+    for (final kind in SoftwareKind.values) {
+      expect(kind.label(zh), isNotEmpty);
+      expect(kind.tip(zh), isNotEmpty);
     }
   });
 

@@ -11,6 +11,9 @@ mod png;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod windows;
 
+#[cfg(target_os = "macos")]
+pub(crate) use macos::outermost_bundle;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};

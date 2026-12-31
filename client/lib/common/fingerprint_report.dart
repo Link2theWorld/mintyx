@@ -28,6 +28,7 @@ enum FingerprintGroup {
   exposure,
   system,
   privacy,
+  software,
   network,
   security,
   browser,
@@ -53,6 +54,7 @@ enum FingerprintCheck {
   inputMethod(FingerprintGroup.privacy),
   adTracking(FingerprintGroup.privacy),
   rootCertificates(FingerprintGroup.privacy),
+  software(FingerprintGroup.software),
   hostsFile(FingerprintGroup.network),
   listeningPorts(FingerprintGroup.network),
   proxyEnv(FingerprintGroup.network),
@@ -93,6 +95,7 @@ class FingerprintItem {
     this.value,
     this.country,
     this.marks = const {},
+    this.software,
   });
 
   final FingerprintCheck check;
@@ -106,6 +109,9 @@ class FingerprintItem {
   /// Where the value points to, when it takes more than the value to tell.
   final String? country;
   final Set<FingerprintMark> marks;
+
+  /// The program it is about; each one found is an item of its own.
+  final HostSoftware? software;
 
   CheckVerdict get verdict =>
       marks.isEmpty || fit == CheckVerdict.risk ? fit : CheckVerdict.notice;
@@ -277,6 +283,26 @@ String describeSystemVersion(String version) {
   return windows == null ? version : '${windows[1]} (${windows[2]})';
 }
 
+/// How much a program gives away by being here, or by running.
+CheckVerdict softwareVerdict(HostSoftware software) => switch (software.kind) {
+  SoftwareKind.emulator ||
+  SoftwareKind.multiAccount ||
+  SoftwareKind.cloneTool ||
+  SoftwareKind.macro ||
+  SoftwareKind.cheat => CheckVerdict.risk,
+  SoftwareKind.remoteControl =>
+    software.isRunning && !software.isPhoneEdition
+        ? CheckVerdict.risk
+        : CheckVerdict.notice,
+  SoftwareKind.virtualMachine ||
+  SoftwareKind.proxy ||
+  SoftwareKind.privateNetwork ||
+  SoftwareKind.gameBooster ||
+  SoftwareKind.workplaceAccess ||
+  SoftwareKind.packetCapture => CheckVerdict.notice,
+  SoftwareKind.devTool => CheckVerdict.neutral,
+};
+
 @immutable
 class FingerprintReport {
   const FingerprintReport(this.items);
@@ -302,6 +328,8 @@ class FingerprintReport {
       if (identity != null)
         ..._systemItems(identity, expectation, systemVersion, today),
       if (identity != null) ..._privacyItems(identity, expectation),
+      if (diagnostics?.software case final software?)
+        ..._softwareItems(software),
       ..._networkItems(
         diagnostics,
         exposure?.clockSkew,
@@ -623,6 +651,34 @@ class FingerprintReport {
     );
   }
 
+  static List<FingerprintItem> _softwareItems(List<HostSoftware> software) {
+    if (software.isEmpty) {
+      return const [
+        FingerprintItem(
+          check: FingerprintCheck.software,
+          fit: CheckVerdict.good,
+        ),
+      ];
+    }
+    final items = [
+      for (final program in software)
+        FingerprintItem(
+          check: FingerprintCheck.software,
+          fit: softwareVerdict(program),
+          value: program.name,
+          software: program,
+        ),
+    ];
+    return [
+      for (final verdict in const [
+        CheckVerdict.risk,
+        CheckVerdict.notice,
+        CheckVerdict.neutral,
+      ])
+        ...items.where((item) => item.fit == verdict),
+    ];
+  }
+
   static List<FingerprintItem> _networkItems(
     HostDiagnostics? diagnostics,
     Duration? skew, {
@@ -675,13 +731,13 @@ class FingerprintReport {
         : [
             if (remote.isRemoteSession) 'remote_session',
             if (remote.rdpEnabled == true) 'RDP',
+            if (remote.screenSharing == true) 'screen_sharing',
             if (remote.sshdRunning == true) 'OpenSSH (sshd)',
             if (remote.domainJoin == DomainJoinStatus.activeDirectory)
               'Active Directory',
             if (remote.domainJoin == DomainJoinStatus.entraId) 'Entra ID',
             if (remote.domainJoin == DomainJoinStatus.hybrid)
               'Active Directory · Entra ID',
-            ...remote.remoteToolsRunning,
           ];
     return [
       FingerprintItem(
@@ -741,9 +797,9 @@ class FingerprintReport {
           fit: remote.isRemoteSession
               ? CheckVerdict.risk
               : remote.rdpEnabled == true ||
+                    remote.screenSharing == true ||
                     remote.sshdRunning == true ||
-                    remote.isDomainJoined ||
-                    remote.remoteToolsRunning.isNotEmpty
+                    remote.isDomainJoined
               ? CheckVerdict.notice
               : CheckVerdict.good,
           value: remoteLines.isEmpty ? null : remoteLines.join('\n'),

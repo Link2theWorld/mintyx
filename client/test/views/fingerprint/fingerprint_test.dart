@@ -780,6 +780,90 @@ void main() {
       expect(launched, [Uri.directory('/etc', windows: false)]);
     });
 
+    const emulator = HostSoftware(
+      id: 'mumu',
+      name: 'MuMu Player',
+      chineseName: '木木模拟器',
+      kind: SoftwareKind.emulator,
+      path: '/Applications/Games/MuMuPlayer.app',
+    );
+    const container = HostSoftware(
+      id: 'orbstack',
+      name: 'OrbStack',
+      kind: SoftwareKind.devTool,
+      isRunning: true,
+    );
+
+    testWidgets('a program shows its icon and leads to where it is removed', (
+      tester,
+    ) async {
+      final launched = <Uri>[];
+      Future<void> openWith(HostDiagnostics diagnostics) => open(
+        tester,
+        diagnosticsReader: _TestDiagnosticsReader(diagnostics),
+        openUri: (uri) async {
+          launched.add(uri);
+          return true;
+        },
+      );
+
+      await openWith(
+        const HostDiagnostics(
+          remoteAccess: RemoteAccessStatus(),
+          software: [container, emulator],
+        ),
+      );
+      expect(find.text(l().fingerprintGroupSoftware), findsOneWidget);
+      expect(
+        tester
+            .widgetList<SoftwareIcon>(find.byType(SoftwareIcon))
+            .map((icon) => icon.software.id),
+        ['mumu', 'orbstack'],
+      );
+
+      await tap(tester, find.text('MuMu Player'));
+      expect(
+        find.textContaining(l().fingerprintSoftwareScopeTip),
+        findsOneWidget,
+      );
+      await tap(tester, find.text(l().fingerprintSoftwareUninstall));
+      expect(launched, [Uri.directory('/Applications/Games', windows: false)]);
+
+      await tap(tester, find.text('OrbStack'));
+      expect(find.text(l().fingerprintSoftwareUninstall), findsNothing);
+    });
+
+    testWidgets('Windows removes a program in its settings', (tester) async {
+      final launched = <Uri>[];
+      await open(
+        tester,
+        diagnosticsReader: _TestDiagnosticsReader(
+          const HostDiagnostics(
+            ntp: NtpStatus(serviceRunning: true),
+            software: [emulator],
+          ),
+        ),
+        openUri: (uri) async {
+          launched.add(uri);
+          return true;
+        },
+      );
+      await tap(tester, find.text('MuMu Player'));
+      await tap(tester, find.text(l().fingerprintSoftwareUninstall));
+      expect(launched, [Uri.parse('ms-settings:appsfeatures')]);
+    });
+
+    testWidgets('a computer without any says so', (tester) async {
+      await open(
+        tester,
+        diagnosticsReader: _TestDiagnosticsReader(
+          const HostDiagnostics(software: []),
+        ),
+      );
+      expect(find.text(l().fingerprintSoftware), findsOneWidget);
+      expect(find.byType(SoftwareTile), findsNothing);
+    });
+
     testWidgets('Windows renders all 12 checks and runs confirmed actions', (
       tester,
     ) async {
@@ -916,6 +1000,7 @@ class _TestDiagnosticsReader implements HostDiagnosticsReader {
       remoteAccess: diagnostics.remoteAccess,
       security: diagnostics.security,
       hardware: diagnostics.hardware,
+      software: diagnostics.software,
     );
     return List<String>.of(names);
   }

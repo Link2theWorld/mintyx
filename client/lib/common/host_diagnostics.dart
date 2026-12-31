@@ -154,16 +154,16 @@ class RemoteAccessStatus {
     this.wtsProtocol = 0,
     this.rdpEnabled,
     this.sshdRunning,
+    this.screenSharing,
     this.domainJoin = DomainJoinStatus.workgroup,
-    this.remoteToolsRunning = const [],
   });
 
   final bool isRemoteSession;
   final int wtsProtocol;
   final bool? rdpEnabled;
   final bool? sshdRunning;
+  final bool? screenSharing;
   final DomainJoinStatus domainJoin;
-  final List<String> remoteToolsRunning;
 
   bool get isDomainJoined => switch (domainJoin) {
     DomainJoinStatus.activeDirectory ||
@@ -179,8 +179,8 @@ class RemoteAccessStatus {
       other.wtsProtocol == wtsProtocol &&
       other.rdpEnabled == rdpEnabled &&
       other.sshdRunning == sshdRunning &&
-      other.domainJoin == domainJoin &&
-      listEquals(other.remoteToolsRunning, remoteToolsRunning);
+      other.screenSharing == screenSharing &&
+      other.domainJoin == domainJoin;
 
   @override
   int get hashCode => Object.hash(
@@ -188,8 +188,8 @@ class RemoteAccessStatus {
     wtsProtocol,
     rdpEnabled,
     sshdRunning,
+    screenSharing,
     domainJoin,
-    Object.hashAll(remoteToolsRunning),
   );
 }
 
@@ -373,6 +373,62 @@ class WindowsHardwarePosture {
   );
 }
 
+enum SoftwareKind {
+  emulator,
+  multiAccount,
+  cloneTool,
+  macro,
+  cheat,
+  remoteControl,
+  virtualMachine,
+  proxy,
+  privateNetwork,
+  gameBooster,
+  workplaceAccess,
+  packetCapture,
+  devTool,
+}
+
+@immutable
+class HostSoftware {
+  const HostSoftware({
+    required this.id,
+    required this.name,
+    this.chineseName,
+    required this.kind,
+    this.path,
+    this.isRunning = false,
+    this.isPhoneEdition = false,
+  });
+
+  final String id;
+  final String name;
+  final String? chineseName;
+  final SoftwareKind kind;
+
+  /// Null when only its entry among the installed programs is known.
+  final String? path;
+  final bool isRunning;
+
+  /// The iPhone edition, installed on a Mac.
+  final bool isPhoneEdition;
+
+  @override
+  bool operator ==(Object other) =>
+      other is HostSoftware &&
+      other.id == id &&
+      other.name == name &&
+      other.chineseName == chineseName &&
+      other.kind == kind &&
+      other.path == path &&
+      other.isRunning == isRunning &&
+      other.isPhoneEdition == isPhoneEdition;
+
+  @override
+  int get hashCode =>
+      Object.hash(id, name, chineseName, kind, path, isRunning, isPhoneEdition);
+}
+
 @immutable
 class HostDiagnostics {
   const HostDiagnostics({
@@ -385,6 +441,7 @@ class HostDiagnostics {
     this.remoteAccess,
     this.security,
     this.hardware,
+    this.software,
   });
 
   final List<HostOverride> hostsOverrides;
@@ -397,11 +454,11 @@ class HostDiagnostics {
   final WindowsSecurityPosture? security;
   final WindowsHardwarePosture? hardware;
 
+  /// Null where nothing looks for it.
+  final List<HostSoftware>? software;
+
   bool get hasWindowsNetwork =>
-      ntp != null ||
-      remoteAccess != null ||
-      security != null ||
-      hardware != null;
+      ntp != null || security != null || hardware != null;
 
   List<String> get removableUserProxyVars {
     final seen = <String>{};
@@ -428,7 +485,8 @@ class HostDiagnostics {
       other.ntp == ntp &&
       other.remoteAccess == remoteAccess &&
       other.security == security &&
-      other.hardware == hardware;
+      other.hardware == hardware &&
+      listEquals(other.software, software);
 
   @override
   int get hashCode => Object.hash(
@@ -441,6 +499,7 @@ class HostDiagnostics {
     remoteAccess,
     security,
     hardware,
+    software == null ? null : Object.hashAll(software!),
   );
 }
 

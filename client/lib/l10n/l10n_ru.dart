@@ -11502,6 +11502,127 @@ class AppLocalizationsRu extends AppLocalizations {
   String get addServerPanel => 'Подключить существующую панель Mintyx';
 
   @override
+  String get fingerprintGroupSoftware => 'Программы';
+
+  @override
+  String get fingerprintSoftware => 'Рискованные программы';
+
+  @override
+  String get fingerprintSoftwareRunning => 'Запущено';
+
+  @override
+  String get fingerprintSoftwarePhone => 'Версия для iPhone';
+
+  @override
+  String get fingerprintSoftwareUninstall => 'Удалить…';
+
+  @override
+  String get fingerprintSoftwareScopeTip =>
+      'Сайты почти не видят, что установлено, а программы на этом компьютере видят. Список составлен по опыту: попадание в него не означает, что аккаунт заблокируют.';
+
+  @override
+  String get fingerprintSoftwareEmulator => 'Эмулятор Android';
+
+  @override
+  String get fingerprintSoftwareEmulatorTip =>
+      'Эмуляторы Android часто используют для массовой регистрации, поэтому многие приложения, заметив их, проверяют строже или не дают войти.';
+
+  @override
+  String get fingerprintSoftwareMultiAccount => 'Антидетект-браузер';
+
+  @override
+  String get fingerprintSoftwareMultiAccountTip =>
+      'Он выдаёт один компьютер за множество, чтобы вести много аккаунтов. Приложение, заметив его, может счесть ваш аккаунт одним из таких.';
+
+  @override
+  String get fingerprintSoftwareCloneTool => 'Клонирование программ';
+
+  @override
+  String get fingerprintSoftwareCloneToolTip =>
+      'Он запускает несколько изолированных копий одной программы, что часто принимают за признак массового ведения аккаунтов.';
+
+  @override
+  String get fingerprintSoftwareMacro => 'Автокликер';
+
+  @override
+  String get fingerprintSoftwareMacroTip =>
+      'Он нажимает и печатает вместо человека, поэтому ваши действия могут принять за работу программы.';
+
+  @override
+  String get fingerprintSoftwareCheat => 'Читерская программа';
+
+  @override
+  String get fingerprintSoftwareCheatTip =>
+      'Она меняет память или скорость других программ. Игры и платёжные приложения могут отказаться работать рядом с ней.';
+
+  @override
+  String get fingerprintSoftwareRemoteControl => 'Удалённое управление';
+
+  @override
+  String get fingerprintSoftwareRemoteControlTip =>
+      'Пока она запущена, кто-то другой может видеть этот компьютер и управлять им, а банковские и платёжные приложения могут отказать. Закрывайте её, когда она не нужна.';
+
+  @override
+  String get fingerprintSoftwareRemoteControlIdleTip =>
+      'Она установлена, но не запущена. Во время её работы банковские и платёжные приложения могут отказать.';
+
+  @override
+  String get fingerprintSoftwarePhoneTip =>
+      'Это версия для iPhone. Версия для компьютера не найдена.';
+
+  @override
+  String get fingerprintSoftwareVirtualMachine => 'Виртуальная машина';
+
+  @override
+  String get fingerprintSoftwareVirtualMachineTip =>
+      'Она запускает несколько систем на одном компьютере, а добавленный ею виртуальный сетевой адаптер видят приложения.';
+
+  @override
+  String get fingerprintSoftwareProxy => 'Другой прокси-клиент';
+
+  @override
+  String get fingerprintSoftwareProxyTip =>
+      'Он может спорить с Myntra за системный прокси, а его виртуальный адаптер видят приложения. Закройте или удалите его, если не пользуетесь.';
+
+  @override
+  String get fingerprintSoftwarePrivateNetwork => 'Частная сеть';
+
+  @override
+  String get fingerprintSoftwarePrivateNetworkTip =>
+      'Она добавляет виртуальный сетевой адаптер, видимый приложениям, и может изменить путь трафика.';
+
+  @override
+  String get fingerprintSoftwareGameBooster => 'Ускоритель игр';
+
+  @override
+  String get fingerprintSoftwareGameBoosterTip =>
+      'Он может добавить виртуальный адаптер или драйвер и пустить часть трафика мимо Myntra.';
+
+  @override
+  String get fingerprintSoftwareWorkplaceAccess => 'Доступ к работе или учёбе';
+
+  @override
+  String get fingerprintSoftwareWorkplaceAccessTip =>
+      'Она подключает к сети работы или учёбы и может проверять этот компьютер и забирать часть трафика.';
+
+  @override
+  String get fingerprintSoftwarePacketCapture => 'Перехват трафика';
+
+  @override
+  String get fingerprintSoftwarePacketCaptureTip =>
+      'Она читает то, что идёт по сети, и часто ставит корневой сертификат. Некоторые приложения рядом с ней не подключаются.';
+
+  @override
+  String get fingerprintSoftwareDevTool => 'Для разработки';
+
+  @override
+  String get fingerprintSoftwareDevToolTip =>
+      'Инструмент разработчика. Он только указан в списке и не считается риском.';
+
+  @override
+  String get fingerprintScreenSharing => 'Общий экран';
+
+  @override
   String get fingerprintGroupNetwork => 'Сеть и прокси';
 
   @override
@@ -11660,11 +11781,11 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get fingerprintRemoteSessionTip =>
-      'Высокий риск: эта сессия запущена через удалённый рабочий стол или другой удалённый протокол. Программы видят, что вы работаете не за локальной консолью.';
+      'Высокий риск: сейчас к этому компьютеру подключены через удалённый рабочий стол или иным удалённым способом. Программы на нём это видят.';
 
   @override
   String get fingerprintRemoteAccessTip =>
-      'На компьютере активны удалённый рабочий стол, OpenSSH, утилита удалённого управления или доменная привязка.';
+      'На этом компьютере включён удалённый рабочий стол, общий экран или OpenSSH либо он входит в домен организации.';
 
   @override
   String get fingerprintWindowsSecurityTip =>

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/fingerprint_marks.dart';
 import 'package:fl_clash/common/fingerprint_report.dart';
+import 'package:fl_clash/common/host_diagnostics.dart';
 import 'package:fl_clash/common/root_certificates.dart';
 import 'package:fl_clash/common/service_probe.dart';
 import 'package:fl_clash/common/system_identity.dart';
@@ -19,6 +20,7 @@ import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' show dirname;
 
 import 'labels.dart';
 import 'pickers.dart';
@@ -123,6 +125,11 @@ class _FingerprintViewState extends ConsumerState<FingerprintView> {
                   (report) => report.of(FingerprintGroup.security).isNotEmpty,
                 ),
               );
+              final hasSoftware = ref.watch(
+                fingerprintReportProvider.select(
+                  (report) => report.of(FingerprintGroup.software).isNotEmpty,
+                ),
+              );
               final hasRealLatency = ref.watch(
                 realLatencyProvider.select(
                   (latency) => latency.pairs.isNotEmpty,
@@ -131,6 +138,7 @@ class _FingerprintViewState extends ConsumerState<FingerprintView> {
               final machine = [
                 const _SystemSection(),
                 const _PrivacySection(),
+                if (hasSoftware) const _SoftwareSection(),
                 const _ExposureSection(),
               ];
               final extras = [
@@ -232,7 +240,7 @@ String _wholeOf(FingerprintWording wording, FingerprintItem item) =>
 
 void _explain(FingerprintWording wording, FingerprintItem item) => unawaited(
   dialogs.showAlert(
-    title: item.check.label(wording.l),
+    title: item.software?.label(wording.l) ?? item.check.label(wording.l),
     message: TextSpan(text: _wholeOf(wording, item)),
   ),
 );
@@ -1017,6 +1025,54 @@ Future<void> _openExternalAction(
   }
 }
 
+class _SoftwareSection extends ConsumerWidget {
+  const _SoftwareSection();
+
+  static const _macApps = '/Applications';
+
+  /// Where the system lets a program be removed.
+  static Uri _uninstallerOf(HostSoftware software, {required bool isWindows}) {
+    if (isWindows) return Uri.parse('ms-settings:appsfeatures');
+    final path = software.path;
+    return Uri.directory(
+      path != null && path.endsWith('.app') ? dirname(path) : _macApps,
+      windows: false,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.appLocalizations;
+    final wording = _wordingOf(context, ref);
+    final isWindows = _isWindows(ref);
+    return _Section(
+      group: FingerprintGroup.software,
+      loading: false,
+      editorOf: (item) => switch (item.software) {
+        final software? when item.verdict != CheckVerdict.neutral =>
+          () => unawaited(
+            _openExternalAction(
+              ref,
+              title: software.label(l),
+              message: _wholeOf(wording, item),
+              buttonLabel: l.fingerprintSoftwareUninstall,
+              uri: _uninstallerOf(software, isWindows: isWindows),
+            ),
+          ),
+        _ => null,
+      },
+    );
+  }
+}
+
+bool _isWindows(WidgetRef ref) =>
+    system.isWindows ||
+    ref.watch(
+      hostDiagnosticsStateProvider.select(
+        (state) => state.value?.hasWindowsNetwork ?? false,
+      ),
+    );
+
 class _NetworkSection extends ConsumerWidget {
   const _NetworkSection();
 
@@ -1080,8 +1136,7 @@ class _NetworkSection extends ConsumerWidget {
     final l = context.appLocalizations;
     final wording = _wordingOf(context, ref);
     final diagnostics = ref.watch(hostDiagnosticsStateProvider).value;
-    final isWindows =
-        system.isWindows || (diagnostics?.hasWindowsNetwork ?? false);
+    final isWindows = _isWindows(ref);
     final localPortClosed = ref.watch(localPortClosedProvider);
     final guardsTraffic = ref.watch(coreHandlerProvider).guardsTraffic;
     final networkSetting = ref.watch(
@@ -1137,16 +1192,20 @@ class _NetworkSection extends ConsumerWidget {
               uri: Uri.parse('ms-settings:dateandtime'),
             ),
           ),
-          FingerprintCheck.remoteAccess when hasIssue && isWindows =>
-            () => unawaited(
-              _openExternalAction(
-                ref,
-                title: l.fingerprintRemoteAccess,
-                message: message,
-                buttonLabel: l.fingerprintOpenSettings,
-                uri: Uri.parse('ms-settings:remotedesktop'),
+          FingerprintCheck.remoteAccess when hasIssue => () => unawaited(
+            _openExternalAction(
+              ref,
+              title: l.fingerprintRemoteAccess,
+              message: message,
+              buttonLabel: l.fingerprintOpenSettings,
+              uri: Uri.parse(
+                isWindows
+                    ? 'ms-settings:remotedesktop'
+                    : 'x-apple.systempreferences:'
+                          'com.apple.Sharing-Settings.extension',
               ),
             ),
+          ),
           _ => null,
         };
       },
@@ -1257,7 +1316,15 @@ class _Section extends ConsumerWidget {
             TileGrid(
               children: [
                 for (final item in items)
-                  if (editorOf?.call(item) case final edit?)
+                  if (item.software case final software?)
+                    SoftwareTile(
+                      item: item,
+                      software: software,
+                      wording: wording,
+                      onPressed:
+                          editorOf?.call(item) ?? () => _explain(wording, item),
+                    )
+                  else if (editorOf?.call(item) case final edit?)
                     CheckTile(
                       item: item,
                       wording: wording,

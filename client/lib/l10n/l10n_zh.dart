@@ -10622,6 +10622,123 @@ class AppLocalizationsZh extends AppLocalizations {
   String get addServerPanel => '连接已有的 Mintyx 面板';
 
   @override
+  String get fingerprintGroupSoftware => '软件';
+
+  @override
+  String get fingerprintSoftware => '高危软件';
+
+  @override
+  String get fingerprintSoftwareRunning => '正在运行';
+
+  @override
+  String get fingerprintSoftwarePhone => '手机版';
+
+  @override
+  String get fingerprintSoftwareUninstall => '去卸载';
+
+  @override
+  String get fingerprintSoftwareScopeTip =>
+      '网页基本读不到你装了什么，装在电脑上的软件才读得到。这份清单按经验定，在上面不等于一定会封号。';
+
+  @override
+  String get fingerprintSoftwareEmulator => '安卓模拟器';
+
+  @override
+  String get fingerprintSoftwareEmulatorTip =>
+      '安卓模拟器常被用来批量注册和刷量，很多软件见到它会查得更严，或者不让登录。';
+
+  @override
+  String get fingerprintSoftwareMultiAccount => '指纹浏览器';
+
+  @override
+  String get fingerprintSoftwareMultiAccountTip =>
+      '它专门把一台电脑装成很多台，好同时养很多账号。别的软件见到它，容易把你的账号当成批量运营的。';
+
+  @override
+  String get fingerprintSoftwareCloneTool => '多开工具';
+
+  @override
+  String get fingerprintSoftwareCloneToolTip =>
+      '它能让同一个程序隔开来开好几份，别的软件常把这当成批量养号的信号。';
+
+  @override
+  String get fingerprintSoftwareMacro => '自动点击';
+
+  @override
+  String get fingerprintSoftwareMacroTip => '它会代替人点鼠标、按键盘，你的操作容易被当成程序自动做的。';
+
+  @override
+  String get fingerprintSoftwareCheat => '改数据、变速';
+
+  @override
+  String get fingerprintSoftwareCheatTip => '它能改别的程序的数据或速度，游戏和支付软件见到它可能不让运行。';
+
+  @override
+  String get fingerprintSoftwareRemoteControl => '远程控制';
+
+  @override
+  String get fingerprintSoftwareRemoteControlTip =>
+      '它开着的时候，别人可能看到、操作这台电脑，银行和支付软件也可能不让交易。不用就退出。';
+
+  @override
+  String get fingerprintSoftwareRemoteControlIdleTip =>
+      '装着，但现在没有运行。开着的时候，银行和支付软件可能不让交易。';
+
+  @override
+  String get fingerprintSoftwarePhoneTip => '这是它的手机版，没有发现电脑版。';
+
+  @override
+  String get fingerprintSoftwareVirtualMachine => '虚拟机';
+
+  @override
+  String get fingerprintSoftwareVirtualMachineTip =>
+      '它能在一台电脑上开好几套系统，装上的虚拟网卡也会被别的软件看到。';
+
+  @override
+  String get fingerprintSoftwareProxy => '别的代理软件';
+
+  @override
+  String get fingerprintSoftwareProxyTip =>
+      '它可能和 Myntra 抢系统代理，装上的虚拟网卡也会被别的软件看到。不用就退出或卸载。';
+
+  @override
+  String get fingerprintSoftwarePrivateNetwork => '组网软件';
+
+  @override
+  String get fingerprintSoftwarePrivateNetworkTip =>
+      '它会加一块虚拟网卡，别的软件看得到，也可能改变流量走的路。';
+
+  @override
+  String get fingerprintSoftwareGameBooster => '游戏加速器';
+
+  @override
+  String get fingerprintSoftwareGameBoosterTip =>
+      '它可能装虚拟网卡或驱动，还可能让一部分流量不走 Myntra。';
+
+  @override
+  String get fingerprintSoftwareWorkplaceAccess => '公司、学校接入';
+
+  @override
+  String get fingerprintSoftwareWorkplaceAccessTip =>
+      '它用来连公司或学校的内网，可能会检查这台电脑，也可能接管一部分流量。';
+
+  @override
+  String get fingerprintSoftwarePacketCapture => '抓包软件';
+
+  @override
+  String get fingerprintSoftwarePacketCaptureTip =>
+      '它能看到网络上传的内容，常常还要装一张根证书。有些软件见到它会不联网。';
+
+  @override
+  String get fingerprintSoftwareDevTool => '开发工具';
+
+  @override
+  String get fingerprintSoftwareDevToolTip => '开发用的工具，只列出来，不算风险。';
+
+  @override
+  String get fingerprintScreenSharing => '屏幕共享';
+
+  @override
   String get fingerprintGroupNetwork => '网络与代理';
 
   @override
@@ -10778,10 +10895,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get fingerprintRemoteSessionTip =>
-      '高风险：当前会话通过远程桌面或其他远程协议运行，本机程序可以看到你不在本地控制台操作。';
+      '高风险：现在正有人通过远程桌面或别的远程方式连着这台电脑，电脑上的程序看得到。';
 
   @override
-  String get fingerprintRemoteAccessTip => '本机开启了远程桌面、OpenSSH、远程控制软件，或加入了企业域。';
+  String get fingerprintRemoteAccessTip => '本机开着远程桌面、屏幕共享或 OpenSSH，或者加入了企业域。';
 
   @override
   String get fingerprintWindowsSecurityTip =>

@@ -390,6 +390,7 @@ class _RustHostDiagnosticsReader implements HostDiagnosticsReader {
           wtsProtocol: remote.wtsProtocol,
           rdpEnabled: remote.rdpEnabled,
           sshdRunning: remote.sshdRunning,
+          screenSharing: remote.screenSharing,
           domainJoin: switch (remote.domainJoin) {
             rust_api.DomainJoinStatus.workgroup => DomainJoinStatus.workgroup,
             rust_api.DomainJoinStatus.activeDirectory =>
@@ -398,7 +399,6 @@ class _RustHostDiagnosticsReader implements HostDiagnosticsReader {
             rust_api.DomainJoinStatus.hybrid => DomainJoinStatus.hybrid,
             rust_api.DomainJoinStatus.unknown => DomainJoinStatus.unknown,
           },
-          remoteToolsRunning: remote.remoteToolsRunning,
         ),
         null => null,
       },
@@ -441,6 +441,21 @@ class _RustHostDiagnosticsReader implements HostDiagnosticsReader {
           uptimeHours: hw.uptimeHours.toInt(),
           hasBattery: hw.hasBattery,
         ),
+        null => null,
+      },
+      software: switch (raw.software) {
+        final software? => [
+          for (final item in software)
+            HostSoftware(
+              id: item.id,
+              name: item.name,
+              chineseName: item.chineseName,
+              kind: SoftwareKind.values.byName(item.kind.name),
+              path: item.path,
+              isRunning: item.isRunning,
+              isPhoneEdition: item.isPhoneEdition,
+            ),
+        ],
         null => null,
       },
     );

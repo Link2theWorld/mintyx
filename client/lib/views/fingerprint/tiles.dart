@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/fingerprint_report.dart';
+import 'package:fl_clash/common/host_diagnostics.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -261,6 +262,155 @@ class TileGrid extends StatelessWidget {
   );
 }
 
+/// A program by its own icon, by the one Myntra carries for it where the
+/// installed copy has none to read, or by what it is for.
+class SoftwareIcon extends StatelessWidget {
+  const SoftwareIcon(this.software, {super.key, required this.size});
+
+  final HostSoftware software;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => OwnPackageIcon(
+    packageName: software.path ?? '',
+    size: size,
+    builder: (context, icon) =>
+        icon ??
+        Image.asset(
+          'assets/images/software/${software.id}.webp',
+          width: size,
+          height: size,
+          filterQuality: FilterQuality.medium,
+          excludeFromSemantics: true,
+          errorBuilder: (context, _, _) => SizedBox.square(
+            dimension: size,
+            child: Center(
+              child: GlyphIcon(
+                software.kind.glyph,
+                size: size * 0.8,
+                color: SkyColors.of(context).inkMuted,
+              ),
+            ),
+          ),
+        ),
+  );
+}
+
+class SoftwareTile extends StatelessWidget {
+  const SoftwareTile({
+    super.key,
+    required this.item,
+    required this.software,
+    required this.wording,
+    required this.onPressed,
+  });
+
+  static const _iconSize = 40.0;
+
+  final FingerprintItem item;
+  final HostSoftware software;
+  final FingerprintWording wording;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = SkyColors.of(context);
+    final l = wording.l;
+    final (mark, tone) = verdictMark(context, item.verdict);
+    final name = software.label(l);
+    final standsOut = software.isRunning && mark != null;
+    return _TileSurface(
+      label: [name, wording.valueOf(item)].join(', '),
+      atRisk: item.verdict == CheckVerdict.risk,
+      onPressed: onPressed,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        spacing: 8,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              SoftwareIcon(software, size: _iconSize),
+              if (mark != null)
+                GlyphIcon(mark, size: CheckTile._glyphSize, color: tone),
+            ],
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyle.headline
+                    .of(context)
+                    .copyWith(color: colors.ink),
+              ),
+              Text(
+                software.detail(l),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyle.footnote
+                    .of(context)
+                    .copyWith(color: standsOut ? tone : colors.inkMuted),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// What every tile of a check is drawn on.
+class _TileSurface extends StatelessWidget {
+  const _TileSurface({
+    required this.label,
+    required this.atRisk,
+    required this.onPressed,
+    required this.child,
+  });
+
+  static const _minHeight = 108.0;
+  static const _padding = 14.0;
+
+  final String label;
+  final bool atRisk;
+  final VoidCallback onPressed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = SkyColors.of(context);
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: PressSurface(
+        fill: atRisk
+            ? Color.alphaBlend(
+                context.colorScheme.errorContainer.withValues(alpha: 0.5),
+                colors.card,
+              )
+            : colors.card,
+        shape: AppShape.all(SkyCard.radius),
+        side: BorderSide(color: atRisk ? colors.danger : colors.cardEdge),
+        look: PressLook.tint,
+        padding: const EdgeInsets.all(_padding),
+        onPressed: onPressed,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minHeight: _minHeight - 2 * _padding,
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
 class CheckTile extends StatelessWidget {
   const CheckTile({
     super.key,
@@ -271,7 +421,6 @@ class CheckTile extends StatelessWidget {
   });
 
   static const _glyphSize = 18.0;
-  static const _minHeight = 108.0;
 
   final FingerprintItem item;
   final FingerprintWording wording;
@@ -287,7 +436,6 @@ class CheckTile extends StatelessWidget {
     final face = wording.faceOf(item);
     final target = wording.targetOf(item);
     final (mark, tone) = verdictMark(context, item.verdict);
-    final atRisk = item.verdict == CheckVerdict.risk;
     final small = AppTextStyle.footnote.of(context);
     final headline = AppTextStyle.headline.of(context);
     final text = face.text;
@@ -299,87 +447,70 @@ class CheckTile extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: headline.copyWith(color: colors.ink),
           );
-    return Semantics(
-      button: true,
+    return _TileSurface(
       label: [label, wording.valueOf(item), ?wording.tipOf(item)].join(', '),
-      excludeSemantics: true,
-      child: PressSurface(
-        fill: atRisk
-            ? Color.alphaBlend(
-                context.colorScheme.errorContainer.withValues(alpha: 0.5),
-                colors.card,
-              )
-            : colors.card,
-        shape: AppShape.all(SkyCard.radius),
-        side: BorderSide(color: atRisk ? colors.danger : colors.cardEdge),
-        look: PressLook.tint,
-        padding: const EdgeInsets.all(14),
-        onPressed: onPressed,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: _minHeight - 28),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            spacing: 8,
+      atRisk: item.verdict == CheckVerdict.risk,
+      onPressed: onPressed,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        spacing: 8,
+        children: [
+          Row(
+            spacing: 6,
             children: [
-              Row(
-                spacing: 6,
-                children: [
-                  GlyphIcon(
-                    item.check.glyph,
-                    size: _glyphSize,
-                    color: colors.inkMuted,
-                  ),
-                  Expanded(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: small.copyWith(color: colors.inkMuted),
-                    ),
-                  ),
-                  if (mark != null)
-                    GlyphIcon(mark, size: _glyphSize, color: tone),
-                ],
+              GlyphIcon(
+                item.check.glyph,
+                size: _glyphSize,
+                color: colors.inkMuted,
               ),
-              Row(
-                spacing: 8,
-                children: [
-                  if (face.country case final country?)
-                    CountryFlag(country, size: 28),
-                  if (value != null)
-                    Flexible(
-                      fit: target == null ? FlexFit.tight : FlexFit.loose,
-                      child: value,
-                    ),
-                  if (target != null) ...[
-                    GlyphIcon(
-                      AppGlyphs.chevronForward,
-                      size: _glyphSize,
-                      color: tone,
-                    ),
-                    if (target.country case final country?)
-                      CountryFlag(country, size: 28)
-                    else
-                      Flexible(
-                        child: Text(
-                          target.text ?? '',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: headline.copyWith(color: tone),
-                        ),
-                      ),
-                  ] else if (editable)
-                    GlyphIcon(
-                      AppGlyphs.picker,
-                      size: _glyphSize,
-                      color: colors.inkMuted,
-                    ),
-                ],
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: small.copyWith(color: colors.inkMuted),
+                ),
               ),
+              if (mark != null) GlyphIcon(mark, size: _glyphSize, color: tone),
             ],
           ),
-        ),
+          Row(
+            spacing: 8,
+            children: [
+              if (face.country case final country?)
+                CountryFlag(country, size: 28),
+              if (value != null)
+                Flexible(
+                  fit: target == null ? FlexFit.tight : FlexFit.loose,
+                  child: value,
+                ),
+              if (target != null) ...[
+                GlyphIcon(
+                  AppGlyphs.chevronForward,
+                  size: _glyphSize,
+                  color: tone,
+                ),
+                if (target.country case final country?)
+                  CountryFlag(country, size: 28)
+                else
+                  Flexible(
+                    child: Text(
+                      target.text ?? '',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: headline.copyWith(color: tone),
+                    ),
+                  ),
+              ] else if (editable)
+                GlyphIcon(
+                  AppGlyphs.picker,
+                  size: _glyphSize,
+                  color: colors.inkMuted,
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }

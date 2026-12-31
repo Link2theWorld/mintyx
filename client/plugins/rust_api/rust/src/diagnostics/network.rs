@@ -152,31 +152,6 @@ pub fn classify_domain_join(ad_joined: Option<bool>, entra_joined: bool) -> Doma
     }
 }
 
-pub fn classify_remote_tool_process(exe_name: &str) -> Option<&'static str> {
-    let base = exe_name
-        .rsplit(['\\', '/'])
-        .next()
-        .unwrap_or(exe_name)
-        .to_ascii_lowercase();
-    let stem = base.strip_suffix(".exe").unwrap_or(&base);
-    if stem == "todesk" || stem.starts_with("todesk_") {
-        return Some("ToDesk");
-    }
-    if stem.contains("sunlogin") || stem == "awesun" || stem.starts_with("oray") {
-        return Some("Sunlogin");
-    }
-    if stem == "rustdesk" {
-        return Some("RustDesk");
-    }
-    if stem == "anydesk" {
-        return Some("AnyDesk");
-    }
-    if stem == "teamviewer" || stem == "teamviewer_service" {
-        return Some("TeamViewer");
-    }
-    None
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -271,23 +246,5 @@ mod tests {
             classify_domain_join(Some(true), true),
             DomainJoinStatus::Hybrid
         );
-        assert_eq!(
-            classify_remote_tool_process("ToDesk_Service.exe"),
-            Some("ToDesk")
-        );
-        assert_eq!(
-            classify_remote_tool_process("SunloginClient.exe"),
-            Some("Sunlogin")
-        );
-        assert_eq!(
-            classify_remote_tool_process("rustdesk.exe"),
-            Some("RustDesk")
-        );
-        assert_eq!(classify_remote_tool_process("AnyDesk.exe"), Some("AnyDesk"));
-        assert_eq!(
-            classify_remote_tool_process("TeamViewer_Service.exe"),
-            Some("TeamViewer")
-        );
-        assert_eq!(classify_remote_tool_process("explorer.exe"), None);
     }
 }
