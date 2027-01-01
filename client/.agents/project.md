@@ -69,12 +69,15 @@ its GPL-3.0 license and the notices of the code it adapts stay in `LICENSE` and
 `git submodule deinit -f plugins/prism_ui` before it pulls the change.
 
 The `concord` submodule is our own copy, `Link2theWorld/concord`: its branch
-`myntra/v0.1.1` is upstream's `v0.1.1` with two commits. They make
-`client-fingerprint: chrome` and `naive` send the ClientHello of Chrome 159 and
-verify a chain that leaves out one of the intermediates that hello names.
-Upstream declined the change in concord-net/concord#60, and since 2026-12-31 the
-copy is maintained here: core changes are committed to that branch, and the
-submodule neither follows upstream releases nor goes back to
+`myntra/v0.1.1` is upstream's `v0.1.1` with our own commits on top. They make
+`client-fingerprint: chrome` and `naive` send the ClientHello of Chrome 159,
+verify a chain that leaves out one of the intermediates that hello names, give a
+`naive` node further connections once the server takes no more streams on one,
+and move new streams off a shared connection after a network change or when its
+server stops answering.
+Upstream declined the ClientHello change in concord-net/concord#60, and since
+2026-12-31 the copy is maintained here: core changes are committed to that
+branch, and the submodule neither follows upstream releases nor goes back to
 `concord-net/concord`. An older checkout runs `git submodule sync concord` once
 after pulling the change of URL.
 
