@@ -313,6 +313,65 @@ On the desktop, the firewall is WFP on Windows, pf on macOS and nftables on Linu
 
 </details>
 
+## Cores and protocol
+
+The desktop core comes in two branches:
+
+| Branch | Core | Status |
+| --- | --- | --- |
+| `main` | Based on [Concord](https://github.com/concord-net/concord) | The release you download today |
+| `dev` | [Mynthe](https://github.com/Link2theWorld/mynthe), written by us, source public | In preparation, nothing to download yet |
+
+<details>
+<summary><b>The two cores compared</b>: Mynthe starts with about half the memory of Concord</summary>
+
+Lower is better in every row.
+
+| Test | Concord (`main`) | Mynthe (`dev`) |
+| --- | --- | --- |
+| Memory at start | 21.8 MB | **11.7 MB** |
+| Memory with 1,000 idle connections | 38.4 MB | **23.6 MB** |
+| CPU time, 8 downloads at once | 0.50 s | **0.23 s** |
+| Total time, 8 downloads at once | 1.98 s | **1.85 s** |
+| CPU time, 500 small requests | **0.21 s** | 0.24 s |
+| Time until a new page opens after a Hysteria2 line dies | 30 s | **2.5 s** |
+| 5 MB upload with 3% packet loss (WireGuard) | 15 s | **2.6 s** |
+
+The first five rows use VLESS. Everything ran inside one 3-core Linux server, so these are not internet speeds. Mynthe has only just had its first public version, and nobody outside the project has audited it. [All results](https://github.com/Link2theWorld/mynthe/blob/main/e2e/results/2027-01-01.json)
+
+</details>
+
+<details>
+<summary><b>2Simple, our own protocol</b>: closer to a real browser than NaiveProxy, and much faster uploads under packet loss</summary>
+
+[2Simple](https://github.com/Link2theWorld/2simple) is an encrypted transport protocol we made ourselves. It will work in Myntra once `dev` runs on Mynthe. `main` cannot use it.
+
+| Test | 2Simple | NaiveProxy |
+| --- | --- | --- |
+| Told apart from a browser by the start of a connection | **43%** | 100% |
+| Told apart from a browser by the whole connection | **86%** | 100% |
+| 4 MB upload, 1% packet loss | **2.5–4.2 s** | 14–21 s |
+| 2 MB upload, 5% packet loss | **7–10 s** | 35–42 s |
+| 50 small connections at once, with packet loss | **0.3–0.45 s** | 0.5–0.7 s |
+| 50 small connections at once, no packet loss | about 1.0 s | **about 0.42 s** |
+
+**What makes it look more like a browser:**
+
+- Small pieces of data go out in the rhythm of a real browser, padded to matching lengths.
+- A connection is replaced after ten to twenty requests instead of being used forever.
+- A visitor without the right password only sees an ordinary web page.
+- It only uses certificates issued to your domain by a trusted authority, never self-signed ones.
+
+**Where it still falls short:**
+
+- Someone who watches a whole connection can still tell most of the time.
+- Downloads are close to NaiveProxy, which is slightly faster. Web browsing uses about a third more traffic.
+- It is a prototype. It has had no security audit and no test on a real long-distance line.
+
+The percentages come from our own detection program, on TCP without packet loss, set so that 1% of real browser connections are flagged by mistake. Speeds were measured on a simulated line with a 150 ms round trip and 100 Mbps, with Linux clients on both sides. On a Mac the upload advantage is smaller.
+
+</details>
+
 ## FAQ
 
 <details>
